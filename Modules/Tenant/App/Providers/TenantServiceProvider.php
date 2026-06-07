@@ -6,21 +6,12 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Tenant\App\Contracts\TenantAdminServiceInterface;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
-use Modules\Tenant\App\Contracts\TenantContractServiceInterface;
 use Modules\Tenant\App\Contracts\TenantOwnerServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
-use Modules\Tenant\App\Models\ContractAdditionalRequest;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Models\TenantContract;
-use Modules\Tenant\App\Observers\ContractAdditionalRequestObserver;
-use Modules\Tenant\App\Observers\TenantContractObserver;
 use Modules\Tenant\App\Observers\TenantObserver;
-use Modules\Tenant\App\Services\AdditionalRequestValidator;
-use Modules\Tenant\App\Services\ContractValidationService;
-use Modules\Tenant\App\Services\DynamicRequestValidator;
 use Modules\Tenant\App\Services\TenantAdminService;
 use Modules\Tenant\App\Services\TenantBranchService;
-use Modules\Tenant\App\Services\TenantContractService;
 use Modules\Tenant\App\Services\TenantOwnerService;
 use Modules\Tenant\App\Services\TenantService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -61,17 +52,12 @@ class TenantServiceProvider extends ServiceProvider
         $this->app->bind(TenantAdminServiceInterface::class, TenantAdminService::class);
         $this->app->bind(TenantOwnerServiceInterface::class, TenantOwnerService::class);
         $this->app->bind(TenantBranchServiceInterface::class, TenantBranchService::class);
-        $this->app->bind(TenantContractServiceInterface::class, TenantContractService::class);
-        $this->app->singleton(ContractValidationService::class);
-        $this->app->singleton(DynamicRequestValidator::class);
-        $this->app->singleton(AdditionalRequestValidator::class);
+
     }
 
     protected function registerObservers(): void
     {
         Tenant::observe(TenantObserver::class);
-        TenantContract::observe(TenantContractObserver::class);
-        ContractAdditionalRequest::observe(ContractAdditionalRequestObserver::class);
     }
 
     /**
