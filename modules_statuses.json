@@ -2,11 +2,7 @@
     "Admin": true,
     "Core": true,
     "User": true,
-    "Driver": true,
-    "Vehicle": true,
     "Tenant": true,
     "Area": true,
-    "HR": true,
-    "Notification": true,
-    "Reports": true
+    "Notification": true
 }
