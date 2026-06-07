@@ -3,7 +3,6 @@
 namespace Modules\Core\App\resources\Admin\SupportTicket;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Driver\App\resources\Admin\Driver\DriverResource;
 use Modules\User\App\resources\Admin\User\UserResource;
 
 class SupportTicketResource extends JsonResource
@@ -17,8 +16,6 @@ class SupportTicketResource extends JsonResource
         if ($this->creator) {
             if ($this->created_by_type === 'Modules\User\App\Models\User') {
                 $creatorResource = new UserResource($this->creator);
-            } elseif ($this->created_by_type === 'Modules\Driver\App\Models\Driver') {
-                $creatorResource = new DriverResource($this->creator);
             }
         }
 
@@ -42,35 +39,6 @@ class SupportTicketResource extends JsonResource
                             'id' => $this->createdBy?->tenant?->id,
                             'name' => $this->createdBy?->tenant?->name,
                             'image_url' => $this->createdBy?->tenant?->image_url,
-                        ],
-                    ];
-                } elseif ($this->created_by_type === 'Modules\Driver\App\Models\Driver') {
-                    return [
-                        'id' => $this->created_by_id,
-                        'name' => $this->createdBy?->name,
-                        'image_url' => $this->createdBy?->image_url,
-                        'plate_type' => \Modules\Driver\App\Support\FormatsDriverLicenseFields::formatPlateTypes(
-                            $this->createdBy?->license?->plate_type
-                        ),
-                        'license_class' => \Modules\Driver\App\Support\FormatsDriverLicenseFields::formatLicenseClasses(
-                            $this->createdBy?->license?->license_class
-                        ),
-                        'vehicle' => [
-                            'id' => $this->createdBy?->vehicle?->id,
-                            'plate_number' => $this->createdBy?->vehicle?->plate_number,
-                            'base_image_url' => $this->createdBy?->vehicle?->base_image_url,
-                            'brand' => [
-                                'id' => $this->createdBy?->vehicle?->vehicle_brand_id,
-                                'title' => $this->createdBy?->vehicle?->vehicleBrand?->title,
-                            ],
-                            'model' => [
-                                'id' => $this->createdBy?->vehicle?->vehicle_model_id,
-                                'title' => $this->createdBy?->vehicle?->vehicleModel?->title,
-                            ],
-                            'type' => [
-                                'id' => $this->createdBy?->vehicle?->vehicle_model_type_id,
-                                'title' => $this->createdBy?->vehicle?->vehicleModelType?->title,
-                            ],
                         ],
                     ];
                 }

@@ -51,22 +51,6 @@ return [
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Summary (Arabic)',
     ],
-    'max_speed_kph' => [
-        'key' => 'max_speed_kph',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '',
-        'validation' => ['required', 'numeric'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Max Speed Kph',
-    ],
-    'max_radius_meters' => [
-        'key' => 'max_radius_meters',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '',
-        'validation' => ['required', 'numeric'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Max Radius Meters',
-    ],
 
     'maintenance_mode' => [
         'key' => 'maintenance_mode',
@@ -123,54 +107,6 @@ return [
         'validation' => ['required', 'numeric', 'min:0'],
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Auth (User) — OTP resend cooldown (seconds)',
-    ],
-    'auth_driver_phone_login_enabled' => [
-        'key' => 'auth_driver_phone_login_enabled',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '1',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — Phone login enabled',
-    ],
-    'auth_driver_dual_login_enabled' => [
-        'key' => 'auth_driver_dual_login_enabled',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '0',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — Dual login enabled',
-    ],
-    'auth_driver_sms_otp_enabled' => [
-        'key' => 'auth_driver_sms_otp_enabled',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '0',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — SMS OTP enabled',
-    ],
-    'auth_driver_otp_ttl_minutes' => [
-        'key' => 'auth_driver_otp_ttl_minutes',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '5',
-        'validation' => ['required', 'numeric', 'min:1'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — OTP TTL (minutes)',
-    ],
-    'auth_driver_otp_max_attempts' => [
-        'key' => 'auth_driver_otp_max_attempts',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '5',
-        'validation' => ['required', 'numeric', 'min:1'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — OTP max attempts',
-    ],
-    'auth_driver_otp_resend_cooldown_seconds' => [
-        'key' => 'auth_driver_otp_resend_cooldown_seconds',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '60',
-        'validation' => ['required', 'numeric', 'min:0'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Auth (Driver) — OTP resend cooldown (seconds)',
     ],
     'default_theme' => [
         'key' => 'default_theme',
@@ -410,101 +346,6 @@ return [
         'display_name' => 'Client App iOS Test Version',
     ],
 
-    // -----------------------------
-    // Driver Mobile App Settings
-    // All settings used by the driver/merchant application
-    // -----------------------------
-    'mobile_app_driver_google_store_link' => [
-        'key' => 'mobile_app_driver_google_store_link',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'url'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Google Play Link',
-    ],
-    'mobile_app_driver_apple_store_link' => [
-        'key' => 'mobile_app_driver_apple_store_link',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'url'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Apple App Store Link',
-    ],
-    'mobile_app_driver_android_version' => [
-        'key' => 'mobile_app_driver_android_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Android Version',
-    ],
-    'mobile_app_driver_ios_version' => [
-        'key' => 'mobile_app_driver_ios_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App iOS Version',
-    ],
-    'mobile_app_driver_android_minimum_version' => [
-        'key' => 'mobile_app_driver_android_minimum_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Android Minimum Version',
-    ],
-    'mobile_app_driver_ios_minimum_version' => [
-        'key' => 'mobile_app_driver_ios_minimum_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App iOS Minimum Version',
-    ],
-    // 'mobile_app_driver_force_update' => [
-    //     'key' => 'mobile_app_driver_force_update',
-    //     'type' => CoreConfig::TYPE_BOOLEAN,
-    //     'value' => '0',
-    //     'validation' => ['nullable', 'in:1,0'],
-    //     'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-    //     'display_name' => 'Driver App Force Update',
-    // ],
-    'mobile_app_driver_guest_mode' => [
-        'key' => 'mobile_app_driver_guest_mode',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '0',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Guest Mode',
-    ],
-    'mobile_app_driver_test_mode' => [
-        'key' => 'mobile_app_driver_test_mode',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '0',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Test Mode',
-    ],
-    'mobile_app_driver_android_test_version' => [
-        'key' => 'mobile_app_driver_android_test_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App Android Test Version',
-    ],
-    'mobile_app_driver_ios_test_version' => [
-        'key' => 'mobile_app_driver_ios_test_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_MOBILE,
-        'display_name' => 'Driver App iOS Test Version',
-    ],
-
-    //
-
     'privacy_policy_en' => [
         'key' => 'privacy_policy_en',
         'type' => CoreConfig::TYPE_STRING,
@@ -607,57 +448,6 @@ return [
         'display_name' => 'Client Terms of Services (Arabic)',
     ],
 
-    // -----------------------------
-    // Driver App Terms & Policies
-    // -----------------------------
-    'privacy_policy_driver_en' => [
-        'key' => 'privacy_policy_driver_en',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Privacy Policy (English)',
-    ],
-    'privacy_policy_driver_ar' => [
-        'key' => 'privacy_policy_driver_ar',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Privacy Policy (Arabic)',
-    ],
-    'cancellation_policy_driver_en' => [
-        'key' => 'cancellation_policy_driver_en',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Cancellation Policy (English)',
-    ],
-    'cancellation_policy_driver_ar' => [
-        'key' => 'cancellation_policy_driver_ar',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Cancellation Policy (Arabic)',
-    ],
-    'terms_of_services_driver_en' => [
-        'key' => 'terms_of_services_driver_en',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Terms of Services (English)',
-    ],
-    'terms_of_services_driver_ar' => [
-        'key' => 'terms_of_services_driver_ar',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_DRIVER_TERMS,
-        'display_name' => 'Driver Terms of Services (Arabic)',
-    ],
 
     // -----------------------------
     // General Settings
@@ -680,18 +470,5 @@ return [
         'display_name' => 'Notification pruning – After (days)',
     ],
 
-    // -----------------------------
-    // Reservation Settings
-    // FIXED_DESTINATION rider reservation window (in days, counting from today).
-    // See @feature-plans/feature-fixed-destination-reservations-1.md
-    // -----------------------------
-    'reservation_window_days' => [
-        'key' => 'reservation_window_days',
-        'type' => CoreConfig::TYPE_NUMBER,
-        'value' => '7',
-        'validation' => ['required', 'numeric', 'min:1', 'max:60'],
-        'section' => CoreConfig::SECTION_TYPE_GENERAL,
-        'display_name' => 'Reservation window (days)',
-    ],
 
 ];

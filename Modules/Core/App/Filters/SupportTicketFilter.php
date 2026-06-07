@@ -4,7 +4,6 @@ namespace Modules\Core\App\Filters;
 
 use EloquentFilter\ModelFilter;
 use Modules\Core\App\Enums\SupportTicketStatus;
-use Modules\Driver\App\Models\Driver;
 use Modules\User\App\Models\User;
 
 class SupportTicketFilter extends ModelFilter
@@ -35,20 +34,6 @@ class SupportTicketFilter extends ModelFilter
                                 });
                         });
                 })
-                ->orWhere(function ($query) use ($search) {
-                    // Search in Driver creators
-                    $query->where('created_by_type', Driver::class)
-                        ->whereExists(function ($q) use ($search) {
-                            $q->selectRaw(1)
-                                ->from('drivers')
-                                ->whereColumn('drivers.id', 'support_tickets.created_by_id')
-                                ->where(function ($subQuery) use ($search) {
-                                    $subQuery->where('drivers.name', 'like', "%$search%")
-                                        ->orWhere('drivers.email', 'like', "%$search%")
-                                        ->orWhere('drivers.phone', 'like', "%$search%");
-                                });
-                        });
-                })
                 ->orWhereHas('reviewedBy', function ($query) use ($search) {
                     $query->where('name', 'like', "%$search%")
                         ->orWhere('email', 'like', "%$search%")
@@ -73,7 +58,7 @@ class SupportTicketFilter extends ModelFilter
     }
 
     /**
-     * Filter by creator type (User or Driver).
+     * Filter by creator type.
      * Supports both created_by_type and createdByType parameter names.
      *
      * @param  string  $type
@@ -83,13 +68,11 @@ class SupportTicketFilter extends ModelFilter
     {
         if ($type === 'user') {
             return $this->where('created_by_type', User::class);
-        } elseif ($type === 'driver') {
-            return $this->where('created_by_type', Driver::class);
         }
     }
 
     /**
-     * Filter by creator type (User or Driver) - alias for createdByType.
+     * Filter by creator type - alias for createdByType.
      *
      * @param  string  $type
      * @return \Illuminate\Database\Eloquent\Builder

@@ -26,7 +26,7 @@ class CoreConfigController extends Controller
         $this->_config = request('_config');
         $this->coreConfigRepository = $coreConfigRepository;
         // permissions
-        $this->middleware('auth:'.$this->guard, ['except' => ['terms', 'driverTerms', 'tenantTerms', 'clientTerms']]);
+        $this->middleware('auth:'.$this->guard, ['except' => ['terms', 'tenantTerms', 'clientTerms']]);
         $this->middleware(['permission:configs.show'])->only(['index']);
         $this->middleware(['permission:configs.update'])->only(['update']);
     }
@@ -86,21 +86,6 @@ class CoreConfigController extends Controller
     {
         try {
             $data = $this->coreConfigRepository->getTermsConfigs();
-
-            return $this->successResponse($data);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function driverTerms()
-    {
-        try {
-            $data = $this->coreConfigRepository->getDriverTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {

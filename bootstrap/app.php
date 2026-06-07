@@ -23,8 +23,6 @@ return Application::configure(basePath: dirname(__DIR__))
             'localeViewPath' => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath::class,
             'permission' => \Modules\Admin\App\Http\Middleware\CheckPermission::class,
             'tenantPermission' => \Modules\Tenant\App\Http\Middleware\CheckPermission::class,
-            'driver.session' => \Modules\Driver\App\Http\Middleware\EnforceSingleSession::class,
-            'adminContractScope' => \Modules\Admin\App\Http\Middleware\EnsureAdminCanManageTenantContractData::class,
         ]);
         $middleware->api(prepend: [
             \App\Http\Middleware\SetApiLanguage::class,

@@ -7,10 +7,8 @@ namespace App\Support;
 /**
  * Normalizes Maatwebsite import $stats arrays into a stable API preview payload.
  *
- * Rollout checklist (add POST .../import/validate + *ImportPreview class per area):
- * - VehiclesImport, UsersImport, TenantsImport, TenantAdminsImport, AdminsImport, TenantRoutesImport
- * - Maintenance: ServiceCenters, GasStations, FuelBrands, Offices (CarWashes pilot done)
- * - TenantRoute: workbook validate via {@see \Modules\TenantRoute\App\Services\RouteShiftWorkbookImportOrchestrator} (custom `data` shape)
+ * Rollout checklist: add POST .../import/validate + *ImportPreview class per importable area.
+ * Current reusable imports include users, tenants, tenant admins, and admins.
  */
 final class ImportPreviewResponse
 {

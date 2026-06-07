@@ -90,14 +90,10 @@ return [
         'module_order' => [
             'Admin',
             'Area',
-            'Driver',
-            'Vehicle',
             'Tenant',
             'User',
             'Core',
-            'HR',
             'Notification',
-            'Reports',
         ],
 
         /*

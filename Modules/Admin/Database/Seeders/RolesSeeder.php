@@ -25,7 +25,7 @@ class RolesSeeder extends Seeder
                 'description' => 'دور المسؤول',
             ],
             'permission_type' => 'all',
-            'can_control_any_contract' => 1,
+            '' => 1,
         ]);
 
 
@@ -40,7 +40,6 @@ class RolesSeeder extends Seeder
                 'description' => 'دور المشرف',
             ],
             'permission_type' => 'all',
-            'can_control_any_contract' => 0,
         ]);
 
         $this->seedStatistics('RolesSeeder', [

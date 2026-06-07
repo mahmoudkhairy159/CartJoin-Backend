@@ -69,9 +69,7 @@ class AdminServiceProvider extends ServiceProvider
             \Modules\Admin\App\Services\PasswordResetService::class
         );
 
-        // Scoped so the per-request contract-ID cache is fresh on every request
-        // (important under Octane's persistent worker processes).
-        $this->app->scoped(\Modules\Admin\App\Services\AdminTenantContractAccessService::class);
+
     }
 
     /**

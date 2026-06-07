@@ -36,7 +36,6 @@ class StoreRoleRequest extends FormRequest
 
         $rules['permission_type'] = ['required', 'in:'.Role::PERMISSION_TYPE_ALL.','.Role::PERMISSION_TYPE_CUSTOM];
         $rules['permissions'] = ['array', 'required_if:permission_type,'.Role::PERMISSION_TYPE_CUSTOM];
-        $rules['can_control_any_contract'] = ['sometimes', 'in:0,1'];
 
         return $rules;
     }

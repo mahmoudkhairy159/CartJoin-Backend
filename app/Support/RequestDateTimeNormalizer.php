@@ -14,7 +14,7 @@ use DateTimeInterface;
  * Contract:
  * - Values with an explicit timezone (ISO-8601 with "Z" or numeric offset) are parsed as that instant and stored/compared in UTC.
  * - Naive datetime strings (no offset) are interpreted in the request timezone from {@see \App\Http\Middleware\SetTimezone}
- *   (X-Timezone header, fallback Africa/Cairo), matching wall-clock payloads combined with trip_date in form requests.
+ *   (X-Timezone header, fallback Africa/Cairo), matching wall-clock payloads in form requests.
  * - API responses remain UTC; clients convert for display using their local timezone.
  */
 final class RequestDateTimeNormalizer

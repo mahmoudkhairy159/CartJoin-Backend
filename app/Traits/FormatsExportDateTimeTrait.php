@@ -72,7 +72,7 @@ trait FormatsExportDateTimeTrait
     /**
      * Format a date (or datetime) as "Y-m-d" in the request timezone.
      *
-     * Useful for date-only columns such as insurance_expiry or trip_date.
+     * Useful for date-only columns such as created_at-derived report dates.
      * Returns 'N/A' for null.
      */
     protected function formatDate(mixed $dateTime): string

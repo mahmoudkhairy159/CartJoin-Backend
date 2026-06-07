@@ -79,10 +79,6 @@ return [
             'driver' => 'eloquent',
             'model' => \Modules\Admin\App\Models\Admin::class,
         ],
-        'drivers' => [
-            'driver' => 'eloquent',
-            'model' => \Modules\Driver\App\Models\Driver::class,
-        ],
         'tenants' => [
             'driver' => 'eloquent',
             'model' => \Modules\Tenant\App\Models\TenantAdmin::class,

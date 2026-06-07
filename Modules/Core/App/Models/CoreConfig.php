@@ -27,19 +27,12 @@ class CoreConfig extends Model
     const SECTION_TYPE_CONTACTS = 'contacts';
     const SECTION_TYPE_MOBILE = 'mobile';
 
-    const SECTION_TYPE_DRIVER_MOBILE = 'driver_mobile';
-
     const SECTION_TYPE_CLIENT_MOBILE = 'client_mobile';
 
 
     const SECTION_TYPE_CREDENTIALS = 'credentials';
     const SECTION_TYPE_TERMS = 'terms';
     const SECTION_TYPE_CLIENT_TERMS = 'client_terms';
-    const SECTION_TYPE_DRIVER_TERMS = 'driver_terms';
-
-    const SECTION_TYPE_DRIVER_POINTS = 'driver_points';
-
-
     const FILES_DIRECTORY = 'configs';
     protected $appends = ['url', 'logo_light_url','logo_url'];
     protected function getUrlAttribute()

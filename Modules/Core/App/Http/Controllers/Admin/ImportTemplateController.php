@@ -18,32 +18,14 @@ class ImportTemplateController extends Controller
 
     private const TEMPLATES = [
         'users' => 'import-users.xlsx',
-        'drivers' => 'import-drivers.xlsx',
         'admins' => 'import-admins.xlsx',
         'tenants' => 'import-tenant.xlsx',
         'tenant-admins' => 'import-tenant-admins.xlsx',
-        'vehicles' => 'import-vehicles.xlsx',
-        'vehicle-catalog' => 'import-vehicle-catalog.xlsx',
-        'vehicle-brands' => 'import-vehicle-brands.xlsx',
-        'vehicle-models' => 'import-vehicle-models.xlsx',
-        'vehicle-model-types' => 'import-vehicle-model-types.xlsx',
-        'service-centers' => 'import-service-centers.xlsx',
-        'gas-stations' => 'import-gas-stations.xlsx',
-        'fuel-brands' => 'import-fuel-brands.xlsx',
-        'car-washes' => 'import-car-washes.xlsx',
-        'offices' => 'import-offices.xlsx',
-        'tenant-routes' => 'import-tenant-routes.xlsx',
-        'special-trip-requests' => 'import-special-trip-requests.xlsx',
-        'dynamic-trip-requests' => 'import-dynamic-trip-requests.xlsx',
-        'trips' => 'import-trips.xlsx',
-        'route-shifts' => 'import-route-shifts.xlsx',
     ];
 
     public const TENANT_TEMPLATES = [
-        'riders' => 'tenant/import-riders.xlsx',
+        'users' => 'tenant/import-users.xlsx',
         'tenant-admins' => 'tenant/import-tenant-admins.xlsx',
-        'special-trip-requests' => 'tenant/import-special-trip-requests.xlsx',
-        'dynamic-trip-requests' => 'tenant/import-dynamic-trip-requests.xlsx',
     ];
 
     public function __construct()

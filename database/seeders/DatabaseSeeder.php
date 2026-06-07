@@ -20,20 +20,10 @@ use Modules\Area\database\seeders\CountrySeeder;
 use Modules\Area\database\seeders\StateSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
-use Modules\Driver\Database\Seeders\DriverSeeder;
-use Modules\Maintenance\database\seeders\FuelBrandSeeder;
-use Modules\Maintenance\database\seeders\GasStationSeeder;
-use Modules\Maintenance\database\seeders\OfficeSeeder;
-use Modules\Maintenance\database\seeders\ServiceCenterSeeder;
 use Modules\Tenant\database\seeders\TenantAdminRoleSeeder;
 use Modules\Tenant\database\seeders\TenantAdminSeeder;
-use Modules\Tenant\database\seeders\TenantContractSeeder;
 use Modules\Tenant\database\seeders\TenantSeeder;
-use Modules\TenantRoute\database\seeders\RouteShiftPassengerSeeder;
-use Modules\TenantRoute\database\seeders\RouteShiftSeeder;
-use Modules\TenantRoute\database\seeders\TenantRouteSeeder;
 use Modules\User\Database\Seeders\UserSeeder;
-use Modules\Vehicle\Database\Seeders\VehicleSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -56,15 +46,8 @@ class DatabaseSeeder extends Seeder
             TenantSeeder::class,
             TenantAdminRoleSeeder::class,
             AdminSeeder::class,
-            DriverSeeder::class,
-            VehicleSeeder::class,
             TenantAdminSeeder::class,
-            TenantContractSeeder::class,
             UserSeeder::class,
-            ServiceCenterSeeder::class,
-            FuelBrandSeeder::class,
-            GasStationSeeder::class,
-            OfficeSeeder::class,
         ];
         $this->call($devSeeders);
 

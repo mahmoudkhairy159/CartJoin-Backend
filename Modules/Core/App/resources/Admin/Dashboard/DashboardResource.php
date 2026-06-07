@@ -15,17 +15,12 @@ class DashboardResource extends JsonResource
         $data = is_array($this->resource) ? $this->resource : (array) $this->resource;
 
         return [
-            'total_drivers' => $data['total_drivers'] ?? 0,
-            'new_driver_added_this_month' => $data['new_driver_added_this_month'] ?? 0,
-            'total_vehicles' => $data['total_vehicles'] ?? 0,
-            'new_vehicle_added_this_month' => $data['new_vehicle_added_this_month'] ?? 0,
-            'total_emergencies' => $data['total_emergencies'] ?? 0,
-            'live_emergencies' => $data['live_emergencies'] ?? 0,
-            'total_trip_requests' => $data['total_trip_requests'] ?? 0,
-            'new_trip_requests' => $data['new_trip_requests'] ?? 0,
-            'total_trips' => $data['total_trips'] ?? 0,
-            'top_tenants_trips' => $data['top_tenants_trips'] ?? [],
-            'trips_statistics_per_month' => $data['trips_statistics_per_month'] ?? [],
+            'total_tenants' => $data['total_tenants'] ?? 0,
+            'new_tenants_added_this_month' => $data['new_tenants_added_this_month'] ?? 0,
+            'total_users' => $data['total_users'] ?? 0,
+            'new_users_added_this_month' => $data['new_users_added_this_month'] ?? 0,
+            'total_support_tickets' => $data['total_support_tickets'] ?? 0,
+            'open_support_tickets' => $data['open_support_tickets'] ?? 0,
         ];
     }
 }

@@ -42,18 +42,15 @@ class Role extends Model implements TranslatableContract
     protected $fillable = [
         'permission_type',
         'permissions',
-        'can_control_any_contract',
         'created_by',
         'updated_by',
     ];
 
     protected $attributes = [
-        'can_control_any_contract' => 0,
     ];
 
     protected $casts = [
         'permissions' => 'array',
-        'can_control_any_contract' => 'integer',
     ];
 
     /**

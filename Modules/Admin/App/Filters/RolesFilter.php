@@ -14,8 +14,5 @@ class RolesFilter extends ModelFilter
             return $q->whereTranslationLike('name', "%$search%");
         });
     }
-    public function canControlAnyContract($canControlAnyContract)
-    {
-        return $this->where('can_control_any_contract', $canControlAnyContract);
-    }
+
 }

@@ -17,7 +17,6 @@ class RoleResource extends JsonResource
             'description' => $this->description,
             'permission_type' => $this->permission_type,
             'permissions' => $this->permissions,
-            'can_control_any_contract' => $this->can_control_any_contract,
             'admins_count' => $this->admins_count,
             'translations' => $this->translations,
         ];

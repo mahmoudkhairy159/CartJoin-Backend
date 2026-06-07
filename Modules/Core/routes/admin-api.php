@@ -34,7 +34,6 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(CoreConfigController::class)->name('configs.')->prefix('/configs')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::put('/', 'update')->name('update');
-        Route::get('/driver-terms', 'driverTerms')->name('driver-terms');
         Route::get('/tenant-terms', 'tenantTerms')->name('tenant-terms');
         Route::get('/client-terms', 'clientTerms')->name('client-terms');
     });

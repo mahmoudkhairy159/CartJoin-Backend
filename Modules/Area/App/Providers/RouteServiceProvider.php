@@ -28,7 +28,6 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapApiRoutes();
         $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
-        $this->mapDriverApiRoutes();
         $this->mapTenantApiRoutes();
     }
 
@@ -62,13 +61,6 @@ class RouteServiceProvider extends ServiceProvider
             ->group(module_path($this->name, '/routes/admin-api.php'));
     }
 
-    protected function mapDriverApiRoutes(): void
-    {
-        Route::prefix('api/driver')
-            ->middleware('api')
-            ->namespace($this->moduleNamespace . '\Driver')
-            ->group(module_path($this->name, '/routes/driver-api.php'));
-    }
     protected function mapTenantApiRoutes(): void
     {
         Route::prefix('api/tenant')

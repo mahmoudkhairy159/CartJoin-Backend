@@ -153,9 +153,5 @@ class Admin extends Authenticatable implements JWTSubject
         return $this->hasMany(AdminFcmToken::class, 'admin_id');
     }
 
-    public function supervisedContracts()
-    {
-        return $this->belongsToMany(\Modules\Tenant\App\Models\TenantContract::class, 'tenant_contract_supervisors', 'admin_id', 'tenant_contract_id')
-            ->withTimestamps();
-    }
+
 }

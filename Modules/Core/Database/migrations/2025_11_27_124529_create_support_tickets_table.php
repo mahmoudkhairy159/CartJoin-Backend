@@ -16,7 +16,7 @@ return new class extends Migration
             $table->text('description');
             $table->string('image')->nullable();
             $table->string('status')->default('submitted');
-            $table->string('created_by_type')->nullable(); // 'App\Models\User' or 'Modules\Driver\App\Models\Driver'
+            $table->string('created_by_type')->nullable(); // User/Admin/TenantAdmin class name
             $table->unsignedBigInteger('created_by_id')->nullable();
             $table->text('response')->nullable();
             $table->foreignId('reviewed_by')->nullable()->constrained('admins')->nullOnDelete();
