@@ -84,7 +84,7 @@ return new class extends Migration
             }
         });
 
-        DB::table('o_t_ps')->whereNull('purpose')->update(['purpose' => 'legacy']);
+        DB::table('o_t_ps')->whereNull('purpose')->update(['purpose' => 'existing']);
 
         Schema::table('o_t_ps', function (Blueprint $table) {
             $table->index(['user_id', 'purpose', 'target_phone', 'expires_at'], 'user_otps_lookup_idx');

@@ -2,75 +2,11 @@
 
 return [
 
-    'tenant_contract' => [
-        'validation' => [
-            'required' => 'The tenant contract is required.',
-            'not_found_for_tenant' => 'The selected tenant contract was not found for this tenant.',
-            'inactive' => 'The selected tenant contract is inactive.',
-            'route_limit_reached' => 'The tenant contract route limit has been reached.',
-            'vehicle_not_allowed' => 'The selected vehicle is not allowed by the tenant contract.',
-            'vehicle_year_out_of_range' => 'The selected vehicle year range is outside the range allowed by the tenant contract.',
-            'branch_not_allowed' => 'The selected branch is not allowed by the tenant contract.',
-            'dynamic_not_allowed' => 'Dynamic requests are not allowed for this tenant contract.',
-            'dynamic_quota_reached' => 'The dynamic request quota has been reached for this tenant contract.',
-            'dynamic_cancel_not_allowed' => 'Dynamic request cancellation is not allowed by this tenant contract.',
-            'cancellation_window_passed' => 'The cancellation window has passed for this tenant contract.',
-            'special_not_allowed' => 'Special requests are not allowed for this tenant contract.',
-            'special_quota_reached' => 'The special request quota has been reached for this tenant contract.',
-            'special_cancel_not_allowed' => 'Special request cancellation is not allowed by this tenant contract.',
-            'additional_request_not_found' => 'No additional request configuration was found for the selected pickup coordinates.',
-            'vehicle_not_allowed_for_additional_request' => 'The selected vehicle is not allowed for the matched additional request.',
-            'contract_not_found' => 'The selected tenant contract was not found.',
-            'inactive_contract' => 'The selected tenant contract was inactive in that date.',
 
-            'route_limit_exceeded' => 'The tenant contract route limit has been exceeded.',
-            'dynamic_requests_not_allowed' => 'Dynamic requests are not allowed for this tenant contract.',
-            'dynamic_requests_limit_exceeded' => 'The dynamic requests limit has been reached for this tenant contract.',
-            'additional_requests_not_allowed' => 'Additional requests are not allowed for this tenant contract.',
-            'additional_requests_limit_exceeded' => 'The additional requests limit has been reached for this tenant contract.',
-            'additional_cancellation_not_allowed' => 'Cancellation of additional (special) requests is not allowed by this tenant contract.',
-            'dynamic_cancellation_not_allowed' => 'Cancellation of dynamic requests is not allowed by this tenant contract.',
-            'dynamic_cancellation_window_exceeded' => 'The cancellation window for this dynamic request has passed.',
-            'cancellation_window_exceeded' => 'Cancellation is not allowed because the cancellation window has passed.',
-        ],
-    ],
 
-    'tenant-contracts' => [
-        'tenant-contracts' => 'Tenant Contracts',
-        'show' => 'Show Tenant Contract',
-        'create' => 'Create Tenant Contract',
-        'update' => 'Update Tenant Contract',
-        'delete' => 'Delete Tenant Contract',
-        'not-found' => 'Tenant contract not found.',
-        'created-successfully' => 'Tenant contract created successfully.',
-        'updated-successfully' => 'Tenant contract updated successfully.',
-        'deleted-successfully' => 'Tenant contract deleted successfully.',
-        'created-failed' => 'Failed to create tenant contract.',
-        'updated-failed' => 'Failed to update tenant contract.',
-        'deleted-failed' => 'Failed to delete tenant contract.',
-        'validation' => [
-            'tenant_required' => 'Please select an existing tenant or provide new tenant data.',
-            'tenant_exclusive' => 'Cannot provide both an existing tenant and new tenant data simultaneously.',
-            'supervisor_exclusive' => 'Cannot provide both an existing supervisor and new supervisor data simultaneously.',
-            'branches_not_belong' => 'One or more selected branches do not belong to the selected tenant.',
-            'supervisor_not_belong' => 'The selected supervisor does not belong to the selected tenant.',
-            'end_date_invalid' => 'The end date must be after or equal to the start date.',
-            'contract_required' => 'The contract ID is required.',
-            'contract_not_found' => 'The selected contract was not found.',
-        ],
-    ],
 
-    // admin localization
-    'contract' => [
-        'tenant-contract' => 'Tenant Contract',
-        'show' => 'Show Tenant Contract',
-        'update' => 'Update Tenant Contract',
-        'created-successfully' => 'Tenant Contract created successfully',
-        'updated-successfully' => 'Tenant Contract updated successfully',
-        'created-failed' => 'Failed to create tenant contract',
-        'updated-failed' => 'Failed to update tenant contract',
-        'not-found' => 'Tenant contract not found.',
-    ],
+
+
     'admin' => [
         'tenants' => [
             'tenants' => 'Tenants',
@@ -97,13 +33,7 @@ return [
             'owners' => [
                 'show' => 'Show Owners',
             ],
-            'validation' => [
-                'invalid_route_type' => 'Invalid route type. Route type must be 1 (Fixed Route) or 2 (Fixed Destination).',
-                'contract_required' => 'The contract ID is required.',
-                'contract_not_found' => 'The selected contract was not found or does not belong to this tenant.',
-                'invalid_contract_vehicle_type_section' => 'Invalid contract vehicle type section.',
-                'invalid_type' => 'The type must be 1 (Route), 2 (Dynamic), or 3 (Special).',
-            ],
+
         ],
 
         'import' => [
@@ -173,14 +103,6 @@ return [
             'deleted-failed' => 'Failed to delete tenant role',
         ],
 
-        'tenant-contracts' => [
-            'tenant-contracts' => 'Tenant Contracts',
-            'index' => 'List Tenant Contracts',
-            'show' => 'Show Tenant Contract',
-            'create' => 'Create Tenant Contract',
-            'update' => 'Update Tenant Contract',
-            'destroy' => 'Delete Tenant Contract',
-        ],
 
         'tenant_admins' => [
             'tenant_admins' => 'Tenant Admins',
@@ -243,11 +165,7 @@ return [
             'tenant-roles' => 'Tenant Employees Roles',
             'show' => 'View Roles',
         ],
-        'tenant-contracts' => [
-            'tenant-contracts' => 'Tenant Contracts',
-            'index' => 'List Tenant Contracts',
-            'show' => 'Show Tenant Contract',
-        ],
+
         'tenant_admins' => [
             'tenant_admins' => 'Tenant Employees',
             'show' => 'View Employees',

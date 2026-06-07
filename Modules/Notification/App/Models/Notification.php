@@ -66,7 +66,7 @@ class Notification extends Model
      */
     public $translationModel = NotificationTranslation::class;
 
-    // The user can be a driver, admin, rider, or tenant user.
+    // The user can be a customer, admin, or tenant admin.
     protected $fillable = [
         'topic_id',
         'user_id',

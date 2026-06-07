@@ -10,7 +10,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Validation\ValidationException;
 use Modules\Admin\App\Models\Admin;
-use Modules\Driver\App\Models\Driver;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Enums\NotificationType;
@@ -65,10 +64,6 @@ class NotificationController extends Controller
             // Dynamically eager load extra relations based on user_type if filter is present
             if (isset($filters['user_type'])) {
                 switch ($filters['user_type']) {
-                    case Driver::class:
-                        $with[] = 'user.vehicle';
-                        $with[] = 'users.user.vehicle';
-                        break;
                     case User::class:
                         $with[] = 'user.tenant';
                         $with[] = 'users.user.tenant';
@@ -79,8 +74,7 @@ class NotificationController extends Controller
                         break;
                 }
             }
-            // Note: We don't load all nested relations when user_type is not specified
-            // to avoid errors when trying to load tenant on Driver or vehicle on User
+            // Note: We don't load all nested relations when user_type is not specified.
             $selected = [];
             $withCount = ['users'];
             $filters['channel'] = 'database';
@@ -332,7 +326,6 @@ class NotificationController extends Controller
             $userTypeMap = [
                 'user' => \Modules\User\App\Models\User::class,
                 'tenant_admin' => \Modules\Tenant\App\Models\TenantAdmin::class,
-                'driver' => \Modules\Driver\App\Models\Driver::class,
                 'admin' => \Modules\Admin\App\Models\Admin::class,
             ];
 
@@ -365,23 +358,13 @@ class NotificationController extends Controller
 
             try {
                 $notificationService->sendSystemNotification(
-                    type: NotificationType::TRIP_ASSIGNED,
+                    type: NotificationType::SYSTEM_ANNOUNCEMENT,
                     user: $user,
                     replacements: [
-                        'TripCode' => 'TRIP-12345',
-                        'TripTime' => now()->toDateTimeString(),
+                        'time' => now()->toDateTimeString(),
                     ],
                     channels: ['database', 'fcm']
                 );
-                // $notificationService->sendToTripRiders(
-                //     1,
-                //     $validated['title'],
-                //     $validated['message'],
-                //     $validated['channels'],
-                //     array_merge($validated['data'] ?? [], [
-                //         'type' => $validated['type'] ?? 'test',
-                //     ])
-                // );
                 // $notificationService->sendToUsers(
                 //     [8, 11],
                 //     $validated['title'],

@@ -13,6 +13,6 @@ class TenantObserver
      */
     public function created(Tenant $tenant): void
     {
-        // Contracts are now created separately via the TenantContract CRUD endpoints.
+
     }
 }

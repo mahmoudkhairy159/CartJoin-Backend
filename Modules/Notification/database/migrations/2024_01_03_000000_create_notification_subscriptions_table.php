@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('notification_subscriptions', function (Blueprint $table) {
             $table->id();
             $table->foreignId('topic_id')->constrained('notification_topics')->cascadeOnDelete();
-            $table->nullableMorphs('subscriber'); // subscriber_id, subscriber_type (User, Driver, Admin, etc.)
+            $table->nullableMorphs('subscriber'); // subscriber_id, subscriber_type (User, TenantAdmin, Admin, etc.)
             $table->json('channels')->nullable(); // Preferred channels for this subscription ['database', 'email', 'fcm']
             $table->boolean('is_active')->default(true)->index();
             $table->timestamp('subscribed_at')->useCurrent();
@@ -35,4 +35,3 @@ return new class extends Migration
         Schema::dropIfExists('notification_subscriptions');
     }
 };
-

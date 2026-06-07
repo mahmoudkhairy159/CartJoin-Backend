@@ -15,7 +15,7 @@ use Illuminate\Support\Facades\Route;
 
 
 Route::get('/', function () {
-    return "al-ouf BackEnd APIs";
+    return 'Laravel Multitenancy E-Commerce APIs';
 });
 // Simple login route for web authentication redirects
 Route::get('/login', function () {
@@ -26,7 +26,6 @@ Route::get('/login', function () {
         'api_endpoints' => [
             'admin_login' => '/api/admin/login',
             'user_login' => '/api/user/login',
-            'driver_login' => '/api/driver/login'
-        ]
+        ],
     ], 401);
 })->name('login');

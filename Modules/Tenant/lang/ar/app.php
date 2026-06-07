@@ -2,73 +2,8 @@
 
 return [
 
-    'tenant_contract' => [
-        'validation' => [
-            'required' => 'عقد المستأجر مطلوب.',
-            'not_found_for_tenant' => 'عقد المستأجر المحدد غير موجود لهذا المستأجر.',
-            'inactive' => 'عقد المستأجر المحدد غير نشط.',
-            'route_limit_reached' => 'تم الوصول إلى الحد الأقصى لعدد المسارات في عقد المستأجر.',
-            'vehicle_not_allowed' => 'المركبة المحددة غير مسموح بها وفقًا لعقد المستأجر.',
-            'vehicle_year_out_of_range' => 'نطاق سنة المركبة المحددة خارج النطاق المسموح به في عقد المستأجر.',
-            'branch_not_allowed' => 'الفرع المحدد غير مسموح به وفقًا لعقد المستأجر.',
-            'dynamic_not_allowed' => 'الطلبات الديناميكية غير مسموح بها لهذا العقد.',
-            'dynamic_quota_reached' => 'تم الوصول إلى الحصة القصوى للطلبات الديناميكية لهذا العقد.',
-            'dynamic_cancel_not_allowed' => 'إلغاء الطلبات الديناميكية غير مسموح به وفقًا لهذا العقد.',
-            'cancellation_window_passed' => 'انتهت المهلة المسموح بها للإلغاء وفقًا لهذا العقد.',
-            'special_not_allowed' => 'الطلبات الخاصة غير مسموح بها لهذا العقد.',
-            'special_quota_reached' => 'تم الوصول إلى الحصة القصوى للطلبات الخاصة لهذا العقد.',
-            'special_cancel_not_allowed' => 'إلغاء الطلبات الخاصة غير مسموح به وفقًا لهذا العقد.',
-            'additional_request_not_found' => 'لم يتم العثور على إعداد طلب إضافي مطابق لإحداثيات موقع الالتقاط المحددة.',
-            'vehicle_not_allowed_for_additional_request' => 'المركبة المحددة غير مسموح بها للطلب الإضافي المطابق.',
-            'contract_not_found' => 'عقد المستأجر المحدد غير موجود.',
-            'inactive_contract' => 'عقد المستأجر المحدد غير نشط في تاريخ الطلب.',
-            'route_limit_exceeded' => 'تم تجاوز الحد الأقصى للمسارات في عقد المستأجر.',
-            'dynamic_requests_not_allowed' => 'الطلبات الديناميكية غير مسموح بها لهذا العقد.',
-            'dynamic_requests_limit_exceeded' => 'تم الوصول إلى الحد الأقصى للطلبات الديناميكية لهذا العقد.',
-            'additional_requests_not_allowed' => 'الطلبات الإضافية غير مسموح بها لهذا العقد.',
-            'additional_requests_limit_exceeded' => 'تم الوصول إلى الحد الأقصى للطلبات الإضافية لهذا العقد.',
-            'additional_cancellation_not_allowed' => 'إلغاء الطلبات الإضافية (الخاصة) غير مسموح به وفقًا لهذا العقد.',
-            'dynamic_cancellation_not_allowed' => 'إلغاء الطلبات الديناميكية غير مسموح به وفقًا لهذا العقد.',
-            'dynamic_cancellation_window_exceeded' => 'انتهت نافذة الإلغاء لهذا الطلب الديناميكي.',
-            'cancellation_window_exceeded' => 'الإلغاء غير مسموح به لأن نافذة الإلغاء قد انتهت.',
-        ],
-    ],
 
-    'tenant-contracts' => [
-        'tenant-contracts' => 'عقود المستأجرين',
-        'show' => 'عرض عقد المستأجر',
-        'create' => 'إنشاء عقد مستأجر',
-        'update' => 'تحديث عقد مستأجر',
-        'delete' => 'حذف عقد مستأجر',
-        'not-found' => 'لم يتم العثور على عقد المستأجر.',
-        'created-successfully' => 'تم إنشاء عقد المستأجر بنجاح.',
-        'updated-successfully' => 'تم تحديث عقد المستأجر بنجاح.',
-        'deleted-successfully' => 'تم حذف عقد المستأجر بنجاح.',
-        'created-failed' => 'فشل في إنشاء عقد المستأجر.',
-        'updated-failed' => 'فشل في تحديث عقد المستأجر.',
-        'deleted-failed' => 'فشل في حذف عقد المستأجر.',
-        'validation' => [
-            'tenant_required' => 'يرجى اختيار مستأجر موجود أو توفير بيانات مستأجر جديد.',
-            'tenant_exclusive' => 'لا يمكن توفير مستأجر موجود وبيانات مستأجر جديد في نفس الوقت.',
-            'supervisor_exclusive' => 'لا يمكن توفير مشرف موجود وبيانات مشرف جديد في نفس الوقت.',
-            'branches_not_belong' => 'واحد أو أكثر من الفروع المحددة لا ينتمي إلى المستأجر المحدد.',
-            'supervisor_not_belong' => 'المشرف المحدد لا ينتمي إلى المستأجر المحدد.',
-            'end_date_invalid' => 'يجب أن يكون تاريخ الانتهاء بعد أو مساوٍ لتاريخ البدء.',
-            'contract_required' => 'معرف العقد مطلوب.',
-            'contract_not_found' => 'العقد المحدد غير موجود.',
-        ],
-    ],
 
-    'contract' => [
-        'tenant-contract' => 'عقد المستأجر',
-        'show' => 'عرض عقد المستأجر',
-        'update' => 'تحديث عقد المستأجر',
-        'created-successfully' => 'تم إنشاء عقد المستأجر بنجاح',
-        'updated-successfully' => 'تم تحديث عقد المستأجر بنجاح',
-        'created-failed' => 'فشل في إنشاء عقد المستأجر',
-        'updated-failed' => 'فشل في تحديث عقد المستأجر',
-        'not-found' => 'لم يتم العثور على عقد المستأجر.',
-    ],
     'admin' => [
         'tenants' => [
             'tenants' => 'المستأجرون',
@@ -95,13 +30,7 @@ return [
             'owners' => [
                 'show' => 'عرض الملاك',
             ],
-            'validation' => [
-                'invalid_route_type' => 'نوع المسار غير صحيح. يجب أن يكون نوع المسار 1 (مسار ثابت) أو 2 (وجهة ثابتة).',
-                'contract_required' => 'معرف العقد مطلوب.',
-                'contract_not_found' => 'العقد المحدد غير موجود أو لا ينتمي إلى هذا المستأجر.',
-                'invalid_contract_vehicle_type_section' => 'قسم نوع مركبة العقد غير صالح.',
-                'invalid_type' => 'يجب أن يكون النوع 1 (مسار) أو 2 (ديناميكي) أو 3 (خاص).',
-            ],
+
         ],
         'import' => [
             'file' => 'ملف الاستيراد',
@@ -169,14 +98,6 @@ return [
             'deleted-failed' => 'فشل في حذف دور المستأجر',
         ],
 
-        'tenant-contracts' => [
-            'tenant-contracts' => 'عقود المستأجرين',
-            'index' => 'قائمة عقود المستأجرين',
-            'show' => 'عرض عقد المستأجر',
-            'create' => 'إنشاء عقد مستأجر',
-            'update' => 'تحديث عقد مستأجر',
-            'destroy' => 'حذف عقد مستأجر',
-        ],
 
         'tenant_admins' => [
             'tenant_admins' => 'مدراء المستأجرين',
@@ -238,11 +159,7 @@ return [
             'tenant-roles' => 'أدوار موظفي المستأجر',
             'show' => 'عرض الأدوار',
         ],
-        'tenant-contracts' => [
-            'tenant-contracts' => 'عقود المستأجرين',
-            'index' => 'قائمة عقود المستأجرين',
-            'show' => 'عرض عقد المستأجر',
-        ],
+
         'tenant_admins' => [
             'tenant_admins' => 'موظفو المستأجر',
             'show' => 'عرض الموظفين',

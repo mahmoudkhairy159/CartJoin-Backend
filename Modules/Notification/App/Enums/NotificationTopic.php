@@ -5,8 +5,6 @@ namespace Modules\Notification\App\Enums;
 enum NotificationTopic: string
 {
     // Topic types
-    case TRIP = 'trip';
-    case COMPANY = 'company';
     case TENANT = 'tenant';
     case ROLE = 'role';
     case USER_TYPE = 'user_type';
@@ -14,19 +12,11 @@ enum NotificationTopic: string
     case ALL_USERS = 'all_users';
     
     /**
-     * Build topic key for trip
-     */
-    public static function trip(int $tripId): string
-    {
-        return self::TRIP->value . ":{$tripId}";
-    }
-    
-    /**
-     * Build topic key for company/tenant
+     * Build topic key for tenant
      */
     public static function company(int $tenantId): string
     {
-        return self::COMPANY->value . ":{$tenantId}";
+        return self::TENANT->value . ":{$tenantId}";
     }
     
     /**
@@ -57,4 +47,3 @@ enum NotificationTopic: string
         ];
     }
 }
-

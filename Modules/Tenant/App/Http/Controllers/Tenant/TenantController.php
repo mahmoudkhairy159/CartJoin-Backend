@@ -8,14 +8,10 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
-use Modules\Tenant\App\Http\Requests\Tenant\Tenant\GetVehicleModelsByRouteTypeRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantOwner\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
-use Modules\Tenant\App\Models\TenantContract;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
-use Modules\Vehicle\App\Models\VehicleModel;
-use Modules\Vehicle\App\resources\Tenant\VehicleModel\VehicleModelResource;
 
 class TenantController extends Controller
 {
@@ -164,66 +160,7 @@ class TenantController extends Controller
         }
     }
 
-    /**
-     * Get vehicle models for a tenant based on contract and route type
-     *
-     * @param  GetVehicleModelsByRouteTypeRequest  $request  The validated request data
-     * @param  string  $tenantId  The ID of the tenant
-     * @return \Illuminate\Http\JsonResponse Returns collection of vehicle models
-     *
-     * @throws Exception When something goes wrong retrieving the vehicle models
-     */
-    public function getVehicleModelsByRouteType(GetVehicleModelsByRouteTypeRequest $request)
-    {
-        try {
-            $validated = $request->validated();
-            $contractId = (int) $validated['contract_id'];
-            $ignoreContractVehicleRules = (int) $validated['ignore_contract_vehicle_rules'] === 1;
-
-            if ($ignoreContractVehicleRules) {
-                $filters = request()->except([
-                    'contract_id',
-                    'route_type',
-                    'ignore_contract_vehicle_rules',
-                ]);
-
-                $vehicleModels = VehicleModel::query()
-                    ->filter($filters)
-                    ->with(['brand', 'country', 'images'])
-                    ->orderBy('order')
-                    ->get();
-
-                return $this->successResponse(VehicleModelResource::collection($vehicleModels));
-            }
-
-            // contract_id ownership is already validated by the Form Request
-            $contract = TenantContract::with('transportationContractVehicleTypes')
-                ->findOrFail($contractId);
-
-            $vehicleModelIds = $contract->transportationContractVehicleTypes
-                ->pluck('vehicle_model_id')
-                ->toArray();
-
-            if (empty($vehicleModelIds)) {
-                return $this->successResponse(VehicleModelResource::collection(collect([])));
-            }
-
-            $vehicleModels = VehicleModel::whereIn('id', $vehicleModelIds)
-                ->with(['brand', 'country', 'images'])
-                ->orderBy('order')
-                ->get();
-
-            return $this->successResponse(VehicleModelResource::collection($vehicleModels));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function tenantRelationships(): array
+       private function tenantRelationships(): array
     {
         return [
             'owners',

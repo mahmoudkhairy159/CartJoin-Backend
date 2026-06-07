@@ -22,18 +22,11 @@ interface UserServiceInterface
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
     /**
-     * Get all active drivers with filtering and pagination
+     * Get all active users with filtering and pagination.
      *
      * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
      */
     public function getAllActiveUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'asc', $perPage = 15, array $withCount = []);
-
-    /**
-     * Get user route shifts with filtering and pagination
-     *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
-     */
-    public function getUserRoutShifts(int $userId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
     /**
      * Find user by ID
@@ -180,7 +173,7 @@ interface UserServiceInterface
     public function delete(int $id);
 
     /**
-     * Attempt admin login
+     * Attempt user login.
      *
      * @throws \Exception
      */
@@ -224,50 +217,6 @@ interface UserServiceInterface
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
     public function validateImportUsers(\Illuminate\Http\UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
-
-    /**
-     * Assign an existing user as parent to a child user
-     */
-    public function assignParent(int $childId, int $parentId): array;
-
-    /**
-     * Create a new parent user and assign to child
-     */
-    public function createAndAssignParent(array $parentData, int $childId): array;
-
-    /**
-     * Assign an existing user as child to a parent user
-     */
-    public function assignChild(int $parentId, int $childId): array;
-
-    /**
-     * Create a new child user and assign to parent
-     */
-    public function createAndAssignChild(array $childData, int $parentId): array;
-
-    /**
-     * Remove parent-child relationship
-     */
-    public function removeParent(int $childId, int $parentId): array;
-
-    /**
-     * Remove child-parent relationship
-     */
-    public function removeChild(int $parentId, int $childId): array;
-
-    /**
-     * Get user's parents
-     *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
-     */
-    public function getUserParents(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
-
-    /**
-     * Get user's children
-     *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
-     */
-    public function getUserChildren(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
     /**
      * Restore user account

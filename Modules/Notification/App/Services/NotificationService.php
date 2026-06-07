@@ -9,7 +9,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
-use Modules\Driver\App\Models\Driver;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Enums\NotificationTarget;
@@ -26,8 +25,6 @@ use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
 use Modules\Tenant\App\Models\TenantAdmin;
-use Modules\Trip\App\Models\Trip;
-use Modules\Trip\App\Models\TripPassenger;
 use Modules\User\App\Models\User;
 
 class NotificationService implements NotificationServiceInterface
@@ -413,7 +410,7 @@ class NotificationService implements NotificationServiceInterface
     }
 
     /**
-     * Send to all users in a tenant/company
+     * Send to all users in a tenant.
      */
     public function sendToTenant(int $tenantId, string $title, string $message, array $channels = ['database'], array $data = [], ?string $target = null): void
     {
@@ -427,62 +424,7 @@ class NotificationService implements NotificationServiceInterface
             });
     }
 
-    /**
-     * Send to all riders/passengers of a trip.
-     * Uses one main notification, recipients_count, and system_notification_users pivot.
-     */
-    public function sendToTripRiders(int $tripId, string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void
-    {
-        $passengers = TripPassenger::where('trip_id', $tripId)
-            ->with('user')
-            ->get();
 
-        $users = $passengers
-            ->pluck('user')
-            ->filter()
-            ->values()
-            ->all();
-
-        if (empty($users)) {
-            return;
-        }
-
-        $this->sendToUsers($users, $title, $message, $channels, array_merge($data, [
-            'trip_id' => $tripId,
-        ]), NotificationTarget::SPECIFIC_RIDERS->value, true);
-    }
-
-    /**
-     * Send to the driver of a trip.
-     * Uses one main notification, recipients_count = 1, and system_notification_users pivot.
-     */
-    public function sendToTripDrivers(int $tripId, string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void
-    {
-        try {
-            $trip = Trip::with('drivers')->find($tripId);
-
-            if (! $trip) {
-                Log::error('Trip not found for sendToTripDrivers', ['trip_id' => $tripId]);
-
-                return;
-            }
-
-            $drivers = $trip->notificationDrivers()->all();
-            if (empty($drivers)) {
-                Log::error('No drivers found for trip', ['trip_id' => $tripId]);
-
-                return;
-            }
-
-            $this->sendToUsers($drivers, $title, $message, $channels, array_merge($data, [
-                'trip_id' => $tripId,
-            ]), NotificationTarget::SPECIFIC_DRIVERS->value, true);
-        } catch (\Exception $e) {
-            Log::error('Failed to send to trip drivers', ['trip_id' => $tripId, 'error' => $e->getMessage()]);
-
-            return;
-        }
-    }
 
     /**
      * Send to users by user type
@@ -521,8 +463,7 @@ class NotificationService implements NotificationServiceInterface
         } else {
             // System topic - use dynamic resolution
             match ($topicType) {
-                NotificationTopic::TRIP->value => $users = $this->getTripSubscribers((int) $identifier),
-                NotificationTopic::COMPANY->value, NotificationTopic::TENANT->value => $users = $this->getTenantSubscribers((int) $identifier),
+                NotificationTopic::TENANT->value => $users = $this->getTenantSubscribers((int) $identifier),
                 NotificationTopic::ROLE->value => $users = $this->getRoleSubscribers($identifier),
                 NotificationTopic::USER_TYPE->value => $users = $this->getUserTypeSubscribers((int) $identifier),
                 NotificationTopic::ALL_USERS->value, NotificationTopic::SYSTEM->value => $users = $this->getAllSystemUsers(),
@@ -605,38 +546,9 @@ class NotificationService implements NotificationServiceInterface
         });
     }
 
-    /**
-     * Get subscribers for a trip (passengers + driver)
-     */
-    protected function getTripSubscribers(int $tripId): Collection
-    {
-        $tripPassengerClass = TripPassenger::class;
-        $tripClass = Trip::class;
-        $userClass = config('notification.user_model', User::class);
-
-        $users = collect();
-
-        // Get trip passengers
-        $passengers = $tripPassengerClass::where('trip_id', $tripId)
-            ->with('user')
-            ->get()
-            ->pluck('user')
-            ->filter();
-
-        $users = $users->merge($passengers);
-
-        // Get trip drivers (all related drivers)
-        $trip = $tripClass::with('drivers')->find($tripId);
-        if ($trip) {
-            $drivers = $trip->notificationDrivers();
-            $users = $users->merge($drivers);
-        }
-
-        return $users->unique('id');
-    }
 
     /**
-     * Get subscribers for a tenant/company
+     * Get subscribers for a tenant.
      */
     protected function getTenantSubscribers(int $tenantId): Collection
     {
@@ -707,20 +619,10 @@ class NotificationService implements NotificationServiceInterface
     protected function getSystemNotificationTitle(NotificationType $type, array $replacements = []): string
     {
         $titles = [
-            NotificationType::TRIP_CREATED->value => 'New Trip Created',
-            NotificationType::TRIP_UPDATED->value => 'Trip Updated',
-            NotificationType::TRIP_CANCELLED->value => 'Trip Cancelled',
-            NotificationType::TRIP_COMPLETED->value => 'Trip Completed',
-            NotificationType::TRIP_ASSIGNED->value => 'Trip Assigned',
-            NotificationType::DRIVER_ASSIGNED->value => 'Driver Assigned',
-            NotificationType::DRIVER_UNASSIGNED->value => 'Driver Unassigned',
-            NotificationType::VEHICLE_ASSIGNED->value => 'Vehicle Assigned',
-            NotificationType::VEHICLE_MAINTENANCE_DUE->value => 'Vehicle Maintenance Due',
-            NotificationType::VEHICLE_MAINTENANCE_COMPLETED->value => 'Vehicle Maintenance Completed',
-            NotificationType::USER_CREATED->value => 'User Created',
-            NotificationType::USER_UPDATED->value => 'User Updated',
-            NotificationType::USER_ACTIVATED->value => 'User Activated',
-            NotificationType::USER_DEACTIVATED->value => 'User Deactivated',
+            NotificationType::CUSTOMER_CREATED->value => 'Customer Created',
+            NotificationType::CUSTOMER_UPDATED->value => 'Customer Updated',
+            NotificationType::CUSTOMER_ACTIVATED->value => 'Customer Activated',
+            NotificationType::CUSTOMER_DEACTIVATED->value => 'Customer Deactivated',
             NotificationType::TENANT_CREATED->value => 'Tenant Created',
             NotificationType::TENANT_UPDATED->value => 'Tenant Updated',
             NotificationType::PAYMENT_RECEIVED->value => 'Payment Received',
@@ -738,20 +640,10 @@ class NotificationService implements NotificationServiceInterface
     protected function getSystemNotificationMessage(NotificationType $type, array $replacements = []): string
     {
         $messages = [
-            NotificationType::TRIP_CREATED->value => 'A new trip has been created.',
-            NotificationType::TRIP_UPDATED->value => 'Trip details have been updated.',
-            NotificationType::TRIP_CANCELLED->value => 'Trip has been cancelled.',
-            NotificationType::TRIP_COMPLETED->value => 'Trip has been completed.',
-            NotificationType::TRIP_ASSIGNED->value => 'You have been assigned to a trip.',
-            NotificationType::DRIVER_ASSIGNED->value => 'A driver has been assigned.',
-            NotificationType::DRIVER_UNASSIGNED->value => 'A driver has been unassigned.',
-            NotificationType::VEHICLE_ASSIGNED->value => 'A vehicle has been assigned.',
-            NotificationType::VEHICLE_MAINTENANCE_DUE->value => 'Vehicle maintenance is due.',
-            NotificationType::VEHICLE_MAINTENANCE_COMPLETED->value => 'Vehicle maintenance has been completed.',
-            NotificationType::USER_CREATED->value => 'A new user has been created.',
-            NotificationType::USER_UPDATED->value => 'User details have been updated.',
-            NotificationType::USER_ACTIVATED->value => 'User account has been activated.',
-            NotificationType::USER_DEACTIVATED->value => 'User account has been deactivated.',
+            NotificationType::CUSTOMER_CREATED->value => 'A new customer has been created.',
+            NotificationType::CUSTOMER_UPDATED->value => 'Customer details have been updated.',
+            NotificationType::CUSTOMER_ACTIVATED->value => 'Customer account has been activated.',
+            NotificationType::CUSTOMER_DEACTIVATED->value => 'Customer account has been deactivated.',
             NotificationType::TENANT_CREATED->value => 'A new tenant has been created.',
             NotificationType::TENANT_UPDATED->value => 'Tenant details have been updated.',
             NotificationType::PAYMENT_RECEIVED->value => 'Payment has been received.',
@@ -832,7 +724,7 @@ class NotificationService implements NotificationServiceInterface
     }
 
     /**
-     * Get all FCM tokens for a user (supports User, Admin, Driver, TenantAdmin, Rider)
+     * Get all FCM tokens for a user (supports User, Admin, and TenantAdmin)
      *
      * @return array Array of FCM tokens
      */
@@ -895,7 +787,6 @@ class NotificationService implements NotificationServiceInterface
         // Map user classes to their respective FCM token tables
         $tableMap = [
             User::class => 'fcm_tokens',
-            Driver::class => 'driver_fcm_tokens',
             Admin::class => 'admin_fcm_tokens',
             TenantAdmin::class => 'tenant_admin_fcm_tokens',
         ];
@@ -911,9 +802,6 @@ class NotificationService implements NotificationServiceInterface
                 switch ($tableName) {
                     case 'fcm_tokens':
                         $foreignKey = 'user_id';
-                        break;
-                    case 'driver_fcm_tokens':
-                        $foreignKey = 'driver_id';
                         break;
                     case 'admin_fcm_tokens':
                         $foreignKey = 'admin_id';
@@ -1124,24 +1012,20 @@ class NotificationService implements NotificationServiceInterface
         if ($userIds === null || empty($userIds)) {
             // All users of this type
             if ($userType == User::class) {
-                return NotificationTarget::ALL_RIDERS->value;
-            } elseif ($userType == Driver::class) {
-                return NotificationTarget::ALL_DRIVERS->value;
+                return (string) NotificationTarget::ALL_CUSTOMERS->value;
             } elseif ($userType == TenantAdmin::class) {
-                return NotificationTarget::ALL_TENANT_ADMINS->value;
+                return (string) NotificationTarget::ALL_TENANT_ADMINS->value;
             } elseif ($userType == Admin::class) {
-                return NotificationTarget::ALL_ADMINS->value;
+                return (string) NotificationTarget::ALL_ADMINS->value;
             }
         } else {
             // Specific users
             if ($userType == User::class) {
-                return NotificationTarget::SPECIFIC_RIDERS->value;
-            } elseif ($userType == Driver::class) {
-                return NotificationTarget::SPECIFIC_DRIVERS->value;
+                return (string) NotificationTarget::SPECIFIC_CUSTOMERS->value;
             } elseif ($userType == TenantAdmin::class) {
-                return NotificationTarget::SPECIFIC_TENANT_ADMINS->value;
+                return (string) NotificationTarget::SPECIFIC_TENANT_ADMINS->value;
             } elseif ($userType == Admin::class) {
-                return NotificationTarget::SPECIFIC_ADMINS->value;
+                return (string) NotificationTarget::SPECIFIC_ADMINS->value;
             }
         }
 

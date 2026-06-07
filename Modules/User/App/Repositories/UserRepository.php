@@ -18,31 +18,6 @@ class UserRepository extends BaseRepository
         return User::class;
     }
 
-    public function getUserRoutShifts(int $userId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
-    {
-        $query = $this->model->findOrFail($userId)->routeShifts()->filter($filters);
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
-
-        return $query;
-    }
-
     public function updateUserImage(int $id, $data)
     {
         $updatedItem = $this->model->findOrFail($id);
@@ -223,7 +198,7 @@ class UserRepository extends BaseRepository
     }
 
     /**
-     * Get all drivers with filtering, relationships, and sorting
+     * Get all users with filtering, relationships, and sorting.
      *
      * @return \Illuminate\Database\Eloquent\Builder
      */

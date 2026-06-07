@@ -125,17 +125,12 @@ trait ProcessesUserImportRows
             'phone' => $phoneForValidation,
             'normalized_phone' => $normalizedPhone,
             'tenant_id' => $tenantId,
-            'tenant_contract_id' => $row->get('tenant_contract_id') !== null && $row->get('tenant_contract_id') !== ''
-                ? (int) $row->get('tenant_contract_id')
-                : null,
             'type' => $row->get('type') !== null ? (int) $row->get('type') : null,
             'address' => $this->trimValue($row->get('address')),
             'address_latitude' => $row->get('address_latitude'),
             'address_longitude' => $row->get('address_longitude'),
             'status' => $this->parseBoolean($row->get('status', '1')),
             'blocked' => $this->parseBoolean($row->get('blocked', '0')),
-            'allowed_to_send_special_trip_requests' => $this->parseBoolean($row->get('allowed_to_send_special_trip_requests', '1')),
-            'allowed_to_send_dynamic_trip_requests' => $this->parseBoolean($row->get('allowed_to_send_dynamic_trip_requests', '1')),
             'password' => $this->trimValue($row->get('password')),
             'preferable_language' => $this->trimValue($row->get('preferable_language', 'en')),
         ];
@@ -323,8 +318,6 @@ trait ProcessesUserImportRows
                 'integer',
                 Rule::in(UserTypeEnum::getValues()),
             ],
-            'allowed_to_send_special_trip_requests' => ['required', 'integer', 'in:0,1'],
-            'allowed_to_send_dynamic_trip_requests' => ['required', 'integer', 'in:0,1'],
             'preferable_language' => ['nullable', 'string', 'max:10'],
         ];
 
@@ -341,13 +334,6 @@ trait ProcessesUserImportRows
                 'exists:tenants,id',
             ];
         }
-
-        $tenantIdForContract = $data['tenant_id'] ?? $this->tenantId ?? 0;
-        $rules['tenant_contract_id'] = [
-            'required',
-            'integer',
-            Rule::exists('tenant_contracts', 'id')->where('tenant_id', $tenantIdForContract),
-        ];
 
         $validator = Validator::make($data, $rules);
 

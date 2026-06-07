@@ -304,14 +304,14 @@ class NotificationRepository implements NotificationRepositoryInterface
 
             foreach ($with as $relation) {
                 // For nested relations with polymorphic models, we need to be careful
-                if (str_contains($relation, 'users.user.vehicle') || str_contains($relation, 'users.user.tenant')) {
+                if (str_contains($relation, 'users.user.tenant')) {
                     // Load users.user with nested relations using callback to handle polymorphic
                     if (! $hasUsersUser) {
                         $safeWith[] = 'users.user';
                         $hasUsersUser = true;
                     }
                     // We'll handle nested relations in a callback below
-                } elseif (str_contains($relation, 'user.vehicle') || str_contains($relation, 'user.tenant')) {
+                } elseif (str_contains($relation, 'user.tenant')) {
                     // For single user, load with callback
                     if (! in_array('user', $safeWith)) {
                         $safeWith[] = 'user';
@@ -325,15 +325,10 @@ class NotificationRepository implements NotificationRepositoryInterface
             // Load base relations
             $query->with($safeWith);
 
-            // Load nested relations with callbacks that handle polymorphic relations
-            // Load both vehicle and tenant - Laravel will only load what exists for each model type
+            // Load nested relations with callbacks that handle polymorphic relations.
             if (in_array('users.user', $safeWith) || $hasUsersUser) {
                 $query->with(['users.user' => function ($userQuery) use ($with) {
-                    // Try to load both - Laravel will handle which ones exist
                     $nested = [];
-                    if (in_array('users.user.vehicle', $with)) {
-                        $nested[] = 'vehicle';
-                    }
                     if (in_array('users.user.tenant', $with)) {
                         $nested[] = 'tenant';
                     }
@@ -346,9 +341,6 @@ class NotificationRepository implements NotificationRepositoryInterface
             if (in_array('user', $safeWith)) {
                 $query->with(['user' => function ($userQuery) use ($with) {
                     $nested = [];
-                    if (in_array('user.vehicle', $with)) {
-                        $nested[] = 'vehicle';
-                    }
                     if (in_array('user.tenant', $with)) {
                         $nested[] = 'tenant';
                     }
@@ -407,7 +399,7 @@ class NotificationRepository implements NotificationRepositoryInterface
     }
 
     /**
-     * Normalize the various representations of a user type stored in legacy data.
+     * Normalize the various representations of a user type.
      */
     protected function normalizeUserTypeIdentifiers(?string $userType): array
     {
@@ -434,12 +426,6 @@ class NotificationRepository implements NotificationRepositoryInterface
             $candidates[] = Str::kebab($baseName);
         }
 
-        // Include known guard aliases for convenience (e.g. driver-api => driver)
-        if (str_contains($userType, 'Driver')) {
-            $candidates[] = 'driver';
-            $candidates[] = 'driver-api';
-        }
-
         $candidates = array_filter($candidates, static fn ($value) => $value !== '');
         $candidates[] = null;
 
@@ -447,7 +433,7 @@ class NotificationRepository implements NotificationRepositoryInterface
     }
 
     /**
-     * Apply user type filtering supporting legacy representations.
+     * Apply user type filtering across stored representations.
      */
     protected function applyUserTypeFilter(Builder $query, string $column, array $userTypes): void
     {

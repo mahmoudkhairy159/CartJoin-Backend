@@ -75,19 +75,5 @@ return [
         ],
     ],
 
-    'tenant-contracts' => [
-        'name' => 'tenant::app.tenant.tenant-contracts.tenant-contracts',
-        'sort' => 13,
-        'permissions' => [
-            [
-                'key' => 'tenant-contracts.index',
-                'name' => 'tenant::app.tenant.tenant-contracts.index',
-            ],
-            [
-                'key' => 'tenant-contracts.show',
-                'name' => 'tenant::app.tenant.tenant-contracts.show',
-            ],
-        ],
-    ],
 
 ];

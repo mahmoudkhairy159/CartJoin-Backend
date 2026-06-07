@@ -4,7 +4,6 @@ namespace Modules\Notification\App\resources\Admin\Notification;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Admin\App\Models\Admin;
-use Modules\Driver\App\Models\Driver;
 use Modules\Notification\App\Enums\NotificationTarget;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Enums\NotificationUserType;
@@ -52,11 +51,6 @@ class NotificationResource extends JsonResource
             'target_label' => $this->target ? NotificationTarget::from($this->target)->label() : null,
             'user_type' => $this->userTypeToEnumValue($this->user_type),
 
-            // Trip type (if available in notification data)
-            'trip_type' => $this->when(isset($this->data['trip_type']), function () {
-                return $this->data['trip_type'];
-            }),
-
             // Broadcast information
             'recipients_count' => $this->when($this->is_broadcast, $this->recipients_count ?? 0),
 
@@ -97,30 +91,6 @@ class NotificationResource extends JsonResource
                     'type' => $this->userTypeToSlug(get_class($this->user)),
                 ];
 
-                // If user is Driver, include vehicle data (only if loaded)
-                if ($this->user instanceof Driver) {
-                    $userData['vehicle'] = $this->user->vehicle ? [
-                        'id' => $this->user->vehicle->id,
-                        'brand' => [
-                            'id' => $this->user->vehicle->vehicle_brand_id,
-                            'title' => $this->user->vehicle->vehicleBrand->title ?? '',
-                        ],
-                        'model' => [
-                            'id' => $this->user->vehicle->vehicle_model_id,
-                            'title' => $this->user->vehicle->vehicleModel->title ?? '',
-                        ],
-                        'type' => [
-                            'id' => $this->user->vehicle->vehicle_model_type_id,
-                            'title' => $this->user->vehicle->vehicleModelType->title ?? '',
-                        ],
-                        'plate_number' => $this->user->vehicle->plate_number,
-                        'capacity' => $this->user->vehicle->capacity,
-                        'year' => $this->user->vehicle->year,
-                        'status' => $this->user->vehicle->status,
-                    ] : null;
-                }
-
-                // If user is Rider (User), include tenant data (only if loaded)
                 if ($this->user instanceof User) {
                     $userData['tenant'] = $this->user->tenant ? [
                         'id' => $this->user->tenant->id,
@@ -153,55 +123,6 @@ class NotificationResource extends JsonResource
                             'type' => $this->userTypeToEnumValue($notificationUser->user_type),
                         ];
 
-                        // If user is Driver, include vehicle data
-                        if ($notificationUser->user_type === Driver::class && $notificationUser->user instanceof Driver) {
-                            // Try to access vehicle relation
-                            try {
-                                $vehicle = null;
-
-                                // First check if relation is explicitly loaded
-                                if ($notificationUser->user->relationLoaded('vehicle')) {
-                                    $vehicle = $notificationUser->user->vehicle;
-                                } else {
-                                    // Try to get it from relations array (might be loaded via nested eager loading)
-                                    $relations = $notificationUser->user->getRelations();
-                                    if (isset($relations['vehicle'])) {
-                                        $vehicle = $relations['vehicle'];
-                                    } else {
-                                        // Last resort: use loadMissing to load it if not already loaded
-                                        // This will only work if the relation exists (which it does for Driver)
-                                        $notificationUser->user->loadMissing('vehicle');
-                                        $vehicle = $notificationUser->user->vehicle;
-                                    }
-                                }
-
-                                if ($vehicle) {
-                                    $userData['user']['vehicle'] = [
-                                        'id' => $vehicle->id,
-                                        'brand' => [
-                                            'id' => $vehicle->vehicle_brand_id,
-                                            'title' => $vehicle->vehicleBrand->title ?? '',
-                                        ],
-                                        'model' => [
-                                            'id' => $vehicle->vehicle_model_id,
-                                            'title' => $vehicle->vehicleModel->title ?? '',
-                                        ],
-                                        'type' => [
-                                            'id' => $vehicle->vehicle_model_type_id,
-                                            'title' => $vehicle->vehicleModelType->title ?? '',
-                                        ],
-                                        'plate_number' => $vehicle->plate_number,
-                                        'capacity' => $vehicle->capacity,
-                                        'year' => $vehicle->year,
-                                        'status' => $vehicle->status,
-                                    ];
-                                }
-                            } catch (\Exception $e) {
-                                // Vehicle relation doesn't exist or failed to load - skip it
-                            }
-                        }
-
-                        // If user is Rider (User), include tenant data
                         if ($notificationUser->user_type === User::class && $notificationUser->user instanceof User) {
                             // Try to access tenant relation
                             try {
@@ -235,25 +156,23 @@ class NotificationResource extends JsonResource
     private function userTypeToEnumValue(?string $userType): int
     {
         return match ($userType) {
-            User::class => NotificationUserType::RIDER->value,
-            Driver::class => NotificationUserType::DRIVER->value,
+            User::class => NotificationUserType::CUSTOMER->value,
             TenantAdmin::class => NotificationUserType::TENANT_ADMIN->value,
             Admin::class => NotificationUserType::ADMIN->value,
-            default => NotificationUserType::RIDER->value,
+            default => NotificationUserType::CUSTOMER->value,
         };
     }
 
     /**
-     * Map user_type class to slug for display (rider, driver, tenant_admin, admin).
+     * Map user_type class to slug for display.
      */
     private function userTypeToSlug(string $userType): string
     {
         return match ($userType) {
-            User::class => 'rider',
-            Driver::class => 'driver',
+            User::class => 'customer',
             TenantAdmin::class => 'tenant_admin',
             Admin::class => 'admin',
-            default => 'rider',
+            default => 'customer',
         };
     }
 }

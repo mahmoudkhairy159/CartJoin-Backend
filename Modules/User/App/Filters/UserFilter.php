@@ -51,11 +51,6 @@ class UserFilter extends ModelFilter
         return $this->where('tenant_id', $tenantId);
     }
 
-    public function tenantContractId($id)
-    {
-        return $this->where('tenant_contract_id', $id);
-    }
-
     /**
      * Filter by verification status
      */
@@ -133,50 +128,6 @@ class UserFilter extends ModelFilter
     {
         return $this->whereHas('children', function ($q) use ($childId) {
             $q->where('users.id', $childId);
-        });
-    }
-
-    /**
-     * Filter by allowed to send special trip requests
-     */
-    public function allowedToSendSpecialTripRequests($allowedToSendSpecialTripRequests)
-    {
-        return $this->where('allowed_to_send_special_trip_requests', $allowedToSendSpecialTripRequests);
-    }
-
-    /**
-     * Filter by allowed to send dynamic trip requests
-     */
-    public function allowedToSendDynamicTripRequests($allowedToSendDynamicTripRequests)
-    {
-        return $this->where('allowed_to_send_dynamic_trip_requests', $allowedToSendDynamicTripRequests);
-    }
-
-    /**
-     * Exclude users who are already passengers on a given route shift.
-     */
-    public function excludeRouteShiftPassengers($routeShiftId)
-    {
-        if (! $routeShiftId) {
-            return $this;
-        }
-
-        return $this->whereDoesntHave('routeShifts', function ($q) use ($routeShiftId) {
-            $q->where('route_shifts.id', $routeShiftId);
-        });
-    }
-
-    /**
-     * Exclude users who are already passengers on a given trip.
-     */
-    public function excludeTripPassengers($tripId)
-    {
-        if (! $tripId) {
-            return $this;
-        }
-
-        return $this->whereDoesntHave('trips', function ($q) use ($tripId) {
-            $q->where('trips.id', $tripId);
         });
     }
 

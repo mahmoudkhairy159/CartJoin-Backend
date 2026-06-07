@@ -3,16 +3,14 @@
 namespace Modules\Notification\App\Enums;
 
 use Modules\Admin\App\Models\Admin;
-use Modules\Driver\App\Models\Driver;
 use Modules\Tenant\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 enum NotificationUserType: int
 {
-    case RIDER = 1;
-    case DRIVER = 2;
-    case TENANT_ADMIN = 3;
-    case ADMIN = 4;
+    case CUSTOMER = 1;
+    case TENANT_ADMIN = 2;
+    case ADMIN = 3;
 
     public static function getValues(): array
     {
@@ -27,8 +25,7 @@ enum NotificationUserType: int
     public static function label(int $value): string
     {
         return match ($value) {
-            self::RIDER => 'Rider',
-            self::DRIVER => 'Driver',
+            self::CUSTOMER => 'Customer',
             self::TENANT_ADMIN => 'Tenant Admin',
             self::ADMIN => 'Admin',
         };
@@ -45,8 +42,7 @@ enum NotificationUserType: int
     public static function getClass(int $value): string
     {
         return match ($value) {
-            self::RIDER->value => User::class,
-            self::DRIVER->value => Driver::class,
+            self::CUSTOMER->value => User::class,
             self::TENANT_ADMIN->value => TenantAdmin::class,
             self::ADMIN->value => Admin::class,
             default => throw new \InvalidArgumentException("Invalid user type: {$value}"),

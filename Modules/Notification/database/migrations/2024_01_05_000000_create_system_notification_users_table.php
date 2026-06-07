@@ -17,7 +17,7 @@ return new class extends Migration
                 ->constrained('system_notifications')
                 ->cascadeOnDelete();
 
-            // Polymorphic user relationship (User, Driver, TenantAdmin, etc.)
+            // Polymorphic user relationship (User, TenantAdmin, Admin, etc.)
             $table->unsignedBigInteger('user_id')->index();
             $table->string('user_type')->index();
 

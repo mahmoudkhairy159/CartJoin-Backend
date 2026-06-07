@@ -78,31 +78,5 @@ return [
         ],
     ],
 
-    'tenant-contracts' => [
-        'name' => 'tenant::app.admin.tenant-contracts.tenant-contracts',
-        'sort' => 53,
-        'permissions' => [
-            [
-                'key' => 'tenant-contracts.index',
-                'name' => 'tenant::app.admin.tenant-contracts.index',
-            ],
-            [
-                'key' => 'tenant-contracts.show',
-                'name' => 'tenant::app.admin.tenant-contracts.show',
-            ],
-            [
-                'key' => 'tenant-contracts.create',
-                'name' => 'tenant::app.admin.tenant-contracts.create',
-            ],
-            [
-                'key' => 'tenant-contracts.update',
-                'name' => 'tenant::app.admin.tenant-contracts.update',
-            ],
-            [
-                'key' => 'tenant-contracts.destroy',
-                'name' => 'tenant::app.admin.tenant-contracts.destroy',
-            ],
-        ],
-    ],
 
 ];

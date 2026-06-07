@@ -22,8 +22,6 @@ return new class extends Migration
             $table->tinyInteger('type')->default(UserTypeEnum::Employee)->index();
             $table->tinyInteger('status')->default(1);
             $table->tinyInteger('blocked')->default(0);
-            $table->tinyInteger('allowed_to_send_special_trip_requests')->default(1);
-            $table->tinyInteger('allowed_to_send_dynamic_trip_requests')->default(1);
             $table->text('image')->nullable();
             $table->unsignedInteger('login_attempts')->default(0);
             $table->timestamp('last_failed_login_at')->nullable();
@@ -47,8 +45,6 @@ return new class extends Migration
             $table->index(['status', 'type']);
             $table->index(['login_attempts']);
             $table->index(['last_failed_login_at']);
-            $table->index(['allowed_to_send_special_trip_requests']);
-            $table->index(['allowed_to_send_dynamic_trip_requests']);
         });
     }
 

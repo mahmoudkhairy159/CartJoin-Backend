@@ -40,25 +40,13 @@ class StoreUserRequest extends FormRequest
             'status' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
-            'tenant_contract_id' => ['required', 'integer', Rule::exists('tenant_contracts', 'id')
-                ->where('tenant_id', $this->input('tenant_id'))],
+
             'type' => ['required', 'integer', Rule::in(UserTypeEnum::getValues())],
-            'allowed_to_send_special_trip_requests' => ['required', 'integer', 'in:0,1'],
-            'allowed_to_send_dynamic_trip_requests' => ['required', 'integer', 'in:0,1'],
+
         ];
     }
 
-    /**
-     * Prepare data for validation
-     */
-    protected function prepareForValidation()
-    {
-        $tenantAdmin = auth('tenant-api')->user();
 
-        $this->merge([
-            'tenant_id' => $tenantAdmin?->tenant_id,
-        ]);
-    }
 
     /**
      * Determine if the user is authorized to make this request.
@@ -68,7 +56,7 @@ class StoreUserRequest extends FormRequest
         return true;
     }
 
-  
+
 
     /**
      * Handle a failed validation attempt.

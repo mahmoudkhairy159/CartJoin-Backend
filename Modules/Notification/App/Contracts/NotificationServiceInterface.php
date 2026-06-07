@@ -22,10 +22,6 @@ interface NotificationServiceInterface
 
     public function sendToTenant(int $tenantId, string $title, string $message, array $channels = ['database'], array $data = []): void;
 
-    public function sendToTripRiders(int $tripId, string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void;
-
-    public function sendToTripDrivers(int $tripId, string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void;
-
     public function sendToUserType(int $userType, string $title, string $message, array $channels = ['database'], array $data = []): void;
 
     public function sendToAllSystemUsers(string $title, string $message, array $channels = ['database', 'fcm'], array $data = []): void;
@@ -57,7 +53,7 @@ interface NotificationServiceInterface
     /**
      * Send notification to users by type key (all users of type or specific user IDs)
      *
-     * @param  string  $userTypeKey  User type key (user, driver, admin, tenant_admin)
+     * @param  string  $userTypeKey  User type key (customer/user, admin, tenant_admin)
      * @param  array|null  $userIds  Array of user IDs to send to, or null to send to all users of that type
      * @param  string  $title  Notification title
      * @param  string  $message  Notification message

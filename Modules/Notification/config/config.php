@@ -1,7 +1,6 @@
 <?php
 
 use Modules\Admin\App\Models\Admin;
-use Modules\Driver\App\Models\Driver;
 use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
@@ -24,7 +23,6 @@ return [
     */
     'user_types' => [
         'user' => User::class,
-        'driver' => Driver::class,
         'admin' => Admin::class,
         'tenant_admin' => TenantAdmin::class,
     ],

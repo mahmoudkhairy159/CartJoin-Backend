@@ -4,46 +4,43 @@ namespace Modules\Notification\App\Enums;
 
 enum NotificationAction: int
 {
-    case TRIP = 1;
-    case LEAVE_REQUEST = 2;
-    case RESIGNATION = 3;
-    case PAYSLIP = 4;
-    case DYNAMIC_ROUTE = 5;
-    case SPECIAL_REQUEST = 6;
-    case ROUTES = 7;
-    case EMERGENCY = 8;
-    case MAINTENANCE = 9;
+    case CUSTOMER = 1;
+    case ORDER = 2;
+    case PAYMENT = 3;
+    case TENANT = 4;
+    case SYSTEM = 5;
 
 
     public function label(): string
     {
         return match ($this) {
-            self::TRIP => 'Trip',
-            self::LEAVE_REQUEST => 'Leave Request',
-            self::RESIGNATION => 'Resignation',
-            self::PAYSLIP => 'Payslip',
-            self::DYNAMIC_ROUTE => 'Dynamic Route',
-            self::SPECIAL_REQUEST => 'Special Request',
+            self::CUSTOMER => 'Customer',
+            self::ORDER => 'Order',
+            self::PAYMENT => 'Payment',
+            self::TENANT => 'Tenant',
+            self::SYSTEM => 'System',
         };
     }
 
     public function icon(): string
     {
         return match ($this) {
-            self::TRIP => 'fas fa-plane',
-            self::LEAVE_REQUEST => 'fas fa-clock',
-            self::RESIGNATION => 'fas fa-sign-out-alt',
-            self::PAYSLIP => 'fas fa-file-alt',
+            self::CUSTOMER => 'fas fa-user',
+            self::ORDER => 'fas fa-shopping-cart',
+            self::PAYMENT => 'fas fa-credit-card',
+            self::TENANT => 'fas fa-store',
+            self::SYSTEM => 'fas fa-bell',
         };
     }
 
     public function color(): string
     {
         return match ($this) {
-            self::TRIP => 'blue',
-            self::LEAVE_REQUEST => 'green',
-            self::RESIGNATION => 'red',
-            self::PAYSLIP => 'purple',
+            self::CUSTOMER => 'blue',
+            self::ORDER => 'green',
+            self::PAYMENT => 'purple',
+            self::TENANT => 'teal',
+            self::SYSTEM => 'gray',
         };
     }
 }

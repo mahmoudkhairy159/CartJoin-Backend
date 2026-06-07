@@ -19,12 +19,7 @@ class TenantBranchFilter extends ModelFilter
         return $this->where('tenant_id', $value);
     }
 
-    public function tenantContractId($value)
-    {
-        return $this->whereHas('contracts', function ($query) use ($value) {
-            $query->where('tenant_contracts.id', $value);
-        });
-    }
+
 
     public function search($value)
     {

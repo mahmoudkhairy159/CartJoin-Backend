@@ -255,14 +255,12 @@ class FcmDriver implements NotificationDriverInterface
             // Map user types to their FCM token tables/models
             $tokenTableMap = [
                 \Modules\User\App\Models\User::class => 'fcm_tokens',
-                \Modules\Driver\App\Models\Driver::class => 'driver_fcm_tokens',
                 \Modules\Admin\App\Models\Admin::class => 'admin_fcm_tokens',
                 \Modules\Tenant\App\Models\TenantAdmin::class => 'tenant_admin_fcm_tokens',
             ];
 
             $foreignKeyMap = [
                 'fcm_tokens' => 'user_id',
-                'driver_fcm_tokens' => 'driver_id',
                 'admin_fcm_tokens' => 'admin_id',
                 'tenant_admin_fcm_tokens' => 'tenant_admin_id',
             ];

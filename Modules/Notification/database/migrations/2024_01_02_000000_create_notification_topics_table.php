@@ -13,11 +13,11 @@ return new class extends Migration
     {
         Schema::create('notification_topics', function (Blueprint $table) {
             $table->id();
-            $table->string('key')->unique()->index(); // e.g., "trip:123", "company:1", "custom:promotions"
+            $table->string('key')->unique()->index(); // e.g., "tenant:1", "custom:promotions"
             $table->string('name'); // Human-readable name
             $table->text('description')->nullable();
-            $table->string('type')->index(); // trip, company, role, user_type, custom, system
-            $table->string('identifier')->nullable()->index(); // The ID or value (e.g., trip ID, tenant ID)
+            $table->string('type')->index(); // tenant, role, user_type, custom, system
+            $table->string('identifier')->nullable()->index(); // The ID or value (e.g., tenant ID)
             $table->boolean('is_system')->default(false)->index(); // System topics are auto-managed
             $table->boolean('is_active')->default(true)->index();
             $table->json('metadata')->nullable(); // Additional topic data
@@ -35,4 +35,3 @@ return new class extends Migration
         Schema::dropIfExists('notification_topics');
     }
 };
-

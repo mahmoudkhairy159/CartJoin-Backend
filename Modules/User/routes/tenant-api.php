@@ -26,7 +26,6 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(UserController::class)->name('users.')->prefix('/users')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-        Route::get('/{id}/route-shifts', 'getUserRoutShifts')->name('getUserRoutShifts');
         Route::get('/tenant/{tenantId}', 'indexTenantUsers')->name('indexTenantUsers');
         Route::get('/{id}', 'show')->name('show');
         Route::get('/{id}/profile', 'showProfile')->name('showProfile');

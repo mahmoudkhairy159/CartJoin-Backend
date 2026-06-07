@@ -8,7 +8,6 @@ use Modules\Tenant\App\Http\Controllers\Tenant\ResetPasswordController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminNotificationSettingController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantBranchController;
-use Modules\Tenant\App\Http\Controllers\Tenant\TenantContractController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantRoleController;
 
@@ -63,7 +62,6 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/', 'show')->name('show');
         Route::post('/update-working-hours', 'updateWorkingHours')->name('updateWorkingHours');
         Route::post('/update-owners', 'updateOwners')->name('updateOwners');
-        Route::post('/vehicle-models', 'getVehicleModelsByRouteType')->name('getVehicleModelsByRouteType');
     });
     // Tenants routes
 
@@ -111,10 +109,5 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::delete('/{id}', 'destroy')->name('destroy');
     });
 
-    // Tenant Contracts routes
-    Route::controller(TenantContractController::class)->name('tenant-contracts.')->prefix('/tenant-contracts')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-        Route::get('/{id}', 'show')->name('show');
-    });
+
 });

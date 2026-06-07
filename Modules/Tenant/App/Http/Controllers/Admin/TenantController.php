@@ -8,10 +8,7 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
-use Modules\Tenant\App\Contracts\TenantContractServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
-use Modules\Tenant\App\Enums\TripRequestTypeEnum;
-use Modules\Tenant\App\Http\Requests\Admin\Tenant\GetVehicleModelsByRouteTypeRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
@@ -21,8 +18,6 @@ use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownResource;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantResource;
-use Modules\Vehicle\App\Models\VehicleModel;
-use Modules\Vehicle\App\resources\Admin\VehicleModel\VehicleModelResource;
 
 class TenantController extends Controller
 {
@@ -30,7 +25,6 @@ class TenantController extends Controller
 
     protected $tenantService;
 
-    protected TenantContractServiceInterface $tenantContractService;
 
     protected $_config;
 
@@ -41,14 +35,13 @@ class TenantController extends Controller
      *
      * @param  TenantServiceInterface  $tenantService  Service for handling tenant operations
      */
-    public function __construct(TenantServiceInterface $tenantService, TenantContractServiceInterface $tenantContractService)
+    public function __construct(TenantServiceInterface $tenantService)
     {
         $this->guard = 'admin-api';
         request()->merge(['token' => 'true']);
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->tenantService = $tenantService;
-        $this->tenantContractService = $tenantContractService;
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'show']);
@@ -412,82 +405,6 @@ class TenantController extends Controller
         }
     }
 
-    /**
-     * Get vehicle models for a tenant based on contract and route type
-     *
-     * @param  GetVehicleModelsByRouteTypeRequest  $request  The validated request data
-     * @param  string  $tenantId  The ID of the tenant
-     * @return \Illuminate\Http\JsonResponse Returns collection of vehicle models
-     *
-     * @throws Exception When something goes wrong retrieving the vehicle models
-     */
-    public function getVehicleModelsByRouteType(GetVehicleModelsByRouteTypeRequest $request, $tenantId)
-    {
-        try {
-            $validated = $request->validated();
-            $contractId = (int) $validated['contract_id'];
-            $ignoreContractVehicleRules = (int) $validated['ignore_contract_vehicle_rules'] === 1;
-
-            if ($ignoreContractVehicleRules) {
-                $filters = request()->except([
-                    'contract_id',
-                    'type',
-                    'ignore_contract_vehicle_rules',
-                ]);
-
-                $vehicleModels = VehicleModel::query()
-                    ->filter($filters)
-                    ->with(['brand', 'country', 'images'])
-                    ->orderBy('order')
-                    ->get();
-
-                $results = $vehicleModels->map(function (VehicleModel $vehicleModel) use ($request) {
-                    $data = (new VehicleModelResource($vehicleModel))->toArray($request);
-                    $data['year_from'] = null;
-                    $data['year_to'] = null;
-
-                    return $data;
-                });
-
-                return $this->successResponse($results);
-            }
-
-            $vehicleTypesRelation = TripRequestTypeEnum::from((int) $validated['type'])
-                ->contractVehicleTypesRelation();
-
-            $contract = $this->tenantContractService->find($contractId, [
-                "{$vehicleTypesRelation}.vehicleModel.brand",
-                "{$vehicleTypesRelation}.vehicleModel.country",
-                "{$vehicleTypesRelation}.vehicleModel.images",
-            ]);
-
-            if (! $contract) {
-                return $this->errorResponse([], __('tenant::app.tenant-contracts.not-found'), 404);
-            }
-
-            $rows = $contract->{$vehicleTypesRelation}->values();
-
-            if ($rows->isEmpty()) {
-                return $this->successResponse([]);
-            }
-
-            $results = $rows->map(function ($row) use ($request) {
-                $data = (new VehicleModelResource($row->vehicleModel))->toArray($request);
-                $data['year_from'] = $row->year_from;
-                $data['year_to'] = $row->year_to;
-
-                return $data;
-            });
-
-            return $this->successResponse($results);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
 
     private function tenantListFilters(): array
     {

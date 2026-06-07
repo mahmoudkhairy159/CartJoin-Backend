@@ -37,7 +37,7 @@ class UserService implements UserServiceInterface
     ) {}
 
     /**
-     * Get all drivers with filtering and pagination
+     * Get all users with filtering and pagination.
      *
      * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
      */
@@ -47,17 +47,7 @@ class UserService implements UserServiceInterface
     }
 
     /**
-     * Get user route shifts with filtering and pagination
-     *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
-     */
-    public function getUserRoutShifts(int $userId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
-    {
-        return $this->userRepository->getUserRoutShifts($userId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
-    }
-
-    /**
-     * Get all tenant users with filtering and pagination
+     * Get all tenant users with filtering and pagination.
      *
      * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
      */
@@ -67,7 +57,7 @@ class UserService implements UserServiceInterface
     }
 
     /**
-     * Get all active drivers with filtering and pagination
+     * Get all active users with filtering and pagination.
      *
      * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
      */
@@ -83,8 +73,8 @@ class UserService implements UserServiceInterface
      */
     public function findUser($id, array $with = [], array $selected = [], array $withCount = [])
     {
-        // Note: The ActiveScope will automatically filter by status=1 for user-api and driver-api guards
-        // For admin-api, we can see all groups regardless of status
+        // The ActiveScope filters by status=1 for user-api requests.
+        // For admin-api, admins can see users regardless of status.
         return $this->userRepository->getOneById($id, $with, $selected, $withCount);
     }
 
@@ -359,10 +349,10 @@ class UserService implements UserServiceInterface
                 $user->save();
             }
 
-            // Check if driver is inactive or blocked after successful authentication
+            // Check if user is inactive or blocked after successful authentication
             $this->validateUserStatus($user);
 
-            // phone_verified_at may be null for legacy/seeded accounts; allow login without OTP flow.
+            // phone_verified_at may be null for seeded accounts; allow login without OTP flow.
 
             return [
                 'success' => true,
@@ -1025,228 +1015,10 @@ class UserService implements UserServiceInterface
         }
     }
 
-    /**
-     * Create a new parent user and assign to child
-     */
-    public function createAndAssignParent(array $parentData, int $childId): array
-    {
-        try {
-            // Verify child exists
-            $child = $this->userRepository->find($childId);
-            if (! $child) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.child_not_found'),
-                    'status' => 404,
-                ];
-            }
 
-            // Ensure the new parent has the same tenant as the child
-            if (isset($parentData['tenant_id']) && $parentData['tenant_id'] != $child->tenant_id) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.different_tenants'),
-                    'status' => 400,
-                ];
-            }
 
-            // Set the tenant_id to match the child's tenant
-            $parentData['tenant_id'] = $child->tenant_id;
-            $parentData['tenant_contract_id'] = $child->tenant_contract_id;
 
-            // Create the parent user
-            $parent = $this->create($parentData);
 
-            if (! $parent) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.parent_creation_failed'),
-                    'status' => 400,
-                ];
-            }
-
-            // Assign the relationship
-            $result = $this->assignParent($childId, $parent->id);
-
-            if (! $result['success']) {
-                // If assignment failed, delete the created parent
-                $this->delete($parent->id);
-
-                return $result;
-            }
-
-            return [
-                'success' => true,
-                'message' => __('user::app.parent_child.created_and_assigned_successfully'),
-                'data' => [
-                    'parent' => new \Modules\User\App\resources\Admin\User\UserResource($parent),
-                    'child' => new \Modules\User\App\resources\Admin\User\UserResource($child),
-                ],
-                'status' => 201,
-            ];
-        } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('app.something-went-wrong'),
-                'errors' => [$e->getMessage()],
-                'status' => 500,
-            ];
-        }
-    }
-
-    /**
-     * Assign an existing user as child to a parent user
-     */
-    public function assignChild(int $parentId, int $childId): array
-    {
-        $result = $this->assignParent($childId, $parentId);
-
-        if (($result['success'] ?? false) === true) {
-            $result['message'] = __('user::app.parent_child.child_assigned_successfully');
-        }
-
-        return $result;
-    }
-
-    /**
-     * Create a new child user and assign to parent
-     */
-    public function createAndAssignChild(array $childData, int $parentId): array
-    {
-        try {
-            // Verify parent exists
-            $parent = $this->userRepository->find($parentId);
-            if (! $parent) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.parent_not_found'),
-                    'status' => 404,
-                ];
-            }
-
-            // Ensure the new child has the same tenant as the parent
-            if (isset($childData['tenant_id']) && $childData['tenant_id'] != $parent->tenant_id) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.different_tenants'),
-                    'status' => 400,
-                ];
-            }
-
-            // Set the tenant_id to match the parent's tenant
-            $childData['tenant_id'] = $parent->tenant_id;
-            $childData['tenant_contract_id'] = $parent->tenant_contract_id;
-
-            // Create the child user
-            $child = $this->create($childData);
-
-            if (! $child) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.child_creation_failed'),
-                    'status' => 400,
-                ];
-            }
-
-            // Assign the relationship
-            $result = $this->assignParent($child->id, $parentId);
-
-            if (! $result['success']) {
-                // If assignment failed, delete the created child
-                $this->delete($child->id);
-
-                return $result;
-            }
-
-            return [
-                'success' => true,
-                'message' => __('user::app.parent_child.created_and_assigned_child_successfully'),
-                'data' => [
-                    'parent' => new \Modules\User\App\resources\Admin\User\UserResource($parent),
-                    'child' => new \Modules\User\App\resources\Admin\User\UserResource($child),
-                ],
-                'status' => 201,
-            ];
-        } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('app.something-went-wrong'),
-                'errors' => [$e->getMessage()],
-                'status' => 500,
-            ];
-        }
-    }
-
-    /**
-     * Remove parent-child relationship
-     */
-    public function removeParent(int $childId, int $parentId): array
-    {
-        try {
-            // Verify child exists
-            $child = $this->userRepository->find($childId);
-            if (! $child) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.child_not_found'),
-                    'status' => 404,
-                ];
-            }
-
-            // Verify parent exists
-            $parent = $this->userRepository->find($parentId);
-            if (! $parent) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.parent_not_found'),
-                    'status' => 404,
-                ];
-            }
-
-            // Check if relationship exists
-            if (! $child->parents()->where('users.id', $parentId)->exists()) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.relationship_not_exists'),
-                    'status' => 400,
-                ];
-            }
-
-            // Remove the relationship
-            $child->parents()->detach($parentId);
-
-            return [
-                'success' => true,
-                'message' => __('user::app.parent_child.removed_successfully'),
-                'status' => 200,
-            ];
-        } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('app.something-went-wrong'),
-                'errors' => [$e->getMessage()],
-                'status' => 500,
-            ];
-        }
-    }
-
-    /**
-     * Remove child-parent relationship
-     */
-    public function removeChild(int $parentId, int $childId): array
-    {
-        return $this->removeParent($childId, $parentId);
-    }
-
-    public function getUserParents(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
-    {
-        return $this->userRepository->getUserParents($id, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
-    }
-
-    public function getUserChildren(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
-    {
-        return $this->userRepository->getUserChildren($id, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
-    }
 
     /**
      * Restore user account

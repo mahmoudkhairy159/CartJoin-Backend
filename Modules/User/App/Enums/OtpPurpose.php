@@ -10,5 +10,5 @@ enum OtpPurpose: string
     case PhoneVerification = 'phone_verification';
     case PhoneChange = 'phone_change';
     case PasswordReset = 'password_reset';
-    case Legacy = 'legacy';
+    case Existing = 'existing';
 }

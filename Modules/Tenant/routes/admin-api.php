@@ -4,7 +4,6 @@ use Illuminate\Support\Facades\Route;
 use Modules\Tenant\App\Http\Controllers\Admin\PermissionsController;
 use Modules\Tenant\App\Http\Controllers\Admin\TenantAdminController;
 use Modules\Tenant\App\Http\Controllers\Admin\TenantBranchController;
-use Modules\Tenant\App\Http\Controllers\Admin\TenantContractController;
 use Modules\Tenant\App\Http\Controllers\Admin\TenantController;
 use Modules\Tenant\App\Http\Controllers\Admin\TenantRoleController;
 
@@ -22,26 +21,12 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::post('/import/validate', 'validateImportTenants')->name('import.validate');
         Route::put('/update-working-hours/{id}', 'updateWorkingHours')->name('updateWorkingHours');
         Route::put('/update-owners/{id}', 'updateOwners')->name('updateOwners');
-        Route::post('/{id}/vehicle-models', 'getVehicleModelsByRouteType')->name('getVehicleModelsByRouteType');
         Route::put('/{id}/toggle-status', 'toggleStatus')->name('toggleStatus');
         Route::get('/{id}', 'show')->name('show');
     });
     // Tenants routes
 
-    // Tenant Contracts routes
-    Route::controller(TenantContractController::class)
-        ->name('tenant-contracts.')
-        ->prefix('/tenant-contracts')
-        ->group(function () {
-            Route::get('/', 'index')->name('index');
-            Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-            Route::get('/tenant/{tenantId}', 'getByTenantId')->name('getByTenantId');
-            Route::post('/', 'store')->name('store');
-            Route::put('/{id}', 'update')->name('update');
-            Route::delete('/{id}', 'destroy')->name('destroy');
-            Route::get('/{id}', 'show')->name('show');
-        });
-    // Tenant Contracts routes
+
 
     // Tenant Admins routes
     Route::controller(TenantAdminController::class)->name('tenant-admins.')->prefix('/tenant-admins')->group(function () {
