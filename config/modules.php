@@ -96,7 +96,6 @@ return [
             'User',
             'Core',
             'HR',
-            'Maintenance',
             'Notification',
             'Reports',
         ],

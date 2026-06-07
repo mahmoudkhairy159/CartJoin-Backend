@@ -8,12 +8,6 @@ use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Modules\Admin\App\Services\AdminTenantContractAccessService;
-use Modules\Tenant\App\Models\TenantContract;
-use Modules\TenantRoute\App\Models\RouteShift;
-use Modules\TenantRoute\App\Models\TenantRoute;
-use Modules\Trip\App\Models\Trip;
-use Modules\Trip\App\Models\TripPassenger;
-use Modules\Trip\App\Models\TripRequest;
 use Modules\User\App\Models\User;
 use Symfony\Component\HttpFoundation\Response;
 

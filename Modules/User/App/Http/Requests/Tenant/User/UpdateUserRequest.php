@@ -6,18 +6,11 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
-use Modules\Tenant\App\Models\TenantContract;
-use Modules\Tenant\App\Services\ContractValidationService;
 use Modules\User\App\Enums\UserTypeEnum;
 
 class UpdateUserRequest extends FormRequest
 {
-    protected function prepareForValidation(): void
-    {
-        if ($this->has('email') && trim((string) $this->input('email')) === '') {
-            $this->merge(['email' => null]);
-        }
-    }
+
 
     /**
      * Get the validation rules that apply to the request.
@@ -49,11 +42,7 @@ class UpdateUserRequest extends FormRequest
             'status' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
-            'tenant_contract_id' => ['required', 'integer', Rule::exists('tenant_contracts', 'id')
-                ->where('tenant_id', $this->input('tenant_id'))],
             'type' => ['required', 'integer', Rule::in(UserTypeEnum::getValues())],
-            'allowed_to_send_special_trip_requests' => ['nullable', 'integer', 'in:0,1'],
-            'allowed_to_send_dynamic_trip_requests' => ['nullable', 'integer', 'in:0,1'],
         ];
     }
 
@@ -77,25 +66,7 @@ class UpdateUserRequest extends FormRequest
         return true;
     }
 
-    public function after(): array
-    {
-        return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
-                    return;
-                }
-
-                $tenantContract = TenantContract::query()
-                    ->where('id', (int) $this->input('tenant_contract_id'))
-                    ->where('tenant_id', (int) $this->input('tenant_id'))
-                    ->first();
-
-                app(ContractValidationService::class)
-                    ->validateActivity($validator, $tenantContract, 'tenant_contract_id');
-            },
-        ];
-    }
-
+   
     /**
      * Handle a failed validation attempt.
      *

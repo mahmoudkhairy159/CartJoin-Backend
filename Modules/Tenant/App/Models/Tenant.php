@@ -13,9 +13,6 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Filters\TenantFilter;
-use Modules\TenantRoute\App\Models\RouteShift;
-use Modules\TenantRoute\App\Models\TenantRoute;
-use Modules\Trip\App\Models\Trip;
 use Modules\User\App\Models\User;
 
 class Tenant extends Model

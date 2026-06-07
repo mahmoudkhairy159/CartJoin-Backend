@@ -41,11 +41,6 @@ class UserResource extends JsonResource
             'address_latitude' => $this->address_latitude,
             'address_longitude' => $this->address_longitude,
             'tenant' => new TenantResource($this->whenLoaded('tenant')),
-            'parents' => UserResource::collection($this->whenLoaded('parents')),
-            'children' => UserResource::collection($this->whenLoaded('children')),
-            'tenant_contract_code' => $this->whenLoaded('tenantContract', function () {
-                return $this->tenantContract ? $this->tenantContract->code : null;
-            }),
         ];
     }
 }

@@ -8,13 +8,9 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Models\Country;
 use Modules\Driver\App\Models\Driver;
-use Modules\Maintenance\App\Enums\MaintenanceRoute\MaintenanceRouteStatusEnum;
-use Modules\Maintenance\App\Models\MaintenanceRoute;
-use Modules\Maintenance\App\Models\ServiceRoute;
 use Modules\Vehicle\App\Enums\GearBoxEnum;
 use Modules\Vehicle\App\Enums\VehicleBodyTypeEnum;
 use Modules\Vehicle\App\Enums\VehicleStatusEnum;
@@ -115,16 +111,6 @@ class Vehicle extends Model
     }
 
 
-    public function serviceRoutes(): HasMany
-    {
-        return $this->hasMany(ServiceRoute::class);
-    }
-
-    public function maintenanceRoutes(): HasMany
-    {
-        return $this->hasMany(MaintenanceRoute::class);
-    }
-
     public function specialOptions(): BelongsToMany
     {
         return $this->belongsToMany(SpecialOption::class, 'vehicle_special_option');
@@ -148,10 +134,7 @@ class Vehicle extends Model
         return $this->belongsTo(Driver::class, 'driver_id');
     }
 
-    public function lastMaintenanceRoute()
-    {
-        return $this->hasMany(MaintenanceRoute::class)->where('status', MaintenanceRouteStatusEnum::COMPLETED->value)->orderBy('ended_at', 'desc');
-    }
+
 
     /**
      * Scope a query to only include vehicles with recent location updates.
@@ -200,28 +183,6 @@ class Vehicle extends Model
         return ! is_null($this->current_latitude) && ! is_null($this->current_longitude);
     }
 
-    /**
-     * Scope a query to only include vehicles that are available at the given date and time.
-     * A vehicle is considered unavailable if it has conflicts with:
-     * - Trips (SCHEDULED or IN_PROGRESS status) on the same date/time
-     * - Service routes (IN_PROGRESS status) that overlap with the requested time
-     * - Maintenance routes (APPROVED or IN_PROGRESS status) that overlap with the requested time
-     *
-     * Naive date/time values use the request timezone ({@see \App\Http\Middleware\SetTimezone} / X-Timezone),
-     * same as {@see \App\Casts\RequestTimezone} and {@see \Modules\Core\App\Services\ResourceScheduleConflictService::legacyInstantToUtcRange()}.
-     *
-     * @param  \Illuminate\Database\Eloquent\Builder  $query
-     * @param  string|\DateTimeInterface  $date  The date (Y-m-d format) or datetime
-     * @param  string|null  $time  The time (H:i:s format). If null, $date is treated as a full datetime (or date-only → start of day in X-Timezone)
-     * @return \Illuminate\Database\Eloquent\Builder
-     */
-    public function scopeAvailable($query, string|\DateTimeInterface $date, ?string $time = null)
-    {
-        $service = app(\Modules\Core\App\Services\ResourceScheduleConflictService::class);
-        [$start, $end] = $service->legacyInstantToUtcRange($date, $time);
-
-        return $service->applyVehicleAvailableConstraints($query, $start, $end, null);
-    }
 
     public function getRatingAttribute()
     {

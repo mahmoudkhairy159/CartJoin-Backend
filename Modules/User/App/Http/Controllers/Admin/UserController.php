@@ -9,12 +9,8 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
-use Modules\TenantRoute\App\resources\Admin\RouteShift\BaseRouteShift\BaseRouteShiftCollection;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\Admin\User\AssignChildRequest;
-use Modules\User\App\Http\Requests\Admin\User\AssignParentRequest;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
-use Modules\User\App\Http\Requests\Admin\User\StoreParentRequest;
 use Modules\User\App\Http\Requests\Admin\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Admin\User\UpdateUserRequest;
 use Modules\User\App\resources\Admin\User\UserCollection;
@@ -40,18 +36,11 @@ class UserController extends Controller
         $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show', 'getUserParents', 'getUserChildren']);
-        $this->middleware(['permission:users.create'])->only(['store', 'importUsers', 'validateImportUsers', 'assignParent', 'createAndAssignParent', 'assignChild', 'createAndAssignChild']);
-        $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleStatus', 'removeParent', 'removeChild', 'restoreUserAccount']);
+        $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
+        $this->middleware(['permission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
+        $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleStatus', 'restoreUserAccount']);
         $this->middleware(['permission:users.destroy'])->only(['destroy']);
         $this->middleware(['permission:users.export'])->only(['exportUsers']);
-        $this->middleware(['adminContractScope'])->only([
-            'store', 'update', 'destroy', 'toggleStatus', 'restoreUserAccount',
-            'assignParent', 'createAndAssignParent', 'removeParent',
-            'assignChild', 'createAndAssignChild',
-            'removeChild',
-            'importUsers',
-        ]);
     }
 
     public function listDropdown()
@@ -72,13 +61,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
             ]);
             $data = $this->userService->getAllUsers($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
@@ -108,11 +90,8 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
             ];
-            $withCount = ['routeShifts'];
+            $withCount = [];
             $selected = [];
             $filters = request()->only([
                 'search',
@@ -126,13 +105,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
             ]);
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllUsers($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
@@ -147,86 +119,16 @@ class UserController extends Controller
         }
     }
 
-    public function getUserRoutShifts($userId)
-    {
-        try {
-            $data = $this->userService->findUser((int) $userId);
-            if (! $data) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-            $with = [
-                'tenantRoute' => function ($query) {
-                    $query->select('id', 'type');
-                },
-                'tenant' => function ($query) {
-                    $query->select('id', 'image');
-                },
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'defaultDriver' => function ($query) {
-                    $query->select('id', 'name', 'image');
-                },
-                'defaultVehicle' => function ($query) {
-                    $query->select('id', 'base_image', 'vehicle_brand_id', 'vehicle_model_id', 'vehicle_model_type_id', 'year', 'plate_number')
-                        ->with([
-                            'vehicleBrand' => function ($q) {
-                                $q->select('id');
-                            },
-                            'vehicleModel' => function ($q) {
-                                $q->select('id');
-                            },
-                            'vehicleModelType' => function ($q) {
-                                $q->select('id');
-                            },
-                        ]);
-                },
-                'startPoint',
-                'endPoint',
-            ];
-            $withCount = [];
-            $selected = [
-                'route_shifts.id',
-                'route_shifts.direction',
-                'route_shifts.code',
-                'route_shifts.tenant_route_id',
-                'route_shifts.tenant_id',
-                'route_shifts.tenant_contract_id',
-                'route_shifts.status',
-                'route_shifts.max_capacity',
-                'route_shifts.default_driver_id',
-                'route_shifts.default_vehicle_id',
-                'route_shifts.created_at',
-                'route_shifts.updated_at',
-            ];
-            $filters = request()->all();
-            $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getUserRoutShifts((int) $userId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new BaseRouteShiftCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
+ 
 
     public function indexTenantUsers($tenantId)
     {
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+
             ];
-            $withCount = ['routeShifts'];
+            $withCount = [];
             $selected = [];
             $filters = request()->only([
                 'search',
@@ -240,13 +142,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
             ]);
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllTenantUsers($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
@@ -296,18 +191,9 @@ class UserController extends Controller
     {
         try {
             $with = [
-                'tenant',
-                'parents',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'tenantContract.branches',
-                'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.additionalRequests.translations',
+                'tenant',               
             ];
-            $withCount = ['routineTrips', 'tripRequests', 'routeShifts'];
+            $withCount = [];
             $selected = [];
             $data = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
             if (! $data) {
@@ -336,18 +222,10 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+
             ];
             $withCount = [
-                'routeShifts',
-                'tenantContract.branches',
-                'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.additionalRequests.translations',
-                'tenant',
+               
             ];
             $selected = [];
             $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
@@ -371,120 +249,9 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Get user's parents
-     */
-    public function getUserParents($id)
-    {
-        try {
-            $with = [
-                'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-            ];
-            $withCount = [];
-            $selected = [];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-                'type',
-                'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
-            ]);
-            $perPage = request()->get('per_page', 10);
-            $parents = $this->userService->getUserParents($id, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+   
 
-            if (! $parents) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-
-            return $this->successResponse(
-                new UserCollection($parents)
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Get user's children
-     */
-    public function getUserChildren($id)
-    {
-        try {
-            $with = [
-                'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-            ];
-            $withCount = [];
-            $selected = [];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-                'type',
-                'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
-            ]);
-            $perPage = request()->get('per_page', 10);
-            $children = $this->userService->getUserChildren($id, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            if (! $children) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-
-            return $this->successResponse(
-                new UserCollection($children)
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
+   
     public function update(UpdateUserRequest $request, $id)
     {
         try {
@@ -697,189 +464,10 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Assign an existing parent to a child user
-     */
-    public function assignParent(AssignParentRequest $request)
-    {
-        try {
-            $data = $request->validated();
-            $result = $this->userService->assignParent($data['child_id'], $data['parent_id']);
+  
+  
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->messageResponse(
-                $result['message'],
-                true,
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Create a new parent user and assign to child
-     */
-    public function createAndAssignParent(StoreParentRequest $request, $childId)
-    {
-        try {
-            $parentData = $request->validated();
-            $result = $this->userService->createAndAssignParent($parentData, $childId);
-
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'] ?? [],
-                $result['message'],
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Assign an existing child to a parent user
-     */
-    public function assignChild(AssignChildRequest $request)
-    {
-        try {
-            $data = $request->validated();
-            $result = $this->userService->assignChild($data['parent_id'], $data['child_id']);
-
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->messageResponse(
-                $result['message'],
-                true,
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Create a new child user and assign to parent
-     */
-    public function createAndAssignChild(StoreParentRequest $request, $parentId)
-    {
-        try {
-            $childData = $request->validated();
-            $result = $this->userService->createAndAssignChild($childData, (int) $parentId);
-
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'] ?? [],
-                $result['message'],
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove parent-child relationship
-     */
-    public function removeParent($childId, $parentId)
-    {
-        try {
-            $result = $this->userService->removeParent($childId, $parentId);
-
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->messageResponse(
-                $result['message'],
-                true,
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove child-parent relationship
-     */
-    public function removeChild($parentId, $childId)
-    {
-        try {
-            $result = $this->userService->removeChild((int) $parentId, (int) $childId);
-
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    $result['status']
-                );
-            }
-
-            return $this->messageResponse(
-                $result['message'],
-                true,
-                $result['status']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
+  
 
     /**
      * Restore user account

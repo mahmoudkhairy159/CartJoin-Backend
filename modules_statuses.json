@@ -7,7 +7,6 @@
     "Tenant": true,
     "Area": true,
     "HR": true,
-    "Maintenance": true,
     "Notification": true,
     "Reports": true
 }

@@ -5,8 +5,6 @@ namespace Modules\Driver\App\Models;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsToMany;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -193,21 +191,8 @@ class Driver extends Authenticatable implements JWTSubject
     }
 
 
-    /**
-     * Get the service routes for this driver.
-     */
-    public function serviceRoutes(): HasMany
-    {
-        return $this->hasMany(\Modules\Maintenance\App\Models\ServiceRoute::class);
-    }
 
-    /**
-     * Get the maintenance routes for this driver.
-     */
-    public function maintenanceRoutes(): HasMany
-    {
-        return $this->hasMany(\Modules\Maintenance\App\Models\MaintenanceRoute::class);
-    }
+
 
     public function scopeByRating($query, int $rating)
     {

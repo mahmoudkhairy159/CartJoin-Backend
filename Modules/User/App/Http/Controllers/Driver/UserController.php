@@ -45,9 +45,7 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
             $withCount = [];
             $selected = [];
@@ -75,10 +73,7 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'parents',
+                    
             ];
             $withCount = [];
             $selected = [];

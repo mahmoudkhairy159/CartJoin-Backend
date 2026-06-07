@@ -7,8 +7,6 @@ use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
-use Modules\Tenant\App\Models\TenantContract;
-use Modules\Tenant\App\Services\ContractValidationService;
 use Modules\User\App\Enums\UserTypeEnum;
 
 class StoreUserRequest extends FormRequest
@@ -49,11 +47,7 @@ class StoreUserRequest extends FormRequest
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
-            'tenant_contract_id' => ['required', 'integer', Rule::exists('tenant_contracts', 'id')
-                ->where('tenant_id', $this->input('tenant_id'))],
             'type' => ['required', 'integer', Rule::in(UserTypeEnum::getValues())],
-            'allowed_to_send_special_trip_requests' => ['required', 'integer', 'in:0,1'],
-            'allowed_to_send_dynamic_trip_requests' => ['required', 'integer', 'in:0,1'],
         ];
     }
 
@@ -77,24 +71,7 @@ class StoreUserRequest extends FormRequest
         ]);
     }
 
-    public function after(): array
-    {
-        return [
-            function (Validator $validator): void {
-                if ($validator->errors()->isNotEmpty()) {
-                    return;
-                }
-
-                $tenantContract = TenantContract::query()
-                    ->where('id', (int) $this->input('tenant_contract_id'))
-                    ->where('tenant_id', (int) $this->input('tenant_id'))
-                    ->first();
-
-                app(ContractValidationService::class)
-                    ->validateActivity($validator, $tenantContract, 'tenant_contract_id');
-            },
-        ];
-    }
+   
 
     /**
      * Handle a failed validation attempt.

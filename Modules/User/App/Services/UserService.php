@@ -329,14 +329,7 @@ class UserService implements UserServiceInterface
 
                 $user->load(
                     'tenant',
-                    'children',
-                    'tenantContract.branches',
-                    'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                    'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                    'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                    'tenantContract.additionalRequests.translations',
                 );
-                $user->loadCount('children');
             }
 
             if (! $user) {

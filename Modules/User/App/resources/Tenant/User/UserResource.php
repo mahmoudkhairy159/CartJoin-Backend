@@ -4,7 +4,6 @@ namespace Modules\User\App\resources\Tenant\User;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
-use Modules\Tenant\App\resources\Tenant\TenantContract\TenantContractResource;
 
 class UserResource extends JsonResource
 {
@@ -49,13 +48,6 @@ class UserResource extends JsonResource
             'trip_passengers_count' => $this->whenCounted('tripPassengers'),
             'tenant_id' => $this->tenant_id,
             'tenant' => new TenantResource($this->whenLoaded('tenant')),
-            'tenant_contract_id' => $this->tenant_contract_id,
-            'tenant_contract' => new TenantContractResource($this->whenLoaded('tenantContract')),
-            'tenant_contract_code' => $this->whenLoaded('tenantContract', function () {
-                return $this->tenantContract ? $this->tenantContract->code : null;
-            }),
-            'parents' => UserResource::collection($this->whenLoaded('parents')),
-            'children' => UserResource::collection($this->whenLoaded('children')),
         ];
     }
 }

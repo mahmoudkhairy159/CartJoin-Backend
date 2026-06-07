@@ -7,14 +7,9 @@ use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
-use Modules\TenantRoute\App\resources\Tenant\RouteShift\BaseRouteShift\BaseRouteShiftCollection;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\Tenant\User\AssignChildRequest;
-use Modules\User\App\Http\Requests\Tenant\User\AssignParentRequest;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
-use Modules\User\App\Http\Requests\Tenant\User\StoreParentRequest;
 use Modules\User\App\Http\Requests\Tenant\User\StoreUserRequest;
 use Modules\User\App\Http\Requests\Tenant\User\UpdateUserRequest;
 use Modules\User\App\resources\Tenant\User\UserCollection;
@@ -43,9 +38,9 @@ class UserController extends Controller
         // Apply auth middleware per route
         $this->middleware('auth:'.$this->guard);
 
-        $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show', 'getUserParents', 'getUserChildren']);
-        $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers', 'assignParent', 'createAndAssignParent', 'assignChild', 'createAndAssignChild']);
-        $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleStatus', 'removeParent', 'removeChild']);
+        $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
+        $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
+        $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleStatus']);
         $this->middleware(['tenantPermission:users.destroy'])->only(['destroy']);
         $this->middleware(['tenantPermission:users.export'])->only(['exportUsers']);
     }
@@ -68,13 +63,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
             ]);
             $filters['tenantId'] = $tenantId;
 
@@ -113,11 +101,9 @@ class UserController extends Controller
             $tenantId = auth($this->guard)->user()->tenant_id;
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
-            $withCount = ['routeShifts'];
+            $withCount = [];
             $selected = [];
             $filters = request()->all();
             $perPage = request()->get('per_page', 10);
@@ -147,11 +133,9 @@ class UserController extends Controller
 
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
-            $withCount = ['routeShifts'];
+            $withCount = [];
             $selected = [];
             $filters = request()->only([
                 'search',
@@ -165,13 +149,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
-                'excludeRouteShiftPassengers',
-                'excludeTripPassengers',
-                'tenantContractId',
             ]);
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllTenantUsers((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
@@ -186,85 +163,6 @@ class UserController extends Controller
         }
     }
 
-    public function getUserRoutShifts($userId)
-    {
-        try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $data = $this->userService->findUser((int) $userId);
-            if (! $data) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-
-            if ($data->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('app.unauthorized'),
-                    403
-                );
-            }
-
-            $with = [
-                'tenantRoute' => function ($query) {
-                    $query->select('id', 'type');
-                },
-                'tenant' => function ($query) {
-                    $query->select('id', 'image');
-                },
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'defaultDriver' => function ($query) {
-                    $query->select('id', 'name', 'image');
-                },
-                'defaultVehicle' => function ($query) {
-                    $query->select('id', 'base_image', 'vehicle_brand_id', 'vehicle_model_id', 'vehicle_model_type_id', 'year', 'plate_number')
-                        ->with([
-                            'vehicleBrand' => function ($q) {
-                                $q->select('id');
-                            },
-                            'vehicleModel' => function ($q) {
-                                $q->select('id');
-                            },
-                            'vehicleModelType' => function ($q) {
-                                $q->select('id');
-                            },
-                        ]);
-                },
-                'startPoint',
-                'endPoint',
-            ];
-            $withCount = [];
-            $selected = [
-                'route_shifts.id',
-                'route_shifts.direction',
-                'route_shifts.code',
-                'route_shifts.tenant_route_id',
-                'route_shifts.tenant_id',
-                'route_shifts.tenant_contract_id',
-                'route_shifts.status',
-                'route_shifts.max_capacity',
-                'route_shifts.default_driver_id',
-                'route_shifts.default_vehicle_id',
-                'route_shifts.created_at',
-                'route_shifts.updated_at',
-            ];
-            $filters = request()->all();
-            $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getUserRoutShifts((int) $userId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new BaseRouteShiftCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
 
     public function store(StoreUserRequest $request)
     {
@@ -302,18 +200,10 @@ class UserController extends Controller
     {
         try {
             $with = [
-                'parents',
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'tenantContract.branches',
-                'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.additionalRequests.translations',
+               
             ];
-            $withCount = ['routineTrips', 'tripRequests', 'routeShifts'];
+            $withCount = [];
             $selected = [];
             $tenantId = auth($this->guard)->user()->tenant_id;
             $data = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
@@ -350,17 +240,7 @@ class UserController extends Controller
     {
         try {
             $with = [
-                'parents',
-                'children',
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
-                'tenantContract.branches',
-                'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.additionalRequests.translations',
             ];
             $withCount = [];
             $selected = [];
@@ -393,9 +273,7 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
             $withCount = [];
             $selected = [];
@@ -411,10 +289,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
             ]);
             $filters['tenantId'] = auth($this->guard)->user()->tenant_id;
             $perPage = request()->get('per_page', 10);
@@ -448,9 +322,7 @@ class UserController extends Controller
         try {
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
             $withCount = [];
             $selected = [];
@@ -466,12 +338,8 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
                 'sortBy',
                 'sortDirection',
-                'allowedToSendSpecialTripRequests',
-                'allowedToSendDynamicTripRequests',
             ]);
             $filters['tenantId'] = auth($this->guard)->user()->tenant_id;
             $perPage = request()->get('per_page', 10);
@@ -543,13 +411,7 @@ class UserController extends Controller
                 400
             );
         } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('app.not-found'),
-                    404
-                );
-            }
+
 
             return $this->errorResponse(
                 [],
@@ -589,19 +451,11 @@ class UserController extends Controller
 
             return $this->successResponse(new UserResource($data), 'User Updated Successfully');
         } catch (Exception $e) {
-            if ($e->getMessage() === 'not-found') {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            } else {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('app.something-went-wrong'),
-                    500
-                );
-            }
+            return $this->errorResponse(
+                [$e->getMessage()],
+                __('app.something-went-wrong'),
+                500
+            );
         }
     }
 
@@ -647,13 +501,7 @@ class UserController extends Controller
                 200
             );
         } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('app.not-found'),
-                    404
-                );
-            }
+
 
             return $this->errorResponse(
                 [$e->getMessage()],

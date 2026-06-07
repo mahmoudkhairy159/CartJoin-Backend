@@ -6,8 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
-use Modules\Trip\App\Enums\TripStatusEnum;
-use Modules\Trip\App\resources\Admin\Trip\TripResource;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Api\User\UpdateFcmTokenRequest;
 use Modules\User\App\Http\Requests\Api\User\UpdateUserImageRequest;
@@ -48,15 +46,9 @@ class UserController extends Controller
             $id = auth($this->guard)->id();
             $with = [
                 'tenant',
-                'children',
                 'fcmTokens',
-                'tenantContract.branches',
-                'tenantContract.transportationContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.specialContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.dynamicContractVehicleTypes.vehicleModel.brand',
-                'tenantContract.additionalRequests.translations',
             ];
-            $withCount = ['children'];
+            $withCount = [];
             $selected = [];
             $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
             $this->userService->updateUserLastLoginAt($user);
@@ -246,8 +238,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
             ]);
             $perPage = request()->get('per_page', 10);
             $parents = $this->userService->getUserParents($userId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
@@ -282,9 +272,7 @@ class UserController extends Controller
             $userId = auth($this->guard)->id();
             $with = [
                 'tenant',
-                'tenantContract' => function ($query) {
-                    $query->select('id', 'code');
-                },
+               
             ];
             $withCount = [];
             $selected = [];
@@ -300,8 +288,6 @@ class UserController extends Controller
                 'deletedBy',
                 'type',
                 'address',
-                'parentId',
-                'childId',
             ]);
             $perPage = request()->get('per_page', 10);
             $children = $this->userService->getUserChildren($userId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
@@ -327,58 +313,6 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Get the authenticated user's current in-progress ride.
-     *
-     * @return \Illuminate\Http\JsonResponse
-     */
-    public function getCurrentRide()
-    {
-        try {
-            /** @var \Modules\User\App\Models\User $user */
-            $user = auth($this->guard)->user();
-
-            // Check for in-progress trip first
-            $trip = $user->trips()
-                ->where('trips.status', TripStatusEnum::IN_PROGRESS->value)
-                ->orderBy('trips.created_at', 'desc')
-                ->with([
-                    'tenant',
-                    'tenantBranch',
-                    'tenantRoute',
-                    'routeShift',
-                    'driver',
-                    'vehicle',
-                    'stops',
-                    'startPoint',
-                    'endPoint',
-                    'currentPoint',
-                    'emergencyRequest',
-                    'passengers.pickupTripStop',
-                    'passengers.dropOffTripStop',
-                ])->withCount('stops')
-                ->first();
-
-            if ($trip) {
-                return $this->successResponse(
-                    new TripResource($trip)
-                );
-            }
-
-            // No active ride found
-            return $this->messageResponse(
-                __('user::app.rides.no-current-ride'),
-                false,
-                404
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
 
     /**
      * Delete user account

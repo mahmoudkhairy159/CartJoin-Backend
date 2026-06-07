@@ -10,7 +10,6 @@ namespace App\Support;
  * Rollout checklist (add POST .../import/validate + *ImportPreview class per area):
  * - VehiclesImport, UsersImport, TenantsImport, TenantAdminsImport, AdminsImport, TenantRoutesImport
  * - Maintenance: ServiceCenters, GasStations, FuelBrands, Offices (CarWashes pilot done)
- * - Trip: workbook validate via {@see \Modules\Trip\App\Services\TripWorkbookImportOrchestrator} (custom `data` shape)
  * - TenantRoute: workbook validate via {@see \Modules\TenantRoute\App\Services\RouteShiftWorkbookImportOrchestrator} (custom `data` shape)
  */
 final class ImportPreviewResponse
