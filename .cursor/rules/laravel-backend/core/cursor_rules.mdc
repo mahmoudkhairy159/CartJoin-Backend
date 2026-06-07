@@ -1,0 +1,31 @@
+---
+description: How to write and format Cursor rules
+globs: .cursor/rules/**/*.mdc
+alwaysApply: true
+---
+
+# Cursor Rules Format
+
+## Rule File
+
+```markdown
+---
+description: One-line description of what the rule enforces
+globs: path/to/files/*.php, other/**/*.php
+alwaysApply: true | false
+---
+
+- **Main Points in Bold**
+  - Sub-points and examples
+```
+
+## Conventions
+
+- **References**: `[name](mdc:path/to/file.mdc)` for other rules
+- **Code blocks**: Use `php` or `bash` as needed; show ✅ DO and ❌ DON'T
+- **Structure**: Overview first, then concrete requirements and examples
+
+## Maintenance
+
+- Prefer referencing `_common/` instead of duplicating
+- When changing paths/names, update all `mdc:` links and README

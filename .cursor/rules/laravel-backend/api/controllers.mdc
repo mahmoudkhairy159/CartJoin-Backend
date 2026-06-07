@@ -1,0 +1,324 @@
+---
+description: Controller, Service, and API Resource usage for Laravel
+globs: app/Http/Controllers/**/*.php, app/Services/**/*.php, app/Http/Resources/**/*.php, Modules/**/Http/Controllers/**/*.php
+alwaysApply: false
+---
+
+# Controllers & Services
+
+## Architecture Pattern
+
+This project follows a **layered architecture** with clear separation of concerns:
+
+```
+Controller → Service (Interface) → Repository (Interface) → Model
+```
+
+## Responsibilities
+
+- **Controllers** — HTTP in/out: validate (Form Request), authorize (Policy), call Service via Interface, return JSON using `ApiResponseTrait`
+- **Services** — Business logic, orchestration. Implement Service Interface, inject Repository Interfaces via constructor
+- **Repositories** — Data access using `prettus/l5-repository`. Extend `BaseRepository`, implement Repository Interface. Handle queries, filters, eager loading
+- **Contracts (Interfaces)** — Define method signatures for Services and Repositories. Enable dependency injection and testability
+
+## REST Actions
+
+```php
+// index — list (paginated, filtered)
+public function index(Request $request): JsonResponse
+
+// show — single resource
+public function show(Model $model): JsonResponse
+
+// store — create (use StoreXxxRequest)
+public function store(StoreResourceRequest $request): JsonResponse
+
+// update — update (use UpdateXxxRequest)
+public function update(UpdateResourceRequest $request, Model $model): JsonResponse
+
+// destroy — delete
+public function destroy(Model $model): JsonResponse
+```
+
+- Prefer **route model binding** for `show`, `update`, `destroy`
+- Use **Form Requests** for `store` and `update`; do not put validation in the controller
+
+## Controller Pattern
+
+```php
+namespace Modules\Payment\App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Modules\Payment\App\Contracts\InvoiceInterface;
+
+class InvoiceController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected InvoiceInterface $invoiceService
+    ) {
+        $this->middleware('auth:user-api');
+        // Additional middleware as needed
+    }
+
+    public function index(): JsonResponse
+    {
+        $with = ['items', 'payments'];
+        $withCount = ['items'];
+        $filters = request()->all();
+        $perPage = (int) request()->get('per_page', 10);
+
+        $data = $this->invoiceService->list($filters, $with, [], $withCount, $perPage);
+
+        return $this->successResponse(
+            new InvoiceCollection($data)
+        );
+    }
+}
+```
+
+## Response Helpers (ApiResponseTrait)
+
+All controllers **MUST** use `App\Traits\ApiResponseTrait` for consistent response envelopes:
+
+```php
+use App\Traits\ApiResponseTrait;
+
+class InvoiceController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function index(): JsonResponse
+    {
+        $data = $this->service->list(...);
+        return $this->successResponse(
+            new InvoiceCollection($data),
+            'Invoices fetched successfully' // optional message
+        );
+    }
+}
+```
+
+### ApiResponseTrait Methods
+
+- **`successResponse($data, $message = '', $statusCode = 200)`** — Returns `{data, success: true, statusCode, message?}`
+- **`errorResponse($errors = [], $message = '', $statusCode = 400)`** — Returns `{message, success: false, statusCode, errors?}`
+- **`messageResponse($message, $success = true, $statusCode = 200)`** — Returns `{message, statusCode, success}`
+
+### Response Format
+
+```json
+// Success
+{
+  "data": {...},
+  "success": true,
+  "statusCode": 200,
+  "message": "Operation successful"
+}
+
+// Error
+{
+  "message": "Validation failed",
+  "success": false,
+  "statusCode": 422,
+  "errors": ["Field X is required"]
+}
+```
+
+- For resources: `successResponse(new UserResource($user))` or wrap collections: `successResponse(new UserCollection($users))`
+- API Resources handle pagination metadata internally
+
+## Service Layer
+
+### When to Use Services
+
+- **Always** — This project uses Services for ALL business logic
+- Non-trivial logic, reuse across controllers or jobs
+- Orchestration of multiple repositories or external services
+- Complex calculations, validations, or data transformations
+
+### Service Structure
+
+```php
+namespace Modules\Payment\App\Services;
+
+use Modules\Payment\App\Contracts\InvoiceInterface;
+use Modules\Payment\App\Contracts\InvoiceRepositoryInterface;
+use Illuminate\Support\Facades\DB;
+
+class InvoiceService implements InvoiceInterface
+{
+    public function __construct(
+        protected InvoiceRepositoryInterface $invoiceRepo
+        // Inject other dependencies as needed
+    ) {}
+
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        return $this->invoiceRepo->list($filters, $with, $selected, $withCount, $perPage);
+    }
+
+    public function create(array $data): Invoice
+    {
+        return DB::transaction(function () use ($data) {
+            // Business logic here
+            $invoice = $this->invoiceRepo->create($data);
+            // Additional operations...
+            return $invoice;
+        });
+    }
+}
+```
+
+### Service Binding
+
+Bind in module's `ServiceProvider`:
+
+```php
+public function register(): void
+{
+    $this->app->bind(
+        InvoiceInterface::class,
+        InvoiceService::class
+    );
+    $this->app->bind(
+        InvoiceRepositoryInterface::class,
+        InvoiceRepository::class
+    );
+}
+```
+
+### Service Best Practices
+
+- **DI** — Inject Repository Interfaces, other Service Interfaces in constructor
+- **Transactions** — Use `DB::transaction()` in the Service for multi-step operations
+- **Validation** — Additional business validation beyond Form Request validation
+- **Type Hints** — Use strict types and return type declarations
+- **Contracts** — Always implement an Interface for services
+
+## Repository Pattern
+
+### Repository Structure
+
+```php
+namespace Modules\Payment\App\Repositories;
+
+use Prettus\Repository\Eloquent\BaseRepository;
+use Modules\Payment\App\Contracts\InvoiceRepositoryInterface;
+use Modules\Payment\App\Models\Invoice;
+
+class InvoiceRepository extends BaseRepository implements InvoiceRepositoryInterface
+{
+    public function model(): string
+    {
+        return Invoice::class;
+    }
+
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        $query = $this->model->newQuery();
+
+        // Apply filters using EloquentFilter
+        if (!empty($filters)) {
+            $query = $this->model->filter($filters);
+        }
+
+        // Eager load relationships
+        if (!empty($with)) {
+            $query->with($with);
+        }
+
+        // Eager load counts
+        if (!empty($withCount)) {
+            $query->withCount($withCount);
+        }
+
+        if (!empty($selected) && $selected !== ['*']) {
+            $query->select($selected);
+        }
+
+        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+    }
+}
+```
+
+### Common Repository Method Signature Pattern
+
+All repositories follow this consistent pattern:
+
+- **`list(array $filters, array $with, array $selected, array $withCount, int $perPage)`** — Paginated list
+- **`listWithoutPagination(array $filters, array $with, array $selected, array $withCount)`** — Full collection
+- **`find(int $id, array $with, array $selected, array $withCount)`** or **`getById(...)`** — Single record
+- **`create(array $data)`** — Create
+- **`update(int $id, array $data)`** — Update
+- **`delete(int $id)`** — Delete
+
+## API Resources
+
+- **List** — `Base{Resource}Resource` for each item; wrap in `{Resource}Collection` with `data` + `pagination`
+- **Detail** — `{Resource}Resource` with `whenLoaded()` for relations, `when()` for optional fields
+- **Nested** — Reuse `BaseXxxResource` inside parent `toArray()` to avoid duplication and keep payloads small
+
+### Resource Pattern
+
+```php
+namespace Modules\Payment\App\Resources\Api;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class InvoiceResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'invoice_number' => $this->invoice_number,
+            'total_amount' => $this->total_amount,
+
+            // Relationships using whenLoaded
+            'items' => $this->whenLoaded('items', function () {
+                return InvoiceItemResource::collection($this->items);
+            }),
+
+            // Conditional fields
+            'internal_notes' => $this->when(
+                $request->user()?->isAdmin(),
+                $this->internal_notes
+            ),
+        ];
+    }
+}
+```
+
+## Errors
+
+- **404** — `abort(404)` or `throw new ModelNotFoundException` (then handled by exception renderer)
+- **403** — Use Policies; `$this->authorize('action', $model);` in controller
+- **422** — Return from Form Request or `Validator` with `errors` in the envelope
+- Do not leak stack traces or internals in production; see [exceptions-logging.mdc](mdc:quality/exceptions-logging.mdc)
+
+## Finding Backend Code
+
+Use `find` to locate controllers, models, requests, resources:
+
+```bash
+find . -type f -name "*User*Controller.php" 2>/dev/null | head -10
+find . -type f -name "User.php" -path "*/Models/*" 2>/dev/null | head -10
+find . -type f -name "*User*Request.php" 2>/dev/null | head -10
+find . -type f -name "*User*Resource.php" 2>/dev/null | head -10
+```
+
+See [backend-modules.mdc](mdc:data-layer/backend-modules.mdc) for module layout.

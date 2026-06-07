@@ -1,0 +1,36 @@
+---
+description: Refactor .txt PRD/prompts to match Taskmaster PRD templates
+globs: **/*.txt
+alwaysApply: false
+---
+
+# Refactor Prompts (PRD / Taskmaster)
+
+## When It Applies
+
+- User asks to **refactor**, **rewrite**, or **convert** a `.txt` PRD or prompt.
+- Otherwise leave `.txt` content as-is.
+
+## What to Do
+
+1. **Map to templates** — Use the project’s Taskmaster PRD templates (e.g. `example_prd.txt`, `example_prd_rpg.txt`) for sections and order.
+2. **Keep user intent** — Preserve requirements, constraints, and scope; adjust structure and wording to match the template.
+3. **Edit in place** — Update the original `.txt` file with the refactored content.
+4. **Mark gaps** — If the user’s text is missing fields the template expects, note them and use `[TBD]` or similar; do not invent details.
+
+## Structure
+
+- Reuse the template’s headings: e.g. `Overview`, `Core Features`, `Functional/Structural Decomposition`, `Dependencies`, `Tests`, `Risks`, `Appendix`.
+- Use checklists and bullets as in the template.
+
+## Backend Rules to Reference
+
+For any generated tasks or sections that touch Laravel backend work, reference the relevant rules, e.g.:
+
+- [master-guide.mdc](mdc:core/master-guide.mdc)
+- [module-structure.mdc](mdc:feature-development/module-structure.mdc)
+- [form-requests.mdc](mdc:validation/form-requests.mdc)
+- [controllers.mdc](mdc:api/controllers.mdc)
+- [permissions-system.mdc](mdc:feature-development/permissions-system.mdc)
+- [testing.mdc](mdc:quality/testing.mdc)
+- [context7-docs.mdc](mdc:_common/context7-docs.mdc)

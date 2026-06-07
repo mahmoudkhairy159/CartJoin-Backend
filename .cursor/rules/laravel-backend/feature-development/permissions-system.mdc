@@ -1,0 +1,142 @@
+---
+description: Admin authorization via ACL config, Role/Admin models, and CheckPermission middleware
+globs: Modules/Admin/App/Models/*.php, Modules/Admin/App/Http/Middleware/*.php, Modules/**/config/acl.php, **/App/Providers/*ServiceProvider.php, bootstrap/app.php
+alwaysApply: false
+---
+
+# Permissions (ACL, Role, CheckPermission)
+
+This project uses a **custom ACL-based permission system** for admin users: `config/acl.php` per module, `Role`/`Admin` models, and the `permission` middleware (`CheckPermission`). Laravel Policies and Gates are not used for admin resources.
+
+---
+
+## ACL config (`Modules/*/config/acl.php`)
+
+Each module declares its **resources** and **permission keys** in `config/acl.php`. The structure:
+
+```php
+return [
+    'resource-key' => [
+        'name'  => __('module::app.resource.label'),
+        'sort'  => 1,
+        'permissions' => [
+            ['key' => 'resource-key.show',   'name' => __('module::app.resource.show')],
+            ['key' => 'resource-key.create', 'name' => __('module::app.resource.create')],
+            ['key' => 'resource-key.update', 'name' => __('module::app.resource.update')],
+            ['key' => 'resource-key.destroy','name' => __('module::app.resource.destroy')],
+            ['key' => 'resource-key.export', 'name' => __('module::app.resource.export')],
+            // optional: custom actions, e.g. ['key' => 'payments.transactions.show', 'name' => ...]
+        ],
+    ],
+    // more resources...
+];
+```
+
+- **Resource key** — kebab-case, unique across the app (e.g. `space-types`, `booking-participants`, `doors`).
+- **Permission key** — `{resource-key}.{action}`. Standard actions: `show`, `create`, `update`, `destroy`, `export`. Add custom (e.g. `transactions.show`) as needed.
+- **sort** — Used by `core()->getACL()` to order resources in the admin UI (roles/permissions management).
+
+### Registering ACL in the module
+
+In the module’s **ServiceProvider** `registerConfig()` (or equivalent), merge into `config('acl')`:
+
+```php
+$this->mergeConfigFrom(
+    module_path($this->moduleName, 'config/acl.php'),  // or $this->name
+    'acl'
+);
+```
+
+- **Admin**: `AdminServiceProvider` (explicit `mergeConfigFrom` for `acl`).
+- **Space, Door, Center, etc.**: `mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl')` inside the config loop in `registerConfig()`.
+
+All modules’ ACL entries are merged into `config('acl')`. The **PermissionService** (via `PermissionRepository` → `core()->getACL()`) returns this list for the admin UI and role CRUD. `core()->getACL()` sorts by `sort`.
+
+---
+
+## Role model (`Modules\Admin\App\Models\Role`)
+
+- **permission_type** — `all` or `custom`:
+  - `Role::PERMISSION_TYPE_ALL` — full access; `Admin::hasPermission($any)` is `true`.
+  - `Role::PERMISSION_TYPE_CUSTOM` — only keys in `permissions` are allowed.
+- **permissions** — JSON/array of permission keys, e.g. `['doors.show', 'doors.create']`. Used only when `permission_type === 'custom'`.
+
+---
+
+## Admin model (`Modules\Admin\App\Models\Admin`)
+
+- **role** — `belongsTo(Role)`.
+- **permissions()** — returns `collect($this->role->permissions)`; empty if no role.
+- **hasPermission($permission)**:
+  - No role → `false`.
+  - `permission_type === 'all'` → `true`.
+  - `permission_type === 'custom'` and `permissions` null/empty → `false`.
+  - Else → `true` if `$permission` is in `$this->role->permissions`, else `false`.
+
+---
+
+## CheckPermission middleware (alias `permission`)
+
+- **Class**: `Modules\Admin\App\Http\Middleware\CheckPermission`.
+- **Registered in** `bootstrap/app.php`: `'permission' => \Modules\Admin\App\Http\Middleware\CheckPermission::class`.
+- **Signature**: `handle($request, Closure $next, ...$permissions)`.
+- **Logic**: uses `Auth::guard('admin-api')->user()`; for each `$permission`, calls `$admin->hasPermission($permission)`. If any check fails, responds with JSON `{ message, success: false, statusCode: 403 }` and HTTP 401.
+- **Usage**: one permission per middleware: `['permission:resource-key.action']`. To require multiple, use multiple middleware entries or pass multiple params if the middleware supports it (current impl requires all passed permissions).
+
+---
+
+## Controller usage
+
+1. Use **auth guard** for admin-api: `$this->middleware('auth:admin-api')`.
+2. Use **permission** middleware per action, with `only([...])` on the methods that perform that action.
+
+```php
+$this->middleware('auth:admin-api');
+$this->middleware(['permission:roles.show'])->only(['index', 'show']);
+$this->middleware(['permission:roles.create'])->only(['store']);
+$this->middleware(['permission:roles.update'])->only(['update']);
+$this->middleware(['permission:roles.destroy'])->only(['destroy']);
+```
+
+Map actions to methods consistently:
+
+- **show** — `index`, `show`, and read-only helpers (e.g. `getByCountryId`, `listByCenterId`).
+- **create** — `store`.
+- **update** — `update`, `toggleStatus`, `issue`, `approve`, etc.
+- **destroy** — `destroy`.
+- **export** — `exportDoors`, `exportSpaces`, etc.
+
+If a custom ACL key exists (e.g. `payments.transactions.show`), use it:
+`$this->middleware(['permission:payments.transactions.show'])->only(['transactions']);`
+
+---
+
+## Naming
+
+- **Permission keys**: `{resource}.{action}` — e.g. `doors.show`, `space-types.update`, `booking-participants.export`. Use kebab-case for resources.
+- **Actions**: `show`, `create`, `update`, `destroy`, `export`, plus custom (e.g. `transactions.show`).
+
+---
+
+## Super-admin and role id 1
+
+- **Full bypass**: assign `permission_type = all` to the super-admin role; `hasPermission` returns `true` for any key.
+- **Protection of role id 1**: in `RolesController` (and similar), prevent update/delete when `$id === 1` and return a 400 message (e.g. *"You cannot update/delete the super admin role"*). This is in addition to the `permission` checks.
+
+---
+
+## Best practices
+
+- **Enforce in backend** — Do not rely only on UI; every admin route must use `auth:admin-api` and the appropriate `permission:` middleware.
+- **Fail closed** — `hasPermission` returns `false` when there is no role or the permission is not in the list (for `custom`). The middleware must deny when `hasPermission` is `false`.
+- **One ACL per resource** — Define each admin resource (e.g. doors, space-types, amenities) in the owning module’s `config/acl.php` and merge it into `acl`.
+- **Consistent action names** — Use `show` (not `view`), `destroy` (not `delete`), and `export` where applicable so the admin UI and role editor stay consistent.
+
+---
+
+## Other systems
+
+- **Member permissions** — The `member_permission` middleware and `User::hasMemberPermission()` are a separate system for **end‑users** (e.g. company members). See `CheckMemberPermission` and `MemberPermissionEnum`. Do not mix with admin `permission` / ACL.
+- **Laravel Policies / Gates** — Not used for admin in this project. If introduced later, keep them distinct from the ACL/`permission` flow or document how they interact.
+
+See [auth-and-security.mdc](mdc:security/auth-and-security.mdc) for auth (admin-api guard, JWT) and [module-structure.mdc](mdc:feature-development/module-structure.mdc) for ServiceProvider and `config`/`acl` layout.

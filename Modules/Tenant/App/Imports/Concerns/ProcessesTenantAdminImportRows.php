@@ -1,0 +1,404 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Tenant\App\Imports\Concerns;
+
+use Exception;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Modules\Tenant\App\Models\TenantAdmin;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
+
+trait ProcessesTenantAdminImportRows
+{
+    protected array $stats = [
+        'total' => 0,
+        'created' => 0,
+        'updated' => 0,
+        'failed' => 0,
+        'skipped' => 0,
+        'skipped_empty' => 0,
+        'skipped_duplicated' => 0,
+        'errors' => [],
+    ];
+
+    abstract protected function isDryRun(): bool;
+
+    public function collection(Collection $rows): void
+    {
+        $this->stats['total'] += $rows->count();
+
+        foreach ($rows as $index => $row) {
+            try {
+                $this->processRow($row, $index);
+            } catch (Exception $e) {
+                $this->logRowError($index, $e->getMessage(), $row->toArray());
+            }
+        }
+
+        $this->logChunkStats($rows->count());
+    }
+
+    private function processRow(Collection $row, int $index): void
+    {
+        if ($this->isEmptyRow($row)) {
+            $this->stats['skipped']++;
+            $this->stats['skipped_empty']++;
+
+            return;
+        }
+
+        $data = $this->normalizeRowData($row);
+
+        if ($data['username'] === '' && $data['username_provided'] === false) {
+            $existingAdmin = $this->findExistingTenantAdmin($data);
+            if ($existingAdmin) {
+                $data['username'] = (string) $existingAdmin->username;
+            } else {
+                $base = $data['name'] !== '' ? $data['name'] : explode('@', (string) $data['email'])[0];
+                $data['username'] = $this->generateUniqueUsername($base);
+            }
+        }
+
+        if (! $this->validateRow($data, $index)) {
+            return;
+        }
+
+        $existingAdmin = $this->findExistingTenantAdmin($data);
+        if ($existingAdmin && ! $this->override) {
+            $this->stats['skipped']++;
+            $this->stats['skipped_duplicated']++;
+
+            return;
+        }
+
+        if ($this->isDryRun()) {
+            if ($existingAdmin) {
+                $this->stats['updated']++;
+            } else {
+                $this->stats['created']++;
+            }
+
+            return;
+        }
+
+        DB::transaction(fn () => $this->upsertTenantAdmin($data));
+    }
+
+    private function isEmptyRow(Collection $row): bool
+    {
+        return $row->filter(fn ($value) => ! empty(trim((string) $value)))->isEmpty();
+    }
+
+    private function normalizeRowData(Collection $row): array
+    {
+        $name = $this->trimValue($row->get('name'));
+        $email = $this->normalizeEmail($row->get('email', ''));
+        $username = $this->normalizeUsername($row->get('username', ''));
+        $usernameProvided = $username !== '';
+
+        $tenantId = $this->tenantId ?? $this->parseInt($row->get('tenant_id'));
+
+        return [
+            'tenant_id' => $tenantId,
+            'role_id' => $this->parseInt($row->get('role_id')),
+            'name' => $name,
+            'username' => $username,
+            'username_provided' => $usernameProvided,
+            'email' => $email,
+            'phone' => $this->normalizePhone($row->get('phone')),
+            'birth_date' => $this->parseBirthDate($row->get('birth_date')),
+            'password' => $this->trimValue($row->get('password')),
+            'status' => $this->parseStatus($row->get('status', '1')),
+            'blocked' => $this->parseStatus($row->get('blocked', '0')),
+        ];
+    }
+
+    private function normalizeEmail(mixed $email): string
+    {
+        return strtolower(trim((string) $email));
+    }
+
+    private function normalizePhone(mixed $phone): string
+    {
+        $phone = trim((string) $phone);
+
+        if ($phone === '') {
+            return '';
+        }
+
+        // Already in international format with plus
+        if (str_starts_with($phone, '+')) {
+            return preg_replace('/\s+/', '', $phone);
+        }
+
+        // Remove all non-digits (Excel may strip '+', format as number, etc.)
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if ($digits === '') {
+            return '';
+        }
+
+        $length = strlen($digits);
+        if ($length >= 10 && $length <= 15) {
+            return '+'.$digits;
+        }
+
+        // Fallback: return original to let validation fail explicitly if invalid
+        return $phone;
+    }
+
+    private function normalizeUsername(mixed $username): string
+    {
+        return trim((string) $username);
+    }
+
+    private function generateUniqueUsername(string $nameOrEmailLocalPart): string
+    {
+        $baseUsername = strtolower((string) preg_replace('/[^a-zA-Z0-9\\s]/', '', $nameOrEmailLocalPart));
+        $baseUsername = (string) preg_replace('/\\s+/', '_', trim($baseUsername));
+
+        if (strlen($baseUsername) < 6) {
+            $baseUsername = $baseUsername.'_admin';
+        }
+
+        $baseUsername = substr($baseUsername, 0, 250);
+
+        $username = $baseUsername;
+        $counter = 1;
+
+        $adminsTableExists = Schema::hasTable('tenant_admins');
+
+        while ($adminsTableExists && TenantAdmin::query()->where('username', $username)->exists()) {
+            $suffix = '_'.$counter;
+            $maxLength = 256 - strlen($suffix);
+            $username = substr($baseUsername, 0, $maxLength).$suffix;
+            $counter++;
+        }
+
+        return $username;
+    }
+
+    private function trimValue(mixed $value): string
+    {
+        return trim((string) $value);
+    }
+
+    private function parseInt(mixed $value): ?int
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function parseBirthDate(mixed $value): ?string
+    {
+        $value = trim((string) $value);
+        if ($value === '') {
+            return null;
+        }
+        if (is_numeric($value)) {
+            try {
+                $date = ExcelDate::excelToDateTimeObject((float) $value);
+
+                return $date->format('Y-m-d');
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        return $value;
+    }
+
+    private function parseStatus(mixed $value): int
+    {
+        $value = strtolower(trim((string) $value));
+        if (is_numeric($value)) {
+            return (int) $value === 1 ? 1 : 0;
+        }
+
+        return in_array($value, ['active', '1', 'true', 'yes', 'enabled'], true) ? 1 : 0;
+    }
+
+    private function validateRow(array $data, int $index): bool
+    {
+        $existing = $this->findExistingTenantAdmin($data);
+
+        $rules = [
+            'role_id' => ['required', 'integer', 'exists:tenant_roles,id'],
+            'name' => ['required', 'string', 'min:3', 'max:256'],
+            'username' => ['nullable', 'string', 'min:3', 'max:256'],
+            'email' => ['required', 'email:rfc,strict', 'max:255'],
+            'phone' => ['required', 'string', 'regex:/^\+\d{10,15}$/'],
+            'birth_date' => ['nullable', 'date', 'before:today'],
+            'status' => ['required', 'integer', 'in:0,1'],
+            'blocked' => ['required', 'integer', 'in:0,1'],
+            'password' => [
+                'nullable',
+                'string',
+                'min:8',
+                'max:256',
+            ],
+        ];
+
+        // For admin imports (no tenant context), tenant_id must be present in file.
+        // For tenant portal imports (tenantId injected), we already know it and don't trust the file.
+        if ($this->tenantId === null) {
+            $rules['tenant_id'] = ['required', 'integer', 'exists:tenants,id'];
+        } else {
+            $rules['tenant_id'] = ['nullable', 'integer', 'exists:tenants,id'];
+        }
+
+        if ($existing) {
+            $rules['username'][] = Rule::unique('tenant_admins', 'username')->ignore($existing->id);
+            $rules['email'][] = Rule::unique('tenant_admins', 'email')->ignore($existing->id);
+            $rules['phone'][] = Rule::unique('tenant_admins', 'phone')->ignore($existing->id);
+        } else {
+            $rules['username'][] = 'unique:tenant_admins,username';
+            $rules['email'][] = 'unique:tenant_admins,email';
+            $rules['phone'][] = 'unique:tenant_admins,phone';
+        }
+
+        $validator = Validator::make($data, $rules);
+
+        if ($validator->fails()) {
+            $this->stats['failed']++;
+            $this->stats['errors'][] = [
+                'row' => $index + 2,
+                'errors' => $validator->errors()->toArray(),
+                'data' => $data,
+            ];
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function findExistingTenantAdmin(array $data): ?TenantAdmin
+    {
+        if (! empty($data['email'])) {
+            $admin = TenantAdmin::where('email', $data['email'])->first();
+            if ($admin) {
+                return $admin;
+            }
+        }
+        if (! empty($data['username'])) {
+            return TenantAdmin::where('username', $data['username'])->first();
+        }
+        if (! empty($data['phone'])) {
+            return TenantAdmin::where('phone', $data['phone'])->first();
+        }
+
+        return null;
+    }
+
+    private function upsertTenantAdmin(array $data): void
+    {
+        $admin = $this->findExistingTenantAdmin($data);
+
+        if ($admin) {
+            $this->updateTenantAdmin($admin, $data);
+            $this->stats['updated']++;
+        } else {
+            $this->createTenantAdmin($data);
+            $this->stats['created']++;
+        }
+    }
+
+    private function createTenantAdmin(array $data): void
+    {
+        $data['password'] = ! empty($data['password']) ? $data['password'] : 'Password1!';
+        $data['birth_date'] = ! empty($data['birth_date']) ? $data['birth_date'] : null;
+        if (empty($data['username'])) {
+            $data['username'] = $this->generateUsername($data['name']);
+        }
+
+        TenantAdmin::create($data);
+    }
+
+    private function updateTenantAdmin(TenantAdmin $admin, array $data): void
+    {
+        $updateData = collect($data)->except(['password'])->toArray();
+        if ($this->shouldUpdatePassword($data['password'] ?? '')) {
+            $updateData['password'] = $data['password'];
+        }
+        $updateData['birth_date'] = ! empty($data['birth_date']) ? $data['birth_date'] : $admin->birth_date;
+
+        $admin->update($updateData);
+    }
+
+    private function shouldUpdatePassword(string $password): bool
+    {
+        if (empty($password)) {
+            return false;
+        }
+        $defaults = ['password', 'password123', 'password1!', 'password456', 'password789'];
+
+        return ! in_array(strtolower($password), $defaults);
+    }
+
+    private function generateUsername(string $name): string
+    {
+        $base = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $name));
+        $base = preg_replace('/\s+/', '_', trim($base)) ?: 'tenant_admin';
+        if (strlen($base) < 3) {
+            $base .= '_'.substr(uniqid(), -4);
+        }
+        $username = substr($base, 0, 250);
+        $counter = 1;
+        while (TenantAdmin::where('username', $username)->exists()) {
+            $username = substr($base, 0, 250 - strlen((string) $counter) - 1).'_'.$counter;
+            $counter++;
+        }
+
+        return $username;
+    }
+
+    private function logRowError(int $index, string $message, array $data): void
+    {
+        $this->stats['failed']++;
+        $this->stats['errors'][] = [
+            'row' => $index + 2,
+            'errors' => ['general' => [$message]],
+            'data' => $data,
+        ];
+        if (! $this->isDryRun()) {
+            Log::warning('Tenant admin import row failed', [
+                'row' => $index + 2,
+                'error' => $message,
+                'data' => $data,
+            ]);
+        }
+    }
+
+    private function logChunkStats(int $chunkSize): void
+    {
+        if ($this->isDryRun()) {
+            return;
+        }
+
+        Log::info('Tenant admins import chunk processed', [
+            'chunk_size' => $chunkSize,
+            'stats' => $this->stats,
+        ]);
+    }
+
+    public function chunkSize(): int
+    {
+        return $this->chunkSize;
+    }
+
+    public function getStats(): array
+    {
+        return $this->stats;
+    }
+}

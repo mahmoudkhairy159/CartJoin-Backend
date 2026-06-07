@@ -1,0 +1,89 @@
+---
+description: Analyze PR diff vs base and produce structured PR descriptions
+globs: **/*
+alwaysApply: false
+---
+
+# PR Analysis & Description
+
+## Base Branch
+
+Compare against `dev` unless specified:
+
+```bash
+git diff dev...HEAD --name-status
+git diff dev...HEAD --stat
+git log dev..HEAD --oneline
+```
+
+## Categorize
+
+- **Fixes** — Bug fixes, validation, error handling, 4xx/5xx behavior
+- **Features** — New endpoints, new resources, new jobs, new behavior
+- **Refactors** — Structure, Services, Repositories, no new behavior
+- **Tests** — New or updated Feature/Unit tests
+- **Database** — Migrations, seeders
+- **Chores** — Config, deps, CI, docs
+- **Breaking** — Route/contract changes, dropped support, migrations that require coordination
+
+## PR Description Template
+
+```markdown
+# <PR Title — Conventional Commit style>
+
+## Overview
+[2–3 sentence summary]
+
+## Summary
+- Files: X | +L / -L | N commits
+
+---
+
+## Fixes
+- **[Area]**: [What] — `path/to/file.php`
+
+## Features
+- **[Resource/Area]**: [What] — `paths`
+
+## Refactors
+- **[Area]**: [What] — `paths`
+
+## Database
+- **[Change]**: [What] — `migrations/...`
+
+## Tests
+- **[Area]**: [What] — `tests/...`
+
+---
+
+## Breaking / Migration
+[If any: what, who is affected, steps]
+
+---
+
+## How to Test
+- [ ] [Scenario 1]
+- [ ] [Scenario 2]
+- [ ] `php artisan test` (or `phpunit`)
+
+---
+
+## Checklist
+- [ ] Follows project conventions
+- [ ] Tests added/updated
+- [ ] No sensitive data in logs or responses
+- [ ] Migrations reversible or documented
+```
+
+## Backend-Focused Checks
+
+- **Routes** — `git diff dev...HEAD -- routes/*.php`
+- **Migrations** — `git diff dev...HEAD -- database/migrations/`
+- **Controllers / Form Requests / Policies** — `app/Http/`, `Modules/`
+- **Tests** — `tests/Feature/`, `tests/Unit/`
+- **Config / Env** — New keys or behavior that affect deployment
+
+## Integration
+
+- Use [change-analysis.mdc](mdc:workflow/change-analysis.mdc) for grouping and impact
+- Use [conventional-commits.mdc](mdc:workflow/conventional-commits.mdc) for commit/PR title style

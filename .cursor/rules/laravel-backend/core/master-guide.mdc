@@ -1,0 +1,164 @@
+---
+description: Laravel backend overview — stack, structure, patterns. Primary reference for the codebase.
+globs: **/*
+alwaysApply: true
+---
+
+# Laravel Backend — Master Guide
+
+## Scope
+
+Backend-only: Laravel API, Eloquent, auth, validation, jobs, and supporting services. No frontend.
+
+## Stack
+
+### Runtime & Framework
+
+- **Laravel 12.x** (see `composer.json`)
+- **PHP 8.2+**
+- **Composer**
+- **nwidart/laravel-modules** — Modular architecture
+
+### Auth & Security
+
+- **Laravel Sanctum** — SPA/API token auth
+- **Laravel Passport** (optional) — OAuth2
+- **php-open-source-saver/jwt-auth** (if used) — JWT
+
+### Data
+
+- **Eloquent ORM**
+- **prettus/l5-repository** — Repository pattern (always used)
+- **tucker-eric/eloquentfilter** — Dynamic query filters (always used)
+
+### Localization
+
+- **astrotomic/laravel-translatable** — Model translations
+- **mcamara/laravel-localization** — Locale middleware
+
+### Utilities
+
+- **maatwebsite/excel** — Import/export
+- **league/flysystem-aws-s3-v3** — S3
+- **cviebrock/eloquent-sluggable** — Slugs
+
+### Dev & Quality
+
+- **Laravel Pint** — PHP CS
+- **PHPUnit** / **Pest** — Tests
+- **Laravel Pail** — Logs
+
+## Application Structure
+
+```
+app/
+├── Http/
+│   ├── Controllers/     # Base controllers
+│   ├── Middleware/
+│   └── Requests/
+├── Traits/
+│   └── ApiResponseTrait.php  # Response helpers (required)
+├── Helpers/
+│   └── Global.php       # Global helper functions
+├── Services/
+├── Providers/
+└── Exceptions/
+
+config/
+database/
+├── migrations/
+├── seeders/
+└── data/                # JSON data (countries, cities, etc.)
+
+routes/
+├── api.php
+├── web.php
+└── console.php
+
+# Modular structure (nwidart/laravel-modules):
+Modules/{Module}/
+├── App/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   │   ├── Api/          # Public API controllers
+│   │   │   ├── Admin/        # Admin API controllers
+│   │   │   └── (Vendor/)     # Optional vendor controllers
+│   │   ├── Middleware/
+│   │   ├── Requests/
+│   │   │   ├── Api/{Resource}/
+│   │   │   └── Admin/{Resource}/
+│   │   └── Resources/ or resources/  # Note: casing varies!
+│   │       ├── Api/{Resource}/
+│   │       └── Admin/{Resource}/
+│   ├── Models/
+│   ├── Enums/           # PHP 8.1+ enums (statuses, types)
+│   ├── Contracts/       # Service & Repository interfaces
+│   ├── Services/        # Business logic (implements interfaces)
+│   ├── Repositories/    # Data access (extends BaseRepository)
+│   ├── Filters/         # EloquentFilter classes
+│   ├── Policies/
+│   ├── Traits/
+│   ├── Casts/           # Custom Eloquent casts
+│   └── Providers/
+│       ├── {Module}ServiceProvider.php
+│       └── RouteServiceProvider.php
+├── Database/
+│   ├── migrations/
+│   ├── Seeders/
+│   └── Factories/
+├── routes/
+│   ├── api.php          # Public API routes
+│   ├── admin-api.php    # Admin API routes
+│   └── web.php
+├── tests/
+│   ├── Feature/
+│   └── Unit/
+├── config/
+├── lang/
+└── resources/
+```
+
+## Naming & Conventions
+
+- **Models**: PascalCase, singular (`User`, `Tenant`)
+- **Controllers**: `{Resource}Controller`, REST actions: `index`, `show`, `store`, `update`, `destroy`
+- **Policies**: `{Model}Policy`
+- **Form Requests**: `Store{Resource}Request`, `Update{Resource}Request`
+- **API Resources**: `{Resource}Resource`, `{Resource}Collection`
+- **Migrations**: `*_create_{table}_table.php`, `*_add_x_to_{table}_table.php`
+- **Routes**: kebab-case, `api/v1/{resource}` (or as per [restful-api.mdc](mdc:api/restful-api.mdc))
+
+## Design Principles
+
+- **Layered Architecture** — Controller → Service (Interface) → Repository (Interface) → Model
+- **Interface-Driven** — All Services and Repositories implement Interfaces (Contracts)
+- **Form Requests** — All user input validated via Form Request classes
+- **Policies** — Authorization in `{Model}Policy` and Gates
+- **API Resources** — Consistent JSON via `{Resource}Resource` / `{Resource}Collection`
+- **Response Trait** — All controllers use `ApiResponseTrait` for consistent envelopes
+- **Filters** — Use EloquentFilter for dynamic query filtering
+- **Enums** — PHP 8.1+ enums for statuses, types, constants
+- **Strict types** — `declare(strict_types=1);` in all PHP files
+- **SOLID** — Single responsibility, DI, interfaces everywhere
+- **Separation of Concerns** — Controllers handle HTTP, Services handle business logic, Repositories handle data access
+
+## Related Rules
+
+### Core Patterns
+- [backend-modules.mdc](mdc:data-layer/backend-modules.mdc) — Module structure and file organization
+- [module-structure.mdc](mdc:feature-development/module-structure.mdc) — Adding new features/modules
+- [controllers.mdc](mdc:api/controllers.mdc) — Controller, Service, Repository patterns
+- [contracts-pattern.mdc](mdc:data-layer/contracts-pattern.mdc) — Interface/Contract usage
+- [enums-pattern.mdc](mdc:data-layer/enums-pattern.mdc) — PHP 8.1+ enum usage
+- [filters-pattern.mdc](mdc:data-layer/filters-pattern.mdc) — EloquentFilter usage
+
+### API & Data
+- [restful-api.mdc](mdc:api/restful-api.mdc) — Routes, versioning, responses
+- [eloquent-migrations.mdc](mdc:data-layer/eloquent-migrations.mdc) — Models, migrations, seeders
+- [form-requests.mdc](mdc:validation/form-requests.mdc) — Validation
+
+### Security & Quality
+- [permissions-system.mdc](mdc:feature-development/permissions-system.mdc) — Policies, Gates
+- [auth-and-security.mdc](mdc:security/auth-and-security.mdc) — Sanctum, CSRF, rate limiting
+- [testing.mdc](mdc:quality/testing.mdc) — Testing strategies
+- [exceptions-logging.mdc](mdc:quality/exceptions-logging.mdc) — Error handling

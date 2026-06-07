@@ -1,0 +1,438 @@
+---
+description: EloquentFilter (tucker-eric/eloquentfilter) usage for query filtering
+globs: Modules/**/Filters/*.php, Modules/**/Models/*.php
+alwaysApply: false
+---
+
+# Filters Pattern (EloquentFilter)
+
+## Overview
+
+This project uses **`tucker-eric/eloquentfilter`** for dynamic query filtering. Filters enable clean, reusable query logic for list endpoints with search, status filtering, date ranges, etc.
+
+## Package
+
+- **Package**: `tucker-eric/eloquentfilter`
+- **Docs**: https://github.com/Tucker-Eric/EloquentFilter
+
+## Location
+
+- `Modules/{Module}/App/Filters/{Model}Filter.php`
+
+## Filter Structure
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Booking\App\Filters;
+
+use EloquentFilter\ModelFilter;
+
+class BookingFilter extends ModelFilter
+{
+    /**
+     * Search across multiple fields.
+     */
+    public function search($search)
+    {
+        return $this->where(function ($q) use ($search) {
+            return $q->where('code', 'LIKE', "%$search%")
+                ->orWhereHas('company', function ($q) use ($search) {
+                    $q->where('name', 'LIKE', "%$search%");
+                })
+                ->orWhereHas('bookedByUser', function ($q) use ($search) {
+                    $q->where('name', 'LIKE', "%$search%");
+                })
+                ->orWhereHas('space', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
+                });
+        });
+    }
+
+    /**
+     * Filter by booking type.
+     */
+    public function bookingType($bookingType)
+    {
+        return $this->where('booking_type', $bookingType);
+    }
+
+    /**
+     * Filter by company ID.
+     */
+    public function companyId($companyId)
+    {
+        return $this->where('company_id', $companyId);
+    }
+
+    /**
+     * Filter by user ID.
+     */
+    public function bookedByUserId($bookedByUserId)
+    {
+        return $this->where('booked_by_user_id', $bookedByUserId);
+    }
+
+    /**
+     * Filter by space ID.
+     */
+    public function spaceId($spaceId)
+    {
+        return $this->where('space_id', $spaceId);
+    }
+
+    /**
+     * Filter by status.
+     */
+    public function status($status)
+    {
+        return $this->where('status', $status);
+    }
+
+    /**
+     * Filter by date range.
+     */
+    public function dateRange($dateRange)
+    {
+        if (isset($dateRange['from'])) {
+            $this->where('created_at', '>=', $dateRange['from']);
+        }
+        if (isset($dateRange['to'])) {
+            $this->where('created_at', '<=', $dateRange['to']);
+        }
+        return $this;
+    }
+
+    /**
+     * Filter by center ID.
+     */
+    public function centerId($centerId)
+    {
+        return $this->where('center_id', $centerId);
+    }
+}
+```
+
+## Model Setup
+
+### Add ModelFilter Trait
+
+```php
+<?php
+
+namespace Modules\Booking\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Model;
+
+class Booking extends Model
+{
+    use Filterable;
+
+    /**
+     * Specify which filter class to use.
+     */
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(BookingFilter::class);
+    }
+
+    // Rest of model...
+}
+```
+
+### Alternative: Default Filter Resolution
+
+If following naming convention `{Model}Filter`, you can omit `modelFilter()` method.
+
+## Using Filters in Repository
+
+```php
+namespace Modules\Booking\App\Repositories;
+
+use Prettus\Repository\Eloquent\BaseRepository;
+use Modules\Booking\App\Models\Booking;
+
+class BookingRepository extends BaseRepository
+{
+    public function model(): string
+    {
+        return Booking::class;
+    }
+
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        $query = $this->model->newQuery();
+
+        // Apply filters - EloquentFilter will handle it
+        if (!empty($filters)) {
+            $query = $this->model->filter($filters);
+        }
+
+        if (!empty($with)) {
+            $query->with($with);
+        }
+
+        if (!empty($withCount)) {
+            $query->withCount($withCount);
+        }
+
+        if (!empty($selected) && $selected !== ['*']) {
+            $query->select($selected);
+        }
+
+        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+    }
+}
+```
+
+## Controller Usage
+
+```php
+namespace Modules\Booking\App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Modules\Booking\App\Contracts\BookingServiceInterface;
+
+class BookingController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected BookingServiceInterface $bookingService
+    ) {}
+
+    public function index(): JsonResponse
+    {
+        $filters = request()->all(); // Get all query params
+        $with = ['space', 'company', 'bookedByUser'];
+        $withCount = ['participants'];
+        $perPage = (int) request()->get('per_page', 15);
+
+        $bookings = $this->bookingService->list($filters, $with, [], $withCount, $perPage);
+
+        return $this->successResponse(
+            new BookingCollection($bookings)
+        );
+    }
+}
+```
+
+## Request Examples
+
+```http
+# Search
+GET /api/v1/bookings?search=john
+
+# Filter by status
+GET /api/v1/bookings?status=confirmed
+
+# Filter by company
+GET /api/v1/bookings?companyId=5
+
+# Multiple filters
+GET /api/v1/bookings?status=confirmed&companyId=5&search=meeting
+
+# Date range (camelCase or snake_case)
+GET /api/v1/bookings?dateRange[from]=2024-01-01&dateRange[to]=2024-12-31
+
+# Pagination
+GET /api/v1/bookings?per_page=50&page=2
+```
+
+## Filter Method Naming
+
+EloquentFilter automatically maps query parameters to filter methods:
+
+- **Query param**: `companyId=5` → **Method**: `companyId($value)`
+- **Query param**: `company_id=5` → **Method**: `companyId($value)` (snake_case converted to camelCase)
+- **Query param**: `status=active` → **Method**: `status($value)`
+- **Query param**: `search=term` → **Method**: `search($value)`
+
+## Common Filter Patterns
+
+### Search Pattern
+
+```php
+public function search($search)
+{
+    return $this->where(function ($q) use ($search) {
+        $q->where('name', 'LIKE', "%$search%")
+          ->orWhere('email', 'LIKE', "%$search%")
+          ->orWhereHas('relation', function ($q) use ($search) {
+              $q->where('field', 'LIKE', "%$search%");
+          });
+    });
+}
+```
+
+### Date Range Pattern
+
+```php
+public function dateRange($dateRange)
+{
+    if (isset($dateRange['from'])) {
+        $this->where('created_at', '>=', $dateRange['from']);
+    }
+    if (isset($dateRange['to'])) {
+        $this->where('created_at', '<=', $dateRange['to']);
+    }
+    return $this;
+}
+```
+
+### Amount/Price Range Pattern
+
+```php
+public function amountRange($amountRange)
+{
+    if (isset($amountRange['min'])) {
+        $this->where('amount', '>=', $amountRange['min']);
+    }
+    if (isset($amountRange['max'])) {
+        $this->where('amount', '<=', $amountRange['max']);
+    }
+    return $this;
+}
+```
+
+### Boolean Filter Pattern
+
+```php
+public function isActive($isActive)
+{
+    return $this->where('is_active', (bool) $isActive);
+}
+
+// Usage: ?isActive=1 or ?isActive=true
+```
+
+### Relationship Filter Pattern
+
+```php
+public function userId($userId)
+{
+    return $this->where('user_id', $userId);
+}
+
+// Or with relation
+public function userName($name)
+{
+    return $this->whereHas('user', function ($q) use ($name) {
+        $q->where('name', 'LIKE', "%$name%");
+    });
+}
+```
+
+### Translatable Field Search (Astrotomic)
+
+```php
+public function search($search)
+{
+    return $this->where(function ($q) use ($search) {
+        $q->whereTranslationLike('name', "%$search%")
+          ->orWhereTranslationLike('description', "%$search%");
+    });
+}
+```
+
+## Best Practices
+
+1. **Method per filter** — One public method per filter parameter
+2. **Type hints** — Use type hints where possible for clarity
+3. **Return $this** — Always return `$this` to enable method chaining
+4. **CamelCase methods** — Filter methods use camelCase (EloquentFilter converts snake_case params automatically)
+5. **Search broadly** — Include related models in search filters
+6. **Null safety** — Check for null/empty values in range filters
+7. **Performance** — Use proper indexes on filtered columns
+8. **Documentation** — Add docblocks explaining complex filters
+
+## Advanced Features
+
+### Setup Method (Global Filters)
+
+```php
+public function setup()
+{
+    // Apply global constraints
+    $this->where('is_deleted', false);
+}
+```
+
+### Custom Parameter Names
+
+```php
+// Map 'q' to search method
+public function q($query)
+{
+    return $this->search($query);
+}
+```
+
+### Blacklist/Whitelist
+
+```php
+// Only allow specific filters
+protected $whitelistFilters = [
+    'search',
+    'status',
+    'companyId',
+];
+
+// Or block specific filters
+protected $blacklistFilters = [
+    'password',
+    'token',
+];
+```
+
+## Integration with Other Features
+
+### With Pagination (Repository)
+
+Filters work seamlessly with pagination:
+
+```php
+$query = $this->model->filter($filters);
+return $query->paginate($perPage);
+```
+
+### With Eager Loading
+
+```php
+$query = $this->model->filter($filters);
+$query->with(['relation1', 'relation2']);
+return $query->get();
+```
+
+### With Sorting
+
+```php
+$query = $this->model->filter($filters);
+$query->orderBy(request('sort_by', 'created_at'), request('sort_direction', 'desc'));
+return $query->paginate($perPage);
+```
+
+## Testing Filters
+
+```php
+/** @test */
+public function it_filters_bookings_by_status()
+{
+    $booking = Booking::factory()->create(['status' => 'confirmed']);
+    Booking::factory()->create(['status' => 'pending']);
+
+    $filtered = Booking::filter(['status' => 'confirmed'])->get();
+
+    $this->assertCount(1, $filtered);
+    $this->assertEquals($booking->id, $filtered->first()->id);
+}
+```

@@ -1,0 +1,357 @@
+---
+alwaysApply: false
+---
+## Purpose
+
+This rule defines the **mandatory standards and constraints** for implementing a new CRUD feature in a Laravel Modules–based project.
+
+The implementation **must be a structural and behavioral clone** of an existing reference module.
+
+No deviations, reinterpretations, or architectural changes are allowed.
+
+---
+
+## Reference Authority
+
+The following are the **single source of truth**:
+
+- `<EXISTING_MODULE_NAME>` (e.g., `Center`, `Product`, `Space`)
+- `<EXISTING_MODEL_NAME>` (e.g., `Center`, `Product`, `Space`)
+
+They define:
+- Folder structure
+- Naming conventions
+- Architecture patterns
+- Coding style
+- Validation logic
+- Translation handling
+- API response structure
+- Error handling patterns
+- File upload handling
+- Permission middleware patterns
+
+If a conflict arises, the existing module **always wins**.
+
+---
+
+## Scope
+
+Applies to:
+- New CRUD features
+- Translatable entities (main table + translations table)
+- API-only implementations
+
+Does not apply to:
+- UI concerns
+- Frontend logic
+- Database migrations (assumed to already exist)
+
+---
+
+## General Implementation Rules
+
+- Analyze `<EXISTING_MODULE_NAME>` **before writing any code**
+- Replicate structure **file-by-file**
+- Replicate logic **method-by-method**
+- Replace names only (`<NewModel>` equivalents)
+- Do **not** refactor
+- Do **not** simplify
+- Do **not** invent abstractions
+- Use `declare(strict_types=1);` in all PHP files
+- Follow PSR-12 coding standards
+
+---
+
+## Required Deliverables
+
+### 1. Models
+
+**Location:** `Modules/<ModuleName>/App/Models/<ModelName>.php`
+
+**Must create:**
+- `<NewModel>` (e.g., `Center`, `Product`)
+- `<NewModelTranslation>` (if translations use a separate model)
+
+**Must match:**
+- **Traits:** Use the same traits as reference (e.g., `HasActiveScope`, `Translatable`, `Filterable`, `TracksUserActionsTrait`, `UploadFileTrait`)
+- **`$fillable`:** Include all non-translatable fields, foreign keys, status fields, audit fields (`created_by`, `updated_by`, `created_by_id`, `created_by_type`, `updated_by_id`, `updated_by_type`)
+- **`$casts`:** Match enum casts, date casts, and other type casts
+- **Relationships:** Replicate all `belongsTo`, `hasMany`, `hasOne`, `belongsToMany` relationships
+- **Translatable configuration:**
+  - `$translatedAttributes` array
+  - `$translationModel` property
+- **Attribute naming:** Use same naming conventions (e.g., `image_url` accessor)
+- **Filter:** Implement `modelFilter()` method returning the filter class
+- **Constants:** Define `FILES_DIRECTORY` constant if file uploads are used
+
+---
+
+### 2. Repositories
+
+**Location:** `Modules/<ModuleName>/App/Repositories/<ModelName>Repository.php`
+
+**Must create:**
+- `<NewModelRepository>` (extends `BaseRepository` from Prettus Repository)
+
+**Rules:**
+- **Same folder structure:** `App/Repositories/`
+- **Same naming conventions:** `<ModelName>Repository`
+- **Same method signatures:**
+  - `model(): string` - Returns model class name
+  - `getAll(array $filters, array $with, array $selected, ?string $sortBy, string $sortDirection, array $withCount): Builder`
+  - `getOneById(int $id, array $with, array $selected, array $withCount): Model|null`
+  - `createOne(array $data): Model|false`
+  - `updateOne(array $data, int $id): bool`
+  - `deleteOne(int $id): bool`
+- **Same query logic patterns:**
+  - Use `$this->model->filter($filters)` for filtering
+  - Apply relationships with `with()` and `withCount()`
+  - Use transactions (`DB::beginTransaction()`, `DB::commit()`, `DB::rollBack()`) for create/update/delete
+  - Handle file uploads using `UploadFileTrait` methods
+  - Delete old files before uploading new ones
+- **File handling:** If reference handles files, replicate the exact file upload/delete logic
+- **Error handling:** Return `false` on failure, model instance on success
+
+---
+
+### 3. Services
+
+**Location:** `Modules/<ModuleName>/App/Services/<ModelName>Service.php`
+
+**Must create:**
+- `<NewModelServiceInterface>` in `App/Contracts/`
+- `<NewModelService>` implementing the interface
+
+**Interface Requirements:**
+- Define all public methods with exact signatures
+- Use proper return types (`LengthAwarePaginator`, `Model`, `bool`, etc.)
+
+**Service Responsibilities:**
+- **Business logic only:** No controller concerns, no HTTP-specific code
+- **Dependency injection:** Inject repository via constructor using `private readonly` or `protected`
+- **Same return types:** Match reference service return types exactly
+- **Error handling:** Throw `Exception` with translated messages on failure
+- **Method naming:** Use same naming (e.g., `list()`, `create()`, `find()`, `update()`, `delete()`)
+- **Pagination:** Return `LengthAwarePaginator` from list methods
+- **Export methods:** If reference has export, replicate the exact export logic
+
+---
+
+### 4. Controllers
+
+**Location:** `Modules/<ModuleName>/App/Http/Controllers/Admin/<ModelName>Controller.php`
+**Or:** `Modules/<ModuleName>/App/Http/Controllers/Api/<ModelName>Controller.php`
+
+**Must create:**
+- Admin API Controller (if reference has admin endpoints)
+- User API Controller (if reference has user endpoints)
+
+**Must match:**
+- **RESTful method structure:**
+  - `index()` - List with pagination
+  - `show(int $id)` - Get single resource
+  - `store(Request $request)` - Create new resource
+  - `update(int $id, Request $request)` - Update resource
+  - `destroy(int $id)` - Delete resource
+  - Additional methods: `toggleStatus()`, `export()` if present in reference
+- **Constructor injection:**
+  - Inject service interface via constructor
+  - Set up guard (`admin-api` or `user-api`)
+  - Set `Auth::setDefaultDriver($this->guard)`
+  - Set `$this->_config = request('_config')`
+  - Apply authentication middleware
+  - Apply permission middleware (for admin controllers)
+- **Error handling strategy:**
+  - Wrap all logic in `try-catch` blocks
+  - Use `ApiResponseTrait` methods:
+    - `successResponse()` for successful operations
+    - `errorResponse()` for errors
+    - `messageResponse()` for simple messages
+  - Return appropriate HTTP status codes (200, 201, 400, 422, 500)
+- **Response format:**
+  - Use Resource classes for single items
+  - Use Collection classes for lists
+  - Include pagination metadata in collections
+- **HTTP status codes:**
+  - `200` - Success (GET, PUT, DELETE)
+  - `201` - Created (POST)
+  - `400` - Bad Request
+  - `422` - Validation Error
+  - `500` - Server Error
+
+---
+
+### 5. Requests
+
+**Location:** `Modules/<ModuleName>/App/Http/Requests/Admin/<ModelName>/Store<ModelName>Request.php`
+**Or:** `Modules/<ModuleName>/App/Http/Requests/Api/<ModelName>/Store<ModelName>Request.php`
+
+**Must create:**
+- `Store<NewModel>Request`
+- `Update<NewModel>Request`
+
+**Validation rules must:**
+- **Match existing request patterns:** Use same structure and organization
+- **Include translation validation:** Loop through `core()->getSupportedLanguagesKeys()` and validate translatable fields
+- **Use identical rule composition style:** Group translatable fields, then non-translatable fields
+- **Use the same custom rules:** Replicate any custom validation rules (regex, exists, etc.)
+- **File validation:** If reference validates files, use same rules (mimes, max size, etc.)
+- **Enum validation:** Use `Rule::in(Enum::getValues())` for enum fields
+- **Failed validation:** Implement `failedValidation()` method with same response format
+
+---
+
+### 6. Filters (If Present in Reference Module)
+
+**Location:** `Modules/<ModuleName>/App/Filters/<ModelName>Filter.php`
+
+**Must create:**
+- `<NewModel>Filter` (extends `ModelFilter` from EloquentFilter)
+
+**Must implement:**
+- **Searchable fields:** `search($search)` method with `whereTranslationLike()` for translatable fields
+- **Filterable fields:** Individual methods for each filterable field (e.g., `status($status)`, `countryId($countryId)`)
+- **Date ranges:** If reference has date filtering, replicate `createdBetween()`, `updatedBetween()` methods
+- **Relationship filtering:** Use `whereHas()` for filtering by related models
+
+**Implementation must follow **exactly** the same approach used by `<EXISTING_MODEL_NAME>`.
+
+---
+
+### 7. API Resources
+
+**Location:** `Modules/<ModuleName>/App/resources/Admin/<ModelName>/<ModelName>Resource.php`
+**Or:** `Modules/<ModuleName>/App/resources/Api/<ModelName>/<ModelName>Resource.php`
+
+**Must create:**
+- `<NewModel>Resource` (extends `JsonResource`)
+- `<NewModel>Collection` (extends `ResourceCollection`)
+- `Base<NewModel>Resource` (if reference uses base resources)
+
+**Must match:**
+- **JSON structure:** Same field names and structure
+- **Translation output format:** Use `$this->getTranslationsArray()` or `$this->whenLoaded('translations', ...)`
+- **Field naming:** Use same naming conventions (snake_case for JSON)
+- **Pagination handling:** Include pagination metadata in Collection
+- **Relationship handling:** Use `whenLoaded()` for conditional relationship inclusion
+- **Accessor usage:** Include computed attributes (e.g., `image_url`)
+
+---
+
+### 8. Service Provider Registration
+
+**Location:** `Modules/<ModuleName>/App/Providers/<ModuleName>ServiceProvider.php`
+
+**Must register:**
+- Service interface binding in `registerServices()` method
+- Use `$this->app->bind(Interface::class, Implementation::class)`
+
+---
+
+### 9. Routes
+
+**Location:** `Modules/<ModuleName>/routes/admin-api.php`
+**Or:** `Modules/<ModuleName>/routes/api.php`
+
+**Must create:**
+- RESTful routes following reference pattern
+- Use `Route::controller()` with `prefix()` and `name()`
+- Include all CRUD operations
+- Include additional routes if present (e.g., `toggle-status`, `export`)
+
+---
+
+## Common Patterns to Replicate
+
+### Translation Handling
+- Use `core()->getSupportedLanguagesKeys()` for locale iteration
+- Validate translatable fields per locale: `$locale . '.field_name'`
+- Use `whereTranslationLike()` in filters for translatable search
+- Use `$this->getTranslationsArray()` or `$this->whenLoaded('translations')` in resources
+
+### File Upload Handling
+- Use `UploadFileTrait` in repository
+- Define `FILES_DIRECTORY` constant in model
+- Delete old files before uploading new ones in update
+- Handle multiple file uploads if reference does (e.g., `images` array)
+- Handle file deletion via `deleted_images_ids` if reference does
+
+### Status Toggle
+- If reference has `toggleStatus()`, implement the same pattern
+- Use enum for status field
+- Return updated model from service
+
+### Export Functionality
+- If reference has export, replicate the exact pattern
+- Use chunking for large datasets
+- Return Excel download response
+
+### Permission Middleware
+- Use permission names following pattern: `<model-plural>.show`, `<model-plural>.create`, `<model-plural>.update`, `<model-plural>.destroy`
+- Apply to appropriate controller methods
+
+---
+
+## Technical Constraints (Strict)
+
+✅ SOLID principles
+✅ Same Laravel version
+✅ Same packages & helpers
+✅ Same error handling strategy
+✅ Same translation strategy
+✅ `declare(strict_types=1);` in all PHP files
+✅ PSR-12 coding standards
+✅ Constructor property promotion where used
+✅ Named arguments for service method calls
+
+❌ No assumptions
+❌ No shortcuts
+❌ No alternative architectures
+❌ No refactoring of reference code
+❌ No simplification of reference patterns
+
+---
+
+## Quality Bar
+
+The final implementation must be:
+
+- Production-ready
+- Indistinguishable from the reference module
+- Identical in behavior and structure
+- Different only in naming
+- Fully tested (if reference has tests)
+- Properly documented (if reference has documentation)
+
+---
+
+## Verification Checklist
+
+Before considering the implementation complete, verify:
+
+- [ ] All files created in correct locations
+- [ ] Service interface registered in ServiceProvider
+- [ ] Routes registered in appropriate route files
+- [ ] Model uses same traits as reference
+- [ ] Repository methods match reference signatures
+- [ ] Service methods match reference signatures
+- [ ] Controller uses same error handling pattern
+- [ ] Requests validate translatable fields correctly
+- [ ] Filter implements same search/filter methods
+- [ ] Resources output same JSON structure
+- [ ] File uploads handled same way (if applicable)
+- [ ] Permissions middleware applied correctly
+- [ ] Translation handling matches reference
+- [ ] Status codes match reference
+- [ ] Response format matches reference
+
+---
+
+## Golden Rule
+
+> If the existing module does it one way — you do it **the same way**.
+
+Deviation from this rule is considered a defect.
+
+When in doubt, copy the reference implementation exactly and only change names.
+

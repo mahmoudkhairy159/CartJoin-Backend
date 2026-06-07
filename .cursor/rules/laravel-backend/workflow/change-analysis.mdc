@@ -1,0 +1,71 @@
+---
+description: How to group file changes into logical commits with dependency and impact
+globs: **/*
+alwaysApply: false
+---
+
+# Change Analysis & Commit Grouping
+
+## Overview
+
+Analyze changes and group them into logical commits. **Obtain explicit user approval before committing.**
+
+## Workflow
+
+### 1. Scan & Categorize
+
+- List all modified files (`git status`, `git diff --name-only`).
+- Assign categories: **feat**, **fix**, **refactor**, **test**, **chore**, **perf**, **database**, **config**.
+- Identify dependencies (e.g. migration + model + controller + test).
+
+### 2. Grouping
+
+**Group together:**
+
+- Migration + Model + (optionally) Seeder
+- Controller + Form Request + API Resource + Policy
+- Service + its unit test
+- Route changes + controller changes
+
+**Keep separate:**
+
+- Unrelated features
+- Different bug fixes
+- Refactor vs new behavior
+- Config / deps vs application code
+
+### 3. Impact
+
+- **Functional** — Behavior change for API or jobs.
+- **Breaking** — Route, envelope, or contract changes.
+- **DB** — Migrations, seeders.
+- **Tests** — New or updated tests with the code they cover.
+
+### 4. Propose Commits
+
+Present a short plan:
+
+```
+## Proposed Commits
+
+**1. database(tenants): add tenants table migration**
+- database/migrations/2024_01_15_000001_create_tenants_table.php
+
+**2. feat(tenants): add tenant CRUD API**
+- app/Models/Tenant.php
+- app/Http/Controllers/Api/TenantController.php
+- app/Http/Requests/Api/StoreTenantRequest.php, UpdateTenantRequest.php
+- app/Http/Resources/Api/TenantResource.php, TenantCollection.php
+- app/Policies/TenantPolicy.php
+- routes/api.php
+
+**3. test(tenants): add tenant API feature tests**
+- tests/Feature/TenantApiTest.php
+```
+
+- **Scope** — Use Laravel-style paths: `app/`, `database/`, `routes/`, `Modules/`, `tests/`, `config/`.
+- **Quality** — One logical change per commit; build and tests should pass after each.
+
+## Approval
+
+- Do **not** run `git commit` until the user approves the plan.

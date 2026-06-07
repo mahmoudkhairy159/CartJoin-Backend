@@ -1,0 +1,37 @@
+---
+description: How to keep the rules layout and content consistent
+globs: .cursor/rules/**/*.mdc
+alwaysApply: true
+---
+
+# Rule Updates & Maintenance
+
+## Folders
+
+- **`_common/`** — code-comments, context7-docs, version-checking
+- **`core/`** — master-guide, cursor_rules, rule-updates, self_improve
+- **`api/`** — restful-api, controllers
+- **`data-layer/`** — eloquent-migrations, backend-modules
+- **`feature-development/`** — module-structure, permissions-system
+- **`security/`** — auth-and-security
+- **`validation/`** — form-requests
+- **`quality/`** — exceptions-logging, testing
+- **`performance/`** — optimization
+- **`workflow/`** — change-analysis, commit-workflow, conventional-commits, pr-analysis
+- **`meta/`** — refactor-prompts
+
+## Shared Content
+
+- Reuse `_common/` rules; do not copy their text into other rules
+- Use `[name](mdc:path)` for cross-references
+
+## New Rules
+
+- Add when a pattern appears in 3+ places or when a new area needs clear guidance
+- Prefer extending an existing rule if the topic fits
+- Split only when a file would exceed ~2000 lines or when concerns are clearly separate
+
+## README
+
+- Update README when adding, moving, or renaming rules
+- Keep descriptions and links in sync with the folder structure

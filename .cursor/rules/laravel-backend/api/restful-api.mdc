@@ -1,0 +1,76 @@
+---
+description: RESTful API design, versioning, and response shape for Laravel
+globs: routes/api*.php, app/Http/Resources/**/*.php, app/Http/Controllers/**/Api/**/*.php
+alwaysApply: false
+---
+
+# RESTful API Design
+
+## Principles
+
+- **Resources** — URLs name resources (nouns), not actions: `/users`, `/tenants`, `/vehicles`
+- **HTTP verbs** — GET (read), POST (create), PUT/PATCH (update), DELETE (delete)
+- **Stateless** — No server-side session for API; use tokens (Sanctum/Passport) or API keys
+
+## Versioning
+
+- **URL prefix** — Prefer `api/v1/`, e.g. `Route::prefix('v1')->group(base_path('routes/api_v1.php'));`
+- **Headers** — `Accept: application/vnd.api.v1+json` is an alternative; URL is usually simpler
+- **Deprecation** — Keep v1 while v2 is introduced; document sunset and migration
+
+## Endpoints
+
+| Action   | Method | Path              | Controller method |
+|----------|--------|-------------------|-------------------|
+| List     | GET    | /{resource}       | index             |
+| Show     | GET    | /{resource}/{id}  | show              |
+| Create   | POST   | /{resource}       | store             |
+| Update   | PUT    | /{resource}/{id}  | update            |
+| Delete   | DELETE | /{resource}/{id}  | destroy           |
+
+- **Nested** — e.g. `GET /tenants/{id}/admins`, `POST /tenants/{id}/admins`
+- **Custom** — e.g. `PUT /users/{id}/toggle-status`; keep RESTful where possible
+
+## Response Shape
+
+Use a **stable envelope** so clients can rely on structure:
+
+```php
+// Success — single resource
+[
+    'success' => true,
+    'data' => [...],      // From Resource::toArray() or equivalent
+    'message' => '...'    // Optional
+]
+
+// Success — paginated list
+[
+    'success' => true,
+    'data' => [...],
+    'pagination' => [
+        'current_page' => 1,
+        'per_page' => 15,
+        'total' => 100,
+        'last_page' => 7
+    ]
+]
+
+// Error (4xx/5xx)
+[
+    'success' => false,
+    'message' => '...',
+    'errors' => ['field' => ['Validation message']]  // For 422
+]
+```
+
+- **HTTP status** — 200/201 (success), 204 (no content), 400/401/403/404/422/500 as appropriate
+- **Consistency** — Same envelope for all JSON responses; use API Resources or a base `JsonResponse` helper
+
+## API Resources
+
+- **Single** — `{Resource}Resource` with `toArray($request)`
+- **Collections** — `{Resource}Collection` extending `ResourceCollection`; use `$this->collection` and standard `data` + `pagination`
+- **Conditional fields** — `whenLoaded('relation')`, `when(condition, value)`
+- **Nested** — Reuse `Base{Resource}Resource` for list/drops; full `{Resource}Resource` for `show`
+
+See [controllers.mdc](mdc:api/controllers.mdc) for usage with controllers.

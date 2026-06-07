@@ -1,0 +1,62 @@
+---
+description: Authentication (Sanctum/Passport), CSRF, rate limiting, and security basics
+globs: app/Http/Middleware/**/*.php, config/auth.php, config/sanctum.php, routes/*.php
+alwaysApply: false
+---
+
+# Authentication & Security
+
+## Authentication
+
+### Sanctum (API tokens, SPA)
+
+- **Config** — `config/sanctum.php`; `stateful` domains for SPA cookie auth if used.
+- **Guard** — `auth:sanctum` for API routes.
+- **Token** — `$user->createToken('name', ['ability'])->plainTextToken`; store hashed; validate via `Sanctum` middleware.
+- **Revocation** — `$user->tokens()->delete()` or per-token `delete()` on logout.
+
+### Passport (OAuth2)
+
+- **Use when** — Third-party OAuth2 clients.
+- **Setup** — `php artisan passport:install`; `HasApiTokens` on User; `auth:api` guard.
+- **Scopes** — Define and assign scopes to tokens when needed.
+
+### JWT (e.g. php-open-source-saver/jwt-auth)
+
+- **Use when** — Stateless JWT is required; follow package docs for guard and middleware.
+
+## CSRF
+
+- **Web** — Laravel’s `VerifyCsrfToken` for `web` routes; SPA can use Sanctum’s cookie-based CSRF.
+- **API (token auth)** — No CSRF for token-based API; ensure tokens are not exposed (no logging, safe storage).
+
+## SQL Injection
+
+- **Use** — Eloquent, Query Builder, or parameterized raw SQL. Never concatenate user input into SQL.
+- **Raw** — `DB::select('SELECT * FROM t WHERE id = ?', [$id]);` or `whereRaw('...)` with bindings.
+
+## XSS
+
+- **JSON API** — Responses are typically not interpreted as HTML; still avoid storing/serving unsanitized HTML from user input if it is ever rendered.
+- **Logs / emails** — Do not log or send raw user HTML without sanitization if it could be rendered.
+
+## Rate Limiting
+
+- **Throttle** — `RateLimiter::for('api', fn (Request $r) => Limit::perMinute(60)->by($r->user()?->id ?: $r->ip()));`
+- **Apply** — `Route::middleware(['throttle:api'])` for API routes.
+- **Login/Password** — Stricter limit (e.g. 5/min per IP) for `login`, `forgot-password`, etc.
+
+## Headers & HTTPS
+
+- **HTTPS** — Enforce in production (App behind TLS; `TrustProxies` and `Url::forceScheme('https')` if behind a reverse proxy).
+- **Security headers** — Consider `X-Content-Type-Options`, `X-Frame-Options`, `Strict-Transport-Security` via middleware or server config.
+
+## Secrets
+
+- **Env** — `APP_KEY`, `DB_*`, `AWS_*`, API keys in `.env`; never in code or in repo.
+- **Config** — Use `config()` and `env()`; cache config in production; ensure `.env` is in `.gitignore`.
+
+## Mass Assignment
+
+- **$fillable / $guarded** — Define on models; avoid `$guarded = []` for user-provided input.
+- **Form Request** — Validate and pass only allowed fields to `Model::create()` or `$model->update()`.

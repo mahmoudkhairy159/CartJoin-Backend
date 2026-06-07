@@ -1,0 +1,23 @@
+<?php
+
+return [
+    'notifications' => [
+        'name' => 'notification::app.notifications.notifications',
+        'sort' => 120,
+        'permissions' => [
+            [
+                'key' => 'notifications.show',
+                'name' => 'notification::app.notifications.show',
+            ],
+
+            [
+                'key' => 'notifications.send',
+                'name' => 'notification::app.notifications.send',
+            ],
+            [
+                'key' => 'notifications.resend',
+                'name' => 'notification::app.notifications.resend',
+            ],
+        ],
+    ],
+];

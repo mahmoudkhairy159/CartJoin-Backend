@@ -1,0 +1,65 @@
+---
+description: Feature tests, unit tests, and Pest/PHPUnit usage for Laravel
+globs: tests/**/*.php
+alwaysApply: false
+---
+
+# Testing
+
+## Tools
+
+- **PHPUnit** or **Pest** — Use project’s choice; follow existing style in `tests/`.
+- **RefreshDatabase** — For tests that hit the DB; run migrations in memory or a test DB.
+- **Laravel’s HTTP helpers** — `$this->get()`, `$this->postJson()`, `$this->actingAs($user)`.
+
+## Feature Tests (HTTP)
+
+- **Location** — `tests/Feature/` (or `tests/` with Pest).
+- **Cover** — Full request/response: status, JSON shape, DB changes, auth/guest.
+- **Naming** — `{Resource}Test` or `{Resource}{Action}Test`, e.g. `UserApiTest`, `TenantStoreTest`.
+
+```php
+// Example: store returns 201 and creates model
+public function test_store_creates_tenant(): void
+{
+    $user = User::factory()->create();
+    $data = ['name' => 'Acme', 'email' => 'acme@example.com'];
+
+    $r = $this->actingAs($user)->postJson('/api/v1/tenants', $data);
+
+    $r->assertStatus(201)->assertJsonStructure(['success', 'data']);
+    $this->assertDatabaseHas('tenants', ['name' => 'Acme']);
+}
+```
+
+- **Auth** — `actingAs($user)` or `actingAs($user, 'sanctum')` for API; test 401 when unauthenticated.
+- **Validation** — `postJson` with invalid data; `assertStatus(422)` and `assertJsonValidationErrors(['field'])`.
+- **Authorization** — Assert 403 when a user lacks permission; use a user without the required role/permission.
+
+## Unit Tests
+
+- **Location** — `tests/Unit/`.
+- **Use for** — Services, value objects, pure functions, complex Eloquent logic (with a DB or in-memory DB if needed).
+- **Mocks** — Mock repositories, external APIs, or facades when it simplifies and speeds tests.
+
+## Factories & Seeders
+
+- **Model factories** — `User::factory()->create()`, `->count(5)->create()`.
+- **States** — `User::factory()->admin()->create()` when you have `state` definitions.
+- **Seeders** — In tests, prefer factories or `RefreshDatabase` + minimal seed (e.g. roles) over full app seeds.
+
+## Assertions
+
+- **HTTP** — `assertStatus`, `assertJson`, `assertJsonStructure`, `assertJsonValidationErrors`, `assertRedirect`.
+- **DB** — `assertDatabaseHas`, `assertDatabaseMissing`, `assertSoftDeleted`.
+- **Pest** — `expect()->toEqual()`, `expect(fn)=>...)->toThrow()`.
+
+## Coverage
+
+- Aim for meaningful coverage on controllers, Form Requests, Services, and Policies; not only on getters/setters.
+- Use `phpunit --coverage-html` or your CI’s coverage reporter; ignore vendor and sometimes `database/migrations`.
+
+## CI
+
+- Run `php artisan test` or `./vendor/bin/phpunit` in CI; use `RefreshDatabase` so tests are repeatable.
+- Env: `APP_ENV=testing`, `DB_CONNECTION=sqlite` and `:memory:` (or a dedicated test DB) if your team prefers.

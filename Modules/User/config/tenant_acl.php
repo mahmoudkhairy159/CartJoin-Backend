@@ -1,0 +1,27 @@
+<?php
+
+return [
+    'users' => [
+        'name' => 'user::app.users.users',
+        'sort' => 20,
+        'permissions' => [
+            [
+                'key' => 'users.show',
+                'name' => 'user::app.users.show',
+            ],
+            [
+                'key' => 'users.create',
+                'name' => 'user::app.users.create',
+            ],
+            [
+                'key' => 'users.update',
+                'name' => 'user::app.users.update',
+            ],
+            [
+                'key' => 'users.destroy',
+                'name' => 'user::app.users.destroy',
+            ],
+        ],
+    ],
+
+];

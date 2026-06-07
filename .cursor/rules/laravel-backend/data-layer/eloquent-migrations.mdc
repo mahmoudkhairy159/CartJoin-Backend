@@ -1,0 +1,66 @@
+---
+description: Eloquent ORM, migrations, seeders, and repository usage
+globs: app/Models/**/*.php, database/migrations/*.php, database/seeders/*.php, Modules/**/Models/**/*.php, Modules/**/database/**/*.php
+alwaysApply: false
+---
+
+# Eloquent, Migrations & Seeders
+
+## Eloquent
+
+### Models
+
+- **Strict types** — `declare(strict_types=1);`
+- **$fillable** or **$guarded** — Prefer `$fillable` for clarity
+- **$casts** — `'email_verified_at' => 'datetime'`, `'is_active' => 'boolean'`, `'meta' => 'array'`, enum casts: `'status' => InvoiceStatus::class`
+- **$hidden** — Exclude `password`, `remember_token`, etc. from `toArray()`/JSON
+- **Relations** — `hasMany`, `belongsTo`, `belongsToMany`, `hasManyThrough` with proper foreign keys and inverse names
+- **Filterable Trait** — Add `use Filterable;` from `tucker-eric/eloquentfilter` for query filtering. See [filters-pattern.mdc](mdc:data-layer/filters-pattern.mdc)
+- **Translatable Trait** — Add `use Translatable;` from `astrotomic/laravel-translatable` for multi-language fields
+- **SoftDeletes Trait** — Add `use SoftDeletes;` when soft deletes are needed
+
+### N+1
+
+- **Eager load** — `User::with('role', 'tenant')->get()` instead of loading in a loop
+- **Avoid** — `$user->role` in a loop without prior `with('role')`
+- **Debug** — `\DB::enableQueryLog()` in dev
+
+### Query Scopes
+
+- **Local** — `scopeActive(Builder $q): Builder { return $q->where('is_active', true); }`
+- **Global** — Use sparingly; prefer explicit scopes or a repository
+
+### Soft Deletes
+
+- Use `SoftDeletes` when deletes must be reversible or auditable
+- Apply `whereNull('deleted_at')` (or equivalent) in global scopes if not using the trait’s default
+
+### Repositories (prettus/l5-repository)
+
+This project **always uses** the Repository pattern:
+
+- **Interface** — `{Model}RepositoryInterface` with standard methods: `list()`, `getById()`, `create()`, `update()`, `delete()`
+- **Implementation** — Extends `Prettus\Repository\Eloquent\BaseRepository`, implements interface
+- **Filters** — Use `EloquentFilter` (tucker-eric/eloquentfilter) for dynamic query filtering
+- **Binding** — Register in module's `ServiceProvider`
+- See [contracts-pattern.mdc](mdc:data-layer/contracts-pattern.mdc) for full pattern details
+
+## Migrations
+
+- **Names** — `create_{table}_table`, `add_{column}_to_{table}_table`, `create_{pivot}_table`
+- **Reversibility** — Implement `down()`; avoid dropping columns/tables that might have data without a backup/strategy
+- **Indexes** — Index FKs and columns used in `WHERE`, `ORDER BY`, and `GROUP BY`; composite indexes for common filter combinations
+- **Foreign keys** — `$table->foreignId('user_id')->constrained()->cascadeOnDelete();` (or `nullOnDelete()` when appropriate)
+- **Timestamps** — `$table->timestamps()`; `$table->softDeletes()` if needed
+
+## Seeders
+
+- **Call order** — Seed reference data (roles, countries) before dependent data (users, tenants)
+- **Idempotency** — Use `firstOrCreate` / `updateOrCreate` keyed by unique attributes so re-running does not duplicate
+- **Environments** — Put fake/sensitive seed data behind `app()->environment('local')` or similar
+
+## Best Practices
+
+- No raw SQL unless necessary; use the query builder or Eloquent
+- Prefer `chunk()` / `cursor()` for large datasets
+- Use **database transactions** for multi-step writes; see [controllers.mdc](mdc:api/controllers.mdc) (Service layer)

@@ -1,0 +1,37 @@
+---
+description: MANDATORY use of Context7 MCP for Laravel/PHP documentation and knowledge gaps
+globs: **/*
+alwaysApply: true
+---
+
+# Context7 MCP — Laravel/PHP Documentation
+
+**CRITICAL: Use Context7 MCP for Laravel and PHP documentation. Do not rely on memory when APIs or version behavior may differ.**
+
+## When to Use
+
+1. **User asks for documentation** — Fetch Laravel/PHP docs before answering
+2. **Unfamiliar packages or patterns** — e.g. JWT, Passport, Eloquent, Form Requests
+3. **Before implementing** — When using packages not fully covered in these rules
+4. **Verifying assumptions** — Before changes that affect auth, validation, or DB
+
+## Version Context
+
+- **Backend**: `composer.json`, or [master-guide.mdc](mdc:laravel-backend/core/master-guide.mdc)
+- **PHP / Laravel**: Prefer the project’s pinned versions in Context7 queries
+
+## Workflow
+
+1. **Resolve library ID** — e.g. `laravel`, `php`, `laravel-JWT`, `eloquent`
+2. **Query docs** — Include version in the query when it matters
+3. **On Context7 errors** — Stop implementation, report the error, ask the user to fix MCP configuration. Do not guess.
+
+## Common Libraries
+
+- `laravel` — Framework, Eloquent, Blade, etc.
+- `php` — Language and SPL
+- `laravel-JWT` — API auth
+- `laravel-passport` — OAuth2
+- `illuminate/database` — Eloquent
+- `illuminate/validation` — Validation
+- Any package in `composer.json`

@@ -1,0 +1,59 @@
+---
+description: Exception handling, logging, and API error responses
+globs: app/Exceptions/**/*.php, app/Providers/AppServiceProvider.php, config/logging.php
+alwaysApply: false
+---
+
+# Exception Handling & Logging
+
+## Exception Handler
+
+- **Report** — `report()`: log exceptions (e.g. to `logging` channel); do not leak stack or internals to the client.
+- **Render** — `render()`: for API requests (`$request->expectsJson()` or `$request->is('api/*')`), return JSON with a stable shape.
+
+```php
+// app/Exceptions/Handler.php (Laravel 10/11)
+if ($request->is('api/*') || $request->expectsJson()) {
+    $code = $this->isHttpException($e) ? $e->getStatusCode() : 500;
+    $message = config('app.debug') ? $e->getMessage() : 'Server error';
+    return response()->json([
+        'success' => false,
+        'message' => $message,
+        'errors' => $e instanceof ValidationException ? $e->errors() : null,
+    ], $code);
+}
+```
+
+- **ValidationException** — Laravel’s built-in; ensure it is rendered as 422 with an `errors` object matching [restful-api.mdc](mdc:api/restful-api.mdc).
+- **ModelNotFoundException** — Map to 404 with a generic message in production.
+- **AuthenticationException** — 401; for Sanctum/Passport, ensure `unauthenticated()` returns JSON when the request expects JSON.
+
+## HTTP Status
+
+- **200** — Success (GET, PUT, PATCH).
+- **201** — Created (POST).
+- **204** — No content (e.g. DELETE).
+- **400** — Bad request (malformed, business rule).
+- **401** — Unauthenticated.
+- **403** — Forbidden (authorization).
+- **404** — Not found.
+- **422** — Validation failed.
+- **500** — Server error; in production do not expose internals.
+
+## Logging
+
+- **Channels** — `config/logging.php`: `stack`, `single`, `daily`, `slack`, etc.
+- **Levels** — `debug`, `info`, `warning`, `error`, `critical`; in production avoid `debug` for default.
+- **Context** — `Log::error('Message', ['user_id' => $id, 'exception' => $e]);` to aid debugging without echoing to the client.
+- **Sensitive data** — Do not log passwords, tokens, or full request bodies; redact in a custom formatter if needed.
+
+## Custom Exceptions
+
+- **Extend** — `Exception` or `HttpException`; implement `report()` / `render()` or register in the Handler.
+- **Business rules** — e.g. `InsufficientBalanceException` → 400 or 422 with a clear `message`.
+
+## Production
+
+- **APP_DEBUG=false** — Never `true` in production.
+- **Stack traces** — Only in logs; never in JSON response in production.
+- **Log storage** — Use `daily` or external (e.g. CloudWatch, Papertrail); rotate and retain per policy.

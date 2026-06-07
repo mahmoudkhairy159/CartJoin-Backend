@@ -1,0 +1,56 @@
+---
+description: Workflow for analyzing changes, planning commits, and getting approval
+globs: **/*
+alwaysApply: false
+---
+
+# Commit Workflow
+
+## Steps
+
+### 1. Analyze
+
+```bash
+git status
+git diff --name-only
+```
+
+Use [change-analysis.mdc](mdc:workflow/change-analysis.mdc) to categorize and group.
+
+### 2. Plan
+
+Follow [conventional-commits.mdc](mdc:workflow/conventional-commits.mdc):
+
+- **feat** — New endpoints, new modules, new behavior
+- **fix** — Bug fixes, validation, error handling
+- **refactor** — Restructure without behavior change
+- **test** — New or updated tests
+- **database** — Migrations, seeders
+- **chore** — Config, deps, tooling
+
+**Scopes** — Prefer backend-oriented: `api`, `tenants`, `auth`, `migrations`, `policies`, `validation`, `config`, `tests`, etc.
+
+### 3. Propose
+
+Show the user:
+
+- List of commits with messages and files
+- Short rationale for grouping
+- Any breaking or migration notes
+
+### 4. Execute
+
+Commit only **after explicit user approval**.
+
+## Example Scopes (Backend)
+
+- `tenants`, `users`, `auth`, `api`
+- `migrations`, `policies`, `validation`, `exceptions`
+- `config`, `tests`, `deps`
+
+## Quality
+
+- [ ] Logical grouping
+- [ ] Message follows conventional-commits
+- [ ] Scope matches changed area (e.g. `tenants`, `api`)
+- [ ] Build and tests pass after each commit

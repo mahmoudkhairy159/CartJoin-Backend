@@ -1,0 +1,13 @@
+{
+    "Admin": true,
+    "Core": true,
+    "User": true,
+    "Driver": true,
+    "Vehicle": true,
+    "Tenant": true,
+    "Area": true,
+    "HR": true,
+    "Maintenance": true,
+    "Notification": true,
+    "Reports": true
+}

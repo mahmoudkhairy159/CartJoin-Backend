@@ -1,0 +1,62 @@
+---
+description: Query optimization, caching, queues, and jobs for Laravel
+globs: app/Jobs/**/*.php, app/Models/**/*.php, config/cache.php, config/queue.php
+alwaysApply: false
+---
+
+# Performance & Optimization
+
+## Queries
+
+- **N+1** — Use `with()` / `load()` for relations used in loops; see [eloquent-migrations.mdc](mdc:data-layer/eloquent-migrations.mdc).
+- **Select** — `select(['id','name'])` when you do not need all columns.
+- **Pagination** — `paginate()` or `cursorPaginate()` for lists; avoid `get()` on large tables.
+- **Chunking** — `chunk(200, fn ($rows) => ...)` or `cursor()` for exports or batch work.
+- **Indexes** — Add indexes for `WHERE`, `ORDER BY`, `GROUP BY`, and FKs; see migrations rule.
+
+## Caching
+
+- **Driver** — `file`, `redis`, `memcached` via `config/cache.php`; use Redis in production when available.
+- **Cache::remember** — `Cache::remember('key', ttl, fn () => ...)` for expensive reads.
+- **Tags** — `Cache::tags(['users'])->remember(...)` when using a driver that supports tags (e.g. Redis).
+- **Invalidation** — Clear or tag when data changes (e.g. in a Model observer or after `update` in a Service).
+- **Cache-aside** — Prefer explicit get/set/forget over `rememberForever` unless TTL is acceptable.
+
+## Queues & Jobs
+
+- **When** — Emails, exports, notifications, heavy processing; anything that can run asynchronously.
+- **Driver** — `database`, `redis`, or `sqs`; configure in `config/queue.php`.
+- **Job class** — `implements ShouldQueue`; use `SerializesModels` when the model is in the constructor.
+- **Retries** — `$tries`, `$backoff`; use `$fail()` or `failed()` for final handling.
+- **Idempotency** — Design so duplicate runs are safe when possible (e.g. `updateOrCreate`).
+
+```php
+// app/Jobs/ExportTenantsJob.php
+class ExportTenantsJob implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public function __construct(public User $user) {}
+
+    public function handle(): void
+    {
+        // Generate and store/send export
+    }
+}
+```
+
+## Eager Loading in API Resources
+
+- In controller or Service: `Model::with(['relation1','relation2'])->paginate()` so the Resource’s `whenLoaded()` has data and avoids extra queries.
+
+## Database
+
+- **Connections** — Use read replicas via `config/database.php` and `->onReadConnection()` when applicable.
+- **Transactions** — Keep them short; do not hold transactions across HTTP or heavy work.
+
+## Deployment
+
+- **Config** — `php artisan config:cache`
+- **Routes** — `php artisan route:cache`
+- **Views** — `php artisan view:cache` if using Blade for emails etc.
+- **OPcache** — Enable for PHP in production.

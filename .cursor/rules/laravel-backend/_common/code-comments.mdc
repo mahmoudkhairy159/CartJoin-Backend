@@ -1,0 +1,12 @@
+---
+description: Shared code commenting standards for all rules
+globs: **/*
+alwaysApply: true
+---
+
+# Code Comments Standards
+
+- **Minimal commenting** — Only add comments for non-obvious or complex logic
+- **Concise and clear** — Comments should be brief and explain the "why", not the "what"
+- **Self-documenting code** — Prefer clear names and structure over comments
+- Avoid comments that restate what the code does

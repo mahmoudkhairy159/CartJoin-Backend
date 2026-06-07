@@ -1,0 +1,252 @@
+---
+description: PHP 8.1+ Enum pattern usage for types, statuses, and constants
+globs: Modules/**/Enums/*.php, app/Enums/*.php
+alwaysApply: false
+---
+
+# Enums Pattern
+
+## Overview
+
+This project uses **PHP 8.1+ backed enums** extensively for:
+- Status values (`InvoiceStatus`, `BookingStatusEnum`, `PaymentStatus`)
+- Type definitions (`ProductTypeEnum`, `UserTypeEnum`, `BookingTypeEnum`)
+- Permission systems (`MemberPermissionEnum`)
+- Gateway/service configurations (`PaymentGateway`, `Currency`)
+
+## Location
+
+- `Modules/{Module}/App/Enums/{Feature}Enum.php`
+- Enum naming: `{Feature}Enum`, `{Feature}Status`, or `{Type}` (e.g., `Currency`)
+
+## Enum Structure
+
+### Basic Backed Enum (Int or String)
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Enums;
+
+enum InvoiceStatus: string
+{
+    case DRAFT = 'draft';
+    case PENDING = 'pending';
+    case PAID = 'paid';
+    case PARTIALLY_PAID = 'partially_paid';
+    case OVERDUE = 'overdue';
+    case CANCELLED = 'cancelled';
+}
+```
+
+### Enum with Helper Methods
+
+The project follows a consistent pattern for enum helper methods:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\User\App\Enums;
+
+enum MemberPermissionEnum: int
+{
+    case MANAGE_ALL = 1;
+    case CREATE_BOOKING = 2;
+    case MANAGE_BOOKINGS = 3;
+    case MANAGE_MEMBERS = 4;
+    case MANAGE_COMPANY = 5;
+    case MANAGE_INVOICES = 6;
+    case MANAGE_SUBSCRIPTIONS = 7;
+
+    /**
+     * Get all enum values as an array.
+     */
+    public static function getValues(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
+    /**
+     * Get all enum names as an array.
+     */
+    public static function getNames(): array
+    {
+        return array_column(self::cases(), 'name');
+    }
+
+    /**
+     * Get all enum cases as [name => value] pairs.
+     */
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_column(self::cases(), 'name'),
+            array_column(self::cases(), 'value')
+        );
+    }
+
+    /**
+     * Check if a value is a valid enum value.
+     */
+    public static function isValidValue(int $value): bool
+    {
+        return in_array($value, self::getValues(), true);
+    }
+
+    /**
+     * Check if a name is a valid enum name.
+     */
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
+
+    /**
+     * Get a human-readable label for the enum.
+     */
+    public function label(): string
+    {
+        return match ($this) {
+            self::MANAGE_ALL => 'Manage All',
+            self::CREATE_BOOKING => 'Create Booking',
+            self::MANAGE_BOOKINGS => 'Manage Bookings',
+            self::MANAGE_MEMBERS => 'Manage Members',
+            self::MANAGE_COMPANY => 'Manage Company',
+            self::MANAGE_INVOICES => 'Manage Invoices',
+            self::MANAGE_SUBSCRIPTIONS => 'Manage Subscriptions',
+        };
+    }
+
+    /**
+     * Get all available types (alias for getValues).
+     */
+    public static function getAvailableTypes(): array
+    {
+        return self::getValues();
+    }
+}
+```
+
+## Standard Helper Methods
+
+Include these methods in all enums:
+
+- **`getValues(): array`** — Returns array of all enum values
+- **`getNames(): array`** — Returns array of all enum names
+- **`toArray(): array`** — Returns associative array [name => value]
+- **`isValidValue($value): bool`** — Validates if value exists
+- **`isValidName(string $name): bool`** — Validates if name exists
+- **`label(): string`** — Human-readable label (instance method)
+- **`getAvailableTypes(): array`** (optional) — Alias for getValues()
+
+## Using Enums in Models
+
+### Model Casting
+
+```php
+use Modules\Payment\App\Enums\InvoiceStatus;
+
+class Invoice extends Model
+{
+    protected $casts = [
+        'status' => InvoiceStatus::class,
+        // or use a custom cast if needed
+        'payment_status' => PaymentStatusCast::class,
+    ];
+}
+```
+
+### Custom Enum Casts
+
+For complex enum serialization:
+
+```php
+namespace Modules\Payment\App\Casts;
+
+use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
+use Modules\Payment\App\Enums\PaymentStatus;
+
+class PaymentStatusCast implements CastsAttributes
+{
+    public function get($model, string $key, $value, array $attributes)
+    {
+        return $value ? PaymentStatus::from($value) : null;
+    }
+
+    public function set($model, string $key, $value, array $attributes)
+    {
+        if ($value instanceof PaymentStatus) {
+            return $value->value;
+        }
+        return $value;
+    }
+}
+```
+
+## Using Enums in Validation
+
+### Form Requests
+
+```php
+use Illuminate\Validation\Rule;
+use Modules\Payment\App\Enums\InvoiceStatus;
+
+class UpdateInvoiceRequest extends FormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'status' => ['required', Rule::enum(InvoiceStatus::class)],
+            // or
+            'status' => ['required', 'in:' . implode(',', InvoiceStatus::getValues())],
+        ];
+    }
+}
+```
+
+## Using Enums in Controllers
+
+```php
+use Modules\Payment\App\Enums\PaymentGateway as PaymentGatewayEnum;
+
+// Comparing enums
+if ($payment->gateway === PaymentGatewayEnum::STRIPE) {
+    // Handle Stripe
+}
+
+// Getting enum value for JSON response
+$paymentGateway = is_string($payment->gateway)
+    ? $payment->gateway
+    : $payment->gateway->value;
+
+// Using in match expressions
+$message = match ($invoice->status) {
+    InvoiceStatus::PAID => 'Invoice is paid',
+    InvoiceStatus::PENDING => 'Payment pending',
+    InvoiceStatus::OVERDUE => 'Invoice is overdue',
+    default => 'Unknown status',
+};
+```
+
+## Enum Best Practices
+
+1. **Always use backed enums** — String or int backing for database storage
+2. **Strict types** — `declare(strict_types=1);` at the top
+3. **Consistent naming** — `{Feature}Enum`, `{Type}`, or `{Feature}Status`
+4. **Helper methods** — Include standard helpers (getValues, toArray, label, etc.)
+5. **Match expressions** — Use `match()` for enum-based logic instead of switch
+6. **Validation** — Use `Rule::enum()` or `isValidValue()` in validation
+7. **Database** — Store the `value` (string/int), not the enum case name
+8. **JSON responses** — Convert to value: `$enum->value` for API responses
+
+## Common Enum Types
+
+- **Status Enums** — `InvoiceStatus`, `BookingStatusEnum`, `PaymentStatus`, `OrderStatusEnum`
+- **Type Enums** — `ProductTypeEnum`, `UserTypeEnum`, `BookingTypeEnum`, `DocumentTypeEnum`
+- **Permission Enums** — `MemberPermissionEnum`
+- **Configuration Enums** — `PaymentGateway`, `Currency`, `ReferenceType`, `DiscountType`
+- **System Enums** — `WeekDay`, `DoorTypeEnum`, `DoorStatusEnum`

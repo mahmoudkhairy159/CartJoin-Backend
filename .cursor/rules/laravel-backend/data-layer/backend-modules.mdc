@@ -1,0 +1,119 @@
+---
+description: Backend module layout and how to find controllers, models, requests, resources
+globs: Modules/**/*.php, app/Http/**/*.php, app/Models/*.php
+alwaysApply: false
+---
+
+# Backend Modules & File Discovery
+
+## Module Layout (nwidart/laravel-modules)
+
+```
+Modules/{Module}/
+├── App/
+│   ├── Http/
+│   │   ├── Controllers/
+│   │   │   ├── Api/{Resource}Controller.php
+│   │   │   ├── Admin/{Resource}Controller.php
+│   │   │   └── (optional) Vendor/{Resource}Controller.php
+│   │   ├── Middleware/
+│   │   │   └── Check{Something}.php
+│   │   ├── Requests/
+│   │   │   ├── Admin/{Resource}/Store{Resource}Request.php, Update{Resource}Request.php
+│   │   │   └── Api/{Resource}/Store{Resource}Request.php, Update{Resource}Request.php
+│   │   └── Resources/ (or resources/ - inconsistent casing exists)
+│   │       ├── Api/{Resource}/{Resource}Resource.php, Base{Resource}Resource.php, {Resource}Collection.php
+│   │       └── Admin/{Resource}/{Resource}Resource.php, Base{Resource}Resource.php, {Resource}Collection.php
+│   ├── Models/
+│   │   └── {Resource}.php
+│   ├── Enums/
+│   │   └── {Feature}Enum.php, {Status}Enum.php
+│   ├── Contracts/
+│   │   ├── {Service}Interface.php
+│   │   └── {Repository}RepositoryInterface.php
+│   ├── Repositories/
+│   │   └── {Model}Repository.php (extends BaseRepository from prettus/l5-repository)
+│   ├── Services/
+│   │   ├── {Resource}Service.php (implements {Service}Interface)
+│   │   └── (optional) Gateways/, Calculators/, etc.
+│   ├── Filters/
+│   │   └── {Model}Filter.php (extends ModelFilter)
+│   ├── Casts/
+│   │   └── {Feature}Cast.php
+│   ├── Traits/
+│   │   └── {Feature}Trait.php
+│   └── Providers/
+│       ├── {Module}ServiceProvider.php
+│       └── RouteServiceProvider.php
+├── Database/
+│   ├── migrations/
+│   ├── Seeders/
+│   └── Factories/
+├── routes/
+│   ├── api.php
+│   ├── admin-api.php
+│   └── web.php
+├── tests/
+│   ├── Feature/
+│   └── Unit/
+├── config/
+├── lang/
+└── resources/ (views if needed)
+```
+
+## Key Patterns
+
+- **Api** vs **Admin** vs **Vendor** — Separate controllers and routes for different user types
+- **Requests** — Organized by role (`Admin/{Resource}/`, `Api/{Resource}/`)
+- **Resources casing** — **IMPORTANT**: Mix of `resources/` (lowercase) and `Resources/` (PascalCase) exists. Check module before creating
+- **Contracts (Interfaces)** — Service and Repository interfaces in `App/Contracts/`
+- **Repository Pattern** — All repositories extend `Prettus\Repository\Eloquent\BaseRepository`
+- **Service Pattern** — Services implement interfaces, inject repositories, contain business logic
+- **Filters** — Using `tucker-eric/eloquentfilter` for query filtering
+
+## Finding Files
+
+Use `find`; avoid fragile globs across the whole repo.
+
+```bash
+# Controllers (Api or Admin)
+find . -type f -name "*{Resource}*Controller.php" 2>/dev/null | head -10
+
+# Models
+find . -type f -name "{Model}.php" -path "*/Models/*" 2>/dev/null | head -10
+
+# Form Requests
+find . -type f -name "*{Resource}*Request.php" 2>/dev/null | head -10
+
+# API Resources
+find . -type f -name "*{Resource}*Resource.php" 2>/dev/null | head -10
+find . -type f -name "*{Resource}*Collection.php" 2>/dev/null | head -10
+
+# Migrations
+find . -type f -name "*_{table}_table.php" -path "*/migrations/*" 2>/dev/null | head -10
+
+# Policies
+find . -type f -name "*{Model}Policy.php" 2>/dev/null | head -10
+```
+
+- `2>/dev/null` and `| head -10` keep output manageable
+
+## Non-Modular (plain app/)
+
+Same roles, under:
+
+- `app/Http/Controllers/Api/`, `app/Http/Controllers/Admin/`
+- `app/Http/Requests/`
+- `app/Http/Resources/` or `app/Resources/`
+- `app/Models/`
+- `app/Policies/`
+- `database/migrations/`
+
+Use the same `find` patterns with `app/` or project root.
+
+## Naming Conventions
+
+- **Module** — PascalCase, e.g. `User`, `Center`, `Space`
+- **Model** — Singular, PascalCase
+- **Table** — Plural, snake_case
+- **Resource** — Align with the API resource name (e.g. `Center` → `CenterResource`, `CenterCollection`)

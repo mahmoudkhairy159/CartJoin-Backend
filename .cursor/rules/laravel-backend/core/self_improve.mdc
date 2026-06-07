@@ -1,0 +1,32 @@
+---
+description: When and how to improve Cursor rules from feedback and patterns
+globs: **/*
+alwaysApply: true
+---
+
+# Rule Improvement
+
+## When to Act
+
+- **User says “don’t do X again”** — Find all rules that allow or encourage X; add ❌ DON’T and ✅ DO, then fix or list code usages
+- **Same bug or review comment repeats** — Add a rule or anti-pattern that would prevent it
+- **Pattern in 3+ places** — Document it as a standard
+- **Implementation drift** — Update examples and requirements to match the codebase
+
+## How to Update
+
+1. **Identify** the bad and good patterns
+2. **Search** `.cursor/rules/` for anything that promotes the bad pattern
+3. **Edit** those rules: add ❌/✅, examples, and a short “why”
+4. **Deduplicate** so the same rule isn’t stated in many places
+5. **Optional** — Search the codebase for the bad pattern and either fix or hand a list to the user
+
+## Format
+
+- Prefer **❌ DON’T** and **✅ DO** with short code samples
+- Use real or realistic examples from the project
+- Link to related rules and Laravel docs where useful
+
+## Rule Format
+
+- Follow [cursor_rules.mdc](mdc:core/cursor_rules.mdc) for structure and style

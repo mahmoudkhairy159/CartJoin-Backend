@@ -1,0 +1,21 @@
+---
+description: Check PHP, Laravel, and Composer versions before using Context7 or implementing features
+globs: **/*
+alwaysApply: true
+---
+
+# Version Checking
+
+**Always confirm current versions before working with PHP, Laravel, or Composer packages.**
+
+## Where to Check
+
+- **Backend**: `composer.json` (or `backend/composer.json` in monorepos)
+- **Documented stack**: [master-guide.mdc](mdc:laravel-backend/core/master-guide.mdc)
+
+## Rules
+
+1. **Before changing behavior** — Verify Laravel and PHP versions; different majors have different APIs
+2. **Use Context7 with version** — e.g. “Laravel 11 validation rules” or “PHP 8.2 enums”
+3. **Composer packages** — Prefer the locked version when looking up docs
+4. **Deprecations** — When upgrading or using older docs, check for deprecated APIs

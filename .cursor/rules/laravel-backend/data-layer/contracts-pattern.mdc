@@ -1,0 +1,500 @@
+---
+description: Interface/Contract pattern for Services and Repositories
+globs: Modules/**/Contracts/*.php, app/Contracts/*.php
+alwaysApply: false
+---
+
+# Contracts (Interfaces) Pattern
+
+## Overview
+
+This project follows **Interface-Driven Development** with strict separation between contracts and implementations. All Services and Repositories implement interfaces for:
+- **Dependency Injection** — Type-hint against interfaces, not concrete classes
+- **Testability** — Easy to mock in tests
+- **Flexibility** — Swap implementations without changing dependent code
+- **Documentation** — Interfaces serve as contracts documenting expected behavior
+
+## Location
+
+- `Modules/{Module}/App/Contracts/{Service}Interface.php`
+- `Modules/{Module}/App/Contracts/{Repository}RepositoryInterface.php`
+
+## Service Interface Pattern
+
+### Interface Definition
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Contracts;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+use Modules\Payment\App\Models\Invoice;
+
+interface InvoiceInterface
+{
+    /**
+     * Get all invoices with pagination and filters.
+     */
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator;
+
+    /**
+     * Get all invoices without pagination.
+     */
+    public function listWithoutPagination(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): Collection;
+
+    /**
+     * Get invoice by ID.
+     */
+    public function find(
+        int $id,
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): ?Invoice;
+
+    /**
+     * Create a new invoice.
+     */
+    public function create(array $data): Invoice;
+
+    /**
+     * Update an existing invoice.
+     */
+    public function update(int $id, array $data): Invoice;
+
+    /**
+     * Delete an invoice.
+     */
+    public function delete(int $id): bool;
+
+    /**
+     * Get invoices by invoiceable (polymorphic).
+     */
+    public function getByInvoiceable(
+        string $invoiceableType,
+        int $invoiceableId,
+        array $with = [],
+        array $withCount = []
+    ): Collection;
+}
+```
+
+### Service Implementation
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Services;
+
+use Modules\Payment\App\Contracts\InvoiceInterface;
+use Modules\Payment\App\Contracts\InvoiceRepositoryInterface;
+use Modules\Payment\App\Models\Invoice;
+use Illuminate\Support\Facades\DB;
+
+class InvoiceService implements InvoiceInterface
+{
+    public function __construct(
+        protected InvoiceRepositoryInterface $invoiceRepo
+    ) {}
+
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        return $this->invoiceRepo->list($filters, $with, $selected, $withCount, $perPage);
+    }
+
+    public function create(array $data): Invoice
+    {
+        return DB::transaction(function () use ($data) {
+            // Business logic
+            $invoice = $this->invoiceRepo->create($data);
+            // Additional operations...
+            return $invoice;
+        });
+    }
+
+    // Implement other interface methods...
+}
+```
+
+## Repository Interface Pattern
+
+### Interface Definition
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Contracts;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Collection;
+use Modules\Payment\App\Models\Invoice;
+
+interface InvoiceRepositoryInterface
+{
+    /**
+     * Get all invoices with pagination and filters.
+     */
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator;
+
+    /**
+     * Get invoice by ID.
+     */
+    public function getById(
+        int $id,
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): ?Invoice;
+
+    /**
+     * Create a new invoice.
+     */
+    public function create(array $data): Invoice;
+
+    /**
+     * Update an existing invoice.
+     */
+    public function update(int $id, array $data): Invoice;
+
+    /**
+     * Delete an invoice.
+     */
+    public function delete(int $id): bool;
+}
+```
+
+### Repository Implementation
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Repositories;
+
+use Prettus\Repository\Eloquent\BaseRepository;
+use Modules\Payment\App\Contracts\InvoiceRepositoryInterface;
+use Modules\Payment\App\Models\Invoice;
+
+class InvoiceRepository extends BaseRepository implements InvoiceRepositoryInterface
+{
+    public function model(): string
+    {
+        return Invoice::class;
+    }
+
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        $query = $this->model->newQuery();
+
+        if (!empty($filters)) {
+            $query = $this->model->filter($filters);
+        }
+
+        if (!empty($with)) {
+            $query->with($with);
+        }
+
+        if (!empty($withCount)) {
+            $query->withCount($withCount);
+        }
+
+        if (!empty($selected) && $selected !== ['*']) {
+            $query->select($selected);
+        }
+
+        return $query->orderBy('created_at', 'desc')->paginate($perPage);
+    }
+
+    // Implement other interface methods...
+}
+```
+
+## Binding in Service Provider
+
+### Module ServiceProvider
+
+```php
+<?php
+
+namespace Modules\Payment\App\Providers;
+
+use Illuminate\Support\ServiceProvider;
+use Modules\Payment\App\Contracts\InvoiceInterface;
+use Modules\Payment\App\Services\InvoiceService;
+use Modules\Payment\App\Contracts\InvoiceRepositoryInterface;
+use Modules\Payment\App\Repositories\InvoiceRepository;
+use Modules\Payment\App\Contracts\PaymentInterface;
+use Modules\Payment\App\Services\PaymentService;
+use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
+use Modules\Payment\App\Repositories\PaymentRepository;
+
+class PaymentServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        // Bind Service Interfaces
+        $this->app->bind(
+            InvoiceInterface::class,
+            InvoiceService::class
+        );
+
+        $this->app->bind(
+            PaymentInterface::class,
+            PaymentService::class
+        );
+
+        // Bind Repository Interfaces
+        $this->app->bind(
+            InvoiceRepositoryInterface::class,
+            InvoiceRepository::class
+        );
+
+        $this->app->bind(
+            PaymentRepositoryInterface::class,
+            PaymentRepository::class
+        );
+    }
+}
+```
+
+## Controller Dependency Injection
+
+```php
+<?php
+
+namespace Modules\Payment\App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Modules\Payment\App\Contracts\InvoiceInterface;
+
+class InvoiceController extends Controller
+{
+    use ApiResponseTrait;
+
+    // Type-hint against the INTERFACE, not the concrete class
+    public function __construct(
+        protected InvoiceInterface $invoiceService
+    ) {
+        $this->middleware('auth:user-api');
+    }
+
+    public function index(): JsonResponse
+    {
+        $filters = request()->all();
+        $invoices = $this->invoiceService->list($filters);
+
+        return $this->successResponse(
+            new InvoiceCollection($invoices)
+        );
+    }
+}
+```
+
+## Standard Interface Method Signatures
+
+### Service Interfaces
+
+All service interfaces should follow this pattern:
+
+```php
+interface {Resource}Interface
+{
+    // List with pagination
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator;
+
+    // List without pagination
+    public function listWithoutPagination(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): Collection;
+
+    // Get single record
+    public function find(
+        int $id,
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): ?{Model};
+
+    // Create
+    public function create(array $data): {Model};
+
+    // Update
+    public function update(int $id, array $data): {Model};
+
+    // Delete
+    public function delete(int $id): bool;
+
+    // Additional domain-specific methods as needed
+}
+```
+
+### Repository Interfaces
+
+All repository interfaces should follow this pattern:
+
+```php
+interface {Resource}RepositoryInterface
+{
+    // List with pagination
+    public function list(
+        array $filters = [],
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator;
+
+    // Get by ID (use getById or find - be consistent within project)
+    public function getById(
+        int $id,
+        array $with = [],
+        array $selected = ['*'],
+        array $withCount = []
+    ): ?{Model};
+
+    // Create
+    public function create(array $data): {Model};
+
+    // Update
+    public function update(int $id, array $data): {Model};
+
+    // Delete
+    public function delete(int $id): bool;
+}
+```
+
+## Naming Conventions
+
+- **Service Interface**: `{Resource}Interface` (e.g., `InvoiceInterface`, `BookingServiceInterface`)
+- **Repository Interface**: `{Resource}RepositoryInterface` (e.g., `InvoiceRepositoryInterface`)
+- **Service Implementation**: `{Resource}Service` (e.g., `InvoiceService`)
+- **Repository Implementation**: `{Resource}Repository` (e.g., `InvoiceRepository`)
+
+## Gateway/Strategy Pattern Interfaces
+
+For payment gateways, calculators, or strategies:
+
+```php
+namespace Modules\Payment\App\Contracts;
+
+interface GatewayServiceInterface
+{
+    public function createPaymentIntent(array $data): array;
+    public function handleWebhook(array $payload): void;
+    public function refundPayment(string $transactionId, float $amount): bool;
+}
+```
+
+Implementation:
+
+```php
+namespace Modules\Payment\App\Services\Gateways;
+
+use Modules\Payment\App\Contracts\GatewayServiceInterface;
+
+class StripeGateway implements GatewayServiceInterface
+{
+    public function createPaymentIntent(array $data): array
+    {
+        // Stripe-specific implementation
+    }
+
+    public function handleWebhook(array $payload): void
+    {
+        // Stripe webhook handling
+    }
+
+    public function refundPayment(string $transactionId, float $amount): bool
+    {
+        // Stripe refund logic
+    }
+}
+```
+
+## Best Practices
+
+1. **Always use interfaces** — Never type-hint concrete Service/Repository classes in controllers
+2. **Document parameters** — Use docblocks to explain complex parameters
+3. **Return types** — Always specify return types in interfaces
+4. **Consistent signatures** — Follow project patterns for method signatures
+5. **Single Responsibility** — Each interface should have a clear, focused purpose
+6. **Binding** — Register all bindings in module's ServiceProvider
+7. **Null returns** — Use `?{Model}` when methods can return null (e.g., `find()`)
+8. **Collections vs Arrays** — Use `Collection` for Eloquent collections, `array` for simple data
+
+## Testing with Interfaces
+
+Interfaces make mocking easy:
+
+```php
+use Modules\Payment\App\Contracts\InvoiceInterface;
+use Mockery;
+
+public function test_invoice_creation()
+{
+    $mockService = Mockery::mock(InvoiceInterface::class);
+    $mockService->shouldReceive('create')
+        ->once()
+        ->with(['amount' => 100])
+        ->andReturn(new Invoice(['id' => 1, 'amount' => 100]));
+
+    $this->app->instance(InvoiceInterface::class, $mockService);
+
+    // Test code that uses InvoiceInterface
+}
+```
+
+## Common Interface Types
+
+- **Service Interfaces** — `BookingServiceInterface`, `PaymentServiceInterface`, `UserServiceInterface`
+- **Repository Interfaces** — `OrderRepositoryInterface`, `InvoiceRepositoryInterface`
+- **Gateway Interfaces** — `GatewayServiceInterface`
+- **Calculator Interfaces** — `PriceCalculatorInterface`
+- **Core Interfaces** — `TaxInterface`, `ColorInterface`

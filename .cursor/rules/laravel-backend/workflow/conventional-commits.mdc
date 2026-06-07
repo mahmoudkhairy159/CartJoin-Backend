@@ -1,0 +1,64 @@
+---
+description: Conventional Commits with emoji for Laravel backend
+globs: **/*
+alwaysApply: false
+---
+
+# Conventional Commits (Backend)
+
+**Use when generating or suggesting commit messages.**
+
+## Format
+
+```
+<emoji> <type>(<scope>): <description>
+
+[optional body]
+
+[optional footer]
+```
+
+- **Emoji** — From the type table below
+- **Type** — `feat`, `fix`, `refactor`, `test`, `chore`, `perf`, `docs`, `database`, `config`, `security`
+- **Scope** — Backend area: `tenants`, `auth`, `api`, `migrations`, `policies`, `validation`, `exceptions`, `config`, `tests`
+- **Description** — Imperative, lowercase, &lt; 50 chars, no period
+
+## Types & Emojis
+
+| Type       | Emoji | Example                                                     |
+|-----------|-------|-------------------------------------------------------------|
+| feat      | ✨    | `✨ feat(tenants): add tenant CRUD API`                     |
+| fix       | 🐛    | `🐛 fix(auth): correct token expiry check`                 |
+| refactor  | ♻️    | `♻️ refactor(api): extract TenantService`                  |
+| test      | ✅    | `✅ test(tenants): add tenant API feature tests`           |
+| database  | 🗄️    | `🗄️ database(migrations): add tenants table`               |
+| chore     | 🔧    | `🔧 chore(deps): update laravel to 11.x`                   |
+| perf      | ⚡    | `⚡ perf(tenants): eager load relations in index`          |
+| docs      | 📝    | `📝 docs(api): document tenant endpoints`                  |
+| config    | ⚙️    | `⚙️ config: add rate limit for api`                        |
+| security  | 🔒    | `🔒 security(auth): harden password validation`            |
+
+## Scopes (Backend)
+
+- **Resources** — `tenants`, `users`, `vehicles`, `drivers`, etc.
+- **Layers** — `api`, `migrations`, `policies`, `validation`, `exceptions`, `services`
+- **Infra** — `config`, `tests`, `deps`, `ci`
+
+## Examples
+
+```bash
+✨ feat(tenants): add tenant CRUD API
+🐛 fix(validation): allow optional phone in update
+♻️ refactor(api): move business logic to TenantService
+✅ test(tenants): add store and update feature tests
+🗄️ database(migrations): add status to tenants table
+🔧 chore(deps): upgrade guzzle to ^7.8
+⚡ perf(tenants): add index on tenants.status
+🔒 security(auth): add rate limit to login
+```
+
+## Rules
+
+- One logical change per commit
+- Scope should match the main area (e.g. `tenants` for `app/Http/Controllers/Api/TenantController.php` and related)
+- For **cursor rules** changes: `🔧 chore(rules): ...` or `🔧 chore(rules/conventional-commits): ...`

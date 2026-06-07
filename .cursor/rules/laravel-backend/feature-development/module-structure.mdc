@@ -1,0 +1,49 @@
+---
+description: How to add or extend a backend feature/module
+globs: Modules/**/*.php, app/Http/**/*.php, routes/*.php
+alwaysApply: false
+---
+
+# Module & Feature Structure
+
+## Adding a New Resource (CRUD)
+
+1. **Migration** — `create_{table}_table` with indexes and FKs. See [eloquent-migrations.mdc](mdc:data-layer/eloquent-migrations.mdc).
+2. **Model** — `$fillable`, `$casts`, `$hidden`, relationships. Use `ModelFilter` trait if filtering needed.
+3. **Enums** — Create enums in `App/Enums/` for status fields, types, etc. See [enums-pattern.mdc](mdc:data-layer/enums-pattern.mdc).
+4. **Filter** — `{Model}Filter extends ModelFilter` for query filtering with EloquentFilter.
+5. **Contract (Interface)** — `{Service}Interface` defining service methods; place in `App/Contracts/`.
+6. **Repository** — `{Model}Repository extends BaseRepository implements {Model}RepositoryInterface`.
+7. **Service** — `{Resource}Service implements {Service}Interface` with business logic. Inject repositories.
+8. **Form Requests** — `Store{Resource}Request`, `Update{Resource}Request`. See [form-requests.mdc](mdc:validation/form-requests.mdc).
+9. **Policy** — `{Model}Policy` with `viewAny`, `view`, `create`, `update`, `delete`. See [permissions-system.mdc](mdc:feature-development/permissions-system.mdc).
+10. **Controller** — `index`, `show`, `store`, `update`, `destroy`; inject Service via Interface. Use `ApiResponseTrait`. See [controllers.mdc](mdc:api/controllers.mdc).
+11. **API Resources** — `{Resource}Resource`, `Base{Resource}Resource`, `{Resource}Collection`. Note: some modules use `resources/` (lowercase), others `Resources/` (PascalCase). See [restful-api.mdc](mdc:api/restful-api.mdc).
+12. **Routes** — Register in module `routes/api.php` or `routes/admin-api.php` with `api/v1` prefix and auth middleware.
+13. **Tests** — Feature tests for HTTP, unit tests for Services or complex logic. See [testing.mdc](mdc:quality/testing.mdc).
+
+## Service Layer
+
+- Use when logic is non-trivial or shared (e.g. between API and jobs).
+- Put in `App/Services/` or `Modules/{Module}/App/Services/`.
+- Controllers call Services; Services use Models/Repositories.
+
+## Dependencies Between Modules
+
+- Prefer **loose coupling** — avoid direct `use` of another module’s Models in core logic when an interface/event would do.
+- **Events/Listeners** — Use for side effects (e.g. “UserCreated”) so modules stay independent.
+- **Shared types** — Put in a `Core` or `Common` module, or in `app/` if not using modules.
+
+## File Placement
+
+- Follow [backend-modules.mdc](mdc:data-layer/backend-modules.mdc) for paths.
+- Keep **Api** and **Admin** controllers and, if needed, Requests/Resources separate when behavior or auth differs.
+
+## Excel bulk imports (Maatwebsite)
+
+- **Reference:** Driver module — `Modules/Driver/App/Imports/Concerns/ProcessesDriverImportRows.php`, `DriversImport.php` (production), `DriversImportPreview.php` (validate endpoint).
+- Put row logic in `Modules/{Module}/App/Imports/Concerns/Processes{Entity}ImportRows.php` with `abstract protected function isDryRun(): bool`.
+- **Production** `*Import` implements `ShouldQueue`, `WithBatchInserts`, `WithChunkReading`, `WithHeadingRow`, `WithProgressBar` (as needed); `isDryRun()` returns `false`.
+- **Exception:** When production import is invoked only from a queued `Import*Job` that calls `Excel::import` in-process, **omit** `ShouldQueue` on the import class — otherwise Maatwebsite can queue chunk reads and `getStats()` may stay empty until after the job returns (see Trip `AdminTripRequestsImport` / `TripRequestsImport` and `AdminTripRequestImportConcurrencyTest`).
+- **Preview** `*ImportPreview` implements only `ToCollection`, `WithChunkReading`, `WithHeadingRow` (and `Importable`); **no** `ShouldQueue` / `WithBatchInserts` / `WithProgressBar`; `isDryRun()` returns `true`. Dry-run must **not** persist (use read-only existence checks for `created` / `updated` stats, not `DB::transaction` + rollback).
+- **Multi-file / workbook:** Use the same trait + production/preview split per sheet (e.g. Trip `TripsImport` / `TripsImportPreview` + `TripStopsImport` / `TripStopsImportPreview` with `TripsTwoFileImportOrchestrator::loadAndAnalyze(..., dryRun: true|false)`; TenantRoute `RouteShiftWorkbookImport` / `RouteShiftWorkbookImportPreview` with `RouteShiftWorkbookImportOrchestrator::prepare(..., dryRun, chunkSize)`). Validate endpoints pass `dryRun: true`; queued jobs pass `dryRun: false`.
