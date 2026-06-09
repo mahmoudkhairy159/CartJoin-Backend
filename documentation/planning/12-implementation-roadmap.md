@@ -283,5 +283,5 @@ Total estimated build time: 16–24 weeks for MVP
 - All migrations passing on clean DB
 - Feature tests covering authentication, authorization, tenant isolation,
   and happy-path flows
-- API documentation updated in `@documentation/api-reference.md`
+- API documentation updated in `documentation/api-reference.md`
 - ACL config registered for all new permissions

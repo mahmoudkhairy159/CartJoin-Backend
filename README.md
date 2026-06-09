@@ -12,7 +12,7 @@ Laravel foundation for building a multitenant e-commerce platform on one shared 
 
 ## Documentation
 
-Start with [@documentation/README.md](@documentation/README.md) for the architecture notes, active modules, API surfaces, multitenancy guidance, and commerce roadmap.
+Start with [documentation/README.md](documentation/README.md) for the architecture notes, active modules, API surfaces, multitenancy guidance, and commerce roadmap.
 
 ## Useful Commands
 
