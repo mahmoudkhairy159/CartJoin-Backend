@@ -1,60 +1,112 @@
-# Project Overview
+﻿# Project Overview
 
-Generated from static source analysis on 2026-06-07. Laravel boots (`php artisan --version` returns 12.58.0), but runtime route-list generation is blocked by missing local database table `core_configs`; API docs remain source-derived.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Target Business Overview
+## What This Is
 
-The target product is a Laravel Multitenancy E-Commerce foundation backed by a single shared database. The intended platform should support tenant organizations that operate stores, catalogs, customers, carts, orders, payments, inventory, shipping, coupons, notifications, reports, and administration workflows.
+**Laravel Multitenancy E-Commerce** is a Laravel 12 modular monolith that
+provides a complete multi-tenant e-commerce SaaS platform on a single shared
+database. Multiple independent businesses (tenants) run their own online stores
+on shared infrastructure managed by a central platform owner.
 
-This checkout currently contains reusable infrastructure from a transport/fleet platform plus legacy transport modules. Documentation should therefore describe the reusable foundation first and keep transport functionality out of the active e-commerce domain narrative.
+## Actor Hierarchy
 
-## Target Business Objectives
+```
+Platform Admin
+  └── manages Tenants
+        ├── Tenant Admins / Staff   (run the store)
+        └── Customers / Users       (end buyers)
 
-- Provide reusable single-database multitenancy infrastructure for tenant organizations.
-- Support admin, tenant-admin, and customer authentication with role and permission controls.
-- Keep generic user/customer management, tenant management, location data, notifications, file uploads, imports, exports, queues, cache, and shared API response patterns.
-- Add commerce modules for products, categories, carts, orders, inventory, coupons, payments, shipping, customer management, vendor management, and reports.
-- Isolate and remove inherited transport concepts such as drivers, vehicles, routes, trips, dispatching, fleet maintenance, and driver HR workflows.
+Vendors  (independent organizations — many-to-many with Tenants)
+  └── Vendor Admins               (manage their products/orders on approved tenants)
+```
 
-## Current Actors And Target Mapping
+| Actor | Authentication Guard | Model | Primary Scope |
+|---|---|---|---|
+| Platform Admin | `auth:admin` | `Admin` | All tenants, platform-level config and moderation |
+| Tenant Admin | `auth:tenant-admin` | `TenantAdmin` | Their one tenant — catalog, orders, settings |
+| **Vendor Admin** | **`auth:vendor`** | **`VendorAdmin`** | Their vendor's data, scoped per approved tenant |
+| Customer | `auth:api` | `User` | Their own data within one tenant |
 
-| Current actor/component | Target interpretation | Migration action |
-| --- | --- | --- |
-| Admin | Platform back-office operator | Keep |
-| Tenant admin | Tenant/store operator | Keep and adapt to commerce operations |
-| User | Customer account base | Refactor naming and remove passenger/route assumptions |
-| Driver | Transport actor | Legacy; remove or replace only if a commerce delivery/vendor actor is intentionally designed |
-| Vehicle | Fleet asset/catalog | Legacy; replace with Product/Catalog modules |
-| TenantContract | Tenant contract/supervision boundary | Requires Manual Review; refactor into plans, subscriptions, or tenant commerce agreements |
+### Key Vendor Architecture Points
+- A `Vendor` is a global independent organization — no `tenant_id` on the `vendors` table
+- A vendor can be approved on **multiple tenants** via the `tenant_vendors` pivot
+- Vendor admins have a **dedicated guard** (`auth:vendor`) and their own `vendor_admins` table
+- A vendor admin logs in specifying which tenant workspace they want to enter (`X-Tenant-ID`)
+- Vendor data queries are always dual-scoped: `vendor_id = auth.vendor_id AND tenant_id = current_tenant`
 
-## Technology Stack
+## Marketplace Operating Modes
 
-| Concern | Evidence |
-| --- | --- |
-| Framework | Laravel ^12.0 with PHP ^8.2 |
-| Modules | nwidart/laravel-modules ^12.0 |
-| Authentication | php-open-source-saver/jwt-auth ^2.8 with admin-api, tenant-api, user-api guards |
-| Repository pattern | prettus/l5-repository ^2.10 |
-| Queue/cache | Database queue and database cache defaults in config/queue.php and config/cache.php |
-| Storage | Local/public disks plus s3 and backups3 in config/filesystems.php |
-| External services | Firebase/FCM, Pusher, Stripe, AWS S3, SmsMisr |
-| Runtime note | php artisan boots, but route:list fails against the local database because core_configs is missing |
+The platform is designed as a marketplace first. A tenant may operate as a
+single-seller storefront, but the architecture must still support vendors,
+vendor admins, tenant-vendor approvals, commission, settlement, and strict
+dual scoping for any vendor-managed data.
 
-## High-Level Foundation Architecture
+**Tenant-operated catalog:** Tenant admins manage their own catalog, inventory,
+pricing, and fulfillment directly.
 
-```mermaid
-flowchart LR
-  AdminClient[Admin API client] --> Middleware[Language, timezone, auth, permission middleware]
-  TenantClient[Tenant API client] --> Middleware
-  CustomerClient[Customer API client] --> Middleware
-  Middleware --> Routes[Module route providers]
-  Routes --> Controllers[Controllers]
-  Controllers --> Requests[Form requests]
-  Controllers --> Services[Services]
-  Services --> Repositories[Repositories]
-  Repositories --> Models[Eloquent models]
-  Models --> DB[(Single shared database)]
-  Services --> Jobs[Queued jobs]
-  Services --> Notifications[Notifications and FCM]
-  Services -. future .-> Commerce[Products, carts, orders, payments, shipping]
+**Multi-vendor marketplace:** A tenant hosts many third-party vendors. Vendors
+submit products for approval, vendor admins work through `auth:vendor`, orders
+may route to multiple vendors, and commission/settlement workflows apply per
+tenant-vendor relationship.
+
+## Foundation Modules (Active)
+
+| Module | Status | Core Responsibility |
+|---|---|---|
+| **Admin** | Active | Platform admin auth, roles, permissions, tenant provisioning |
+| **Area** | Active | Countries, states, cities — global geographic reference data |
+| **Core** | Active | Shared config, uploads, tags, colors, support tickets, working hours |
+| **Notification** | Active | Database, push (FCM), email, SMS notification delivery |
+| **Tenant** | Active | Tenant org, branches, tenant admin RBAC, commerce settings |
+| **User** | Active | Customer auth, profiles, addresses, notification preferences |
+
+## Commerce Modules (To Build)
+
+| Module | Priority | Core Responsibility |
+|---|---|---|
+| **Category** | P1 | Tenant-scoped category trees with translations and SEO |
+| **Brand** | P1 | Tenant-scoped brand records with media |
+| **Product** | P1 | Products, variants, attributes, pricing, media, publishing |
+| **Wishlist** | P1 | Customer saved products, per-tenant isolation |
+| **Cart** | P1 | Cart items, price snapshots, coupon attachment, checkout prep |
+| **Coupon** | P1 | Coupon rules, eligibility engine, redemption tracking |
+| **Order** | P1 | Order lifecycle, immutable snapshots, status history |
+| **Inventory** | P1 | Stock balances, reservations, movements, adjustments |
+| **Payment** | P1 | Gateway integration, webhook processing, refunds |
+| **Shipping** | P1 | Zones, methods, rates, shipments, carrier tracking |
+| **Vendor** | P1 | Seller onboarding, approval workflow, vendor catalog ownership |
+| **VendorAdmin** | P1 | Dedicated vendor guard, team, roles, tenant switching |
+| **Banner** | P2 | Promotional banners, placements, scheduling |
+| **FlashSale** | P2 | Timed sale campaigns, sale price overrides, stock limits |
+| **FAQs** | P2 | Tenant-scoped help content with categories and translations |
+| **ContactMessage** | P2 | Inquiry capture, support routing, reply workflow |
+| **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment analytics |
+
+## Key Architectural Decisions
+
+| Decision | Choice | Reason |
+|---|---|---|
+| Multitenancy model | Single DB + `tenant_id` | Lower infra cost, simpler migrations |
+| Tenant isolation enforcement | Global `TenantScope` Eloquent scope | Automatic filtering, no manual WHERE |
+| Order totals | Server-side only, immutable after placement | Prevents manipulation |
+| Inventory reservation | Atomic DB UPDATE, no application locks | Race condition safe |
+| Payment state | Webhook-driven only, not redirect callbacks | Webhooks are reliable, callbacks are spoofable |
+| Product pricing | Server-resolved, flash sale → tier → regular | Consistent, manipulation-proof |
+| Module structure | `nwidart/laravel-modules` per bounded area | Clear ownership, independent testing |
+| Money precision | `DECIMAL(10,2)` + `bcmath` — no floats | Prevents precision errors |
+| Coupon validation | Re-validate at checkout, not just at cart | Prevents stale coupon exploitation |
+
+## Implementation Phases
+
+```
+Phase 0  Foundation cleanup & conventions      1-2 weeks
+Phase 1  Auth, Tenant, Vendor, VendorAdmin     2-3 weeks
+Phase 2  Catalog (Category, Brand, Product)    3-5 weeks
+Phase 3  Pricing, Promotions & CMS             2-3 weeks
+Phase 4  Cart, Wishlist, Coupon                2-3 weeks
+Phase 5  Orders, Inventory, Refunds, RMA       3-4 weeks
+Phase 6  Payments, Shipping, Settlement        3-4 weeks
+Phase 7  Search, Reporting, Dashboards         2-3 weeks
+Phase 8  Security, scale, compliance           ongoing
 ```

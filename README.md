@@ -8,7 +8,7 @@ Laravel foundation for building a multitenant e-commerce platform on one shared 
 - Single database multitenancy with tenant-owned records scoped by `tenant_id`.
 - JWT guards for platform admins, tenant admins, and users.
 - Reusable modules: Admin, Area, Core, Notification, Tenant, and User.
-- Commerce modules still to implement: Products, Categories, Carts, Orders, Inventory, Coupons, Payments, Shipping, Customer Management, and Vendor Management if marketplace support is required.
+- Commerce modules still to implement: Products, Categories, Carts, Orders, Inventory, Coupons, Payments, Shipping, Customer Management, Vendor Management, Vendor Admin guard/workflows, and marketplace operations.
 
 ## Documentation
 

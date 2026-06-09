@@ -1,21 +1,105 @@
-# Architecture Diagram
+﻿# Architecture Diagram
 
-Generated from static source analysis on 2026-06-07. Laravel boots (`php artisan --version` returns 12.58.0), but runtime route-list generation is blocked by missing local database table `core_configs`; API docs remain source-derived.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+## Full System Architecture
+
+```mermaid
+flowchart TD
+  subgraph Clients
+    AC[Admin Client]
+    TC[Tenant Client]
+    VC[Vendor Client]
+    UC[Customer Client]
+    PC[Public / Storefront]
+  end
+
+  subgraph API_Layer["API Layer"]
+    AR[admin-api.php\n/api/admin/]
+    TR[tenant-api.php\n/api/tenant/]
+    VR[vendor-api.php\n/api/vendor/]
+    UR[api.php\n/api/]
+    PR[public-api.php\n/api/public/]
+    WR[webhooks/\npayment + shipping]
+  end
+
+  subgraph Middleware_Stack["Middleware Stack"]
+    TRes[ResolveTenantMiddleware]
+    Auth[Auth Guard\nadmin / tenant-admin / api]
+    Perm[PermissionMiddleware]
+    Rate[RateLimiter]
+  end
+
+  subgraph App_Layer["Application Layer"]
+    Ctrl[Controller\nthin orchestrator]
+    Req[FormRequest\nvalidation + authz]
+    Svc[Service\nbusiness logic]
+    Repo[Repository\nDB queries]
+    Mdl[Eloquent Model\n+ TenantScope]
+    Res[JsonResource\nAPI output shaping]
+  end
+
+  subgraph Async["Async Infrastructure"]
+    Jobs[Background Jobs\ncritical / default / exports / imports]
+    Events[Domain Events\nOrderPlaced, PaymentSucceeded...]
+    Notif[Notification Channels\nemail / push / SMS / database]
+  end
+
+  subgraph Storage["Storage Layer"]
+    DB[(MySQL / PostgreSQL\nSingle Shared DB)]
+    Cache[(Redis Cache\ndashboard, catalog)]
+    Queue[(Redis Queue\njob processing)]
+    Files[File Storage\nS3 / local disk]
+  end
+
+  AC --> AR --> TRes --> Auth --> Perm --> Ctrl
+  TC --> TR --> TRes --> Auth --> Perm --> Ctrl
+  VC --> VR --> VRes[ResolveVendorTenant\n validates tenant_vendors] --> Auth --> Perm --> Ctrl
+  UC --> UR --> TRes --> Auth --> Ctrl
+  PC --> PR --> Rate --> Ctrl
+  WR --> Rate --> Ctrl
+
+  Ctrl --> Req
+  Ctrl --> Svc
+  Svc --> Repo
+  Repo --> Mdl
+  Mdl --> DB
+  Ctrl --> Res
+
+  Svc --> Events
+  Events --> Jobs
+  Jobs --> Queue
+  Jobs --> Notif
+  Notif --> Notif
+
+  Svc --> Cache
+  Mdl --> Files
+```
+
+## Request Path (Simplified)
+
+```
+HTTP Request
+  → ResolveTenantMiddleware (sets app('current_tenant'))
+  → Auth guard (validates token, loads actor)
+  → Permission middleware (checks ACL key)
+  → Controller (delegates to service)
+  → FormRequest (validates input)
+  → Service (business logic + transaction)
+  → Repository (Eloquent queries, filtered by TenantScope)
+  → Model → Database
+  → JsonResource (shapes output)
+  → ApiResponseTrait envelope
+  → JSON response
+```
+
+## Tenant Isolation in Architecture
 
 ```mermaid
 flowchart LR
-  Admin[Admin client] --> API[Laravel API]
-  Tenant[Tenant admin client] --> API
-  Customer[Customer client] --> API
-  API --> Auth[JWT guards and permissions]
-  Auth --> Modules[Reusable foundation modules]
-  Modules --> AdminM[Admin]
-  Modules --> TenantM[Tenant]
-  Modules --> UserM[Customer from User]
-  Modules --> CoreM[Core]
-  Modules --> AreaM[Area]
-  Modules --> NotificationM[Notification]
-  Modules --> DB[(Single shared database)]
-  Modules -. future .-> Commerce[Product, cart, order, inventory, payment, shipping]
-  Legacy[Driver, Vehicle, HR, Trip, TenantRoute; Maintenance removed] -. remove/refactor .-> Modules
+  Request --> ResolveTenant[Resolve Tenant\nfrom domain/header/auth]
+  ResolveTenant --> SetContext[app current_tenant = Tenant]
+  SetContext --> TenantScope[TenantScope::setCurrentTenantId]
+  TenantScope --> Query[All tenant-model queries\nauto-add WHERE tenant_id = ?]
+  Query --> DB[(Shared DB)]
 ```

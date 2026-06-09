@@ -1,54 +1,153 @@
-# Business Rules
+﻿# Business Rules
+
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 ## Platform Rules
 
-- Admin users require roles and permissions for protected platform actions.
-- Tenant admins require tenant permissions for protected tenant actions.
-- User accounts belong to a tenant and should not access another tenant's data.
-- Support tickets use a polymorphic creator model and can be reviewed by admins.
-- Notification delivery can target users, tenant admins, admins, topics, or broadcasts.
+- Platform admins require roles and permissions for every protected platform action.
+- Platform admins can access cross-tenant data — all platform-level queries bypass `TenantScope`.
+- Tenant admins require tenant-scoped permissions for every protected tenant action.
+- User (customer) accounts belong to one tenant; they can never access another tenant's data.
+- Support tickets use a polymorphic creator model and can be reviewed by platform admins.
+- Notification delivery can target users, tenant admins, platform admins, topics, or broadcasts.
 
-## Commerce Rules To Implement
+## Tenant Rules
 
-- Vendor records belong to a tenant unless the platform explicitly supports cross-tenant marketplace vendors.
-- Vendors require an approval/status workflow before their products can be published.
-- Categories should support tenant-scoped hierarchy, ordering, localization, and storefront visibility.
-- Brands should be tenant-scoped unless a shared brand catalog is introduced.
-- Products belong to a tenant unless the future design introduces shared catalog templates.
-- Product SKUs should be unique per tenant.
-- Products should not be purchasable unless they are active, visible, priced, and available in inventory.
-- Banners should only display during their configured date window and for their configured tenant/storefront placement.
-- Flash sale pricing should be time-boxed, auditable, and applied only to eligible active products.
-- Wishlist entries should be unique per customer, tenant, and product.
-- Carts should preserve price snapshots while still validating product availability before checkout.
-- Orders should be immutable after placement except through explicit status transitions.
-- Order totals should be calculated from line items, discounts, taxes, shipping, and payment adjustments.
-- Inventory reservations should be created during checkout and released when checkout expires or fails.
-- Payments should be reconciled from provider events.
-- Inventory changes should be auditable.
-- Coupons should enforce validity windows, usage limits, tenant scope, and eligibility rules.
-- Coupon discounts should be recalculated at checkout and must not rely only on client-submitted values.
-- Shipping rates should be resolved from tenant, destination, method, and cart contents.
-- Shipping records should track fulfillment status, carrier metadata, and tracking references separately from payment status.
-- Commerce reports should read from finalized transactional data and avoid mutating business records.
-- FAQs should be tenant-scoped, publishable, sortable, and optionally localized.
-- Contact messages should capture sender details, tenant context, status, assignment, and admin response history.
+- A tenant may be suspended by a platform admin, which immediately blocks all tenant admin and customer API access.
+- Tenant admins inherit only the permissions explicitly granted by their tenant role.
+- A tenant admin cannot grant permissions they do not themselves hold.
+- Tenant branches map to physical locations and are used by inventory locations and shipping origin resolution.
+- `tenant_settings` defines per-tenant commerce behavior (currency, tax, payment gateway, guest checkout toggle).
 
-## Recommended New Module Coverage
+## Vendor Rules
 
-- **Vendor**: Vendor onboarding, status, storefront ownership, and vendor permissions.
-- **Category**: Category hierarchy, translations, visibility, ordering, and SEO metadata.
-- **Brand**: Brand records, localized content, media, and storefront discovery.
-- **Product**: Products, variants, attributes, media, pricing, and publication workflow.
-- **Banner**: Promotional placements, media, scheduling, and campaign targets.
-- **FlashSale**: Timed sale campaigns, eligible products, sale stock limits, and lifecycle status.
-- **Wishlist**: Customer saved products and tenant-scoped wishlist state.
-- **Cart**: Cart items, price snapshots, coupon attachment, and checkout validation.
-- **Order**: Orders, order items, statuses, customer history, and fulfillment lifecycle.
-- **Inventory**: Stock records, reservations, movements, thresholds, and adjustments.
-- **Coupon**: Coupon rules, eligibility, limits, and discount calculation.
-- **Payment**: Payment intents, transactions, refunds, reconciliation, and gateway boundaries.
-- **Shipping**: Shipping zones, rates, methods, shipments, tracking, and carrier boundaries.
-- **CommerceReport**: Revenue, order, inventory, coupon, payment, customer, and product reports.
-- **FAQs**: Help content, categories, translations, publishing controls, and ordering.
-- **ContactMessage**: Customer inquiries, support routing, tracking, and admin responses.
+- **Vendors are global organizations** with no `tenant_id`. A vendor can associate with multiple tenants via `tenant_vendors` pivot.
+- **Vendor admins** use the dedicated `auth:vendor` guard with their own `vendor_admins` table. They are NOT customers and NOT tenant admins.
+- A vendor admin can manage multiple tenants. Each request is scoped by `X-Tenant-ID` header, validated against an approved `tenant_vendors` row.
+- A vendor's products are storefront-visible on a tenant only when `tenant_vendors.status = approved`.
+- A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global status.
+- A platform admin can suspend a vendor globally (`vendors.status = suspended`), removing visibility from all tenants simultaneously.
+- Vendor products require tenant admin approval before publication when `tenant_settings.vendor_product_auto_publish = false`.
+- A vendor admin can never approve their own vendor application on any tenant.
+- `vendor_payout_accounts` is scoped per `(vendor_id, tenant_id)` — different payout configs per tenant relationship.
+- Vendor admin data queries are always dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = current_tenant`.
+
+## Catalog Rules
+
+- Category trees support up to 5 levels of nesting.
+- Product SKUs must be unique within a tenant: `UNIQUE(tenant_id, sku)`.
+- Product slugs must be unique within a tenant: `UNIQUE(tenant_id, slug)`.
+- A product is only storefront-visible when: `status = active`, `published_at <= NOW()`, at least one active variant with `price > 0` exists.
+- When vendor features are enabled: additionally `tenant_vendors.status = approved` for the product's vendor.
+- A product is only purchasable when additionally: at least one variant has `available > 0` in inventory (or `allow_backorder = true`).
+- Flash sale prices must be lower than the variant's regular price.
+- Only one active flash sale can apply to a given variant at any moment.
+- When a flash sale `sold_count` reaches `stock_limit`, the sale price no longer applies even if the campaign window is still active.
+- Banners only display between `starts_at` and `ends_at` for the configured placement.
+
+## Pricing & Promotion Rules
+
+- All catalog, cart, checkout, refund, and settlement amounts are calculated server-side.
+- Price resolution order is: base variant price, price list, flash sale, automatic promotion, coupon, tax.
+- Promotion stacking is tenant-configured and must be explicit: exclusive, priority, best discount, or combinable.
+- Vendor-funded promotions require vendor approval and must record commission impact.
+- Public price cache keys include tenant, locale, currency, customer segment, product/variant, and promotion state.
+
+## Cart Rules
+
+- A cart can contain products from one tenant only. Mixed-tenant carts are forbidden.
+- Cart items reference `product_variants`, never parent products.
+- Price snapshots are recorded at add-time but must always be re-validated server-side at checkout.
+- Cart expiry: 24 hours for guests, 7 days for authenticated customers (configurable).
+- On login, guest cart items are merged into the authenticated cart.
+
+## Coupon Rules
+
+- Coupon codes are unique per tenant: `UNIQUE(tenant_id, code)`.
+- All coupon eligibility checks must be performed server-side at checkout, regardless of any client-submitted discount values. Client values are ignored.
+- Eligibility checks: active flag, validity window, global usage limit, per-customer usage limit, minimum order amount, product/category restrictions, first-order-only flag.
+- Discount types: percentage (capped at `max_discount_amount`), fixed amount, free shipping.
+- `used_count` is incremented atomically using `DB::table()->increment()` to prevent race conditions.
+- Coupon redemption is marked `pending` at order placement and `confirmed` only after payment succeeds.
+
+## Checkout & Order Rules
+
+- Inventory reservations are created atomically at checkout using a DB-level UPDATE. If any reservation fails due to insufficient stock, checkout is aborted.
+- Reservation TTL is 15 minutes. Expired reservations are released by a scheduled job.
+- Orders are created with `status = pending`. They become `confirmed` only after payment is confirmed.
+- Order totals are calculated server-side at checkout time. They are **immutable** after the order is placed.
+- Every order status transition is recorded in `order_status_history` with the actor reference.
+- Orders cannot be cancelled after `shipped` status without triggering a return/refund workflow.
+- Cancellation after `confirmed` (if payment was captured) must trigger a refund initiation automatically.
+- Guest checkout is supported when `tenant_settings.allow_guest_checkout = true`.
+
+## Inventory Rules
+
+- Inventory balances are tracked per `(variant, location)`.
+- `available = on_hand - reserved`. Oversell prevention is enforced at the DB level.
+- Every stock change (in, out, adjustment, transfer, return) creates an `inventory_movements` record for the audit log.
+- Manual adjustments require an `inventory_adjustments` record with reason and admin actor reference.
+- Low-stock threshold alerts fire when `available` drops at or below `low_stock_threshold`.
+
+## Payment Rules
+
+- Sensitive payment data (card numbers, bank account details) is never stored in this system.
+- Only provider references, event metadata, statuses, and raw webhook payloads are stored.
+- All payment state changes arrive via webhooks, not redirect callbacks.
+- Webhooks must pass signature verification before any processing.
+- Webhook events are deduplicated using `payment_events.idempotency_key` (UNIQUE constraint).
+- Refund amount cannot exceed the net amount paid minus any already-processed refunds.
+- COD orders move to `payment_status = paid` only after a tenant admin manually marks delivery confirmed.
+
+## Refund, Returns & RMA Rules
+
+- A return request is tenant-scoped and may include only order items from the requesting customer's order.
+- Vendor admins can view or respond only to return/refund lines for their own vendor and current tenant.
+- Partial refunds and partial returns are allowed only up to the remaining refundable quantity and amount.
+- Restocking after return approval creates inventory movements and preserves the original sale movement.
+- Refund-to-wallet creates append-only wallet ledger entries; gateway refunds are confirmed through webhooks.
+
+## Shipping Rules
+
+- Shipping rates are resolved from: tenant config → shipping zone (matched by address) → shipping method → rate conditions.
+- Shipping rate conditions can filter by min/max order amount and min/max cart weight.
+- A `free_shipping` method rate overrides all other methods when the cart qualifies.
+- Shipment records are created separately from order records. A single order may have multiple shipments (split fulfillment).
+- Tracking numbers and carrier references are stored per `shipments` record.
+- Every shipment status change creates a `shipment_events` record.
+
+## Marketplace Finance Rules
+
+- Commission is calculated from immutable order item snapshots, not current product price.
+- Default vendor commission comes from `tenant_vendors`; category/product overrides must be priority ordered.
+- Settlements group one vendor and one tenant relationship for one accounting period.
+- Refunds, chargebacks, returns, and manual corrections create adjustment rows instead of rewriting closed settlements.
+- Vendor payout credentials are encrypted and scoped to `(vendor_id, tenant_id)`.
+- Vendor admins can view settlements and payouts only for their vendor in the active tenant.
+
+## Search, CMS & Recommendation Rules
+
+- Search indexes never mix visible documents across tenants without tenant filters.
+- Vendor products are indexed and recommended only when the vendor is approved for the tenant.
+- Public CMS responses return only published content for the resolved tenant and locale.
+- Draft CMS preview requires tenant-admin authentication.
+- Recommendations use tenant-local signals only and must exclude inactive, unpublished, suspended-vendor, or restricted products.
+
+## Support, Media & Import/Export Rules
+
+- Support tickets are tenant-scoped and actor-scoped; vendor admins see only tickets involving their vendor and active tenant.
+- Media attached to tenant-owned records includes `tenant_id`; private media uses signed URLs.
+- Vendor uploads validate both current tenant and `vendor_id` before attachment.
+- Imports validate each row with tenant-aware and vendor-aware rules.
+- Export files are generated asynchronously, stored privately, and delivered through expiring signed URLs.
+
+## Reporting Rules
+
+- Report queries must read from finalized transactional tables only.
+- Report endpoints never mutate business records.
+- Report data is always tenant-scoped for tenant admin endpoints.
+- Platform admin report endpoints return aggregate data across tenants.
+- Heavy aggregation queries are pre-computed by daily scheduled jobs into `commerce_report_snapshots`.
+- Dashboard widget data is cached for 5 minutes per tenant.
+- Vendor dashboards are dual-scoped by vendor and tenant.
+- Audit logs record actor guard, actor ID, tenant ID, vendor ID where applicable, action, target, IP, user agent, and safe before/after metadata.

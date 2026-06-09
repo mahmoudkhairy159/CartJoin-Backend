@@ -1,53 +1,319 @@
-# Architecture
+﻿# Architecture
 
-The application uses `nwidart/laravel-modules` with a module per bounded area. Controllers delegate to requests, services, repositories, models, resources, jobs, events, and observers.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+## Overview
+
+The application is a **Laravel 12 modular monolith** using `nwidart/laravel-modules`.
+Each bounded area of the business is one module. Modules own their migrations,
+routes, controllers, form requests, services, repositories, models, resources,
+events, jobs, observers, and ACL config.
+
+```mermaid
+flowchart TD
+  subgraph Clients
+    A[Admin client]
+    T[Tenant client]
+    V[Vendor admin client]
+    U[Customer client]
+    P[Public / storefront]
+  end
+
+  subgraph API Layer
+    AR[admin-api routes]
+    TR[tenant-api routes]
+    VR[vendor-api routes]
+    UR[user api routes]
+    PR[public-api routes]
+  end
+
+  subgraph Middleware
+    TRes[Tenant resolver]
+    Auth[Auth guard]
+    Perm[Permission check]
+    Throttle[Rate limiter]
+  end
+
+  subgraph Application Layer
+    Ctrl[Controller]
+    Req[FormRequest]
+    Svc[Service]
+    Repo[Repository]
+    Mdl[Eloquent model]
+    Res[JsonResource]
+  end
+
+  subgraph Infrastructure
+    DB[(Single shared DB)]
+    Queue[Redis queues]
+    Cache[Redis cache]
+    Storage[File storage]
+  end
+
+  subgraph Cross-cutting
+    Jobs[Background jobs]
+    Events[Domain events]
+    Notif[Notification channels]
+  end
+
+  A --> AR --> Middleware
+  T --> TR --> Middleware
+  V --> VR --> Middleware
+  U --> UR --> Middleware
+  P --> PR --> Throttle
+
+  Middleware --> Ctrl
+  Ctrl --> Req
+  Ctrl --> Svc
+  Svc --> Repo
+  Repo --> Mdl
+  Mdl --> DB
+  Ctrl --> Res
+  Svc --> Jobs --> Queue
+  Svc --> Events --> Notif
+  Svc --> Cache
+  Mdl --> Storage
+```
+
+## Layer Responsibilities
+
+| Layer | Class | Rule |
+|---|---|---|
+| Routes | `routes/*.php` | Declare URI, method, middleware, controller binding only |
+| Controller | `Http/Controllers/*.php` | Validate via FormRequest, call one service method, return resource |
+| FormRequest | `Http/Requests/*.php` | Authorization check + validation rules + `failedValidation` override |
+| Service | `Services/*.php` | Business logic, orchestration, transaction boundaries |
+| Repository | `Repositories/*.php` | All Eloquent / DB queries; returns models or collections |
+| Model | `Models/*.php` | Schema definition, relations, scopes, casts, observers |
+| Resource | `Http/resources/*.php` | API response shaping — no business logic |
+| Job | `Jobs/*.php` | Single queued task — one responsibility |
+| Event | domain events fired by services | Decoupled side-effect triggers |
+| Listener | `Listeners/*.php` | React to domain events; may dispatch jobs |
+| Observer | `Observers/*.php` | Model lifecycle hooks (created_by, cache busting) |
+
+## Vendor Architecture Note
+
+The Vendor module introduces a **dedicated fifth API surface** with its own guard:
+
+| Route File | Guard | Actor Model | Tenant Context |
+|---|---|---|---|
+| `admin-api.php` | `auth:admin` | `Admin` | None (cross-tenant) |
+| `tenant-api.php` | `auth:tenant-admin` | `TenantAdmin` | From `tenantAdmin->tenant_id` |
+| **`vendor-api.php`** | **`auth:vendor`** | **`VendorAdmin`** | From `X-Tenant-ID`, validated via `tenant_vendors` pivot |
+| `api.php` | `auth:api` | `User` | From subdomain/header |
+| `public-api.php` | none | — | From subdomain/header |
+
+`Vendor` itself has **no `tenant_id`** — it is a global organization.
+The relationship to a tenant lives in `tenant_vendors` (many-to-many pivot).
+A vendor admin can work across multiple tenant workspaces using different tokens.
+
+## Module Structure
+
+```
+Modules/{ModuleName}/
+  App/
+    Contracts/         ServiceInterface files
+    Enums/             PHP 8.1 backed enums
+    Exports/           Laravel Excel export classes
+    Filters/           EloquentFilter filter classes
+    Http/
+      Controllers/
+      Requests/        Store* and Update* FormRequests
+      resources/       JsonResource and ResourceCollection
+    Imports/           Laravel Excel import classes
+    Jobs/
+    Listeners/
+    Models/
+    Notifications/
+    Observers/
+    Providers/         ServiceProvider + RouteServiceProvider
+    Repositories/
+    Scopes/
+    Services/
+    Traits/
+  config/
+    acl.php            Permission key definitions
+    config.php
+  Database/
+    Migrations/
+    Seeders/
+  lang/
+  routes/
+    admin-api.php
+    tenant-api.php
+    api.php            customer routes
+    public-api.php     unauthenticated routes
+    web.php
+  module.json
+```
+
+## Module Inventory
+
+### Foundation Modules
+
+| Module | Guards served | Route files used |
+|---|---|---|
+| Admin | `auth:admin` | `admin-api.php` |
+| Area | public | `api.php`, `public-api.php` |
+| Core | all | all |
+| Notification | all | `admin-api.php`, `tenant-api.php`, `api.php` |
+| Tenant | `auth:tenant-admin` | `admin-api.php`, `tenant-api.php` |
+| User | `auth:api` | `admin-api.php`, `tenant-api.php`, `api.php` |
+
+### Commerce Modules (To Build)
+
+| Module | Guards served | Route files used |
+|---|---|---|
+| Auth | all guards | all route files |
+| Branch | admin + tenant + vendor + public | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `public-api.php` |
+| Category | admin + tenant + vendor + public | all storefront/catalog route files |
+| Brand | admin + tenant + vendor + public | all storefront/catalog route files |
+| Product | admin + tenant + vendor + user + public | all five API surfaces |
+| ProductVariant | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php`, `public-api.php` |
+| Pricing | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php`, `public-api.php` |
+| Vendor | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| VendorAdmin | admin + vendor | `admin-api.php`, `vendor-api.php` |
+| Banner | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| FlashSale | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| Promotion | admin + tenant + public | `tenant-api.php`, `public-api.php` |
+| FAQs | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| CMS | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| ContactMessage | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| Wishlist | user | `api.php` |
+| Cart | user | `api.php` |
+| Coupon | admin + tenant | `admin-api.php`, `tenant-api.php` |
+| Order | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Inventory | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Payment | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `api.php`, `public-api.php` webhook |
+| Refund | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Shipping | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php` webhook |
+| ShippingProvider | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Address | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Review | tenant + vendor + user + public | `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php` |
+| Return/RMA | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Tax | admin + tenant | `admin-api.php`, `tenant-api.php` |
+| Commission | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Settlement/Payout | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| StoreCredit/Wallet | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `api.php` |
+| Loyalty | tenant + user | `tenant-api.php`, `api.php` |
+| Notification | all guards | all authenticated route files |
+| SupportTicket | all guards | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Dashboard | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| CommerceReport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |
+| MediaUpload | all authenticated guards | all authenticated route files |
+| ImportExport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Localization | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
+| Settings | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Search | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |
+| RecommendationEngine | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |
+| MarketplaceOperations | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+
+## Dependency Direction Rule
+
+```
+Infrastructure (Core, Notification, Area) ← all modules depend on these
+Commerce modules → may depend on other commerce modules per the dependency map
+Infrastructure modules → must NOT depend on commerce modules
+```
+
+Dependency violations are enforced by code review. Never import a
+commerce module class into Core, Notification, or Area.
+
+## Queue Architecture
+
+| Queue | Priority | Used By |
+|---|---|---|
+| `critical` | Highest | Inventory reservations, payment webhook processing |
+| `default` | Normal | Notifications, order emails, push messages |
+| `exports` | Low | CSV/Excel export generation |
+| `imports` | Low | CSV/Excel bulk imports |
+| `maintenance` | Lowest | Report snapshots, cache warming, cleanup |
+
+Driver: **Redis**. Workers run with:
+`php artisan queue:work --queue=critical,default,exports,imports,maintenance`
+
+## Caching Strategy
+
+| Data | Cache Key | TTL | Invalidation |
+|---|---|---|---|
+| Dashboard stats | `dashboard:tenant:{id}` | 5 min | New order, stock change |
+| Category tree | `categories:tree:{tenant_id}` | 60 min | Category CRUD |
+| Active flash sales | `flash_sales:active:{tenant_id}` | 5 min | FlashSale status change |
+| Active banners | `banners:{tenant_id}:{placement}` | 10 min | Banner CRUD |
+| Report snapshots | `report:{tenant_id}:{type}:{period}` | 1 hour | Daily job regeneration |
+
+Driver: **Redis**. Cache tags used where Redis supports them for grouped invalidation.
+
+## API Versioning Strategy
+
+All public and authenticated API surfaces should be versioned before launch:
+
+| Surface | Recommended Prefix | Notes |
+|---|---|---|
+| Admin | `/api/v1/admin` | Platform operations, moderation, cross-tenant reporting |
+| Tenant Admin | `/api/v1/tenant` | Tenant-owned commerce administration |
+| Vendor Admin | `/api/v1/vendor` | Dedicated `auth:vendor` guard and tenant-vendor workspace validation |
+| Customer | `/api/v1` | Customer account, cart, checkout, orders, wallet, reviews |
+| Public Storefront | `/api/v1/public` | Tenant-resolved catalog, CMS, search, recommendations |
+| Webhooks | `/api/webhooks/{provider}` | Provider versions handled by adapter payload parser |
+
+Versioning rules:
+
+- Breaking response or request changes require a new API version.
+- Resources include stable IDs, status enums, timestamps, and links only when needed by clients.
+- Vendor-admin resources never expose data from another vendor or tenant, even if IDs are guessed.
+- Deprecations are documented with a migration window before routes are removed.
+
+## Security & Compliance
+
+- Enforce guard-specific authentication, permission checks, policies, and tenant resolution before controllers call services.
+- Encrypt secrets, payout references, payment gateway credentials, and sensitive integration tokens.
+- Never store raw card data or bank credentials; store provider references and audited webhook payloads only.
+- Apply rate limits per tenant, guard, actor, IP, and high-risk action such as login, checkout, coupon validation, and webhook retry.
+- Use 404 for cross-tenant resource probes and 403 only for authenticated in-tenant permission failures.
+- Keep audit logs for authentication, role changes, settings changes, vendor approvals, product publication, order state transitions, refunds, payouts, and manual inventory changes.
+- Plan privacy workflows for account deletion, export, consent, marketing opt-in, and retention windows.
+- Add security headers, signed URLs for private media, malware scanning for uploads, and webhook signature verification.
+
+## Scalability & Performance Planning
+
+- Keep the deployment as a modular monolith first, then scale horizontally with stateless API workers behind a load balancer.
+- Use Redis for cache, queues, rate limiting, locks, session/token metadata, and short-lived cart/search/recommendation state.
+- Split workers by queue priority: `critical`, `default`, `exports`, `imports`, and `maintenance`.
+- Add read replicas for reporting/search indexing only after transactional consistency requirements are understood.
+- Use composite indexes that start with `tenant_id` for tenant-owned tables and include status/date columns for high-volume dashboards.
+- Precompute heavy reports into snapshots and cache dashboard widgets by tenant, vendor, actor, period, currency, and filter hash.
+- Push product discovery to Scout with Meilisearch/OpenSearch instead of database `LIKE` queries.
+- Keep imports/exports, media transformations, search sync, notifications, report snapshots, payment webhook processing, and payout reconciliation asynchronous.
+- Monitor slow queries by tenant and route to detect noisy tenants before they affect the whole shared database.
+
+## Deployment & Infrastructure Recommendations
+
+Recommended production topology:
 
 ```mermaid
 flowchart LR
-  AdminAPI["Admin API"] --> Middleware["Auth, locale, timezone, permissions"]
-  TenantAPI["Tenant API"] --> Middleware
-  UserAPI["User API"] --> Middleware
-  Middleware --> Routes["Module routes"]
-  Routes --> Controllers
-  Controllers --> Requests["Form requests"]
-  Controllers --> Services
-  Services --> Repositories
-  Repositories --> Models
-  Models --> Database[("Single shared database")]
-  Services --> Jobs["Queued jobs"]
-  Services --> Notifications["Notification channels"]
+  CDN[CDN + WAF] --> LB[Load Balancer]
+  LB --> API1[Laravel API Worker]
+  LB --> API2[Laravel API Worker]
+  API1 --> DB[(Managed MySQL/PostgreSQL)]
+  API2 --> DB
+  API1 --> Redis[(Redis)]
+  API2 --> Redis
+  Redis --> Q[Queue Workers]
+  Q --> DB
+  API1 --> ObjectStore[(S3-compatible Object Storage)]
+  Q --> ObjectStore
+  API1 --> Search[(Meilisearch/OpenSearch)]
+  Q --> Search
 ```
 
-## Module Responsibilities
+Infrastructure guidelines:
 
-- **Admin**: Handles platform operators, user role management, permission assignments, authentication, audit logs, imports, and exports.
-- **Area**: Provides country, state, and city lookup tables and geographic reference data.
-- **Core**: Manages shared configuration, file uploads, reusable components, contact/support tickets, tags, colors, localization resources, and import template definitions.
-- **Notification**: Manages notification topics, user subscription preferences, notification delivery logs, and distribution across different channels.
-- **Tenant**: Manages tenant organizations, administrators, branches/locations, owner records, business hours, and tenant-specific role definitions.
-- **User**: Customer registration, authentication, user profiles, notification preferences, and full account lifecycle (onboarding to deactivation).
-
-## Recommended New Modules
-
-The current foundation should evolve by adding commerce modules with clear ownership boundaries. Recommended modules are:
-
-- **Vendor**: Marketplace seller/vendor profiles, tenant vendor onboarding, approval status, payout metadata, and vendor-specific permissions.
-- **Category**: Product category trees, category translations, storefront visibility, sorting, and category-level SEO metadata.
-- **Brand**: Product brands, localized brand content, brand media, status controls, and storefront brand discovery.
-- **Product**: Product records, variants, attributes, media, pricing metadata, publication workflow, and tenant-scoped catalog management.
-- **Banner**: Storefront promotional banners, placements, scheduling windows, tenant-specific campaign media, and click targets.
-- **FlashSale**: Time-bound sale campaigns, discounted product assignments, sale inventory limits, and campaign status lifecycle.
-- **Wishlist**: Customer saved products, tenant-scoped wishlist entries, wishlist sync, and product availability checks.
-- **Cart**: Customer carts, cart items, price snapshots, quantity validation, coupon attachment, and checkout preparation.
-- **Order**: Order placement, order items, order statuses, customer history, tenant order management, and fulfillment lifecycle.
-- **Inventory**: Stock records, reservations, inventory movements, low-stock thresholds, and stock adjustment workflows.
-- **Coupon**: Coupon definitions, usage rules, eligibility validation, redemption limits, and discount calculation inputs.
-- **Payment**: Payment intents, payment methods, transaction logs, refunds, reconciliation metadata, and gateway integration boundaries.
-- **Shipping**: Shipping zones, rates, methods, shipment records, tracking numbers, delivery status, and carrier integration boundaries.
-- **CommerceReport**: Revenue, orders, inventory, coupon, payment, customer, and product performance reports.
-- **FAQs**: Storefront and tenant help content, categorized questions, translations, publishing controls, and ordering.
-- **ContactMessage**: Customer inquiries, public contact form submissions, tenant support routing, status tracking, and admin responses.
-
-## Extension Guidelines
-
-When introducing new commerce capabilities, implement them as separate modules. Each module is responsible for encapsulating its own migrations, routes, controllers, form requests, services, repositories, Eloquent models, API resources, domain events, jobs, policies, permissions, and seeders.
+- Run separate process groups for API, queue workers, scheduler, websocket/notification workers if needed, and Horizon/dashboard monitoring.
+- Store uploaded media in object storage with CDN in front; never rely on local disk for production uploads.
+- Use managed database backups, point-in-time recovery, migration dry runs, and rollback plans for large schema changes.
+- Keep environment configuration outside the repository and rotate secrets through the deployment platform.
+- Add observability for request latency, queue depth, failed jobs, webhook failures, payment/refund mismatches, search indexing lag, and tenant-level error rates.
+- Deploy with zero-downtime migrations where possible; large table backfills must run as queued/batched maintenance jobs.

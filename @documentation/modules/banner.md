@@ -1,0 +1,98 @@
+﻿# Banner Module
+
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+**Namespace**: `Modules\Banner`
+**Guards**: `auth:admin`, `auth:tenant-admin`, public
+**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Priority**: P2 — build in the promotions phase
+
+## Responsibility
+
+Manages tenant-scoped promotional banners displayed on the storefront. Each
+banner belongs to a placement zone (e.g. homepage hero, category top), is
+schedule-bound by `starts_at` / `ends_at`, and can link to a product, category,
+or external URL. Banners are purely content — they carry no discount logic.
+
+## Models
+
+| Model | Table | Key Fields |
+|---|---|---|
+| `Banner` | `banners` | `tenant_id`, `image`, `mobile_image`, `link_url`, `link_target`, `placement`, `sort_order`, `is_active`, `starts_at`, `ends_at` |
+| `BannerTranslation` | `banner_translations` | `banner_id`, `locale`, `title`, `subtitle`, `cta_text` |
+
+## Services & Contracts
+
+| Interface | Implementation |
+|---|---|
+| `BannerServiceInterface` | `BannerService` |
+
+### Key Service Methods
+- `list(array $filters): LengthAwarePaginator`
+- `getActiveBanners(string $placement, int $tenantId): Collection`
+- `create(array $data): Banner`
+- `update(Banner $banner, array $data): Banner`
+- `delete(Banner $banner): bool`
+
+## ACL Permission Keys (`config/acl.php`)
+
+```
+banners.show
+banners.create
+banners.update
+banners.destroy
+```
+
+## API Endpoints
+
+```
+// Admin surface
+GET|POST         /api/admin/banners
+GET|PUT|DELETE   /api/admin/banners/{banner}
+
+// Tenant admin surface
+GET|POST         /api/tenant/banners
+GET|PUT|DELETE   /api/tenant/banners/{banner}
+
+// Public surface (storefront — no auth)
+GET              /api/public/banners/{placement}
+```
+
+### Active Banner Query
+The public endpoint returns banners matching:
+```sql
+WHERE tenant_id = ? AND placement = ? AND is_active = 1
+  AND (starts_at IS NULL OR starts_at <= NOW())
+  AND (ends_at IS NULL OR ends_at >= NOW())
+ORDER BY sort_order ASC
+```
+
+## Placement Identifiers
+
+| Key | Description |
+|---|---|
+| `homepage_hero` | Main hero carousel |
+| `homepage_promo` | Secondary promotional section |
+| `category_top` | Above category product listing |
+| `product_page_side` | Product detail sidebar |
+| `popup` | Modal overlay |
+| `sidebar_sticky` | Persistent sidebar banner |
+
+The list of valid placements is configurable in `config/config.php`.
+
+## Caching
+
+Active banners per placement are cached:
+- Key: `banners:{tenant_id}:{placement}`
+- TTL: 10 minutes
+- Invalidated on any Banner create, update, or delete for the tenant
+
+## Database Notes
+
+- Index: `INDEX(tenant_id, placement, is_active)`
+- Index: `INDEX(tenant_id, starts_at, ends_at)`
+- Images stored via `UploadFileTrait`
+
+## Dependencies
+
+`Core`, `Tenant`

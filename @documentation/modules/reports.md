@@ -1,15 +1,77 @@
-# Reports Module
+﻿# CommerceReport Module
 
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Domain Migration Classification
+**Namespace**: `Modules\CommerceReport`
+**Guards**: `auth:admin`, `auth:tenant-admin`
+**Route files**: `admin-api.php`, `tenant-api.php`
+**Priority**: P2 — build after Order, Payment, Inventory, Shipping are live
 
-| Field | Value |
-| --- | --- |
-| Classification | Missing Target Capability |
-| Target e-commerce action | Recreate as commerce reporting or disable in modules_statuses.json. Current Reports module directory is absent. |
+## Responsibility
 
-Enabled in modules_statuses.json but no Modules/Reports directory exists. Requires Manual Review.
+Provides commerce analytics and reporting for tenant admins (their store data)
+and platform admins (aggregate cross-tenant data). Reports read from finalized
+transactional tables only — they never write to business records.
 
-## Status
+## Design Principles
 
-Requires Manual Review: module is enabled in modules_statuses.json but no module directory exists in this checkout.
+- **No dedicated report tables** for raw data — query the transactional tables directly
+- **`commerce_report_snapshots`** table only for pre-computed period aggregates (daily job)
+- Dashboard widget endpoints return from cache (TTL 5 min per tenant)
+- All reports support period filtering (`from`, `to`, `period=daily|weekly|monthly`)
+- All reports support CSV/Excel export via queued jobs
+
+## Tenant Admin Reports
+
+| Report | Endpoint | Key Metrics |
+|---|---|---|
+| Revenue overview | `GET /api/tenant/reports/revenue` | GMV, net revenue, AOV, refund rate by period |
+| Order analytics | `GET /api/tenant/reports/orders` | Orders by status, fulfillment rate, daily volume |
+| Top products | `GET /api/tenant/reports/products/top` | Best sellers by quantity and revenue |
+| Top categories | `GET /api/tenant/reports/categories/top` | Revenue and order share by category |
+| Customer analytics | `GET /api/tenant/reports/customers` | New vs returning, LTV, acquisition trend |
+| Inventory levels | `GET /api/tenant/reports/inventory` | On-hand, reserved, low-stock, out-of-stock counts |
+| Coupon performance | `GET /api/tenant/reports/coupons` | Redemption count, total discount, revenue with coupon |
+| Payment summary | `GET /api/tenant/reports/payments` | Paid/failed/refunded by gateway and period |
+| Shipping summary | `GET /api/tenant/reports/shipping` | Shipments by status, avg delivery time, returns |
+| Flash sale results | `GET /api/tenant/reports/flash-sales` | Revenue during sale vs pre-sale baseline |
+| Vendor performance | `GET /api/tenant/reports/vendors` | Orders/revenue per vendor (marketplace mode only) |
+
+## Platform Admin Reports
+
+| Report | Endpoint | Key Metrics |
+|---|---|---|
+| Platform revenue | `GET /api/admin/reports/platform-revenue` | Total GMV across all tenants |
+| Tenant activity | `GET /api/admin/reports/tenant-activity` | Orders/revenue per tenant, active tenants |
+| User growth | `GET /api/admin/reports/user-growth` | New registrations per tenant per period |
+| Payment health | `GET /api/admin/reports/payment-health` | Failed payment rates, refund rates, gateway distribution |
+| Moderation queue | `GET /api/admin/reports/moderation` | Pending vendor approvals, flagged content |
+
+## Dashboard Widget Endpoint
+
+```
+GET /api/tenant/dashboard
+→ today: { orders, revenue, new_customers }
+→ this_month: { orders, revenue }
+→ pending_orders, low_stock_items, pending_contact_messages
+Cache: 5 minutes per tenant. Invalidated on new order, stock change, new message.
+```
+
+## Export Support
+
+```
+POST /api/tenant/reports/export/{type}   → returns { job_id }
+GET  /api/tenant/reports/exports/{jobId} → { status, download_url }
+```
+Export job runs on `exports` queue. File available for 24 hours after generation.
+
+## Scheduled Jobs
+
+| Job | Schedule | Purpose |
+|---|---|---|
+| `GenerateCommerceReportSnapshotsJob` | Daily 01:00 | Pre-compute daily/monthly aggregates into `commerce_report_snapshots` |
+| `CleanOldReportSnapshotsJob` | Weekly | Delete snapshots older than 90 days |
+
+## Dependencies
+
+`Core`, `Tenant`, `Order`, `Inventory`, `Payment`, `Coupon`, `Shipping`, `User`, `Product`

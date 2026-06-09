@@ -1,60 +1,199 @@
-# Multitenancy
+﻿# Multitenancy
 
-Generated from static source analysis on 2026-06-07. Laravel boots (`php artisan --version` returns 12.58.0), but runtime route-list generation is blocked by missing local database table `core_configs`; API docs remain source-derived.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+## Strategy
 
-## E-Commerce Multitenancy Posture
+Single-database multitenancy. All tenant data shares one database schema.
+Tenant isolation is enforced entirely at the **application layer** via a
+`tenant_id` column present on every tenant-owned table.
 
-The target system is single-database multitenancy. Tenant-owned commerce records should be scoped by tenant_id, with additional commerce boundaries such as store_id, vendor_id, customer_id, order_id, product_id, cart_id, and inventory_location_id where appropriate.
+## Tenant Resolution
 
-Existing tenant contracts and admin contract supervision are reusable only as a pattern for scoped administration. The current TenantContract implementation requires manual review because model classes are missing and several contract-related relationships are tied to transport concepts such as vehicles and routes. For e-commerce, refactor this boundary into tenant plans, subscriptions, agreements, store entitlements, or a simpler tenant scope.
-## Tenant Architecture
+Every request to a tenant-scoped endpoint must resolve which tenant is active
+before any business logic runs. Resolution order (first match wins):
 
-This is single-database multitenancy. Tenant identity is stored with tenant_id, and operational contract scope is stored with tenant_contract_id. Tenant admins authenticate through tenant-api and carry tenant_id. Restricted admins are limited through tenant_contract_supervisors and contract-supervisor scopes.
+1. **Authenticated tenant-admin**: derived from `tenantAdmin->tenant_id`
+2. **Authenticated vendor admin**: resolved from `X-Tenant-ID` header, then
+   validated against `tenant_vendors WHERE vendor_id = ? AND status = approved`
+   via `ResolveVendorTenantMiddleware`
+3. **Subdomain**: `acme.yourplatform.com` → match `tenant_domains.domain`
+4. **Custom domain**: `shop.acme.com` → match `tenant_domains.domain`
+5. **Header**: `X-Tenant-ID: 42` — for API clients and mobile apps
+6. **Route prefix**: `/api/tenant/{tenantCode}/...` — for admin-managed surfaces
 
-```mermaid
-flowchart TD
-  Tenant[Tenant] --> TenantAdmin[Tenant admins]
-  Tenant --> Branches[Tenant branches]
-  Tenant --> Contracts[Tenant contracts]
-  Contracts --> Users[Users / passengers]
-  Contracts --> Supervisors[tenant_contract_supervisors]
-  Admins[Admins] --> Supervisors
-  TenantAdmin -->|tenant_id from JWT actor| Tenant
-  Users -->|tenant_id and tenant_contract_id| Tenant
+Implementation: `ResolveTenantMiddleware` sets `app()->instance('current_tenant', $tenant)`
+and calls `TenantScope::setCurrentTenantId($tenant->id)` so all tenant-owned
+models apply the correct filter automatically.
+
+If no tenant resolves on a tenant-scoped route, return **404** (not 401 or 403)
+to avoid leaking tenant existence.
+
+## TenantScope Global Scope
+
+Apply a `TenantScope` Eloquent global scope on every tenant-owned model:
+
+```php
+class TenantScope implements Scope
+{
+    public function apply(Builder $builder, Model $model): void
+    {
+        if ($tenantId = static::getCurrentTenantId()) {
+            $builder->where($model->getTable() . '.tenant_id', $tenantId);
+        }
+    }
+}
 ```
 
-## Isolation Mechanisms
+Register on each model in `booted()`:
+```php
+protected static function booted(): void
+{
+    static::addGlobalScope(new TenantScope());
+}
+```
 
-- Tenant admin controllers derive or verify tenant_id from auth(tenant-api)->user()->tenant_id.
-- AdminTenantContractAccessService calculates supervised tenant contract IDs.
-- AdminTenantContractSupervisorScope filters models with direct tenant_contract_id for restricted admins.
-- AdminTenantContractSupervisorRelationScope filters through parent relationships.
-- Form requests validate tenant_contract_id against tenant_id where implemented.
+Platform admin queries that need cross-tenant access use:
+```php
+Model::withoutGlobalScope(TenantScope::class)->...
+```
 
-## Tenant-Aware Models
+## Tenant Isolation Rules
 
-| Module | Model | Evidence | Path |
-| --- | --- | --- | --- |
-| Admin | Admin | supervisedContracts: belongsToMany(\Modules\Tenant\App\Models\TenantContract::class, 'tenant_contract_supervisors', 'admin_id', 'tenant_contract_id') ->withTimestamps() | Modules/Admin/App/Models/Admin.php |
-| Tenant | Tenant | owners: hasMany(TenantOwner::class, 'tenant_id'), users: hasMany(User::class, 'tenant_id') | Modules/Tenant/App/Models/Tenant.php |
-| Tenant | TenantAdmin | tenant_id, tenant: belongsTo(Tenant::class), role: belongsTo(TenantRole::class, 'role_id') | Modules/Tenant/App/Models/TenantAdmin.php |
-| Tenant | TenantAdminFcmToken | tenantAdmin: belongsTo(TenantAdmin::class) | Modules/Tenant/App/Models/TenantAdminFcmToken.php |
-| Tenant | TenantAdminNotificationSetting | tenantAdmin: belongsTo(TenantAdmin::class, 'tenant_admin_id') | Modules/Tenant/App/Models/TenantAdminNotificationSetting.php |
-| Tenant | TenantAdminProfile | admin: belongsTo(TenantAdmin::class, 'admin_id') | Modules/Tenant/App/Models/TenantAdminProfile.php |
-| Tenant | TenantBranch | tenant_id, tenant: belongsTo(Tenant::class) | Modules/Tenant/App/Models/TenantBranch.php |
-| Tenant | TenantBranchTranslation | tenant reference | Modules/Tenant/App/Models/TenantBranchTranslation.php |
-| Tenant | TenantContractBranch | tenant_contract_id, tenantContract: belongsTo(TenantContract::class, 'tenant_contract_id'), tenantBranch: belongsTo(TenantBranch::class, 'tenant_branch_id') | Modules/Tenant/App/Models/TenantContractBranch.php |
-| Tenant | TenantOTP | admin: belongsTo(TenantAdmin::class, 'admin_id') | Modules/Tenant/App/Models/TenantOTP.php |
-| Tenant | TenantOwner | tenant_id, tenant: belongsTo(Tenant::class) | Modules/Tenant/App/Models/TenantOwner.php |
-| Tenant | TenantRole | tenantAdmins: hasMany(TenantAdmin::class, 'role_id') | Modules/Tenant/App/Models/TenantRole.php |
-| Tenant | TenantRoleTranslation | tenant reference | Modules/Tenant/App/Models/TenantRoleTranslation.php |
-| Tenant | TenantTranslation | tenant_id | Modules/Tenant/App/Models/TenantTranslation.php |
-| User | User | tenant_id, tenant: belongsTo(Tenant::class) | Modules/User/App/Models/User.php |
+| Rule | Detail |
+|---|---|
+| Every tenant-owned table has `tenant_id` | FK → `tenants.id`, indexed |
+| Customer-owned records carry both | `tenant_id` AND `user_id` |
+| Vendor-owned records carry both | `tenant_id` AND `vendor_id` |
+| Global lookup tables intentionally omit `tenant_id` | countries, states, cities, colors, tags, area data |
+| Unique constraints are tenant-scoped | `UNIQUE(tenant_id, slug)`, `UNIQUE(tenant_id, sku)`, `UNIQUE(tenant_id, code)` |
+| `tenant_id` is NEVER accepted from request body | Always derived from the resolved tenant context |
+| Cross-tenant reads require explicit platform-admin authority | Only platform-admin routes bypass TenantScope |
 
-## Risks
+## Vendor Multi-Tenancy Special Case
 
-- Requires Manual Review: TenantContract and ContractAdditionalRequest are referenced by providers/services but model files are missing.
-- Requires Manual Review: driver-api routes use an auth guard absent from config/auth.php.
-- Requires Manual Review: admin contract middleware references absent TenantRoute and Trip modules.
-- Isolation is distributed across controllers, requests, services, middleware, and scopes, so future code must apply the correct checks deliberately.
+Vendors are the **only actor that breaks the simple tenant-owned model**.
+
+| Entity | `tenant_id` | Explanation |
+|---|---|---|
+| `vendors` | ✗ (none) | Vendor is a global organization, not owned by any single tenant |
+| `vendor_admins` | ✗ (none) | Vendor admin belongs to the vendor org, not a tenant |
+| `tenant_vendors` | ✓ + `vendor_id` | The **relationship** is tenant-scoped (approval, commission) |
+| `vendor_payout_accounts` | ✓ + `vendor_id` | Payout config is per vendor-tenant pair |
+| Products managed by vendors | ✓ + `vendor_id` | Product lives on a specific tenant but is owned by vendor |
+
+**Vendor admin scope rule**: A vendor admin request must always be validated
+against `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = current_tenant AND status = approved`.
+This check happens in `ResolveVendorTenantMiddleware` on every request.
+
+## Commerce Data Isolation
+
+| Module | `tenant_id` | Additional scope |
+|---|---|---|
+| Auth | varies | Guard-specific provider; vendor sessions require validated tenant workspace |
+| Settings | ✓ where tenant/vendor-specific | `vendor_id` for vendor-tenant settings |
+| Branch | ✓ | optional `vendor_id` in branch access pivot |
+| Category | ✓ | — |
+| Brand | ✓ | — |
+| Vendor | ✗ on `vendors`; ✓ on pivot | `tenant_vendors` validates marketplace relationship |
+| VendorAdmin | ✗ | `vendor_id`; tenant resolved per request |
+| Product | ✓ | `vendor_id` for vendor-owned listings |
+| ProductVariant | ✓ | via `product_id` → `tenant_id` |
+| Pricing | ✓ | `customer_group_id`, `vendor_id`, currency where applicable |
+| Banner | ✓ | — |
+| FlashSale | ✓ | — |
+| Promotion | ✓ | product/category/customer eligibility |
+| FAQ | ✓ | — |
+| CMS | ✓ | locale and publish status |
+| ContactMessage | ✓ | `user_id` (nullable) |
+| Wishlist | ✓ | `user_id` |
+| Cart | ✓ | `user_id` (nullable for guests) |
+| CartItem | ✓ | via `cart_id` |
+| Coupon | ✓ | — |
+| Order | ✓ | `user_id` (nullable for guest checkout) |
+| OrderItem | ✓ | snapshots only |
+| InventoryBalance | ✓ | `variant_id`, `location_id` |
+| InventoryReservation | ✓ | `variant_id`, polymorphic `referenceable` |
+| PaymentIntent | ✓ | `order_id` |
+| Payment | ✓ | `order_id` |
+| Refund | ✓ | `order_id`, `payment_id`, optional vendor item scope |
+| Shipment | ✓ | `order_id` |
+| ShippingZone | ✓ | — |
+| ShippingProvider | ✓ for tenant credentials | global provider catalog |
+| Address | ✓ | `user_id`, `branch_id`, `order_id`, or `vendor_id` by owner |
+| Review | ✓ | `user_id`, `product_id`, verified purchase |
+| Return/RMA | ✓ | `order_id`, `user_id`, optional `vendor_id` |
+| Tax | ✓ | area/zone and product tax class |
+| Commission | ✓ | `vendor_id`, `order_item_id` |
+| Settlement/Payout | ✓ | `vendor_id`, settlement period |
+| StoreCredit/Wallet | ✓ | `user_id`, currency |
+| SupportTicket | ✓ | polymorphic creator/assignee, optional `vendor_id` |
+| Dashboard | ✓ | actor-specific cache keys |
+| Report | ✓ | platform admins may aggregate across tenants |
+| AuditLog | ✓ nullable | platform-level logs may omit tenant; vendor logs include `vendor_id` |
+| MediaUpload | ✓ for tenant media | `owner_type`, `owner_id`, optional `vendor_id` |
+| ImportExport | ✓ | actor guard and optional `vendor_id` |
+| Localization | ✓ | locale and fallback chain |
+| Search | ✓ | index/filter by tenant, locale, visibility |
+| RecommendationEngine | ✓ | tenant-local behavior signals only |
+| MarketplaceOperations | ✓ | `vendor_id`, queue/status owner, escalation actor |
+
+## Index Strategy for Tenant-Owned Tables
+
+Every tenant-owned table must have the following minimum indexes:
+
+```sql
+-- Basic tenant filter
+INDEX(tenant_id)
+
+-- Status-filtered queries (most commerce tables)
+INDEX(tenant_id, status)
+
+-- Date-range queries
+INDEX(tenant_id, created_at)
+
+-- Storefront catalog queries
+INDEX(tenant_id, is_active, published_at)
+
+-- Customer-owned record queries
+INDEX(tenant_id, user_id, created_at)
+
+-- Slug / code lookups
+UNIQUE(tenant_id, slug)   -- or code/sku
+```
+
+## Tenant Settings
+
+Each tenant configures their commerce settings in `tenant_settings`:
+
+| Setting | Default | Purpose |
+|---|---|---|
+| `currency` | `USD` | Displayed and stored currency |
+| `timezone` | `UTC` | Order timestamps, scheduled jobs |
+| `tax_mode` | `none` | `inclusive`, `exclusive`, or `none` |
+| `tax_percentage` | `0` | Default tax rate |
+| `payment_gateway` | `cod` | Active payment provider |
+| `shipping_origin_country_id` | — | For shipping rate and carrier calculation |
+| `allow_guest_checkout` | `true` | Enable/disable guest carts |
+| `marketplace_mode` | `multi_vendor` | `single_vendor` or `multi_vendor`; architecture supports both without removing vendor safeguards |
+| `vendor_marketplace_enabled` | `true` | Enables vendor onboarding, vendor-admin workspace switching, commission, and settlement |
+| `low_stock_threshold` | `5` | Default low-stock alert trigger |
+
+## Multi-Tenant Security Checklist
+
+Before any new endpoint or service method ships, verify:
+
+- [ ] `tenant_id` is derived from `app('current_tenant')`, never from request body
+- [ ] All `exists:` validation rules include `.where('tenant_id', currentTenantId())`
+- [ ] All `unique:` validation rules include tenant-scoped WHERE clause
+- [ ] No cross-tenant data leak is possible in the query path
+- [ ] Platform-admin cross-tenant access is guarded by `auth:admin` + permission check
+- [ ] Error responses return 404 (not 403) when a resource from another tenant is requested
+
+### Additional Checks for Vendor Routes
+
+- [ ] Every `auth:vendor` endpoint runs `ResolveVendorTenantMiddleware` (validates `tenant_vendors.status = approved`)
+- [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor')->user()->vendor_id AND tenant_id = currentTenantId()`
+- [ ] Vendor admins cannot see another vendor's products, orders, or inventory even on the same tenant
+- [ ] Vendor admins cannot approve their own application to a tenant
+- [ ] Vendor admin login requires `tenant_id` — validate the approved relationship before issuing token

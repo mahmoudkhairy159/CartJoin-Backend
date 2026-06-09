@@ -1,0 +1,34 @@
+# Address Module
+
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+**Namespace**: Shared within `User`, `Order`, `Branch`, and `Vendor`
+**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`, `auth:vendor`
+**Route files**: `api.php`, `tenant-api.php`, `vendor-api.php`
+**Priority**: P1 - required for checkout, shipping, billing, branches, and tax
+
+## Responsibility
+
+Normalizes addresses for customers, branches, vendor offices, shipping destinations, billing snapshots, tax zones, and fraud/risk checks. Live address books are mutable; order addresses are immutable snapshots.
+
+## Models
+
+| Model | Table | Key Fields |
+|---|---|---|
+| `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `country_id`, `state_id`, `city_id`, `line1`, `is_default` |
+| `OrderAddress` | `order_addresses` | `tenant_id`, `order_id`, `type`, copied recipient and address fields |
+| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, geolocation and area references |
+| `VendorAddress` | `vendor_addresses` | `vendor_id`, optional tenant relationship, legal and warehouse metadata |
+
+## Rules
+
+- Customer address books are tenant-owned and user-scoped.
+- Order addresses are copied at checkout and never mutated after order placement.
+- Address validation rules scope area IDs to active reference records.
+- Vendor admins can edit only vendor addresses for their vendor.
+
+## TODOs
+
+- [ ] Add default shipping and billing address selection.
+- [ ] Add address normalization for phone, postal code, and geocoding.
+- [ ] Add address snapshot service for checkout and RMA flows.

@@ -1,40 +1,122 @@
-# AI Context
+﻿# AI Context
 
-Use this repository as a Laravel Multitenancy E-Commerce foundation.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Reusable Patterns
+Use this file to understand the project before generating code, migrations,
+tests, or documentation.
 
-- Module folders under `Modules`.
-- Route providers and route files per API surface.
-- FormRequest validation.
-- Service and repository layers.
-- Eloquent models, resources, collections, observers, jobs, and events.
-- ACL and tenant ACL configuration.
-- Import preview, import jobs, export downloads, file upload helpers, and notification dispatch.
+## What This Project Is
 
-## Recommended New Modules
+A **Laravel 12 modular monolith** for a **multitenant e-commerce SaaS platform**
+using a single shared database. Multiple tenant businesses run independent
+storefronts on shared infrastructure.
 
-- Vendor
-- Category
-- Brand
-- Product
-- Banner
-- FlashSale
-- Wishlist
-- Cart
-- Order
-- Inventory
-- Coupon
-- Payment
-- Shipping
-- CommerceReport
-- FAQs
-- ContactMessage
+## Active Modules (Existing)
 
+| Module | Namespace | Key Classes |
+|---|---|---|
+| Admin | `Modules\Admin` | `Admin`, `Role`, `AdminService`, `RoleService`, `PermissionService` |
+| Area | `Modules\Area` | `Country`, `State`, `City` (all with translations) |
+| Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `ContactMessage`, `SupportTicket`, `WorkingHour` |
+| Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels |
+| Tenant | `Modules\Tenant` | `Tenant`, `TenantAdmin`, `TenantBranch`, `TenantRole` |
+| User | `Modules\User` | `User`, `UserAuthProvider`, `UserNotificationSetting` |
+
+## Commerce Modules (To Build)
+
+Category, Brand, Product, Vendor, Banner, FlashSale, FAQs, ContactMessage
+(expanded), Wishlist, Cart, Coupon, Order, Inventory, Payment, Shipping, CommerceReport.
+
+Build order: Category → Brand → Product → Vendor → Banner → FlashSale → FAQs
+→ ContactMessage → Wishlist → Cart → Coupon → Inventory → Order → Payment
+→ Shipping → CommerceReport.
+
+## Reusable Patterns (Already Implemented)
+
+| Pattern | Location | How to reuse |
+|---|---|---|
+| API response envelope | `app/Traits/ApiResponseTrait` | `use ApiResponseTrait` in controllers |
+| File uploads | `app/Traits/UploadFileTrait` | `use UploadFileTrait` on models |
+| EloquentFilter | `App\Filters\*Filter` per module | Apply `Filterable` trait on model |
+| Translatable | `astrotomic/laravel-translatable` | Apply `Translatable` trait, define `$translatedAttributes` |
+| Active scope | `app/Traits/HasActiveScope` | Apply `HasActiveScope` trait on models with `is_active` |
+| Track user actions | `Modules\Core\App\Traits\TracksUserActionsTrait` | Apply on models with `created_by_id/type`, `updated_by_id/type` |
+| Import preview | `app/Support/ImportPreviewService` | Use in import controllers before dispatching job |
+| Notifications | `Modules\Notification\*` | Dispatch via existing notification infrastructure |
+| Permission check | `$admin->hasPermission('key')` | Use in controller `authorize()` or FormRequest |
+| ACL config | `config/acl.php` in each module | Defines permission keys for the permission seeder |
+
+## Vendor Architecture Rules
+
+- `vendors` table has **no `tenant_id`** — vendors are global organizations
+- `vendor_admins` use the `auth:vendor` guard — a completely separate model/table from `User` and `TenantAdmin`
+- A vendor can be approved on many tenants via `tenant_vendors` pivot
+- Every `auth:vendor` request validates: `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = X-Tenant-ID AND status = approved`
+- Vendor queries are dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = currentTenantId()`
+- Vendor login requires `tenant_id` parameter to establish workspace context
+- Vendor admin can hold multiple active tokens for different tenants simultaneously
+
+## Architecture Rules
+
+1. `tenant_id` is NEVER read from the request body — always from `app('current_tenant')`
+2. Every tenant-owned table has `tenant_id` with index
+3. Controllers are thin: FormRequest → one service call → return resource
+4. Business logic lives in Services; DB queries live in Repositories
+5. Unique + exists validation rules always include `->where('tenant_id', currentTenantId())`
+6. Orders are immutable after placement — totals, items, addresses are snapshots
+7. Payment state arrives via signed webhooks only, never redirect callbacks
+8. Inventory reservation uses atomic DB UPDATE to prevent oversell race conditions
+9. Coupon eligibility is re-validated at checkout, not just at cart application
+10. Flash sale price is resolved server-side in priority order: flash sale → tier → regular
+
+## Guards
+
+| Guard | Model | Table | Used on |
+|---|---|---|---|
+| `admin` | `Admin` | `admins` | Platform admin API routes |
+| `tenant-admin` | `TenantAdmin` | `tenant_admins` | Tenant admin API routes |
+| `vendor` | `VendorAdmin` | `vendor_admins` | Vendor admin API routes |
+| `api` | `User` | `users` | Customer API routes |
+
+## Route File Mapping
+
+| File | Guard | Prefix |
+|---|---|---|
+| `admin-api.php` | `auth:admin` | `/api/admin/` |
+| `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
+| `vendor-api.php` | `auth:vendor` | `/api/vendor/` |
+| `api.php` | `auth:api` | `/api/` |
+| `public-api.php` | none | `/api/public/` |
+
+## Key Enum Values
+
+| Enum | Values |
+|---|---|
+| Product type | `simple`, `variable` |
+| Product status | `draft`, `active`, `inactive`, `archived` |
+| Order status | `pending`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refund_requested`, `refunded` |
+| Payment status | `pending`, `paid`, `failed`, `refunded`, `partial_refund` |
+| Coupon type | `percentage`, `fixed`, `free_shipping` |
+| Shipment status | `pending`, `picked`, `packed`, `dispatched`, `in_transit`, `delivered`, `returned` |
+| Vendor status | `pending`, `approved`, `suspended`, `rejected` |
+| Contact message status | `new`, `in_review`, `replied`, `closed` |
+
+## Queue Names
+
+`critical` (inventory, payment), `default` (notifications, email),
+`exports` (CSV/Excel), `imports` (CSV/Excel), `maintenance` (snapshots, cleanup)
+
+## Money Handling
+
+- Store as `DECIMAL(10,2)` — never `float`
+- PHP calculations use `bcmath` functions
+- All totals calculated server-side — never trust client values
 
 ## Guardrails
-- Keep tenant-owned data scoped by `tenant_id`.
-- Add permission keys before adding protected endpoints.
-- Validate tenant ownership before cross-table writes.
-- Use queued jobs for imports, exports, notifications, payment event processing, and inventory synchronization.
-- Keep API output in resources and collections.
+
+- Never expose `tenant_id` in customer-facing API resources
+- Never store raw payment credentials — only encrypted references
+- Return 404 (not 403) when a resource from another tenant is requested
+- Use queued jobs for all imports, exports, notifications, payment processing
+- All webhook endpoints must verify provider signatures before processing
+- Re-validate coupon, stock, and prices at checkout, not just at cart

@@ -1,59 +1,207 @@
-# Laravel Multitenancy E-Commerce Knowledge Base
+﻿# Laravel Multitenancy E-Commerce Documentation
 
-Generated from static source analysis on 2026-06-07. Laravel boots (`php artisan --version` returns 12.58.0), but runtime route-list generation is blocked by missing local database table `core_configs`; API docs remain source-derived.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Project Direction
+A single-database multitenant e-commerce SaaS platform built on Laravel 12
+modular monolith. Multiple tenants operate independent storefronts on shared
+infrastructure managed by a central platform admin.
 
-This repository is being migrated into a Laravel Multitenancy E-Commerce foundation using a single shared database. It was cloned from a transport/fleet operations platform, so the documentation separates reusable platform infrastructure from inherited transport business logic.
+---
 
-The active target domain is e-commerce: tenants, tenant admins, customer accounts, admin operations, location data, notifications, shared configuration, imports, exports, file uploads, queues, cache, permissions, and future commerce modules such as Products, Categories, Orders, Carts, Inventory, Coupons, Payments, Shipping, Customer Management, and Vendor Management.
+## Active Foundation Modules
 
-Transport-specific concepts such as drivers, vehicles, fleet operations, route management, trip management, fleet maintenance, dispatching, driver assignments, and vehicle assignments are legacy components. They are not part of the target e-commerce business domain and should be handled through [Legacy review](legacy-review.md).
+| Module | Status | Responsibility |
+|---|---|---|
+| [Admin](modules/admin.md) | Active | Platform admin auth, roles, permissions, tenant moderation |
+| [Area](modules/area.md) | Active | Countries, states, cities — global geographic reference |
+| [Core](modules/core.md) | Active | Shared config, uploads, tags, colors, support tickets |
+| [Notification](modules/notification.md) | Active | Database, push, email, SMS notification infrastructure |
+| [Tenant](modules/tenant.md) | Active + extend | Tenant org, branches, roles, commerce settings |
+| [User](modules/user.md) | Active + extend | Customer auth, profiles, addresses |
 
-## Module Classification
+## Marketplace Modules (To Build)
 
-| Module | Domain role for e-commerce foundation | Recommendation | Evidence |
-| --- | --- | --- | --- |
-| Admin | Reusable infrastructure | Keep and adapt permission names as commerce modules are added. | 4 models, 6 controllers, 5 migrations, 2 route files |
-| Core | Reusable infrastructure with legacy report/dashboard references | Keep shared configuration, uploads, tags, colors, contact messages, support tickets, imports, exports, caching, and jobs. Refactor dashboards/reports away from trips/routes. | 8 models, 26 controllers, 8 migrations, 5 route files |
-| Tenant | Reusable multitenancy infrastructure with contract drift | Keep tenant organizations, tenant admins, branches, roles, owners, and tenant-scoped APIs. Refactor tenant contracts into plans/subscriptions or commerce agreements. | 13 models, 18 controllers, 12 migrations, 5 route files |
-| User | Reusable identity/customer base with passenger residue | Refactor into Customer/Account semantics; remove passenger, trip, and route-shift fields. | 5 models, 13 controllers, 11 migrations, 5 route files |
-| Area | Reusable location infrastructure | Keep for countries, states, cities, translations, addresses, shipping zones, and tax regions. | 6 models, 12 controllers, 6 migrations, 5 route files |
-| Notification | Reusable communication infrastructure | Keep and retarget audiences to admins, tenants, customers, vendors, and order events. | 6 models, 5 controllers, 9 migrations, 5 route files |
-| Reports | Missing target capability | Recreate or disable. Future reports should cover orders, revenue, inventory, customers, vendors, and tenant activity. | Enabled in modules_statuses.json but no Modules/Reports directory |
-| Driver | Legacy transport domain component | Remove or replace with Vendor/Fulfillment Actor only if a marketplace/shipping model needs it. | 8 models, 12 controllers, 13 migrations, 4 route files |
-| Vehicle | Legacy transport domain component | Remove. If useful, mine import/catalog patterns before replacing with Product/Catalog modules. | 11 models, 16 controllers, 15 migrations, 5 route files |
-| HR | Legacy transport domain component | Remove unless a generic staff-management requirement is intentionally introduced. | 3 models, 6 controllers, 3 migrations, 5 route files |
-| Maintenance | Removed legacy transport component | Already removed from Modules and modules_statuses.json. Keep only as historical cleanup note; do not build on it. | No module directory; not enabled |
+| Module | Priority |
+|---|---|
+| Auth, Tenant, Vendor, VendorAdmin, Branch, Settings | P0/P1 - identity and marketplace foundation |
+| Category, Brand, Product, ProductVariant, Pricing, Search | P1 - catalog and discovery |
+| Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
+| Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address | P1 - transaction and fulfillment |
+| Tax, Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
+| CMS, Banner, FAQ, Review, SupportTicket, Notification | P1/P2 - content, trust, and support |
+| Dashboard, Reports, AuditLog, MediaUpload, ImportExport, Localization, RecommendationEngine, MarketplaceOperations | P1/P3 - operations and scale |
 
-## Navigation
+---
 
-- [Project overview](project-overview.md)
-- [Architecture](architecture.md)
-- [Multitenancy](multitenancy.md)
-- [Database](database.md)
-- [API reference](api-reference.md)
-- [Business rules](business-rules.md)
-- [AI context](ai-context.md)
-- [Feature development guide](feature-development-guide.md)
-- [Dependency map](dependency-map.md)
-- [Legacy review](legacy-review.md)
-- [Domain migration summary](domain-migration-summary.md)
-- [E-commerce roadmap](ecommerce-roadmap.md)
+## Core Documentation
 
-## AI Agent Quick Start
+| Document | Description |
+|---|---|
+| [project-overview.md](project-overview.md) | Platform summary, actors, architecture decisions, phases |
+| [architecture.md](architecture.md) | System architecture, layer responsibilities, module structure, caching |
+| [multitenancy.md](multitenancy.md) | Tenant isolation strategy, TenantScope, data rules, security checklist |
+| [database.md](database.md) | Active and planned schema areas, indexes, migration order |
+| [business-rules.md](business-rules.md) | Complete business rules for all domains |
+| [business-requirements/README.md](business-requirements/README.md) | Business Requirement Specifications per guard and actor |
+| [api-reference.md](api-reference.md) | Full API surface: Admin, Tenant, Customer, Public, Webhooks |
+| [feature-development-guide.md](feature-development-guide.md) | Step-by-step guide for adding commerce modules |
+| [dependency-map.md](dependency-map.md) | Module dependency graph and rules |
+| [ecommerce-roadmap.md](ecommerce-roadmap.md) | 8-phase implementation roadmap with task checklists |
+| [ai-context.md](ai-context.md) | AI assistant context: patterns, guards, enums, guardrails |
 
-1. Treat this repository as an e-commerce foundation, not a transport product.
-2. Preserve reusable multitenancy, auth, permission, repository, queue, cache, notification, file, import, and export patterns.
-3. Do not build new features on Driver, Vehicle, HR, Trip, or TenantRoute concepts unless explicitly doing legacy cleanup. Maintenance is already removed.
-4. Use tenant_id for tenant-owned commerce data. Use future commerce boundaries such as store_id, vendor_id, order_id, product_id, cart_id, and inventory_location_id where they match the new domain.
-5. Fix runtime boot drift before trusting Artisan output.
+---
 
-## Important Entry Points
+## Module Documentation
 
-- bootstrap/app.php: middleware aliases, exception rendering, scheduler, providers.
-- config/auth.php: JWT guards and providers.
-- Modules/*/App/Providers/*ServiceProvider.php: bindings, observers, migrations.
-- Modules/*/App/Providers/RouteServiceProvider.php: route prefixes.
-- Modules/*/routes/*.php: endpoint declarations.
-- Modules/*/Database/migrations/*.php: schema.
+### Foundation Modules (Active)
+
+| Module | Link |
+|---|---|
+| Admin | [modules/admin.md](modules/admin.md) |
+| Area | [modules/area.md](modules/area.md) |
+| Core | [modules/core.md](modules/core.md) |
+| Notification | [modules/notification.md](modules/notification.md) |
+| Tenant | [modules/tenant.md](modules/tenant.md) |
+| User | [modules/user.md](modules/user.md) |
+
+### Marketplace Foundation
+
+| Module | Link |
+|---|---|
+| Auth | [modules/auth.md](modules/auth.md) |
+| Vendor | [modules/vendor.md](modules/vendor.md) |
+| Vendor Admin | [modules/vendor-admin.md](modules/vendor-admin.md) |
+| Branch | [modules/branch.md](modules/branch.md) |
+| Settings | [modules/settings.md](modules/settings.md) |
+| Marketplace Operations | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
+
+### Catalog, Pricing, and Discovery
+
+| Module | Link |
+|---|---|
+| Category | [modules/category.md](modules/category.md) |
+| Brand | [modules/brand.md](modules/brand.md) |
+| Product | [modules/product.md](modules/product.md) |
+| Product Variant | [modules/product-variant.md](modules/product-variant.md) |
+| Pricing | [modules/pricing.md](modules/pricing.md) |
+| Price List | [modules/price-list.md](modules/price-list.md) |
+| Search | [modules/search.md](modules/search.md) |
+| Recommendation Engine | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
+
+### Shopping, Orders, and Fulfillment
+
+| Module | Link |
+|---|---|
+| Wishlist | [modules/wishlist.md](modules/wishlist.md) |
+| Cart | [modules/cart.md](modules/cart.md) |
+| Coupon | [modules/coupon.md](modules/coupon.md) |
+| Promotion | [modules/promotion.md](modules/promotion.md) |
+| Order | [modules/order.md](modules/order.md) |
+| Inventory | [modules/inventory.md](modules/inventory.md) |
+| Payment | [modules/payment.md](modules/payment.md) |
+| Refund | [modules/refund.md](modules/refund.md) |
+| Shipping | [modules/shipping.md](modules/shipping.md) |
+| Shipping Provider | [modules/shipping-provider.md](modules/shipping-provider.md) |
+| Address | [modules/address.md](modules/address.md) |
+
+### Content, Support, and Trust
+
+| Module | Link |
+|---|---|
+| CMS | [modules/cms.md](modules/cms.md) |
+| Banner | [modules/banner.md](modules/banner.md) |
+| FlashSale | [modules/flash-sale.md](modules/flash-sale.md) |
+| FAQ | [modules/faqs.md](modules/faqs.md) |
+| ContactMessage | [modules/contact-message.md](modules/contact-message.md) |
+| Support Ticket | [modules/support-ticket.md](modules/support-ticket.md) |
+| Review & Rating | [modules/review.md](modules/review.md) |
+| Returns & RMA | [modules/return.md](modules/return.md) |
+| Notification | [modules/notification.md](modules/notification.md) |
+
+### Finance, Operations, and Platform Services
+
+| Module | Link |
+|---|---|
+| Tax | [modules/tax.md](modules/tax.md) |
+| Commission | [modules/commission.md](modules/commission.md) |
+| Settlement/Payout | [modules/settlement-payout.md](modules/settlement-payout.md) |
+| GiftCard | [modules/gift-card.md](modules/gift-card.md) |
+| Loyalty | [modules/loyalty.md](modules/loyalty.md) |
+| Store Credit/Wallet | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
+| Dashboard | [modules/dashboard.md](modules/dashboard.md) |
+| Reports | [modules/reports.md](modules/reports.md) |
+| AuditLog | [modules/audit-log.md](modules/audit-log.md) |
+| Media/Upload | [modules/media-upload.md](modules/media-upload.md) |
+| Import/Export | [modules/import-export.md](modules/import-export.md) |
+| Localization | [modules/localization.md](modules/localization.md) |
+| Webhook | [modules/webhook.md](modules/webhook.md) |
+| SEO | [modules/seo.md](modules/seo.md) |
+| Storefront | [modules/storefront.md](modules/storefront.md) |
+
+---
+
+## Workflow Documentation
+
+| Workflow | Link |
+|---|---|
+| Authentication | [workflows/authentication.md](workflows/authentication.md) |
+| Customer management | [workflows/customer-management.md](workflows/customer-management.md) |
+| User management | [workflows/user-management.md](workflows/user-management.md) |
+| Tenant management | [workflows/tenant-management.md](workflows/tenant-management.md) |
+| Product catalog | [workflows/product-catalog.md](workflows/product-catalog.md) |
+| Order & checkout | [workflows/order-checkout.md](workflows/order-checkout.md) |
+| Payment flow | [workflows/payment-flow.md](workflows/payment-flow.md) |
+| Notification flow | [workflows/notification-flow.md](workflows/notification-flow.md) |
+
+---
+
+## Diagrams
+
+| Diagram | Link |
+|---|---|
+| System architecture | [diagrams/architecture.md](diagrams/architecture.md) |
+| Database ERD | [diagrams/database-erd.md](diagrams/database-erd.md) |
+| Module dependencies | [diagrams/module-dependencies.md](diagrams/module-dependencies.md) |
+| Request flow | [diagrams/request-flow.md](diagrams/request-flow.md) |
+| Tenant flow | [diagrams/tenant-flow.md](diagrams/tenant-flow.md) |
+
+---
+
+## Planning Documentation
+
+Detailed architecture and implementation plans (created before any module is built):
+
+| Document | Covers |
+|---|---|
+| [planning/00-index.md](planning/00-index.md) | Master planning index |
+| [planning/01-business-domain-analysis.md](planning/01-business-domain-analysis.md) | Actor hierarchy, business model options, module decisions |
+| [planning/02-module-structure.md](planning/02-module-structure.md) | Module responsibilities, dependency map |
+| [planning/03-database-schema.md](planning/03-database-schema.md) | Every table, field, index, tenant isolation rules |
+| [planning/04-auth-authorization.md](planning/04-auth-authorization.md) | Guards, RBAC, policies, middleware, ACL keys |
+| [planning/05-product-catalog.md](planning/05-product-catalog.md) | Product types, category trees, variants, pricing |
+| [planning/06-cart-checkout-order.md](planning/06-cart-checkout-order.md) | Checkout flow, order state machine, inventory reservation |
+| [planning/07-payment-shipping.md](planning/07-payment-shipping.md) | Gateway abstraction, webhooks, refunds, shipping calculation |
+| [planning/08-promotions-coupons.md](planning/08-promotions-coupons.md) | Coupon rules engine, flash sales, banner placements |
+| [planning/09-api-code-structure.md](planning/09-api-code-structure.md) | Route organization, service/repository/DTO patterns |
+| [planning/10-events-jobs-queues.md](planning/10-events-jobs-queues.md) | Domain events, listeners, scheduled jobs, queue strategy |
+| [planning/11-reporting-notifications.md](planning/11-reporting-notifications.md) | Report types, notification strategy, import/export |
+| [planning/12-implementation-roadmap.md](planning/12-implementation-roadmap.md) | Phases, task lists, risks, edge cases, timeline |
+
+---
+
+## Quick Reference
+
+### Tenant Isolation Rules
+1. All tenant tables have `tenant_id` — FK + index
+2. Customer tables have `tenant_id` AND `user_id`
+3. `TenantScope` global scope auto-filters all tenant-owned models
+4. `tenant_id` is NEVER read from the request body — always from `app('current_tenant')`
+5. Return 404 (not 403) for cross-tenant resource requests
+
+### Money Handling
+- Store as `DECIMAL(10,2)` — never `float`
+- PHP arithmetic via `bcmath` — never native float operations
+- All totals calculated server-side — client values ignored
+
+### Queue Names
+`critical` · `default` · `exports` · `imports` · `maintenance`

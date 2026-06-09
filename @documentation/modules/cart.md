@@ -1,0 +1,97 @@
+﻿# Cart Module
+
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+**Namespace**: `Modules\Cart`
+**Guard**: `auth:api` (customer); guest carts use session
+**Route file**: `api.php`
+**Priority**: P1 — core shopping module; depends on Coupon and Shipping for estimates
+
+## Responsibility
+
+Manages customer shopping carts: line items referencing product variants,
+price snapshots recorded at add-time, coupon application, shipping estimation,
+and cart expiry. Serves as the checkout entry point — the `CheckoutService`
+(in the Order module) reads the cart and validates it before creating an order.
+
+Guest carts use a `session_id` identifier and are merged into the authenticated
+cart on login.
+
+## Models
+
+| Model | Table | Key Fields |
+|---|---|---|
+| `Cart` | `carts` | `tenant_id`, `user_id` (nullable), `session_id` (nullable), `coupon_id`, `coupon_code`, `coupon_discount`, `currency`, `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
+| `CartItem` | `cart_items` | `cart_id`, `tenant_id`, `variant_id`, `quantity`, `unit_price`, `unit_discount`, `tax_amount`, `line_total` |
+
+## Services & Contracts
+
+| Interface | Implementation |
+|---|---|
+| `CartServiceInterface` | `CartService` |
+
+### Key Service Methods
+- `getOrCreate(int $userId, int $tenantId): Cart` — upsert active cart
+- `getGuestCart(string $sessionId, int $tenantId): Cart`
+- `mergeGuestCart(Cart $guestCart, Cart $authCart): Cart` — called on login
+- `addItem(Cart $cart, int $variantId, int $qty): CartItem`
+- `updateItem(CartItem $item, int $qty): CartItem` — qty = 0 removes the item
+- `removeItem(CartItem $item): bool`
+- `applyCoupon(Cart $cart, string $code): Cart`
+- `removeCoupon(Cart $cart): Cart`
+- `estimateShipping(Cart $cart, array $address): Collection` — returns available methods
+- `recalculate(Cart $cart): Cart` — recomputes all totals server-side
+- `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check
+- `expire(Cart $cart): void` — called by `ExpireCartsJob`
+
+## Cart Total Calculation
+
+```
+subtotal       = Σ (resolve_price(variant) × quantity)
+discount_total = flash_sale_savings + coupon_discount
+tax_total      = (subtotal - discount_total) × tax_rate  (if tax_mode != none)
+shipping_total = selected method rate (0 if not yet chosen)
+grand_total    = subtotal - discount_total + tax_total + shipping_total
+```
+
+Recalculation runs on every cart mutation and always at checkout.
+Client-submitted totals are ignored.
+
+## API Endpoints
+
+```
+GET     /api/cart
+POST    /api/cart/items              { variant_id, quantity }
+PUT     /api/cart/items/{item}       { quantity }
+DELETE  /api/cart/items/{item}
+POST    /api/cart/coupon             { code }
+DELETE  /api/cart/coupon
+POST    /api/cart/shipping-estimate  { address }
+```
+
+## Business Rules
+
+- All items in a cart belong to the same tenant — no cross-tenant mixing
+- Cart items reference `product_variants`, never parent products
+- `unit_price` snapshot at add-time; recalculated server-side at checkout
+- Cart expiry: 24 hours for guests, 7 days for authenticated (configurable)
+- On login: guest cart merged into authenticated cart; quantities summed for
+  duplicate variants (up to available stock)
+- A cart cannot be checked out if any item has quantity > available stock
+
+## Scheduled Jobs
+
+| Job | Schedule | Purpose |
+|---|---|---|
+| `ExpireCartsJob` | Every 15 minutes | Mark expired carts, release inventory reservations |
+| `PurgeExpiredGuestCartsJob` | Daily 02:00 | Hard-delete old guest carts |
+
+## Database Notes
+
+- Index: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, session_id)`
+- Index: `INDEX(tenant_id, expires_at)` — for expiry jobs
+- `UNIQUE(cart_id, variant_id)` on `cart_items`
+
+## Dependencies
+
+`Core`, `Tenant`, `User`, `Product`, `Coupon`, `Shipping`

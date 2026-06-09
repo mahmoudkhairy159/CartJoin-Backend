@@ -1,0 +1,119 @@
+﻿# FlashSale Module
+
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+
+**Namespace**: `Modules\FlashSale`
+**Guards**: `auth:admin`, `auth:tenant-admin`, public
+**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Priority**: P2 — build in the promotions phase; integrates into Product price resolution
+
+## Responsibility
+
+Manages time-limited promotional campaigns where specific product variants
+are sold at a discounted price. Flash sales are schedule-bound, may have a
+per-product stock limit, and are auto-activated/ended by scheduled jobs.
+Flash sale pricing is applied server-side during price resolution at browse
+time, cart time, and checkout.
+
+## Models
+
+| Model | Table | Key Fields |
+|---|---|---|
+| `FlashSale` | `flash_sales` | `tenant_id`, `name`, `description`, `status` (draft\|active\|ended\|cancelled), `starts_at`, `ends_at`, `banner_image` |
+| `FlashSaleProduct` | `flash_sale_products` | `flash_sale_id`, `tenant_id`, `variant_id`, `sale_price`, `stock_limit`, `sold_count`, `is_active` |
+
+## Services & Contracts
+
+| Interface | Implementation |
+|---|---|
+| `FlashSaleServiceInterface` | `FlashSaleService` |
+| `FlashSalePriceResolverInterface` | `FlashSalePriceResolver` |
+
+### Key Service Methods
+- `list(array $filters): LengthAwarePaginator`
+- `create(array $data): FlashSale`
+- `update(FlashSale $flashSale, array $data): FlashSale`
+- `activate(FlashSale $flashSale): FlashSale` — manual or via scheduled job
+- `end(FlashSale $flashSale): FlashSale` — manual or via scheduled job
+- `cancel(FlashSale $flashSale): FlashSale`
+
+### FlashSalePriceResolver
+```php
+FlashSalePriceResolver::resolve(int $variantId, int $tenantId): ?float
+```
+Returns the active flash sale price for a variant, or `null` if no active sale applies.
+Used by Product, Cart, and Checkout services as the first step in price resolution.
+
+## Business Rules
+
+- A flash sale price must be less than the variant's regular price
+- Only one active flash sale can apply to a variant at any moment
+- `sold_count` is incremented atomically when an order is confirmed
+- When `sold_count >= stock_limit`, sale price no longer applies for that variant
+- `ActivateScheduledFlashSalesJob` runs every minute to start sales at `starts_at`
+- `EndExpiredFlashSalesJob` runs every minute to end sales at `ends_at`
+- Flash sale cache is busted when status changes
+
+## ACL Permission Keys (`config/acl.php`)
+
+```
+flash_sales.show
+flash_sales.create
+flash_sales.update
+flash_sales.destroy
+flash_sales.activate
+flash_sales.end
+```
+
+## API Endpoints
+
+```
+// Admin surface
+GET              /api/admin/flash-sales
+GET|PUT          /api/admin/flash-sales/{flashSale}
+
+// Tenant admin surface
+GET|POST         /api/tenant/flash-sales
+GET|PUT|DELETE   /api/tenant/flash-sales/{flashSale}
+POST             /api/tenant/flash-sales/{flashSale}/activate
+POST             /api/tenant/flash-sales/{flashSale}/end
+POST             /api/tenant/flash-sales/{flashSale}/cancel
+GET|POST         /api/tenant/flash-sales/{flashSale}/products
+DELETE           /api/tenant/flash-sales/{flashSale}/products/{variant}
+
+// Public surface
+GET              /api/public/flash-sales/active    (active sale + discounted products)
+```
+
+## Flash Sale Status Lifecycle
+
+```
+draft → active   (manual or scheduled job at starts_at)
+active → ended   (manual or scheduled job at ends_at)
+active → cancelled
+draft  → cancelled
+```
+
+## Scheduled Jobs
+
+| Job | Schedule | Purpose |
+|---|---|---|
+| `ActivateScheduledFlashSalesJob` | Every minute | Start flash sales at `starts_at` |
+| `EndExpiredFlashSalesJob` | Every minute | End flash sales at `ends_at` |
+
+## Events
+
+| Event | Fired When | Listener Action |
+|---|---|---|
+| `FlashSaleStarted` | Sale activated | Bust cache, notify subscribed customers (push) |
+| `FlashSaleEnded` | Sale ended/expired | Bust cache, update sold_count reporting |
+
+## Database Notes
+
+- `UNIQUE(flash_sale_id, variant_id)` on `flash_sale_products`
+- Index: `INDEX(tenant_id, status, starts_at, ends_at)`
+- `sold_count` incremented atomically: `DB::table()->increment()` inside order confirmation
+
+## Dependencies
+
+`Core`, `Tenant`, `Product`, `Notification`
