@@ -203,7 +203,6 @@ Modules/{ModuleName}/
 | AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |
 | MediaUpload | all authenticated guards | all authenticated route files |
 | ImportExport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| Localization | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
 | Settings | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Search | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |
 | RecommendationEngine | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |

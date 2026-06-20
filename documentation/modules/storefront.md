@@ -64,6 +64,100 @@ GET              /api/public/menus/{handle}
 GET              /api/public/storefront/settings
 ```
 
+## Database Tables
+
+### `storefront_pages`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `slug` | varchar | — |
+| `template` | enum(blank, about, contact, terms, policy) | default `blank` |
+| `is_published` | tinyint unsigned | default `0` |
+| `sort_order` | integer unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, slug)`. Indexes: `INDEX(tenant_id, is_published)`
+
+---
+
+### `storefront_page_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `storefront_page_id` | bigint unsigned | FK → storefront_pages, cascade |
+| `locale` | varchar(10) | indexed |
+| `title` | varchar | — |
+| `content` | longtext | nullable |
+| `meta_title` | varchar | nullable |
+| `meta_description` | text | nullable |
+
+Unique: `(storefront_page_id, locale)`
+
+---
+
+### `storefront_menus`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `handle` | varchar | — |
+| `name` | varchar | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, handle)`. Indexes: `INDEX(tenant_id)`
+
+---
+
+### `storefront_menu_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `storefront_menu_id` | bigint unsigned | FK → storefront_menus, cascade |
+| `parent_id` | bigint unsigned | nullable; self-referencing |
+| `label` | varchar | — |
+| `url` | varchar | nullable |
+| `target` | enum(_self, _blank) | default `_self` |
+| `sort_order` | integer unsigned | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(storefront_menu_id)`, `INDEX(parent_id)`
+
+---
+
+### `storefront_settings`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | unique; FK → tenants, cascade |
+| `announcement_bar_enabled` | tinyint unsigned | default `0` |
+| `announcement_bar_text` | varchar | nullable |
+| `announcement_bar_url` | varchar | nullable |
+| `maintenance_mode` | tinyint unsigned | default `0` |
+| `maintenance_message` | text | nullable |
+| `cookie_consent_enabled` | tinyint unsigned | default `0` |
+| `footer_copyright_text` | varchar | nullable |
+| `social_links` | json | nullable |
+| `custom_css` | longtext | nullable |
+| `favicon` | varchar | nullable |
+| `logo` | varchar | nullable |
+| `og_default_image` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id)`
+
+---
+
 ## Pre-seeded Page Templates for New Tenants
 
 On tenant provisioning, seed default pages:

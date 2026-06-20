@@ -23,6 +23,103 @@ lifetime value and repeat purchase rates.
 | `LoyaltyAccount` | `loyalty_accounts` | `tenant_id`, `user_id`, `points_balance`, `lifetime_points_earned`, `tier_id` |
 | `LoyaltyTransaction` | `loyalty_transactions` | `loyalty_account_id`, `tenant_id`, `type` (earn\|redeem\|expire\|manual_credit\|manual_debit\|referral\|birthday), `points`, `balance_after`, `reference_type`, `reference_id`, `expires_at`, `notes` |
 
+## Database Tables
+
+### `loyalty_programs`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `code` | varchar | unique |
+| `is_active` | tinyint unsigned | default `1` |
+| `points_per_currency_unit` | decimal(10,4) | default `1` |
+| `currency_per_point_redemption` | decimal(10,4) | default `0` |
+| `min_redemption_points` | int unsigned | default `0` |
+| `max_redemption_percentage` | decimal(5,2) unsigned | default `100` |
+| `points_expiry_days` | int unsigned | default `365` |
+| `first_order_bonus` | int unsigned | default `0` |
+| `referral_bonus` | int unsigned | default `0` |
+| `birthday_bonus` | int unsigned | default `0` |
+| `review_published_bonus` | int unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, is_active)`, `INDEX(code)`
+
+---
+
+### `loyalty_program_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `loyalty_program_id` | bigint unsigned | FK → loyalty_programs, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | — |
+| `slug` | varchar | index |
+| `description` | text | nullable |
+
+Unique: `(loyalty_program_id, locale, slug)`
+
+---
+
+### `loyalty_tiers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `loyalty_program_id` | bigint unsigned | FK → loyalty_programs, cascade |
+| `name` | varchar | — |
+| `min_points_required` | bigint unsigned | default `0` |
+| `earn_multiplier` | decimal(5,2) | default `1` |
+| `benefits` | json | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(loyalty_program_id)`
+
+---
+
+### `loyalty_accounts`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `loyalty_program_id` | bigint unsigned | nullable; FK → loyalty_programs, set null |
+| `tier_id` | bigint unsigned | nullable; FK → loyalty_tiers, set null |
+| `points_balance` | bigint | default `0` |
+| `lifetime_points_earned` | bigint | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, user_id)`. Indexes: `INDEX(tenant_id, loyalty_program_id)`
+
+---
+
+### `loyalty_transactions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `loyalty_account_id` | bigint unsigned | FK → loyalty_accounts, cascade |
+| `type` | enum(earn, redeem, expire, manual_credit, manual_debit, referral, birthday) | default `earn` |
+| `points` | integer | — |
+| `balance_after` | bigint | default `0` |
+| `reference_id` | bigint unsigned | nullable (nullableMorphs) |
+| `reference_type` | varchar | nullable (nullableMorphs) |
+| `expires_at` | timestamp | nullable |
+| `notes` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, loyalty_account_id)`, `INDEX(tenant_id, expires_at)`
+
+---
+
 ## Services & Contracts
 
 | Interface | Implementation |

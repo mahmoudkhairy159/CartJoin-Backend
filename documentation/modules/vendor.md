@@ -43,72 +43,193 @@ and `tenant_id`. When a vendor admin is active:
 |---|---|---|
 | `Vendor` | `vendors` | `id`, `name`, `slug`, `email`, `phone`, `logo`, `description`, `website`, `status` (active\|suspended\|inactive) — **no `tenant_id`** |
 | `VendorTranslation` | `vendor_translations` | `vendor_id`, `locale`, `name`, `description` |
-| `VendorAdmin` | `vendor_admins` | `vendor_id`, `name`, `email`, `password`, `status`, `is_owner`, `created_at`, `updated_at` |
-| `VendorAdminOTP` | `vendor_admin_otps` | `vendor_admin_id`, `otp` (hashed), `type`, `expires_at` |
-| `TenantVendor` | `tenant_vendors` | `tenant_id`, `vendor_id`, `status` (pending\|approved\|suspended\|rejected), `commission_percentage`, `approved_by_id` (FK tenant_admins), `approved_at`, `notes` |
-| `VendorDocument` | `vendor_documents` | `vendor_id`, `type`, `file_path`, `status` |
+| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `status`, `is_owner` |
+| `VendorAdminOTP` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
+| `TenantVendor` | `tenant_vendors` | `tenant_id`, `vendor_id`, `status` (pending\|approved\|suspended\|rejected), `commission_percentage`, `approved_by_id`, `approved_at`, `notes` |
+| `VendorDocument` | `vendor_documents` | `vendor_id`, `type`, `path`, `status` |
 | `VendorPayoutAccount` | `vendor_payout_accounts` | `vendor_id`, `tenant_id`, `provider`, `external_account_reference` (encrypted), `is_verified` |
-| `VendorRole` | `vendor_roles` | `vendor_id`, `name` |
-| `VendorRoleAdmin` | `vendor_role_admin` | `vendor_admin_id`, `vendor_role_id` |
+| `VendorRole` | `vendor_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
+| `VendorAddress` | `vendor_addresses` | `vendor_id`, `tenant_id`, `type`, `country_id`, `state_id`, `city_id`, `line1`, `line2`, `postal_code`, `phone` |
+| `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by_id`, `invited_by_type` |
 
 ---
 
-## Database Schema
+## Database Tables
 
-```sql
--- Vendor organization (global, NOT tenant-scoped)
-vendors
-  id, name, slug, email, phone, logo, description, website,
-  status (active|suspended|inactive),
-  created_at, updated_at
-  UNIQUE(slug)
+### `vendors`
 
-vendor_translations
-  id, vendor_id, locale, name, description
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `name` | varchar | — |
+| `slug` | varchar | unique |
+| `email` | varchar | unique |
+| `phone` | varchar | nullable |
+| `logo` | varchar | nullable |
+| `description` | text | nullable |
+| `website` | varchar | nullable |
+| `status` | enum(active, suspended, inactive) | default `active` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
 
--- Vendor admin accounts (own guard, own table)
-vendor_admins
-  id, vendor_id,
-  name, email (unique), password,
-  status (active|inactive|suspended),
-  is_owner (unsignedTinyInteger, default 0),
-  created_at, updated_at
-  UNIQUE(email)
-  INDEX(vendor_id, status)
+Indexes: `INDEX(status)`
 
-vendor_admin_otps
-  id, vendor_admin_id, otp (hashed), type, expires_at
+---
 
--- Many-to-many: which vendors are approved on which tenants
-tenant_vendors
-  id, tenant_id, vendor_id,
-  status (pending|approved|suspended|rejected),
-  commission_percentage (decimal 5,2),
-  approved_by_id (FK tenant_admins, nullable),
-  approved_at (nullable),
-  notes (text, nullable),
-  created_at, updated_at
-  UNIQUE(tenant_id, vendor_id)
-  INDEX(tenant_id, status)
-  INDEX(vendor_id, status)
+### `vendor_translations`
 
--- Per-tenant payout configuration for a vendor
-vendor_payout_accounts
-  id, vendor_id, tenant_id,
-  provider, external_account_reference (encrypted),
-  is_verified (unsignedTinyInteger, default 0)
-  UNIQUE(vendor_id, tenant_id)
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | — |
+| `description` | text | nullable |
 
--- Vendor roles (scoped to vendor, not tenant)
-vendor_roles
-  id, vendor_id, name, created_at, updated_at
+Unique: `(vendor_id, locale)`
 
-vendor_role_admin  (pivot)
-  vendor_admin_id, vendor_role_id
+---
 
-vendor_documents
-  id, vendor_id, type, file_path, status, created_at, updated_at
-```
+### `vendor_admins`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `role_id` | bigint unsigned | nullable; FK → vendor_roles, set null |
+| `name` | varchar | — |
+| `email` | varchar | unique |
+| `password` | varchar | — |
+| `status` | enum(active, inactive, suspended) | default `active` |
+| `is_owner` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_id, status)`, `INDEX(role_id)`
+
+---
+
+### `vendor_admin_otps`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_admin_id` | bigint unsigned | FK → vendor_admins, cascade |
+| `otp` | varchar | — |
+| `type` | varchar | — |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `vendor_roles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `permission_type` | varchar | nullable |
+| `permissions` | json | nullable |
+| `created_by` | bigint unsigned | nullable |
+| `updated_by` | bigint unsigned | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(permission_type)`
+
+---
+
+### `tenant_vendors`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `status` | enum(pending, approved, suspended, rejected) | default `pending` |
+| `commission_percentage` | decimal(5,2) | default `0` |
+| `approved_by_id` | bigint unsigned | nullable |
+| `approved_at` | timestamp | nullable |
+| `notes` | text | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, vendor_id)`. Indexes: `INDEX(tenant_id, status)`, `INDEX(vendor_id, status)`
+
+---
+
+### `vendor_payout_accounts`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `provider` | varchar | — |
+| `external_account_reference` | text | encrypted |
+| `is_verified` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(vendor_id, tenant_id)`. Indexes: `INDEX(tenant_id)`
+
+---
+
+### `vendor_documents`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `type` | varchar | — |
+| `path` | varchar | — |
+| `status` | enum(pending, approved, rejected) | default `pending` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_id)`
+
+---
+
+### `vendor_addresses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `tenant_id` | bigint unsigned | nullable (soft ref) |
+| `type` | enum(legal, warehouse, office, returns) | default `office` |
+| `country_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `state_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `city_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `line1` | varchar | nullable |
+| `line2` | varchar | nullable |
+| `postal_code` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_id)`, `INDEX(tenant_id, vendor_id)`
+
+---
+
+### `vendor_admin_invites`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `email` | varchar | — |
+| `role_id` | bigint unsigned | nullable |
+| `token_hash` | varchar | — |
+| `expires_at` | timestamp | nullable |
+| `accepted_at` | timestamp | nullable |
+| `invited_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `invited_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_id, email)`, `INDEX(token_hash)`
 
 ---
 
@@ -406,18 +527,6 @@ When `true`: vendor can publish directly without tenant approval.
 | `VendorProductSubmitted` | Product submitted for review | Notify tenant admin |
 | `VendorProductApproved` | Tenant approves vendor product | Notify vendor admin |
 | `VendorProductRejected` | Tenant rejects vendor product | Notify vendor admin |
-
----
-
-## Migration Notes
-
-- `vendors.tenant_id` column must be **removed** (vendors are no longer tenant-owned)
-- Add `tenant_vendors` pivot table
-- Add `vendor_admins` table (new)
-- Add `vendor_admin_otps` table (new)
-- Add `vendor_roles` and `vendor_role_admin` tables (new)
-- `vendor_payout_accounts` keeps `tenant_id` (payout config is per tenant relationship)
-- Products keep `vendor_id` + `tenant_id` (product belongs to vendor's catalog on a specific tenant)
 
 ---
 

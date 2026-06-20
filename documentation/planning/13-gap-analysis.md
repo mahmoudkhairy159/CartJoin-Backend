@@ -20,14 +20,14 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 | Fulfillment | Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address |
 | Finance | Tax, Commission, SettlementPayout, StoreCreditWallet, GiftCard, Loyalty |
 | Trust & support | Review, Return/RMA, SupportTicket, Notification, AuditLog |
-| Operations | Dashboard, CommerceReport, ImportExport, Localization, Search, RecommendationEngine, Webhook |
+| Operations | Dashboard, CommerceReport, ImportExport, Search, RecommendationEngine, Webhook |
 
 ## Documentation Remediation Completed
 
 This documentation pass closes the previous planning gaps by adding first-class
 module references for Vendor Admin, Branch, Product Variant, Pricing, Address,
 Promotion, Refund, Shipping Provider, CMS, Support Ticket, Dashboard,
-Media/Upload, Import/Export, Localization, Settings, Commission,
+Media/Upload, Import/Export, Settings, Commission,
 Settlement/Payout, Store Credit/Wallet, Search, Recommendation Engine, and
 Marketplace Operations.
 

@@ -171,5 +171,5 @@ No entire module should be removed. However, review the following
 | Tax, commission, settlement, payout | Tax, Commission, SettlementPayout | P1 |
 | Store credit and wallet | StoreCreditWallet, GiftCard, Loyalty | P2 |
 | Analytics and dashboards | CommerceReport, Dashboard | P1/P2 |
-| Audit, media, import/export, localization | AuditLog, MediaUpload, ImportExport, Localization | P1 |
+| Audit, media, import/export | AuditLog, MediaUpload, ImportExport | P1 |
 | Marketplace operations | MarketplaceOperations | P1 |

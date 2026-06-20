@@ -118,14 +118,140 @@ GET              /api/public/search?q=keyword
 `attributes[color]=Red`, `in_stock=true`,
 `sort=price_asc|price_desc|newest|popular`
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(tenant_id, slug)` via product_translations
-- `UNIQUE(tenant_id, sku)` on products (simple type)
-- `UNIQUE(tenant_id, sku)` on product_variants (variable type)
-- Index: `INDEX(tenant_id, status, published_at)`, `INDEX(tenant_id, vendor_id)`,
-  `INDEX(tenant_id, brand_id)`, `INDEX(tenant_id, is_featured)`
-- `product_category` pivot: `INDEX(category_id)`, `INDEX(product_id)`
+### `attribute_groups`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`
+
+---
+
+### `attributes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `attribute_group_id` | bigint unsigned | nullable; FK → attribute_groups, set null |
+| `name` | varchar | — |
+| `type` | enum(select, text, color, boolean) | default `select` |
+| `is_filterable` | tinyint unsigned | default `0` |
+| `is_required` | tinyint unsigned | default `0` |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(attribute_group_id)`
+
+---
+
+### `attribute_values`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `attribute_id` | bigint unsigned | FK → attributes, cascade |
+| `label` | varchar | — |
+| `value` | varchar | — |
+| `color_hex` | varchar(7) | nullable |
+| `sort_order` | integer | default `0` |
+
+Indexes: `INDEX(attribute_id)`
+
+---
+
+### `products`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `vendor_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `brand_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `type` | enum(simple, variable) | default `simple` |
+| `status` | enum(draft, active, inactive, archived, under_review) | default `draft` |
+| `sku` | varchar | nullable |
+| `slug` | varchar | nullable |
+| `image` | varchar | nullable |
+| `sort_order` | integer | default `0` |
+| `is_featured` | tinyint unsigned | default `0` |
+| `weight` | decimal(10,3) | nullable |
+| `weight_unit` | enum(g, kg, lb) | default `kg` |
+| `width` | decimal(10,3) | nullable |
+| `height` | decimal(10,3) | nullable |
+| `depth` | decimal(10,3) | nullable |
+| `dimension_unit` | varchar(10) | nullable |
+| `tax_class_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `meta_title` | varchar | nullable |
+| `meta_description` | text | nullable |
+| `published_at` | timestamp | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, status)`, `INDEX(tenant_id, is_featured)`, `INDEX(tenant_id, vendor_id)`
+
+---
+
+### `product_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `product_id` | bigint unsigned | FK → products, cascade |
+| `locale` | varchar(10) | — |
+| `name` | varchar | — |
+| `slug` | varchar | nullable |
+| `description` | longtext | nullable |
+| `short_description` | text | nullable |
+| `meta_title` | varchar | nullable |
+| `meta_description` | text | nullable |
+
+Unique: `(product_id, locale)`. Indexes: `INDEX(product_id)`
+
+---
+
+### `product_category`
+
+| Column | Type | Notes |
+|---|---|---|
+| `product_id` | bigint unsigned | PK (composite); FK → products, cascade |
+| `category_id` | bigint unsigned | PK (composite); soft ref (no FK) |
+| `is_primary` | tinyint unsigned | default `0` |
+
+Primary key: `(product_id, category_id)`. Indexes: `INDEX(category_id)`
+
+---
+
+### `product_images`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `product_id` | bigint unsigned | FK → products, cascade |
+| `variant_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `path` | varchar | — |
+| `alt_text` | varchar | nullable |
+| `sort_order` | integer | default `0` |
+| `is_primary` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(product_id)`
+
+---
 
 ## Import/Export
 

@@ -83,12 +83,30 @@ GET   /api/tenant/audit-logs/export
 - Logs retained for 2 years (configurable per platform)
 - `PurgeAuditLogsJob` runs monthly, archives old records to S3 before deletion
 
-## Database Notes
+## Database Tables
 
-- `INDEX(tenant_id, auditable_type, auditable_id)` — entity history
-- `INDEX(tenant_id, actor_type, actor_id, created_at)` — actor activity
-- `INDEX(created_at)` — for purge job
-- Consider partitioning by `created_at` on large installs (>100M rows)
+### `audit_logs`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable (NULL = platform-wide) |
+| `auditable_type` | varchar | — |
+| `auditable_id` | bigint unsigned | — |
+| `event` | enum(created, updated, deleted, restored, custom) | default `custom` |
+| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
+| `actor_type` | varchar | nullable (nullableMorphs) |
+| `actor_name` | varchar | nullable |
+| `old_values` | json | nullable |
+| `new_values` | json | nullable |
+| `ip_address` | varchar | nullable |
+| `user_agent` | varchar | nullable |
+| `url` | varchar | nullable |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(tenant_id, auditable_type, auditable_id)`, `INDEX(tenant_id, actor_type, actor_id, created_at)`, `INDEX(created_at)`
+
+> Append-only table — no `updated_at`. Consider partitioning by `created_at` on large installs.
 
 ## Dependencies
 

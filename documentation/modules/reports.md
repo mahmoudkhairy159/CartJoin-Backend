@@ -65,6 +65,27 @@ GET  /api/tenant/reports/exports/{jobId} → { status, download_url }
 ```
 Export job runs on `exports` queue. File available for 24 hours after generation.
 
+## Database Tables
+
+### `commerce_report_snapshots`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable; NULL = platform-wide snapshot |
+| `report_type` | varchar | — |
+| `period_granularity` | varchar(20) | default `daily` (daily\|weekly\|monthly) |
+| `period_start` | date | — |
+| `period_end` | date | — |
+| `data` | json | — |
+| `generated_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, report_type, period_start)`, `INDEX(tenant_id, period_granularity)`
+
+---
+
 ## Scheduled Jobs
 
 | Job | Schedule | Purpose |

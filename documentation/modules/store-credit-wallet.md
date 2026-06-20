@@ -19,6 +19,63 @@ Maintains tenant-scoped User balances for store credit, refund credit, goodwill 
 | `WalletLedgerEntry` | `wallet_ledger_entries` | `tenant_id`, `wallet_account_id`, `type`, `amount`, `balance_after`, `source_type`, `source_id` |
 | `WalletHold` | `wallet_holds` | `tenant_id`, `wallet_account_id`, `amount`, `reference_type`, `reference_id`, `expires_at` |
 
+## Database Tables
+
+### `wallet_accounts`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `balance` | decimal(12,2) | default `0` |
+| `status` | enum(active, frozen, closed) | default `active` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, user_id)`. Indexes: `INDEX(tenant_id, status)`
+
+---
+
+### `wallet_ledger_entries`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `wallet_account_id` | bigint unsigned | FK → wallet_accounts, cascade |
+| `type` | enum(credit, debit) | default `credit` |
+| `amount` | decimal(12,2) | default `0` |
+| `balance_after` | decimal(12,2) | default `0` |
+| `source_id` | bigint unsigned | nullable (nullableMorphs) |
+| `source_type` | varchar | nullable (nullableMorphs) |
+| `description` | varchar | nullable |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(tenant_id, wallet_account_id)`
+
+---
+
+### `wallet_holds`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `wallet_account_id` | bigint unsigned | FK → wallet_accounts, cascade |
+| `amount` | decimal(12,2) | default `0` |
+| `reference_id` | bigint unsigned | nullable (nullableMorphs) |
+| `reference_type` | varchar | nullable (nullableMorphs) |
+| `status` | enum(active, captured, released) | default `active` |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, wallet_account_id)`, `INDEX(tenant_id, expires_at)`
+
+---
+
 ## Rules
 
 - Wallet balances are scoped to one tenant and cannot transfer across tenants.

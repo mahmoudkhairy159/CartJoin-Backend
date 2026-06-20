@@ -138,11 +138,118 @@ webhooks (`shipment_events.idempotency_key`).
 | `ShipmentStatusUpdated` (dispatched) | Status → dispatched | Email + push + SMS to User |
 | `ShipmentDelivered` | Status → delivered | Push to User, update order |
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status, created_at)`
-- Index: `INDEX(tracking_number)` on shipments
-- Index: `INDEX(shipment_id)` on shipment_events
+### `shipping_zones`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `is_active` | tinyint unsigned | default `1` |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `shipping_zone_regions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `shipping_zone_id` | bigint unsigned | FK → shipping_zones, cascade |
+| `region_type` | enum(country, state, city) | default `country` |
+| `region_id` | bigint unsigned | soft ref (no FK) |
+
+Indexes: `INDEX(shipping_zone_id)`
+
+---
+
+### `shipping_methods`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `shipping_zone_id` | bigint unsigned | FK → shipping_zones, cascade |
+| `name` | varchar | — |
+| `type` | enum(flat_rate, weight_based, free, pickup) | default `flat_rate` |
+| `is_active` | tinyint unsigned | default `1` |
+| `sort_order` | integer | default `0` |
+| `estimated_days` | integer | nullable |
+| `carrier` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, shipping_zone_id, is_active)`
+
+---
+
+### `shipping_rates`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `shipping_method_id` | bigint unsigned | FK → shipping_methods, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `min_order_amount` | decimal(10,2) | nullable |
+| `max_order_amount` | decimal(10,2) | nullable |
+| `min_weight` | decimal(10,3) | nullable |
+| `max_weight` | decimal(10,3) | nullable |
+| `rate` | decimal(10,2) | default `0` |
+| `is_free` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(shipping_method_id)`, `INDEX(tenant_id)`
+
+---
+
+### `shipments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `order_id` | bigint unsigned | soft ref (no FK) |
+| `status` | enum(pending, picked, packed, dispatched, in_transit, delivered, returned) | default `pending` |
+| `carrier` | varchar | nullable |
+| `tracking_number` | varchar | nullable; indexed |
+| `tracking_url` | varchar | nullable |
+| `shipping_method_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `shipped_at` | timestamp | nullable |
+| `delivered_at` | timestamp | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status)`, `INDEX(tracking_number)`
+
+---
+
+### `shipment_events`
+
+Append-only audit log.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `shipment_id` | bigint unsigned | FK → shipments, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `status` | varchar | — |
+| `description` | text | nullable |
+| `location` | varchar | nullable |
+| `occurred_at` | timestamp | nullable |
+| `created_at` | timestamp | useCurrent (append-only, no updated_at) |
+
+Indexes: `INDEX(shipment_id)`
+
+---
 
 ## Dependencies
 

@@ -18,29 +18,290 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 |---|---|---|
 | `Tenant` | `tenants` | `code`, `type`, `status`, `email`, `phone`, `image` |
 | `TenantTranslation` | `tenant_translations` | `tenant_id`, `locale`, `name`, `slug` |
-| `TenantAdmin` | `tenant_admins` | `tenant_id`, `name`, `email`, `password`, `status`, `is_owner` |
-| `TenantBranch` | `tenant_branches` | `tenant_id`, `name`, `city_id`, `address`, `phone`, `is_main` |
-| `TenantRole` | `tenant_roles` | `tenant_id`, `status` |
-| `TenantOwner` | `tenant_owners` | `tenant_id`, `user_id` |
-| `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id` (FK→currencies, nullable), `timezone`, `tax_mode`, `payment_gateway`, `vendor_marketplace_enabled`, etc. |
+| `TenantOwner` | `tenant_owners` | `tenant_id`, `name`, `title`, `email`, `phone`, `status` |
+| `TenantRole` | `tenant_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
+| `TenantRoleTranslation` | `tenant_role_translations` | `tenant_role_id`, `locale`, `name`, `description` |
+| `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `status`, `blocked` |
+| `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id`, `address` |
+| `TenantAdminOtp` | `tenant_admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
+| `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
+| `TenantBranch` | `tenant_branches` | `tenant_id`, `address`, `latitude`, `longitude`, `phone`, `email` |
+| `TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
+| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `country_id`, `state_id`, `city_id`, `line1`, `line2`, `postal_code`, `latitude`, `longitude` |
+| `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
+| `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id`, `timezone`, `tax_mode`, `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `allow_guest_checkout`, `marketplace_mode`, `vendor_marketplace_enabled`, `low_stock_threshold`, `return_window_days`, `vendor_product_auto_publish` |
 
-## Planned Extension: `tenant_settings`
+## Database Tables
 
-Add a dedicated `tenant_settings` table (or flat columns model) to store
-per-tenant commerce configuration:
+### `tenants`
 
-| Setting | Type | Default |
+| Column | Type | Notes |
 |---|---|---|
-| `currency_id` | FK → currencies (nullable) | null |
-| `timezone` | varchar | `UTC` |
-| `tax_mode` | enum | `none` |
-| `tax_percentage` | decimal | `0.00` |
-| `payment_gateway` | varchar | `cod` |
-| `shipping_origin_country_id` | FK | null |
-| `allow_guest_checkout` | unsignedTinyInteger | `1` |
-| `marketplace_mode` | enum | `multi_vendor` |
-| `vendor_marketplace_enabled` | unsignedTinyInteger | `1` |
-| `low_stock_threshold` | int | `5` |
+| `id` | bigint unsigned | PK |
+| `code` | varchar | unique |
+| `type` | tinyint | default `1`; index |
+| `status` | tinyint | default `1`; index |
+| `email` | varchar | unique; index |
+| `phone` | varchar | unique; index |
+| `image` | varchar | nullable (logo) |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(status, type)`, `INDEX(code)`
+
+---
+
+### `tenant_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | nullable |
+| `slug` | varchar(191) | nullable; index |
+
+Unique: `(tenant_id, locale)`
+
+---
+
+### `tenant_owners`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `title` | varchar | nullable |
+| `image` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `email` | varchar | nullable |
+| `status` | tinyint | default `1` |
+| `created_by` | bigint unsigned | nullable; index |
+| `updated_by` | bigint unsigned | nullable; index |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(status)`, `INDEX(tenant_id)`, `INDEX(tenant_id, status)`, `INDEX(created_by)`, `INDEX(updated_by)`
+
+---
+
+### `tenant_roles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `permission_type` | varchar | nullable |
+| `permissions` | json | nullable |
+| `created_by` | bigint unsigned | nullable |
+| `updated_by` | bigint unsigned | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(permission_type)`
+
+---
+
+### `tenant_role_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_role_id` | bigint unsigned | FK → tenant_roles, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | nullable |
+| `description` | text | nullable |
+
+Unique: `(tenant_role_id, locale)`
+
+---
+
+### `tenant_admins`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `role_id` | bigint unsigned | nullable; FK → tenant_roles, set null |
+| `name` | varchar | — |
+| `username` | varchar | — |
+| `email` | varchar | — |
+| `phone` | varchar | — |
+| `password` | varchar | — |
+| `birth_date` | date | nullable |
+| `image` | varchar | nullable |
+| `email_verified_at` | timestamp | nullable |
+| `phone_verified_at` | timestamp | nullable |
+| `status` | tinyint unsigned | default `1` |
+| `blocked` | tinyint unsigned | default `0` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `last_login_at` | timestamp | nullable |
+| `deleted_by_user_at` | timestamp | nullable; index |
+| `last_failed_login_at` | timestamp | nullable |
+| `login_attempts` | int unsigned | default `0` |
+| `remember_token` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Indexes: `INDEX(email, status)`, `INDEX(phone, status)`, `INDEX(tenant_id, status)`, `INDEX(role_id)`, `INDEX(username)`, `INDEX(blocked, status)`
+
+---
+
+### `tenant_admin_profiles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `admin_id` | bigint unsigned | unique; FK → tenant_admins, cascade |
+| `preferred_locale` | varchar(5) | default `ar` |
+| `bio` | text | nullable |
+| `preferences` | json | nullable |
+| `additional_information` | json | nullable |
+| `date_of_birth` | date | nullable |
+| `gender` | enum(male, female, other) | nullable |
+| `nationality` | varchar | nullable |
+| `national_id` | varchar | nullable |
+| `address` | varchar | nullable |
+
+---
+
+### `tenant_admin_o_t_ps`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `otp` | varchar | — |
+| `admin_id` | bigint unsigned | FK → tenant_admins, cascade |
+| `expires_at` | timestamp | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `tenant_admin_fcm_tokens`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_admin_id` | bigint unsigned | nullable; FK → tenant_admins, cascade |
+| `token` | varchar | nullable |
+| `device_id` | varchar | nullable |
+| `device_type` | varchar | nullable |
+| `device_name` | varchar | nullable |
+| `app_version` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1` |
+| `last_used_at` | timestamp | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_admin_id, is_active)`
+
+---
+
+### `tenant_branches`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `address` | text | nullable |
+| `latitude` | decimal(10,7) | nullable |
+| `longitude` | decimal(10,7) | nullable |
+| `phone` | varchar | nullable |
+| `email` | varchar | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `tenant_branch_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_branch_id` | bigint unsigned | FK → tenant_branches, cascade |
+| `locale` | varchar | index |
+| `name` | varchar | nullable |
+| `slug` | varchar | nullable |
+
+Unique: `(tenant_branch_id, locale)`
+
+---
+
+### `branch_addresses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `branch_id` | bigint unsigned | FK → tenant_branches, cascade |
+| `country_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `state_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `city_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `line1` | varchar | nullable |
+| `line2` | varchar | nullable |
+| `postal_code` | varchar | nullable |
+| `latitude` | decimal(10,7) | nullable |
+| `longitude` | decimal(10,7) | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, branch_id)`
+
+---
+
+### `branch_vendor_access`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `branch_id` | bigint unsigned | FK → tenant_branches, cascade |
+| `vendor_id` | bigint unsigned | soft ref (no FK) |
+| `can_stock` | tinyint unsigned | default `0` |
+| `can_fulfill` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_id)`
+
+---
+
+### `tenant_settings`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | unique; FK → tenants, cascade |
+| `currency_id` | bigint unsigned | nullable; FK → currencies, set null |
+| `timezone` | varchar(50) | default `UTC` |
+| `tax_mode` | enum(inclusive, exclusive, none) | default `none` |
+| `tax_percentage` | decimal(5,2) | default `0` |
+| `payment_gateway` | varchar | nullable |
+| `shipping_origin_country_id` | bigint unsigned | nullable; FK → countries |
+| `shipping_origin_city_id` | bigint unsigned | nullable; FK → cities |
+| `logo` | varchar | nullable |
+| `favicon` | varchar | nullable |
+| `allow_guest_checkout` | tinyint unsigned | default `1` |
+| `marketplace_mode` | enum(single_vendor, multi_vendor) | default `multi_vendor` |
+| `vendor_marketplace_enabled` | tinyint unsigned | default `1` |
+| `low_stock_threshold` | integer | default `5` |
+| `return_window_days` | integer | default `14` |
+| `vendor_product_auto_publish` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
 
 ## Active API Endpoints
 

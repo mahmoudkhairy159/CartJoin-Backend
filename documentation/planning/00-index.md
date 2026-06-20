@@ -56,7 +56,7 @@ E-Commerce platform.
 `Promotion`, `Banner`, `FlashSale`, `FAQ`, `ContactMessage`, `SupportTicket`,
 `CommerceReport`, `Dashboard`, `GiftCard`, `Loyalty`, `PriceList`,
 `StoreCreditWallet`, `Commission`, `SettlementPayout`, `AuditLog`,
-`MediaUpload`, `ImportExport`, `Localization`, `ShippingProvider`, `Webhook`
+`MediaUpload`, `ImportExport`, `ShippingProvider`, `Webhook`
 
 **P3 - Scale**
 `ProductBundle`, `DigitalProduct`, `Subscription`, `Currency`,

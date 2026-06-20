@@ -22,6 +22,67 @@ at checkout alongside other payment methods.
 | `GiftCardTransaction` | `gift_card_transactions` | `gift_card_id`, `tenant_id`, `type` (credit\|debit\|expiry_debit), `amount`, `balance_after`, `reference_type`, `reference_id`, `notes` |
 | `OrderGiftCardRedemption` | `order_gift_card_redemptions` | `order_id`, `gift_card_id`, `amount_used` |
 
+## Database Tables
+
+### `gift_cards`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `code` | varchar | — |
+| `type` | enum(purchased, store_credit, promotional) | default `purchased` |
+| `initial_balance` | decimal(12,2) | default `0` |
+| `current_balance` | decimal(12,2) | default `0` |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `status` | enum(active, depleted, expired, cancelled) | default `active` |
+| `purchaser_user_id` | bigint unsigned | nullable (soft ref) |
+| `order_id` | bigint unsigned | nullable (soft ref) |
+| `recipient_email` | varchar | nullable |
+| `recipient_name` | varchar | nullable |
+| `gift_message` | text | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, code)`. Indexes: `INDEX(tenant_id, status)`
+
+---
+
+### `gift_card_transactions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `gift_card_id` | bigint unsigned | FK → gift_cards, cascade |
+| `type` | enum(credit, debit, expiry_debit) | default `credit` |
+| `amount` | decimal(12,2) | default `0` |
+| `balance_after` | decimal(12,2) | default `0` |
+| `reference_id` | bigint unsigned | nullable (nullableMorphs) |
+| `reference_type` | varchar | nullable (nullableMorphs) |
+| `notes` | varchar | nullable |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(tenant_id, gift_card_id)`
+
+---
+
+### `order_gift_card_redemptions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `order_id` | bigint unsigned | — |
+| `gift_card_id` | bigint unsigned | — |
+| `amount_used` | decimal(12,2) | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(order_id, gift_card_id)`. Indexes: `INDEX(order_id)`, `INDEX(gift_card_id)`
+
+---
+
 ## Services & Contracts
 
 | Interface | Implementation |

@@ -108,11 +108,62 @@ draft  → cancelled
 | `FlashSaleStarted` | Sale activated | Bust cache, notify subscribed Users (push) |
 | `FlashSaleEnded` | Sale ended/expired | Bust cache, update sold_count reporting |
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(flash_sale_id, variant_id)` on `flash_sale_products`
-- Index: `INDEX(tenant_id, status, starts_at, ends_at)`
-- `sold_count` incremented atomically: `DB::table()->increment()` inside order confirmation
+### `flash_sales`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `description` | text | nullable |
+| `status` | enum(draft, active, ended, cancelled) | default `draft` |
+| `starts_at` | timestamp | nullable |
+| `ends_at` | timestamp | nullable |
+| `image` | varchar | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, status)`
+
+---
+
+### `flash_sale_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `flash_sale_id` | bigint unsigned | FK → flash_sales, cascade |
+| `locale` | varchar(10) | indexed |
+| `name` | varchar | — |
+| `slug` | varchar | indexed |
+| `description` | text | nullable |
+
+Unique: `(flash_sale_id, locale, slug)`
+
+---
+
+### `flash_sale_products`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `flash_sale_id` | bigint unsigned | FK → flash_sales, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `sale_price` | decimal(10,2) | — |
+| `stock_limit` | integer | nullable |
+| `sold_count` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+
+Unique: `(flash_sale_id, variant_id)`. Indexes: `INDEX(tenant_id, flash_sale_id)`
+
+---
 
 ## Dependencies
 

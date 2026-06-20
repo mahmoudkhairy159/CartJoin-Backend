@@ -95,11 +95,48 @@ POST             /api/tenant/webhooks/{webhook}/deliveries/{delivery}/retry
 GET              /api/admin/webhooks/deliveries?status=failed
 ```
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, is_active)` on `tenant_webhooks`
-- Index: `INDEX(tenant_webhook_id, status)` on deliveries
-- Index: `INDEX(status, next_retry_at)` on deliveries (for retry job)
+### `tenant_webhooks`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `url` | varchar | — |
+| `secret` | text | nullable; encrypted HMAC secret |
+| `events` | json | nullable; subscribed event names |
+| `is_active` | tinyint unsigned | default `1` |
+| `last_triggered_at` | timestamp | nullable |
+| `last_status_code` | smallint unsigned | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `tenant_webhook_deliveries`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `tenant_webhook_id` | bigint unsigned | FK → tenant_webhooks, cascade |
+| `event_type` | varchar | — |
+| `payload` | json | nullable |
+| `status` | enum(pending, delivered, failed) | default `pending` |
+| `http_status_code` | smallint unsigned | nullable |
+| `response_body` | text | nullable |
+| `attempt_count` | tinyint unsigned | default `0` |
+| `next_retry_at` | timestamp | nullable |
+| `delivered_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_webhook_id, status)`, `INDEX(status, next_retry_at)`
+
+---
 
 ## Scheduled Jobs
 

@@ -122,12 +122,121 @@ POST             /api/orders/{order}/cancel    (only pending/confirmed)
 Example: ACME-202601-00001
 ```
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(tenant_id, order_number)`
-- Index: `INDEX(tenant_id, status, created_at)`, `INDEX(tenant_id, user_id, created_at)`
-- Index: `INDEX(tenant_id, payment_status)`, `INDEX(tenant_id, shipping_status)`
-- `order_items` stores immutable snapshots — variant/product FKs are informational only
+### `orders`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | nullable; FK → users, set null |
+| `order_number` | varchar | — |
+| `status` | enum(pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded) | default `pending` |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `subtotal` | decimal(12,2) | default `0` |
+| `discount_total` | decimal(12,2) | default `0` |
+| `coupon_id` | bigint unsigned | nullable |
+| `coupon_code` | varchar | nullable |
+| `coupon_discount` | decimal(12,2) | default `0` |
+| `tax_total` | decimal(12,2) | default `0` |
+| `shipping_total` | decimal(12,2) | default `0` |
+| `grand_total` | decimal(12,2) | default `0` |
+| `payment_status` | enum(pending, paid, failed, refunded, partial_refund) | default `pending` |
+| `shipping_status` | enum(pending, processing, shipped, delivered, returned) | default `pending` |
+| `notes` | text | nullable |
+| `placed_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, order_number)`. Indexes: `INDEX(tenant_id, status)`, `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, payment_status)`, `INDEX(tenant_id, shipping_status)`
+
+---
+
+### `order_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `order_id` | bigint unsigned | FK → orders, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `product_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `product_name` | varchar | immutable snapshot |
+| `variant_name` | varchar | nullable; snapshot |
+| `sku` | varchar | nullable; snapshot |
+| `unit_price` | decimal(12,2) | default `0` |
+| `unit_discount` | decimal(12,2) | default `0` |
+| `tax_amount` | decimal(12,2) | default `0` |
+| `quantity` | integer | default `1` |
+| `line_total` | decimal(12,2) | default `0` |
+| `image_url` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(order_id)`, `INDEX(tenant_id, variant_id)`
+
+---
+
+### `order_addresses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `order_id` | bigint unsigned | FK → orders, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `type` | enum(billing, shipping) | default `shipping` |
+| `first_name` | varchar | — |
+| `last_name` | varchar | — |
+| `phone` | varchar | nullable |
+| `address_line_1` | varchar | — |
+| `address_line_2` | varchar | nullable |
+| `city` | varchar | nullable |
+| `state` | varchar | nullable |
+| `country` | varchar | nullable |
+| `postal_code` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(order_id, type)`
+
+---
+
+### `order_status_history`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `order_id` | bigint unsigned | FK → orders, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `from_status` | varchar | nullable |
+| `to_status` | varchar | — |
+| `comment` | text | nullable |
+| `changed_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `changed_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(order_id)`
+
+---
+
+### `order_notes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `order_id` | bigint unsigned | FK → orders, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `body` | text | — |
+| `is_internal` | tinyint unsigned | default `1` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(order_id)`
+
+---
 
 ## Dependencies
 

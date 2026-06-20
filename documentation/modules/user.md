@@ -18,20 +18,120 @@ Planned extension: **user addresses** — billing and shipping address managemen
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `User` | `users` | `tenant_id`, `name`, `email`, `phone`, `password`, `status`, `image` |
-| `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id` |
-| `OTP` | `user_o_t_ps` | `user_id`, `otp`, `type`, `expires_at` |
-| `FcmToken` | `fcm_tokens` | `user_id`, `token`, `platform` |
-| `UserNotificationSetting` | `user_notification_settings` | `user_id`, `tenant_id`, `channel`, `type`, `enabled` |
-| `UserAddress` *(new)* | `user_addresses` | `tenant_id`, `user_id`, `label`, `first_name`, `last_name`, `phone`, `address_line_1`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_billing`, `is_default_shipping` |
+| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `type`, `status`, `blocked`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `address_default_shipping`, `address_default_billing`, `created_by`, `updated_by` |
+| `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
+| `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
+| `UserNotificationSetting` | `user_notification_settings` | `user_id`, `app_updates` |
+| `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code` |
 
-## Planned Extension: User Addresses
+## Database Tables
 
-`user_addresses` provides billing and shipping address management for checkout:
-- A user may have multiple addresses per tenant
-- `is_default_billing` and `is_default_shipping` flags pre-fill checkout forms
-- Address records reference Area module (country/state/city)
-- Addresses are hard-deleted (no soft deletes are used anywhere in the platform)
+### `users`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `name` | varchar | nullable |
+| `username` | varchar | unique; indexed |
+| `email` | varchar | unique; nullable; indexed |
+| `phone` | varchar | unique; nullable |
+| `normalized_phone` | varchar(14) | unique; nullable (added by migration) |
+| `pending_phone` | varchar | nullable |
+| `pending_phone_requested_at` | timestampTz | nullable |
+| `password` | varchar | nullable |
+| `type` | tinyint | indexed |
+| `status` | tinyint | — |
+| `blocked` | tinyint | — |
+| `image` | text | nullable |
+| `login_attempts` | integer unsigned | default `0`; indexed |
+| `last_failed_login_at` | timestamp | nullable; indexed |
+| `preferable_language` | varchar(10) | nullable; default `en` |
+| `dark_mode` | tinyint unsigned | default `0` |
+| `registered_from` | varchar(50) | nullable |
+| `last_login_at` | timestampTz | nullable |
+| `deleted_by_user_at` | timestamp | nullable; indexed |
+| `verified_at` | timestampTz | nullable |
+| `phone_verified_at` | timestampTz | nullable (added by migration) |
+| `updated_by` | bigint unsigned | nullable; FK → admins, set null |
+| `created_by` | bigint unsigned | nullable; FK → admins, set null |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `address_default_shipping` | bigint unsigned | nullable; soft ref (no FK) |
+| `address_default_billing` | bigint unsigned | nullable; soft ref (no FK) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `username`, `email`, `phone`, `normalized_phone`. Indexes: `INDEX(type)`, `INDEX(status, type)`, `INDEX(login_attempts)`, `INDEX(last_failed_login_at)`, `INDEX(deleted_by_user_at)`
+
+---
+
+### `o_t_ps`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `otp` | varchar | — |
+| `purpose` | varchar(50) | nullable (added by migration) |
+| `target_phone` | varchar(32) | nullable (added by migration) |
+| `attempts` | smallint unsigned | default `0` (added by migration) |
+| `max_attempts` | smallint unsigned | default `5` (added by migration) |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `expires_at` | timestamp | — |
+| `consumed_at` | timestamp | nullable (added by migration) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(user_id, purpose, target_phone, expires_at)`
+
+---
+
+### `user_auth_providers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `provider` | varchar | — |
+| `provider_id` | varchar | — |
+| `provider_email` | varchar | nullable |
+| `provider_token` | varchar(512) | nullable |
+| `provider_avatar` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `user_notification_settings`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `app_updates` | tinyint | default `0` |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `user_addresses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `type` | enum(home, work, other) | default `home` |
+| `phone` | varchar | nullable |
+| `address` | varchar | — |
+| `city_id` | bigint unsigned | nullable; soft ref; indexed |
+| `state_id` | bigint unsigned | nullable; soft ref; indexed |
+| `country_id` | bigint unsigned | nullable; soft ref; indexed |
+| `postal_code` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, user_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `INDEX(country_id)`
+
+---
 
 ## Active API Endpoints
 

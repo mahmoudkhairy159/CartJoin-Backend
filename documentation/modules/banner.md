@@ -87,11 +87,49 @@ Active banners per placement are cached:
 - TTL: 10 minutes
 - Invalidated on any Banner create, update, or delete for the tenant
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, placement, is_active)`
-- Index: `INDEX(tenant_id, starts_at, ends_at)`
-- Images stored via `UploadFileTrait`
+### `banners`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `image` | varchar | nullable |
+| `mobile_image` | varchar | nullable |
+| `link_url` | varchar | nullable |
+| `link_target` | varchar | default `_self` |
+| `placement` | enum(homepage_hero, category_top, sidebar, popup) | default `homepage_hero` |
+| `sort_order` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `starts_at` | timestamp | nullable |
+| `ends_at` | timestamp | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, placement, is_active)`, `INDEX(tenant_id)`
+
+---
+
+### `banner_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `banner_id` | bigint unsigned | FK → banners, cascade |
+| `locale` | varchar(10) | index |
+| `title` | varchar | — |
+| `slug` | varchar | — |
+| `subtitle` | varchar | nullable |
+| `description` | varchar | nullable |
+
+Unique: `(banner_id, locale)`
+
+---
 
 ## Dependencies
 

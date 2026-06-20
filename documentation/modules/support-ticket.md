@@ -17,8 +17,91 @@ Tracks support requests from Users, tenant staff, vendor admins, and platform op
 |---|---|---|
 | `SupportTicket` | `support_tickets` | `tenant_id`, `creator_type`, `creator_id`, `assigned_type`, `assigned_id`, `status`, `priority` |
 | `SupportTicketMessage` | `support_ticket_messages` | `tenant_id`, `ticket_id`, `author_type`, `author_id`, `body` |
-| `SupportTicketAttachment` | `support_ticket_attachments` | `tenant_id`, `ticket_id`, `media_id`, `visibility` |
-| `SupportTicketLink` | `support_ticket_links` | `tenant_id`, `ticket_id`, `linkable_type`, `linkable_id` |
+| `SupportTicketAttachment` | `support_ticket_attachments` | `tenant_id`, `ticket_id`, `support_ticket_message_id`, `disk`, `path`, `file_name`, `mime_type`, `size`, `visibility` |
+| `SupportTicketLink` | `support_ticket_links` | `tenant_id`, `ticket_id`, `linkable_type`, `linkable_id`, `relation` |
+
+## Database Tables
+
+### `support_tickets`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable; FK → tenants, cascade |
+| `subject` | varchar | — |
+| `description` | text | nullable |
+| `image` | varchar | nullable |
+| `creator_id` | bigint unsigned | nullable (nullableMorphs) |
+| `creator_type` | varchar | nullable (nullableMorphs) |
+| `assigned_id` | bigint unsigned | nullable (nullableMorphs) |
+| `assigned_type` | varchar | nullable (nullableMorphs) |
+| `status` | varchar | default `submitted` |
+| `priority` | varchar | default `normal` |
+| `response` | text | nullable |
+| `reviewed_by` | bigint unsigned | nullable |
+| `reviewed_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, status)`, `INDEX(priority)`
+
+---
+
+### `support_ticket_messages`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable; FK → tenants, cascade |
+| `ticket_id` | bigint unsigned | FK → support_tickets, cascade |
+| `author_id` | bigint unsigned | nullable (nullableMorphs) |
+| `author_type` | varchar | nullable (nullableMorphs) |
+| `body` | text | — |
+| `visibility` | enum(public, internal) | default `public` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, ticket_id)`
+
+---
+
+### `support_ticket_attachments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable; FK → tenants, cascade |
+| `ticket_id` | bigint unsigned | FK → support_tickets, cascade |
+| `support_ticket_message_id` | bigint unsigned | nullable; FK → support_ticket_messages, set null |
+| `disk` | varchar | default `public` |
+| `path` | varchar | — |
+| `file_name` | varchar | nullable |
+| `mime_type` | varchar | nullable |
+| `size` | bigint unsigned | default `0` |
+| `visibility` | enum(public, internal) | default `public` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, ticket_id)`
+
+---
+
+### `support_ticket_links`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | nullable; FK → tenants, cascade |
+| `ticket_id` | bigint unsigned | FK → support_tickets, cascade |
+| `linkable_id` | bigint unsigned | nullable (nullableMorphs) |
+| `linkable_type` | varchar | nullable (nullableMorphs) |
+| `relation` | varchar | nullable (e.g. "order", "refund") |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, ticket_id)`
+
+---
 
 ## Rules
 

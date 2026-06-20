@@ -22,6 +22,69 @@ to the Order, Inventory, and Payment modules.
 | `ReturnItem` | `return_items` | `return_request_id`, `order_item_id`, `variant_id`, `quantity_requested`, `quantity_received`, `condition` (new\|good\|damaged\|unusable), `restock` (unsignedTinyInteger, default 1) |
 | `ReturnShipment` | `return_shipments` | `return_request_id`, `carrier`, `tracking_number`, `tracking_url`, `shipped_at`, `received_at` |
 
+## Database Tables
+
+### `return_requests`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `order_id` | bigint unsigned | soft ref (no FK) |
+| `user_id` | bigint unsigned | nullable (soft ref) |
+| `return_number` | varchar | — |
+| `status` | enum(pending, approved, rejected, received, restocked, refunded, exchanged) | default `pending` |
+| `reason` | varchar | nullable |
+| `notes` | text | nullable |
+| `refund_method` | enum(original_payment, store_credit, exchange) | nullable |
+| `approved_by_id` | bigint unsigned | nullable |
+| `exchange_order_id` | bigint unsigned | nullable |
+| `received_at` | timestamp | nullable |
+| `restocked_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, return_number)`. Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, status)`
+
+---
+
+### `return_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `return_request_id` | bigint unsigned | FK → return_requests, cascade |
+| `order_item_id` | bigint unsigned | soft ref (no FK) |
+| `variant_id` | bigint unsigned | nullable (soft ref) |
+| `quantity_requested` | int unsigned | default `0` |
+| `quantity_received` | int unsigned | default `0` |
+| `condition` | enum(new, good, damaged, unusable) | default `new` |
+| `restock` | tinyint unsigned | default `1` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(return_request_id)`, `INDEX(order_item_id)`
+
+---
+
+### `return_shipments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `return_request_id` | bigint unsigned | FK → return_requests, cascade |
+| `carrier` | varchar | nullable |
+| `tracking_number` | varchar | nullable |
+| `tracking_url` | varchar | nullable |
+| `shipped_at` | timestamp | nullable |
+| `received_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(return_request_id)`, `INDEX(tracking_number)`
+
+---
+
 ## Services & Contracts
 
 | Interface | Implementation |

@@ -78,7 +78,6 @@ flowchart TD
     AuditLog
     MediaUpload
     ImportExport
-    Localization
     MarketplaceOperations
   end
 
@@ -225,7 +224,6 @@ flowchart TD
   AuditLog    --> Core
   MediaUpload --> Core
   ImportExport --> Core
-  Localization --> Tenant
   MarketplaceOperations --> Vendor
   MarketplaceOperations --> Order
   MarketplaceOperations --> SupportTicket
@@ -257,7 +255,7 @@ flowchart TD
 | FlashSale | Core, Tenant, Product, Notification |
 | Promotion | Product, Coupon, Pricing |
 | FAQs | Core, Tenant |
-| CMS | Core, Tenant, SEO, Localization |
+| CMS | Core, Tenant, SEO |
 | ContactMessage | Core, Tenant, User, Notification |
 | Wishlist | Core, Tenant, User, Product, Notification |
 | Coupon | Core, Tenant, Product, Category |
@@ -280,7 +278,6 @@ flowchart TD
 | AuditLog | Core, Admin, Tenant, User, Vendor |
 | MediaUpload | Core, Tenant, Vendor |
 | ImportExport | Core, Product, Inventory, Order, Reports |
-| Localization | Tenant, CMS, Product, Notification |
 | MarketplaceOperations | Vendor, Order, SupportTicket, Commission, SettlementPayout, AuditLog |
 
 ## Shared Infrastructure

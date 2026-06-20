@@ -29,6 +29,27 @@ Centralizes price resolution for product variants, User groups, flash sales, cou
 | `PriceContext` | Tenant, User, vendor, channel, currency, date, and quantity |
 | `Money` | Decimal-safe amount and currency value object |
 
+## Database Tables
+
+### `product_prices`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `variant_id` | bigint unsigned | FK → product_variants, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `type` | enum(regular, wholesale, member) | default `regular` |
+| `price` | decimal(10,2) | — |
+| `min_quantity` | integer | default `1` |
+| `start_at` | timestamp | nullable |
+| `end_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`
+
+---
+
 ## Rules
 
 - Store money as `DECIMAL`, never float.

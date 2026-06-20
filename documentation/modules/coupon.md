@@ -88,16 +88,85 @@ GET              /api/tenant/coupons/{coupon}/redemptions
 GET              /api/tenant/coupons/export
 ```
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(tenant_id, code)` — coupon codes unique per tenant
-- Index: `INDEX(tenant_id, is_active, starts_at, ends_at)`
-- `used_count` incremented atomically:
-  ```sql
-  UPDATE coupons SET used_count = used_count + 1
-  WHERE id = ? AND (usage_limit_global IS NULL OR used_count < usage_limit_global)
-  ```
-  If 0 rows updated → limit reached → reject
+### `coupons`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `code` | varchar | — |
+| `type` | enum(percentage, fixed, free_shipping) | default `percentage` |
+| `value` | decimal(10,2) | default `0` |
+| `min_order_amount` | decimal(10,2) | nullable |
+| `max_discount_amount` | decimal(10,2) | nullable |
+| `usage_limit_global` | integer | nullable |
+| `usage_limit_per_user` | integer | nullable |
+| `used_count` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `starts_at` | timestamp | nullable |
+| `ends_at` | timestamp | nullable |
+| `first_order_only` | tinyint unsigned | default `0` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, code)`. Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `coupon_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `coupon_id` | bigint unsigned | FK → coupons, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | — |
+| `slug` | varchar | index |
+| `description` | text | nullable |
+
+Unique: `(coupon_id, locale, slug)`
+
+---
+
+### `coupon_products`
+
+| Column | Type | Notes |
+|---|---|---|
+| `coupon_id` | bigint unsigned | PK (composite); FK → coupons, cascade |
+| `product_id` | bigint unsigned | PK (composite) |
+
+Primary key: `(coupon_id, product_id)`
+
+---
+
+### `coupon_categories`
+
+| Column | Type | Notes |
+|---|---|---|
+| `coupon_id` | bigint unsigned | PK (composite); FK → coupons, cascade |
+| `category_id` | bigint unsigned | PK (composite) |
+
+Primary key: `(coupon_id, category_id)`
+
+---
+
+### `coupon_redemptions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `coupon_id` | bigint unsigned | FK → coupons, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | nullable |
+| `order_id` | bigint unsigned | nullable |
+| `discount_amount` | decimal(10,2) | default `0` |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(coupon_id, user_id)`, `INDEX(tenant_id, order_id)`
 
 ## Dependencies
 

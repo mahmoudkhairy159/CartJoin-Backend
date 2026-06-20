@@ -70,13 +70,63 @@ GET              /api/public/categories           (active tree, current tenant)
 GET              /api/public/categories/{slug}    (single + child categories)
 ```
 
+## Database Tables
+
+### `categories`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `parent_id` | bigint unsigned | nullable (self-referencing) |
+| `image` | varchar | nullable |
+| `icon` | varchar | nullable |
+| `sort_order` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, parent_id)`, `INDEX(tenant_id, is_active)`
+
+---
+
+### `category_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `category_id` | bigint unsigned | FK → categories, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | — |
+| `slug` | varchar | — |
+| `meta_title` | varchar | nullable |
+| `meta_description` | text | nullable |
+| `description` | text | nullable |
+
+Unique: `(category_id, locale)`. Indexes: `INDEX(category_id)`
+
+---
+
+### `category_closures`
+
+| Column | Type | Notes |
+|---|---|---|
+| `ancestor_id` | bigint unsigned | PK (composite) |
+| `descendant_id` | bigint unsigned | PK (composite); index |
+| `depth` | integer | default `0` |
+
+Primary key: `(ancestor_id, descendant_id)`. Maintained by the repository on every create/move/delete.
+
+---
+
 ## Database Notes
 
-- `categories.parent_id` is `NULL` for root categories (self-referencing FK)
-- `category_closures` is maintained by the repository on every create/move/delete
-- Slug uniqueness: `UNIQUE(tenant_id, slug)` enforced via translation table query
+- `categories.parent_id` is `NULL` for root categories
 - Maximum nesting depth: **5 levels** — enforced in `CategoryService::create()`
-- Index: `INDEX(tenant_id, parent_id)`, `INDEX(tenant_id, is_active)`
 
 ## Relationships
 

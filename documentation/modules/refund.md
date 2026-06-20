@@ -15,10 +15,83 @@ Controls refund requests, approvals, gateway refund attempts, store-credit refun
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Refund` | `refunds` | `tenant_id`, `order_id`, `payment_id`, `amount`, `currency`, `status`, `reason` |
-| `RefundItem` | `refund_items` | `tenant_id`, `refund_id`, `order_item_id`, `quantity`, `amount` |
-| `RefundEvent` | `refund_events` | `tenant_id`, `refund_id`, `provider`, `event_type`, `payload`, `idempotency_key` |
-| `RefundStatusHistory` | `refund_status_history` | `tenant_id`, `refund_id`, `from_status`, `to_status`, `actor_type`, `actor_id` |
+| `Refund` | `refunds` | `tenant_id`, `order_id`, `payment_id`, `amount`, `currency_id`, `status`, `reason`, `initiated_by_id`, `initiated_by_type` |
+| `RefundItem` | `refund_items` | `refund_id`, `order_item_id`, `quantity`, `amount` |
+| `RefundEvent` | `refund_events` | `tenant_id`, `refund_id`, `event_type`, `payload` |
+| `RefundStatusHistory` | `refund_status_history` | `tenant_id`, `refund_id`, `from_status`, `to_status`, `changed_by_id`, `changed_by_type` |
+
+## Database Tables
+
+### `refunds`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `payment_id` | bigint unsigned | nullable |
+| `order_id` | bigint unsigned | — |
+| `provider_refund_id` | varchar | nullable |
+| `amount` | decimal(12,2) | — |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `reason` | varchar | nullable |
+| `status` | enum(pending, succeeded, failed) | default `pending` |
+| `initiated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `initiated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`
+
+---
+
+### `refund_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `refund_id` | bigint unsigned | FK → refunds, cascade |
+| `order_item_id` | bigint unsigned | — |
+| `quantity` | integer | — |
+| `amount` | decimal(12,2) | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(refund_id)`
+
+---
+
+### `refund_events`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `refund_id` | bigint unsigned | FK → refunds, cascade |
+| `event_type` | varchar | — |
+| `payload` | json | nullable |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(refund_id)`
+
+---
+
+### `refund_status_history`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `refund_id` | bigint unsigned | FK → refunds, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `from_status` | varchar | nullable |
+| `to_status` | varchar | — |
+| `comment` | text | nullable |
+| `changed_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `changed_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | useCurrent (append-only) |
+
+Indexes: `INDEX(refund_id)`
+
+---
 
 ## Rules
 

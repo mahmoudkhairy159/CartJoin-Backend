@@ -156,7 +156,6 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | AuditLog | ✓ nullable | platform-level logs may omit tenant; vendor logs include `vendor_id` |
 | MediaUpload | ✓ for tenant media | `owner_type`, `owner_id`, optional `vendor_id` |
 | ImportExport | ✓ | actor guard and optional `vendor_id` |
-| Localization | ✓ | locale and fallback chain |
 | Search | ✓ | index/filter by tenant, locale, visibility |
 | RecommendationEngine | ✓ | tenant-local behavior signals only |
 | MarketplaceOperations | ✓ | `vendor_id`, queue/status owner, escalation actor |

@@ -20,6 +20,83 @@ Groups captured order revenue, commissions, refunds, fees, and adjustments into 
 | `Payout` | `payouts` | `tenant_id`, `vendor_id`, `settlement_id`, `amount`, `currency_id` (FK→currencies), `provider`, `status`, `paid_at` |
 | `PayoutEvent` | `payout_events` | `tenant_id`, `payout_id`, `event_type`, `payload`, `idempotency_key` |
 
+## Database Tables
+
+### `settlements`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `vendor_id` | bigint unsigned | soft ref (no FK) |
+| `period_start` | date | — |
+| `period_end` | date | — |
+| `gross_amount` | decimal(12,2) | default `0` |
+| `commission_amount` | decimal(12,2) | default `0` |
+| `net_amount` | decimal(12,2) | default `0` |
+| `status` | enum(open, closed, paid, disputed) | default `open` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, vendor_id)`, `INDEX(tenant_id, status)`, `INDEX(tenant_id, period_start, period_end)`
+
+---
+
+### `settlement_lines`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `settlement_id` | bigint unsigned | FK → settlements, cascade |
+| `source_id` | bigint unsigned | nullable (nullableMorphs) |
+| `source_type` | varchar | nullable (nullableMorphs) |
+| `amount` | decimal(12,2) | default `0` |
+| `description` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, settlement_id)`
+
+---
+
+### `payouts`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `vendor_id` | bigint unsigned | soft ref (no FK) |
+| `settlement_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `amount` | decimal(12,2) | default `0` |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `provider` | varchar | nullable |
+| `provider_reference` | varchar | nullable |
+| `status` | enum(pending, processing, paid, failed, cancelled) | default `pending` |
+| `paid_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, vendor_id)`, `INDEX(tenant_id, status)`, `INDEX(settlement_id)`
+
+---
+
+### `payout_events`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `payout_id` | bigint unsigned | FK → payouts, cascade |
+| `event_type` | varchar | — |
+| `payload` | json | nullable |
+| `idempotency_key` | varchar | unique |
+| `created_at` | timestamp | useCurrent |
+
+Indexes: `INDEX(tenant_id, payout_id)`, `INDEX(tenant_id, event_type)`
+
+---
+
 ## Rules
 
 - A payout belongs to one vendor and one tenant relationship.

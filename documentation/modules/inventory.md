@@ -120,12 +120,120 @@ GET              /api/tenant/inventory/export
 | `StockAdjusted` | Adjustment applied | — |
 | `LowStockThresholdReached` | `available <= threshold` | Notify tenant admin (push + database) |
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(tenant_id, variant_id, location_id)` on `inventory_balances`
-- Index: `INDEX(tenant_id, variant_id)` on balances and reservations
-- Index: `INDEX(tenant_id, expires_at)` on reservations (for expiry job)
-- Index: `INDEX(tenant_id, variant_id, created_at)` on movements (audit queries)
+### `inventory_locations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `type` | enum(warehouse, store, virtual) | default `warehouse` |
+| `branch_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `is_active` | tinyint unsigned | default `1` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, is_active)`
+
+---
+
+### `inventory_balances`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `location_id` | bigint unsigned | FK → inventory_locations, cascade |
+| `on_hand` | integer | default `0` |
+| `reserved` | integer | default `0` |
+| `available` | integer | default `0` |
+| `low_stock_threshold` | integer | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, variant_id, location_id)`. Indexes: `INDEX(tenant_id, variant_id)`
+
+---
+
+### `inventory_reservations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `location_id` | bigint unsigned | FK → inventory_locations, cascade |
+| `referenceable_type` | varchar | — |
+| `referenceable_id` | bigint unsigned | — |
+| `quantity` | integer | — |
+| `expires_at` | timestamp | nullable |
+| `status` | enum(active, released, confirmed) | default `active` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, variant_id)`, `INDEX(referenceable_type, referenceable_id)`, `INDEX(tenant_id, expires_at)`
+
+---
+
+### `inventory_movements`
+
+Append-only audit log.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `location_id` | bigint unsigned | FK → inventory_locations, cascade |
+| `type` | enum(in, out, transfer, adjustment) | default `in` |
+| `quantity` | integer | — |
+| `reason` | varchar | — |
+| `reference_type` | varchar | nullable |
+| `reference_id` | bigint unsigned | nullable |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | useCurrent (append-only, no updated_at) |
+
+Indexes: `INDEX(tenant_id, variant_id)`, `INDEX(reference_type, reference_id)`
+
+---
+
+### `inventory_adjustments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `location_id` | bigint unsigned | FK → inventory_locations, cascade |
+| `reason` | varchar | — |
+| `notes` | text | nullable |
+| `status` | enum(pending, applied) | default `pending` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`
+
+---
+
+### `inventory_adjustment_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `adjustment_id` | bigint unsigned | FK → inventory_adjustments, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `quantity_before` | integer | default `0` |
+| `quantity_change` | integer | default `0` |
+| `quantity_after` | integer | default `0` |
+
+Indexes: `INDEX(adjustment_id)`
+
+---
 
 ## Dependencies
 

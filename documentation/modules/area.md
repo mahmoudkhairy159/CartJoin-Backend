@@ -39,6 +39,98 @@ GET|POST         /api/admin/area/cities
 GET|PUT|DELETE   /api/admin/area/cities/{city}
 ```
 
+## Database Tables
+
+### `countries`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `code` | varchar(10) | unique |
+| `phone_code` | varchar | nullable |
+| `longitude` | decimal(10,7) | — |
+| `latitude` | decimal(10,7) | — |
+| `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `created_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `status` | tinyint | default `1`; indexed |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `country_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `country_id` | bigint unsigned | FK → countries, cascade |
+| `locale` | varchar | indexed |
+| `name` | varchar | — |
+
+Unique: `(country_id, locale)`
+
+---
+
+### `states`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `country_id` | bigint unsigned | FK → countries, cascade; indexed |
+| `code` | varchar(10) | nullable |
+| `longitude` | decimal(10,7) | nullable |
+| `latitude` | decimal(10,7) | nullable |
+| `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `created_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `status` | tinyint | default `1`; indexed |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `state_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `state_id` | bigint unsigned | FK → states, cascade |
+| `locale` | varchar | indexed |
+| `name` | varchar | — |
+
+Unique: `(state_id, locale)`
+
+---
+
+### `cities`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `state_id` | bigint unsigned | FK → states, cascade; indexed |
+| `country_id` | bigint unsigned | FK → countries, cascade; indexed |
+| `longitude` | decimal(10,7) | nullable |
+| `latitude` | decimal(10,7) | nullable |
+| `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `created_by` | bigint unsigned | nullable; soft ref (no FK) |
+| `status` | tinyint | default `1`; indexed |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `city_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `city_id` | bigint unsigned | FK → cities, cascade |
+| `locale` | varchar | indexed |
+| `name` | varchar | — |
+
+Unique: `(city_id, locale)`
+
+---
+
 ## Commerce Usage
 
 | Consumer | How Area is Used |

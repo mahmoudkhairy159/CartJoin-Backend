@@ -86,11 +86,49 @@ POST    /api/cart/shipping-estimate  { address }
 | `ExpireCartsJob` | Every 15 minutes | Mark expired carts, release inventory reservations |
 | `PurgeExpiredGuestCartsJob` | Daily 02:00 | Hard-delete old guest carts |
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, session_id)`
-- Index: `INDEX(tenant_id, expires_at)` — for expiry jobs
-- `UNIQUE(cart_id, variant_id)` on `cart_items`
+### `carts`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `coupon_id` | bigint unsigned | nullable |
+| `coupon_code` | varchar | nullable |
+| `coupon_discount` | decimal(10,2) | default `0` |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `subtotal` | decimal(10,2) | default `0` |
+| `discount_total` | decimal(10,2) | default `0` |
+| `tax_total` | decimal(10,2) | default `0` |
+| `shipping_total` | decimal(10,2) | default `0` |
+| `grand_total` | decimal(10,2) | default `0` |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, session_id)`
+
+---
+
+### `cart_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `cart_id` | bigint unsigned | FK → carts, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | — |
+| `quantity` | integer | default `1` |
+| `unit_price` | decimal(10,2) | default `0` |
+| `unit_discount` | decimal(10,2) | default `0` |
+| `tax_amount` | decimal(10,2) | default `0` |
+| `line_total` | decimal(10,2) | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 
 ## Dependencies
 

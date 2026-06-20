@@ -19,6 +19,65 @@ Provides asynchronous CSV/XLSX import and export workflows for catalog, inventor
 | `ImportRowError` | `import_row_errors` | `tenant_id`, `import_job_id`, `row_number`, `field`, `message` |
 | `ExportJob` | `export_jobs` | `tenant_id`, `actor_type`, `actor_id`, `module`, `status`, `file_path`, `expires_at` |
 
+## Database Tables
+
+### `import_jobs`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
+| `actor_type` | varchar | nullable (nullableMorphs) |
+| `module` | varchar | — |
+| `file_path` | varchar | — |
+| `status` | enum(queued, previewing, processing, completed, failed, cancelled) | default `queued` |
+| `total_rows` | int unsigned | default `0` |
+| `processed_rows` | int unsigned | default `0` |
+| `error_count` | int unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, module)`, `INDEX(tenant_id, status)`
+
+---
+
+### `import_row_errors`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `import_job_id` | bigint unsigned | FK → import_jobs, cascade |
+| `row_number` | int unsigned | — |
+| `field` | varchar | nullable |
+| `message` | text | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, import_job_id)`, `INDEX(import_job_id, row_number)`
+
+---
+
+### `export_jobs`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
+| `actor_type` | varchar | nullable (nullableMorphs) |
+| `module` | varchar | — |
+| `file_path` | varchar | nullable |
+| `status` | enum(queued, processing, completed, failed, expired) | default `queued` |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, module)`, `INDEX(tenant_id, status)`
+
+---
+
 ## Rules
 
 - Imports validate tenant, vendor, SKU, category, and branch ownership row by row.

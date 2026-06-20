@@ -84,12 +84,68 @@ DELETE           /api/tenant/price-lists/{list}/items/{item}
 GET              /api/admin/user-groups
 ```
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id)` on `user_groups`
-- `PRIMARY KEY(user_group_id, user_id)` on `user_group_members`
-- Index: `INDEX(price_list_id, variant_id)` on `price_list_items`
-- Index: `INDEX(tenant_id, user_group_id, is_active)` on `price_lists`
+### `user_groups`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `description` | text | nullable |
+| `is_default` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`
+
+---
+
+### `user_group_members`
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_group_id` | bigint unsigned | PK (composite) |
+| `user_id` | bigint unsigned | PK (composite) |
+
+Primary key: `(user_group_id, user_id)`. FK: `user_group_id → user_groups`. Indexes: `INDEX(user_id)`
+
+---
+
+### `price_lists`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_group_id` | bigint unsigned | nullable; FK → user_groups, set null |
+| `name` | varchar | — |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `is_active` | tinyint unsigned | default `1` |
+| `valid_from` | date | nullable |
+| `valid_to` | date | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, user_group_id, is_active)`
+
+---
+
+### `price_list_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `price_list_id` | bigint unsigned | FK → price_lists, cascade |
+| `variant_id` | bigint unsigned | — |
+| `price` | decimal(10,2) | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(price_list_id, variant_id)`. Indexes: `INDEX(variant_id)`
+
+---
 
 ## Dependencies
 

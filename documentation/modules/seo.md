@@ -93,6 +93,47 @@ Product detail resource includes:
 }
 ```
 
+## Database Tables
+
+### `seo_redirects`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `from_path` | varchar | — |
+| `to_path` | varchar | — |
+| `type` | smallint unsigned | default `301` |
+| `is_active` | tinyint unsigned | default `1` |
+| `hit_count` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, from_path)`. Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `seo_meta_overrides`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `entity_type` | enum(product, category, page, brand) | — |
+| `entity_id` | bigint unsigned | — |
+| `title` | varchar | nullable |
+| `description` | text | nullable |
+| `keywords` | text | nullable |
+| `og_image` | varchar | nullable |
+| `canonical_url` | varchar | nullable |
+| `noindex` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, entity_type, entity_id)`. Indexes: `INDEX(tenant_id, entity_type)`
+
+---
+
 ## Tenant SEO Settings (stored in `tenant_settings`)
 
 ```

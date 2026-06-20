@@ -145,13 +145,88 @@ POST             /webhooks/paymob
 | `RefundInitiated` | Refund submitted to provider | — |
 | `RefundProcessed` | Refund webhook confirmed | Notify User (email) |
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(idempotency_key)` on `payment_events`
-- `UNIQUE(provider, provider_transaction_id)` on `payments`
-- Index: `INDEX(provider, provider_intent_id)` on `payment_intents`
-- Index: `INDEX(tenant_id, status, created_at)` on `payments`
-- Index: `INDEX(processed, created_at)` on `payment_events` (retry job)
+### `payment_gateways`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `provider` | enum(stripe, paypal, tap, paymob, cod, bank_transfer) | default `cod` |
+| `label` | varchar | — |
+| `is_active` | tinyint unsigned | default `1` |
+| `config` | json | nullable; encrypted credentials |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, provider)`. Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `payment_intents`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `order_id` | bigint unsigned | — |
+| `provider` | varchar | — |
+| `provider_intent_id` | varchar | nullable |
+| `amount` | decimal(12,2) | — |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `status` | enum(pending, requires_action, processing, succeeded, failed, cancelled) | default `pending` |
+| `client_secret_reference` | varchar | nullable |
+| `metadata` | json | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(provider, provider_intent_id)`
+
+---
+
+### `payments`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `order_id` | bigint unsigned | — |
+| `payment_intent_id` | bigint unsigned | nullable |
+| `provider` | varchar | — |
+| `provider_transaction_id` | varchar | — |
+| `amount` | decimal(12,2) | — |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `status` | enum(pending, paid, failed, refunded, partial_refund) | default `pending` |
+| `paid_at` | timestamp | nullable |
+| `metadata` | json | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(provider, provider_transaction_id)`. Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status)`
+
+---
+
+### `payment_events`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `provider` | varchar | — |
+| `event_type` | varchar | — |
+| `provider_event_id` | varchar | nullable |
+| `payload` | json | — |
+| `processed` | tinyint unsigned | default `0` |
+| `processed_at` | timestamp | nullable |
+| `idempotency_key` | varchar | unique |
+| `created_at` | timestamp | useCurrent |
+
+Indexes: `INDEX(tenant_id, provider, event_type)`, `INDEX(processed)`
+
+---
 
 ## Dependencies
 

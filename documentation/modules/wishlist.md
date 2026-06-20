@@ -52,11 +52,35 @@ POST    /api/wishlist/items/{variantId}/move-to-cart
 - Moving to cart validates: variant is active, variant is in stock, cart is not expired
 - Wishlist items are soft-kept even when the variant goes out of stock (shown with badge)
 
-## Database Notes
+## Database Tables
 
-- `UNIQUE(tenant_id, user_id)` on `wishlists`
-- `UNIQUE(wishlist_id, variant_id)` on `wishlist_items`
-- Index: `INDEX(tenant_id, variant_id)` on `wishlist_items` (for low-stock notifications)
+### `wishlists`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, user_id)`. Indexes: `INDEX(tenant_id, user_id)`
+
+---
+
+### `wishlist_items`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `wishlist_id` | bigint unsigned | FK → wishlists, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `variant_id` | bigint unsigned | soft ref (no FK) |
+| `added_at` | timestamp | useCurrent (no updated_at) |
+
+Unique: `(wishlist_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
+
+---
 
 ## Dependencies
 

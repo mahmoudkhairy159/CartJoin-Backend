@@ -31,6 +31,37 @@ etc.) each store a direct `currency_id` FK for referential integrity.
 | `2026_06_20_004000_create_currencies_table.php` | `currencies` | Runs before all modules that reference currencies |
 | `2026_06_20_004001_create_currency_translations_table.php` | `currency_translations` | Spatie-translatable translation rows |
 
+## Database Tables
+
+### `currencies`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `code` | varchar(10) | unique; ISO 4217 |
+| `symbol` | varchar(10) | nullable |
+| `exchange_rate` | decimal(15,6) | default `1.000000` (relative to USD) |
+| `created_by` | bigint unsigned | nullable; index |
+| `updated_by` | bigint unsigned | nullable; index |
+| `status` | tinyint unsigned | default `1` (0=Inactive, 1=Active); index |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `currency_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `currency_id` | bigint unsigned | FK → currencies, cascade |
+| `locale` | varchar | index |
+| `name` | varchar | — |
+
+Unique: `(currency_id, locale)`
+
+---
+
 ## Modules That Reference `currency_id`
 
 | Module | Table | Nullable |

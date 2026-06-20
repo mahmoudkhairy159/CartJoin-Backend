@@ -22,7 +22,6 @@ Authentication guard: `auth:tenant-admin` with content permissions.
 | FAQ/help content | Own tenant |
 | Product content/media | Own tenant, including vendor-submitted content pending review |
 | SEO metadata | Own tenant |
-| Localization | Own tenant locales and translations |
 | Media | Tenant-owned media and approved vendor-submitted media |
 | User data | No private User data |
 
@@ -37,7 +36,7 @@ Authentication guard: `auth:tenant-admin` with content permissions.
 
 ## 4. Managed Modules
 
-CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted, Product Variant content view, Category, Brand, Vendor product review, Media/Upload, Localization, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
+CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted, Product Variant content view, Category, Brand, Vendor product review, Media/Upload, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
 
 ## 5. Business Workflows
 
@@ -113,7 +112,7 @@ Quick actions:
 |---|---|---|---|
 | Content approval needed | Database | Medium | Content lead |
 | Vendor product content submitted | Database, email | Medium | Content Manager |
-| Translation missing for published page | Database | Medium | Localization owner |
+| Translation missing for published page | Database | Medium | Content Manager |
 | Media scan failed | Database, email | High | Operations Admin |
 | Required policy page unpublished | Database, email | High | Tenant Owner |
 

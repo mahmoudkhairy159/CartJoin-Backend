@@ -10,7 +10,7 @@ module conventions for all commerce work that follows.
 **Marketplace-first priority update:** Before User checkout launches,
 complete the Auth, Vendor, VendorAdmin, Branch, Settings, ProductVariant,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
-AuditLog, MediaUpload, ImportExport, Localization, SupportTicket, and
+AuditLog, MediaUpload, ImportExport, SupportTicket, and
 MarketplaceOperations plans enough that no module can bypass tenant isolation
 or vendor-admin dual scoping.
 
@@ -285,9 +285,9 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 12 — Multi-Currency, i18n & Localization *(1–2 weeks)*
+## Phase 12 — Multi-Currency & i18n *(1–2 weeks)*
 
-**Modules**: Currency extensions to Tenant/User, Localization
+**Modules**: Currency extensions to Tenant/User
 
 **Deliverables**:
 - Multiple display currencies per tenant
@@ -348,7 +348,7 @@ Phase 8:  29. CommerceReport  30. Dashboard
 Phase 9:  31. Review  32. Return
 Phase 10: 33. GiftCard  34. Loyalty  35. StoreCreditWallet
 Phase 11: 36. PriceList  (+ Product extensions: pre-order, backorder, bundles)
-Phase 12: 37. Currency  38. Localization
+Phase 12: 37. Currency
 Phase 13: 39. AuditLog  40. Webhook  41. MediaUpload  42. ImportExport
           43. MarketplaceOperations  44. Subscription (optional)
 Phase 14: Hardening (Search→Scout/Meilisearch, RecommendationEngine, SupportTicket, rate limits, CDN)

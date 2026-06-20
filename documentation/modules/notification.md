@@ -15,11 +15,14 @@ delivery records, template translations, and channel dispatch.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `NotificationTopic` | `notification_topics` | `key`, `is_active`, `is_subscribable` |
-| `NotificationSubscription` | `notification_subscriptions` | `user_id`, `topic_id`, `channel`, `enabled` |
-| `Notification` | `notifications` | `type`, `title`, `body`, `data`, `notifiable_id`, `notifiable_type` |
-| `NotificationUser` | `notification_users` | `notification_id`, `user_id`, `read_at`, `status` |
-| `NotificationTranslation` | `notification_translations` | `notification_id`, `locale`, `title`, `body` |
+| `NotificationTopic` | `notification_topics` | `key`, `name`, `type`, `identifier`, `is_system`, `is_active`, `metadata` |
+| `SystemNotification` | `system_notifications` | `topic_id`, `user_id`, `user_type`, `type`, `target`, `channel`, `data`, `status`, `is_broadcast`, `recipients_count`, `sent_at`, `read_at` |
+| `SystemNotificationTranslation` | `system_notification_translations` | `system_notification_id`, `locale`, `title`, `message` |
+| `SystemNotificationUser` | `system_notification_users` | `system_notification_id`, `user_id`, `user_type`, `channel`, `status`, `read_at`, `sent_at` |
+| `NotificationSubscription` | `notification_subscriptions` | `topic_id`, `subscriber_id`, `subscriber_type`, `channels`, `is_active`, `subscribed_at`, `unsubscribed_at` |
+| `FcmToken` | `fcm_tokens` | `user_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
+| `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
+| `AdminFcmToken` | `admin_fcm_tokens` | `admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 
 ## Channels
 
@@ -67,6 +70,169 @@ OrderConfirmed event
     → SendOrderConfirmationEmailJob   (queue: default)
     → NotifyTenantAdminNewOrderJob    (queue: default)
 ```
+
+## Database Tables
+
+### `notification_topics`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `key` | varchar | unique; indexed |
+| `name` | varchar | — |
+| `description` | text | nullable |
+| `type` | varchar | indexed (tenant, role, user_type, custom, system) |
+| `identifier` | varchar | nullable; indexed |
+| `is_system` | tinyint unsigned | default `0`; indexed |
+| `is_active` | tinyint unsigned | default `1`; indexed |
+| `metadata` | json | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(type, identifier)`
+
+---
+
+### `system_notifications`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `topic_id` | bigint unsigned | nullable; FK → notification_topics, set null; indexed |
+| `user_id` | bigint unsigned | nullable (nullableMorphs) |
+| `user_type` | varchar | nullable (nullableMorphs) |
+| `type` | varchar | default `custom`; indexed |
+| `target` | varchar | nullable; indexed |
+| `channel` | varchar | default `database`; indexed |
+| `data` | json | nullable |
+| `status` | varchar | default `pending`; indexed |
+| `is_broadcast` | tinyint unsigned | default `0`; indexed |
+| `recipients_count` | integer | default `0`; indexed |
+| `sent_at` | timestamp | nullable |
+| `read_at` | timestamp | nullable; indexed |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(user_id, user_type)`, `INDEX(status, channel)`, `INDEX(is_broadcast, status)`
+
+---
+
+### `system_notification_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `system_notification_id` | bigint unsigned | FK → system_notifications, cascade |
+| `locale` | varchar(10) | indexed |
+| `title` | varchar | — |
+| `message` | text | — |
+
+Unique: `(system_notification_id, locale)`
+
+---
+
+### `system_notification_users`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `system_notification_id` | bigint unsigned | FK → system_notifications, cascade |
+| `user_id` | bigint unsigned | indexed |
+| `user_type` | varchar | indexed |
+| `channel` | varchar | default `database`; indexed |
+| `status` | varchar | default `pending`; indexed |
+| `read_at` | timestamp | nullable; indexed |
+| `sent_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(system_notification_id, user_id, user_type, channel)`. Indexes: `INDEX(user_id, user_type, read_at)`, `INDEX(user_id, user_type, status)`, `INDEX(system_notification_id, status)`
+
+---
+
+### `notification_subscriptions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `topic_id` | bigint unsigned | FK → notification_topics, cascade |
+| `subscriber_id` | bigint unsigned | nullable (nullableMorphs) |
+| `subscriber_type` | varchar | nullable (nullableMorphs) |
+| `channels` | json | nullable; preferred channels |
+| `is_active` | tinyint unsigned | default `1`; indexed |
+| `subscribed_at` | timestamp | useCurrent |
+| `unsubscribed_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(topic_id, subscriber_id, subscriber_type)`. Indexes: `INDEX(subscriber_id, subscriber_type)`, `INDEX(is_active, topic_id)`
+
+---
+
+### `fcm_tokens`
+
+Created by the User module; updated by the Notification module to add device details.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `user_id` | bigint unsigned | nullable; FK → users, cascade |
+| `token` | text | nullable (updated to text by Notification migration) |
+| `device_id` | varchar | nullable; indexed |
+| `device_type` | varchar | nullable; indexed |
+| `device_name` | varchar | nullable |
+| `app_version` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1`; indexed |
+| `last_used_at` | timestamp | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `tenant_admin_fcm_tokens`
+
+Created by the Tenant module.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_admin_id` | bigint unsigned | nullable; FK → tenant_admins, cascade |
+| `token` | text | nullable (updated to text by Notification migration) |
+| `device_id` | varchar | nullable |
+| `device_type` | varchar | nullable |
+| `device_name` | varchar | nullable |
+| `app_version` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1` |
+| `last_used_at` | timestamp | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_admin_id, is_active)`
+
+---
+
+### `admin_fcm_tokens`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `admin_id` | bigint unsigned | nullable; FK → admins, cascade |
+| `token` | text | — |
+| `device_id` | varchar | nullable; indexed |
+| `device_type` | varchar | nullable; indexed |
+| `device_name` | varchar | nullable |
+| `app_version` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1`; indexed |
+| `last_used_at` | timestamp | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(admin_id, is_active)`, `INDEX(device_id, admin_id)`
+
+---
 
 ## Dependencies
 

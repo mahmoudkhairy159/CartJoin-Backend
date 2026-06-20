@@ -38,7 +38,7 @@ Phase 8 (Analytics):    CommerceReport, Dashboard
 Phase 9 (Post-order):   Review, Return
 Phase 10 (Rewards):     GiftCard, Loyalty, StoreCreditWallet
 Phase 11 (Advanced):    PriceList + Product extensions
-Phase 12 (i18n):        Currency, Localization
+Phase 12 (i18n):        Currency
 Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
                         MarketplaceOperations, Subscription
 Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN

@@ -83,10 +83,45 @@ POST             /api/public/contact-messages   { name, email, phone, subject, m
 | `ContactMessageAssigned` | Message assigned to admin | Notify assigned admin |
 | `ContactMessageReplied` | Admin adds a reply | Send reply email to User |
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, status)`, `INDEX(tenant_id, created_at)`
-- `assigned_to_id` FK references `tenant_admins.id` (nullable)
+### `contact_messages`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | nullable |
+| `name` | varchar | nullable |
+| `email` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `subject` | varchar | nullable |
+| `message` | text | nullable |
+| `status` | enum(new, in_review, replied, closed) | default `new` |
+| `assigned_to_id` | bigint unsigned | nullable; soft ref to tenant_admins |
+| `ip_address` | varchar | nullable |
+| `feedback` | text | nullable |
+| `updated_by` | bigint unsigned | nullable; FK → admins, set null |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, status)`, `INDEX(tenant_id, created_at)`, `INDEX(tenant_id, user_id)`
+
+---
+
+### `contact_message_replies`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `contact_message_id` | bigint unsigned | — |
+| `replier_id` | bigint unsigned | nullable (nullableMorphs) |
+| `replier_type` | varchar | nullable (nullableMorphs) |
+| `body` | text | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(contact_message_id)`
 
 ## Dependencies
 

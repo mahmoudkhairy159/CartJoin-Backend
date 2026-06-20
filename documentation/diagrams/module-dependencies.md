@@ -72,7 +72,6 @@ flowchart TD
     AuditLog
     MediaUpload
     ImportExport
-    Localization
     MarketplaceOperations
   end
 
@@ -96,7 +95,7 @@ flowchart TD
   FlashSale   --> Core & Tenant & Product & Notification
   Promotion   --> Product & Coupon & Pricing
   FAQs        --> Core & Tenant
-  CMS         --> Core & Tenant & Localization
+  CMS         --> Core & Tenant
   ContactMessage --> Core & Tenant & User & Notification
 
   Wishlist    --> Core & Tenant & User & Product & Notification
@@ -123,7 +122,6 @@ flowchart TD
   AuditLog    --> Core
   MediaUpload --> Core & Tenant & Vendor
   ImportExport --> Core & Product & Inventory & Order
-  Localization --> Tenant
   MarketplaceOperations --> Vendor & Order & SupportTicket & SettlementPayout
 ```
 
@@ -163,5 +161,5 @@ No circular dependencies allowed.
 20. Shipping / ShippingProvider
 21. Tax / Commission / SettlementPayout / StoreCreditWallet
 22. SupportTicket / Dashboard / CommerceReport / AuditLog
-23. MediaUpload / ImportExport / Localization / MarketplaceOperations
+23. MediaUpload / ImportExport / MarketplaceOperations
 ```

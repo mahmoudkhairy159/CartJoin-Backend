@@ -57,11 +57,43 @@ GET              /api/public/brands           (active brands, current tenant)
 GET              /api/public/brands/{slug}    (single brand + products)
 ```
 
-## Database Notes
+## Database Tables
 
-- Slug uniqueness: `UNIQUE(tenant_id, slug)` via translation table
-- Index: `INDEX(tenant_id, is_active)`, `INDEX(tenant_id, sort_order)`
-- Image stored via `UploadFileTrait`; URL returned as `image_url` appended attribute
+### `brands`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `image` | varchar | nullable |
+| `website_url` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1` |
+| `sort_order` | integer | default `0` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, is_active)`
+
+---
+
+### `brand_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `brand_id` | bigint unsigned | FK → brands, cascade |
+| `locale` | varchar(10) | index |
+| `name` | varchar | — |
+| `slug` | varchar | — |
+| `description` | text | nullable |
+
+Unique: `(brand_id, locale)`. Indexes: `INDEX(brand_id)`
+
+---
 
 ## Relationships
 

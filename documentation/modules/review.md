@@ -26,6 +26,133 @@ table for fast storefront display.
 | `ProductQuestion` | `product_questions` | `tenant_id`, `product_id`, `user_id`, `question`, `status` |
 | `ProductAnswer` | `product_answers` | `question_id`, `responder_id`, `responder_type`, `answer`, `is_official`, `helpful_count` |
 
+## Database Tables
+
+### `reviews`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `product_id` | bigint unsigned | soft ref (no FK) |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `order_item_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `rating` | tinyint | — |
+| `title` | varchar | nullable |
+| `body` | text | nullable |
+| `status` | enum(pending, approved, rejected, hidden) | default `pending` |
+| `is_verified_purchase` | tinyint unsigned | default `0` |
+| `helpful_count` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, product_id, user_id)`. Indexes: `INDEX(tenant_id, product_id)`, `INDEX(tenant_id, status)`
+
+---
+
+### `review_images`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `review_id` | bigint unsigned | FK → reviews, cascade |
+| `path` | varchar | — |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(review_id)`
+
+---
+
+### `review_votes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `review_id` | bigint unsigned | FK → reviews, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `vote` | enum(helpful, not_helpful) | default `helpful` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(review_id, user_id)`
+
+---
+
+### `review_responses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `review_id` | bigint unsigned | FK → reviews, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `replier_id` | bigint unsigned | nullable (nullableMorphs) |
+| `replier_type` | varchar | nullable (nullableMorphs) |
+| `body` | text | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(review_id)`
+
+---
+
+### `product_rating_summaries`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `product_id` | bigint unsigned | soft ref (no FK) |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `avg_rating` | decimal(3,2) | default `0` |
+| `review_count` | integer | default `0` |
+| `rating_1_count` | integer | default `0` |
+| `rating_2_count` | integer | default `0` |
+| `rating_3_count` | integer | default `0` |
+| `rating_4_count` | integer | default `0` |
+| `rating_5_count` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(product_id, tenant_id)`. Indexes: `INDEX(tenant_id, product_id)`
+
+---
+
+### `product_questions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `product_id` | bigint unsigned | soft ref (no FK) |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `question` | text | — |
+| `status` | enum(pending, published, hidden) | default `pending` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, product_id)`, `INDEX(tenant_id, status)`
+
+---
+
+### `product_answers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `question_id` | bigint unsigned | FK → product_questions, cascade |
+| `responder_id` | bigint unsigned | nullable (nullableMorphs) |
+| `responder_type` | varchar | nullable (nullableMorphs) |
+| `answer` | text | — |
+| `is_official` | tinyint unsigned | default `0` |
+| `helpful_count` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(question_id)`
+
+---
+
 ## Services & Contracts
 
 | Interface | Implementation |

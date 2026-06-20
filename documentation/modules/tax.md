@@ -88,6 +88,89 @@ PUT|DELETE       /api/tenant/tax/exemptions/{exemption}
 GET              /api/admin/tax/rates
 ```
 
+## Database Tables
+
+### `tax_classes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `description` | text | nullable |
+| `is_default` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, is_default)`
+
+---
+
+### `tax_zones`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `name` | varchar | — |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`
+
+---
+
+### `tax_zone_regions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tax_zone_id` | bigint unsigned | FK → tax_zones, cascade |
+| `region_type` | enum(country, state, city) | default `country` |
+| `region_id` | bigint unsigned | soft ref (no FK) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tax_zone_id, region_type)`
+
+---
+
+### `tax_rates`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `tax_zone_id` | bigint unsigned | FK → tax_zones, cascade |
+| `tax_class_id` | bigint unsigned | soft ref (no FK) |
+| `name` | varchar | — |
+| `rate` | decimal(5,4) | default `0` |
+| `is_compound` | tinyint unsigned | default `0` |
+| `priority` | integer unsigned | default `1` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, tax_zone_id, tax_class_id)`
+
+---
+
+### `tax_exemptions`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `user_id` | bigint unsigned | FK → users, cascade |
+| `tax_registration_number` | varchar | nullable |
+| `is_active` | tinyint unsigned | default `1` |
+| `expires_at` | timestamp | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, is_active)`
+
+---
+
 ## Invoice Tax Display
 
 Order resources expose:

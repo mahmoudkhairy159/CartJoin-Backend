@@ -29,7 +29,7 @@ infrastructure managed by a central platform admin.
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address | P1 - transaction and fulfillment |
 | Tax, Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
 | CMS, Banner, FAQ, Review, SupportTicket, Notification | P1/P2 - content, trust, and support |
-| Dashboard, Reports, AuditLog, MediaUpload, ImportExport, Localization, RecommendationEngine, MarketplaceOperations | P1/P3 - operations and scale |
+| Dashboard, Reports, AuditLog, MediaUpload, ImportExport, RecommendationEngine, MarketplaceOperations | P1/P3 - operations and scale |
 
 ---
 
@@ -133,7 +133,6 @@ infrastructure managed by a central platform admin.
 | AuditLog | [modules/audit-log.md](modules/audit-log.md) |
 | Media/Upload | [modules/media-upload.md](modules/media-upload.md) |
 | Import/Export | [modules/import-export.md](modules/import-export.md) |
-| Localization | [modules/localization.md](modules/localization.md) |
 | Webhook | [modules/webhook.md](modules/webhook.md) |
 | SEO | [modules/seo.md](modules/seo.md) |
 | Storefront | [modules/storefront.md](modules/storefront.md) |

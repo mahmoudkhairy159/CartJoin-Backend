@@ -70,11 +70,68 @@ GET              /api/public/faqs/{id}
 GET              /api/public/faq-categories
 ```
 
-## Database Notes
+## Database Tables
 
-- Index: `INDEX(tenant_id, faq_category_id, is_active)`
-- `sort_order` drives storefront display sequence within a category
-- Translations follow the `astrotomic/laravel-translatable` pattern
+### `faq_categories`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `sort_order` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id)`
+
+---
+
+### `faq_category_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `faq_category_id` | bigint unsigned | FK → faq_categories, cascade |
+| `locale` | varchar(10) | indexed |
+| `name` | varchar | — |
+| `slug` | varchar | indexed |
+
+Unique: `(faq_category_id, locale, slug)`
+
+---
+
+### `faqs`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `faq_category_id` | bigint unsigned | nullable; FK → faq_categories, set null |
+| `sort_order` | integer | default `0` |
+| `is_active` | tinyint unsigned | default `1` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, faq_category_id, is_active)`
+
+---
+
+### `faq_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `faq_id` | bigint unsigned | FK → faqs, cascade |
+| `locale` | varchar(10) | indexed |
+| `question` | text | — |
+| `answer` | longtext | — |
+
+Unique: `(faq_id, locale)`
+
+---
 
 ## Dependencies
 

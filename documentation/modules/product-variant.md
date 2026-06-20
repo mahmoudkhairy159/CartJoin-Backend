@@ -15,10 +15,44 @@ Defines sellable product variations such as size, color, pack, and material. Par
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `ProductVariant` | `product_variants` | `tenant_id`, `product_id`, `sku`, `barcode`, `price`, `compare_at_price`, `cost_price`, `status` |
-| `ProductVariantAttribute` | `product_variant_attributes` | `tenant_id`, `variant_id`, `attribute_id`, `attribute_value_id` |
-| `VariantMedia` | `product_images` | `tenant_id`, `product_id`, `variant_id`, `path`, `sort_order` |
-| `VariantPrice` | `product_prices` | `tenant_id`, `variant_id`, `price_list_id`, `price`, `currency` |
+| `ProductVariant` | `product_variants` | `tenant_id`, `product_id`, `sku`, `name`, `price`, `compare_at_price`, `cost_price`, `weight`, `image_id`, `is_active`, `sort_order` |
+| `ProductVariantAttribute` | `product_variant_attributes` | `variant_id`, `attribute_value_id` |
+
+## Database Tables
+
+### `product_variants`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `product_id` | bigint unsigned | FK → products, cascade |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `sku` | varchar | — |
+| `name` | varchar | — |
+| `price` | decimal(10,2) | default `0` |
+| `compare_at_price` | decimal(10,2) | nullable |
+| `cost_price` | decimal(10,2) | nullable |
+| `weight` | decimal(10,3) | nullable |
+| `image_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `is_active` | tinyint unsigned | default `1` |
+| `sort_order` | integer | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, sku)`. Indexes: `INDEX(product_id)`, `INDEX(tenant_id, is_active)`
+
+---
+
+### `product_variant_attributes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `variant_id` | bigint unsigned | PK (composite); FK → product_variants, cascade |
+| `attribute_value_id` | bigint unsigned | PK (composite); FK → attribute_values, cascade |
+
+Primary key: `(variant_id, attribute_value_id)`
+
+---
 
 ## Rules
 

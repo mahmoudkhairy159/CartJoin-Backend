@@ -265,7 +265,6 @@ GET|PUT              /support-tickets/{ticket}
 GET|POST             /media
 GET                  /imports
 GET                  /exports
-GET|PUT              /localization/locales
 ```
 
 ---

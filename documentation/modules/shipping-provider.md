@@ -20,6 +20,76 @@ Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers
 | `ProviderRateQuote` | `provider_rate_quotes` | `tenant_id`, `provider_id`, `shipment_id`, `amount`, `currency_id` (FK→currencies), `expires_at` |
 | `ShipmentLabel` | `shipment_labels` | `tenant_id`, `shipment_id`, `provider_id`, `label_path`, `tracking_number` |
 
+## Database Tables
+
+### `shipping_providers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `code` | varchar | unique |
+| `name` | varchar | — |
+| `status` | enum(active, inactive) | default `active` |
+| `supports_labels` | tinyint unsigned | default `0` |
+| `supports_tracking` | tinyint unsigned | default `0` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+---
+
+### `tenant_shipping_providers`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `provider_id` | bigint unsigned | FK → shipping_providers, cascade |
+| `credentials` | text | nullable |
+| `is_active` | tinyint unsigned | default `1` |
+| `status` | enum(active, inactive) | default `active` |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Unique: `(tenant_id, provider_id)`. Indexes: `INDEX(tenant_id, is_active)`
+
+---
+
+### `provider_rate_quotes`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `provider_id` | bigint unsigned | FK → shipping_providers, cascade |
+| `shipment_id` | bigint unsigned | nullable |
+| `amount` | decimal(10,2) | — |
+| `currency_id` | bigint unsigned | FK → currencies, restrict |
+| `expires_at` | timestamp | nullable |
+| `metadata` | json | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, provider_id)`
+
+---
+
+### `shipment_labels`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `shipment_id` | bigint unsigned | — |
+| `provider_id` | bigint unsigned | FK → shipping_providers, cascade |
+| `label_path` | varchar | nullable |
+| `tracking_number` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, shipment_id)`, `INDEX(tracking_number)`
+
+---
+
 ## Rules
 
 - Credentials are encrypted and tenant-scoped.
