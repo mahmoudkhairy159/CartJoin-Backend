@@ -1,0 +1,36 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('shipment_labels', function (Blueprint $table) {
+            $table->id();
+
+            $table->unsignedBigInteger('tenant_id');
+            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+
+            $table->unsignedBigInteger('shipment_id');
+
+            $table->unsignedBigInteger('provider_id');
+            $table->foreign('provider_id')->references('id')->on('shipping_providers')->onDelete('cascade');
+
+            $table->string('label_path')->nullable();
+            $table->string('tracking_number')->nullable();
+
+            $table->timestamps();
+
+            $table->index(['tenant_id', 'shipment_id']);
+            $table->index(['tracking_number']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('shipment_labels');
+    }
+};

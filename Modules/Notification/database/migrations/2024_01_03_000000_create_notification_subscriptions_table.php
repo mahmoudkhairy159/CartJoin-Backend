@@ -16,7 +16,7 @@ return new class extends Migration
             $table->foreignId('topic_id')->constrained('notification_topics')->cascadeOnDelete();
             $table->nullableMorphs('subscriber'); // subscriber_id, subscriber_type (User, TenantAdmin, Admin, etc.)
             $table->json('channels')->nullable(); // Preferred channels for this subscription ['database', 'email', 'fcm']
-            $table->boolean('is_active')->default(true)->index();
+            $table->unsignedTinyInteger('is_active')->default(1)->index();
             $table->timestamp('subscribed_at')->useCurrent();
             $table->timestamp('unsubscribed_at')->nullable();
             $table->timestamps();

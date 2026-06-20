@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('device_type')->nullable();
             $table->string('device_name')->nullable();
             $table->string('app_version')->nullable();
-            $table->boolean('is_active')->default(true);
+            $table->unsignedTinyInteger('is_active')->default(1);
             $table->timestamp('last_used_at')->nullable();
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();

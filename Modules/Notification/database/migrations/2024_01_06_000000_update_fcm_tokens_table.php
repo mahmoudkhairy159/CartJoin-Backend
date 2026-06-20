@@ -31,7 +31,7 @@ return new class extends Migration
                     $table->string('app_version')->nullable()->after('device_name');
                 }
                 if (!Schema::hasColumn('fcm_tokens', 'is_active')) {
-                    $table->boolean('is_active')->default(true)->index()->after('app_version');
+                    $table->unsignedTinyInteger('is_active')->default(1)->index()->after('app_version');
                 }
                 if (!Schema::hasColumn('fcm_tokens', 'last_used_at')) {
                     $table->timestamp('last_used_at')->nullable()->after('is_active');

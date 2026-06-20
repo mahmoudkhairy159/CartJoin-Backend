@@ -20,7 +20,7 @@ return new class extends Migration
             $table->string('channel')->default('database')->index();
             $table->json('data')->nullable();
             $table->string('status')->default('pending')->index();
-            $table->boolean('is_broadcast')->default(false)->index();
+            $table->unsignedTinyInteger('is_broadcast')->default(0)->index();
             $table->integer('recipients_count')->default(0)->index();
             $table->timestamp('sent_at')->nullable();
             $table->timestamp('read_at')->nullable()->index();

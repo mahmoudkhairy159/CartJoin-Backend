@@ -24,7 +24,7 @@ return new class extends Migration
                 $table->string('app_version')->nullable(); // App version if applicable
                 
                 // Token status
-                $table->boolean('is_active')->default(true)->index(); // Whether token is active
+                $table->unsignedTinyInteger('is_active')->default(1)->index(); // Whether token is active
                 $table->timestamp('last_used_at')->nullable(); // Last time token was used
                 $table->timestamp('expires_at')->nullable(); // Token expiration (if applicable)
                 

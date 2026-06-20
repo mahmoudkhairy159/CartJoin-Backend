@@ -24,8 +24,8 @@ return new class extends Migration
             $table->string('image')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->timestamp('phone_verified_at')->nullable();
-            $table->boolean('status')->default(1);
-            $table->boolean('blocked')->default(0);
+            $table->unsignedTinyInteger('status')->default(1);
+            $table->unsignedTinyInteger('blocked')->default(0);
             $table->nullableMorphs('created_by'); // creates created_by_id, created_by_type
             $table->nullableMorphs('updated_by'); // creates updated_by_id, updated_by_type
             $table->timestamp('last_login_at')->nullable();
