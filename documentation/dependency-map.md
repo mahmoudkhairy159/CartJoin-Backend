@@ -289,6 +289,6 @@ flowchart TD
 |---|---|
 | `app/Traits/` | `ApiResponseTrait`, `UploadFileTrait`, export formatting |
 | `app/Support/` | Import preview, phone normalizer, datetime normalizer |
-| `app/Helpers/` | `currentTenantId()`, `currentTenant()` helpers |
+| `app/Helpers/` | `tenant('id')`, `tenant()` (from `stancl/tenancy`) |
 | `bootstrap/app.php` | Middleware aliases, service providers, scheduler, exception rendering |
 | `config/` | auth guards, cache, queue, filesystems, modules, notifications, services |

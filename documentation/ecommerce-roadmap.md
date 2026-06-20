@@ -16,13 +16,19 @@ or vendor-admin dual scoping.
 
 - [ ] Audit all modules for transport/driver/HR/vehicle artifacts and delete them
 - [ ] Drop the `can_control_any_contract` migration (verify column removal first)
+- [ ] Install `stancl/tenancy` v3 (`composer require stancl/tenancy`); publish and configure for single-database mode:
+      disable `DatabaseTenancyBootstrapper`, set `id_generator → null`, set `central_domains`
+- [ ] Extend `Tenant` model with `Stancl\Tenancy\Database\Models\Tenant` and `HasDomains`
+- [ ] Wire `InitializeTenancyByDomainOrSubdomain` on domain/subdomain routes,
+      `InitializeTenancyByRequestData` (header `X-Tenant-ID`) on API routes
+- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor` routes
+- [ ] Apply `BelongsToTenant` trait to all primary tenant-owned models;
+      `BelongsToPrimaryModel` to secondary models
 - [ ] Run `php artisan migrate:fresh --seed` on a clean database — all must pass
 - [ ] Verify all active module routes load (`php artisan route:list`)
 - [ ] Add smoke tests: admin login, tenant admin login, user login, tenant resolver
 - [ ] Add `tenant_settings` table — extend Tenant module
 - [ ] Add `user_addresses` table — extend User module
-- [ ] Build `TenantScope` global scope in Core and apply to all tenant-owned models
-- [ ] Add `currentTenantId()` and `currentTenant()` helper functions
 - [ ] Define `PaymentGatewayInterface` and `CarrierInterface` contracts in Core
 - [ ] Document ACL key naming convention for all future modules
 - [ ] Configure Redis for queues (`QUEUE_CONNECTION=redis`)

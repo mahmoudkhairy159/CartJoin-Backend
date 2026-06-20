@@ -65,17 +65,17 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
 - `vendor_admins` use the `auth:vendor` guard — a completely separate model/table from `User` and `TenantAdmin`
 - A vendor can be approved on many tenants via `tenant_vendors` pivot
 - Every `auth:vendor` request validates: `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = X-Tenant-ID AND status = approved`
-- Vendor queries are dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = currentTenantId()`
+- Vendor queries are dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = tenant('id')`
 - Vendor login requires `tenant_id` parameter to establish workspace context
 - Vendor admin can hold multiple active tokens for different tenants simultaneously
 
 ## Architecture Rules
 
-1. `tenant_id` is NEVER read from the request body — always from `app('current_tenant')`
+1. `tenant_id` is NEVER read from the request body — always from `tenant()`
 2. Every tenant-owned table has `tenant_id` with index
 3. Controllers are thin: FormRequest → one service call → return resource
 4. Business logic lives in Services; DB queries live in Repositories
-5. Unique + exists validation rules always include `->where('tenant_id', currentTenantId())`
+5. Unique + exists validation rules always include `->where('tenant_id', tenant('id'))`
 6. Orders are immutable after placement — totals, items, addresses are snapshots
 7. Payment state arrives via signed webhooks only, never redirect callbacks
 8. Inventory reservation uses atomic DB UPDATE to prevent oversell race conditions

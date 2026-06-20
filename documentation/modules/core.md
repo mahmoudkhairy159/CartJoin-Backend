@@ -32,7 +32,8 @@ not depend on any other module — it is the base infrastructure layer.
 | `HasActiveScope` | `app/Traits/HasActiveScope` | `scopeActive()` on models with `is_active` |
 | `TracksUserActionsTrait` | `Modules/Core/App/Traits/` | Auto-fills `created_by_id/type`, `updated_by_id/type` |
 | `ImportPreviewService` | `app/Support/ImportPreviewService` | Validates CSV headers and previews first rows |
-| `TenantScope` | `Modules/Core/App/Scopes/TenantScope` | Global scope for all tenant-owned models |
+| `BelongsToTenant` *(package)* | `Stancl\Tenancy\Database\Concerns\BelongsToTenant` | Auto-scopes primary models to the active tenant; provided by `stancl/tenancy` |
+| `BelongsToPrimaryModel` *(package)* | `Stancl\Tenancy\Database\Concerns\BelongsToPrimaryModel` | Auto-scopes secondary models through their parent; provided by `stancl/tenancy` |
 
 ## Commerce Usage
 

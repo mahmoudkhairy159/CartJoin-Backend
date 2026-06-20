@@ -2,60 +2,83 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+## Package
+
+Uses **`stancl/tenancy`** (v3) in **single-database mode**.
+
+Key package config for single-database mode (`config/tenancy.php`):
+- `tenant_model` → `Modules\Tenant\App\Models\Tenant` (extends `Stancl\Tenancy\Database\Models\Tenant`)
+- `bootstrappers` → remove `DatabaseTenancyBootstrapper` (no connection switching needed)
+- Disable `CreateDatabase`, `MigrateDatabase`, `SeedDatabase` listeners on `TenantCreated` event
+- `id_generator` → `null` (use auto-increment IDs, not UUIDs)
+- `central_domains` → the platform's own domain(s)
+
 ## Strategy
 
 Single-database multitenancy. All tenant data shares one database schema.
-Tenant isolation is enforced entirely at the **application layer** via a
-`tenant_id` column present on every tenant-owned table.
+Tenant isolation is enforced at the **application layer** via a `tenant_id`
+column on every tenant-owned table, applied automatically by the package's
+`BelongsToTenant` trait.
 
 ## Tenant Resolution
 
-Every request to a tenant-scoped endpoint must resolve which tenant is active
-before any business logic runs. Resolution order (first match wins):
+Every request to a tenant-scoped endpoint resolves the active tenant before
+any business logic runs. The **`stancl/tenancy` middleware** handles this.
+Resolution order (first match wins):
 
 1. **Authenticated tenant-admin**: derived from `tenantAdmin->tenant_id`
 2. **Authenticated vendor admin**: resolved from `X-Tenant-ID` header, then
    validated against `tenant_vendors WHERE vendor_id = ? AND status = approved`
    via `ResolveVendorTenantMiddleware`
-3. **Subdomain**: `acme.yourplatform.com` → match `tenant_domains.domain`
-4. **Custom domain**: `shop.acme.com` → match `tenant_domains.domain`
-5. **Header**: `X-Tenant-ID: 42` — for API clients and mobile apps
-6. **Route prefix**: `/api/tenant/{tenantCode}/...` — for admin-managed surfaces
+3. **Subdomain / custom domain**: `acme.yourplatform.com` or `shop.acme.com`
+   → `InitializeTenancyByDomainOrSubdomain` middleware
+4. **Header / query param**: `X-Tenant-ID: 42`
+   → `InitializeTenancyByRequestData` (configured with `$header = 'X-Tenant-ID'`)
+5. **Route prefix**: `/api/tenant/{tenantCode}/...` — for admin-managed surfaces
 
-Implementation: `ResolveTenantMiddleware` sets `app()->instance('current_tenant', $tenant)`
-and calls `TenantScope::setCurrentTenantId($tenant->id)` so all tenant-owned
-models apply the correct filter automatically.
+Package middleware calls `tenancy()->initialize($tenant)`, making the resolved
+tenant available everywhere via `tenant()` and `tenant('id')`.
 
 If no tenant resolves on a tenant-scoped route, return **404** (not 401 or 403)
-to avoid leaking tenant existence.
+to avoid leaking tenant existence. Configure `$onFail` on the identification
+middleware to return a 404 response.
 
-## TenantScope Global Scope
+## Model Scoping (BelongsToTenant Trait)
 
-Apply a `TenantScope` Eloquent global scope on every tenant-owned model:
+The package provides two traits for automatic query scoping.
 
+**Primary models** (directly owned by a tenant) use `BelongsToTenant`:
 ```php
-class TenantScope implements Scope
+use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
+
+class Product extends Model
 {
-    public function apply(Builder $builder, Model $model): void
+    use BelongsToTenant;
+}
+```
+This automatically adds `WHERE tenant_id = tenant('id')` to all queries.
+
+**Secondary models** (owned through a parent, e.g. `OrderItem → Order → Tenant`)
+use `BelongsToPrimaryModel`:
+```php
+use Stancl\Tenancy\Database\Concerns\BelongsToPrimaryModel;
+
+class OrderItem extends Model
+{
+    use BelongsToPrimaryModel;
+
+    public function getRelationshipToPrimaryModel(): string
     {
-        if ($tenantId = static::getCurrentTenantId()) {
-            $builder->where($model->getTable() . '.tenant_id', $tenantId);
-        }
+        return 'order'; // the relationship method name on this model
     }
 }
 ```
-
-Register on each model in `booted()`:
-```php
-protected static function booted(): void
-{
-    static::addGlobalScope(new TenantScope());
-}
-```
+> Always access secondary models through their parent relationship to ensure
+> correct scoping. Direct `OrderItem::all()` without a parent scope is unsafe.
 
 Platform admin queries that need cross-tenant access use:
 ```php
-Model::withoutGlobalScope(TenantScope::class)->...
+Model::withoutTenancy()->...
 ```
 
 ## Tenant Isolation Rules
@@ -68,7 +91,7 @@ Model::withoutGlobalScope(TenantScope::class)->...
 | Global lookup tables intentionally omit `tenant_id` | countries, states, cities, colors, tags, area data |
 | Unique constraints are tenant-scoped | `UNIQUE(tenant_id, slug)`, `UNIQUE(tenant_id, sku)`, `UNIQUE(tenant_id, code)` |
 | `tenant_id` is NEVER accepted from request body | Always derived from the resolved tenant context |
-| Cross-tenant reads require explicit platform-admin authority | Only platform-admin routes bypass TenantScope |
+| Cross-tenant reads require explicit platform-admin authority | Only platform-admin routes bypass tenant scope via `withoutTenancy()` |
 
 ## Vendor Multi-Tenancy Special Case
 
@@ -179,21 +202,36 @@ Each tenant configures their commerce settings in `tenant_settings`:
 | `vendor_marketplace_enabled` | `true` | Enables vendor onboarding, vendor-admin workspace switching, commission, and settlement |
 | `low_stock_threshold` | `5` | Default low-stock alert trigger |
 
+## Validation Rules
+
+The package provides `HasScopedValidationRules` on the `Tenant` model for
+tenant-scoped `unique` and `exists` checks:
+
+```php
+// In FormRequest rules():
+'slug' => ['required', $tenant->unique('products', 'slug')],
+'category_id' => ['required', $tenant->exists('categories', 'id')],
+
+// Or manually:
+Rule::unique('products', 'slug')->where('tenant_id', tenant('id')),
+Rule::exists('categories', 'id')->where('tenant_id', tenant('id')),
+```
+
 ## Multi-Tenant Security Checklist
 
 Before any new endpoint or service method ships, verify:
 
-- [ ] `tenant_id` is derived from `app('current_tenant')`, never from request body
-- [ ] All `exists:` validation rules include `.where('tenant_id', currentTenantId())`
-- [ ] All `unique:` validation rules include tenant-scoped WHERE clause
+- [ ] `tenant_id` is derived from `tenant('id')` (set by package middleware), never from request body
+- [ ] All `exists:` validation rules are tenant-scoped via `$tenant->exists()` or `Rule::exists()->where('tenant_id', tenant('id'))`
+- [ ] All `unique:` validation rules are tenant-scoped via `$tenant->unique()` or `Rule::unique()->where('tenant_id', tenant('id'))`
 - [ ] No cross-tenant data leak is possible in the query path
-- [ ] Platform-admin cross-tenant access is guarded by `auth:admin` + permission check
+- [ ] Platform-admin cross-tenant access uses `withoutTenancy()` and is guarded by `auth:admin` + permission check
 - [ ] Error responses return 404 (not 403) when a resource from another tenant is requested
 
 ### Additional Checks for Vendor Routes
 
 - [ ] Every `auth:vendor` endpoint runs `ResolveVendorTenantMiddleware` (validates `tenant_vendors.status = approved`)
-- [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor')->user()->vendor_id AND tenant_id = currentTenantId()`
+- [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor')->user()->vendor_id AND tenant_id = tenant('id')`
 - [ ] Vendor admins cannot see another vendor's products, orders, or inventory even on the same tenant
 - [ ] Vendor admins cannot approve their own application to a tenant
 - [ ] Vendor admin login requires `tenant_id` — validate the approved relationship before issuing token

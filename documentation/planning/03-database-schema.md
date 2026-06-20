@@ -21,10 +21,10 @@ entirely at the application layer using `tenant_id` column filtering.
    platform enforces them, payment idempotency keys.
 
 ### Global Tenant Scope
-Apply a `TenantScope` Eloquent global scope on all tenant-owned models. This
-scope automatically appends `WHERE tenant_id = {current_tenant_id}` to every
-query when a tenant context is active. Platform admin requests bypass this
-scope via `withoutGlobalScope(TenantScope::class)`.
+Apply the `BelongsToTenant` trait (from `stancl/tenancy`) on all tenant-owned models. This
+trait automatically appends `WHERE tenant_id = {current_tenant_id}` to every
+query when a tenant context is active. Platform admin requests bypass tenant
+scoping via `withoutTenancy()`.
 
 ### Index Strategy
 Every tenant-owned table should have:

@@ -39,7 +39,7 @@ infrastructure managed by a central platform admin.
 |---|---|
 | [project-overview.md](project-overview.md) | Platform summary, actors, architecture decisions, phases |
 | [architecture.md](architecture.md) | System architecture, layer responsibilities, module structure, caching |
-| [multitenancy.md](multitenancy.md) | Tenant isolation strategy, TenantScope, data rules, security checklist |
+| [multitenancy.md](multitenancy.md) | Tenant isolation strategy, BelongsToTenant trait, data rules, security checklist |
 | [database.md](database.md) | Active and planned schema areas, indexes, migration order |
 | [business-rules.md](business-rules.md) | Complete business rules for all domains |
 | [business-requirements/README.md](business-requirements/README.md) | Business Requirement Specifications per guard and actor |
@@ -193,7 +193,7 @@ Detailed architecture and implementation plans (created before any module is bui
 
 | Topic | Canonical source |
 |---|---|
-| Tenant isolation rules, TenantScope, vendor scoping | [multitenancy.md](multitenancy.md) |
+| Tenant isolation rules, BelongsToTenant trait, vendor scoping | [multitenancy.md](multitenancy.md) |
 | Key architectural decisions | [project-overview.md](project-overview.md) |
 | Guards, route files, enum values, money handling, queue names | [ai-context.md](ai-context.md) |
 | Module dependency graph | [dependency-map.md](dependency-map.md) |

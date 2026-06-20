@@ -8,7 +8,7 @@
 sequenceDiagram
   participant Client
   participant Router
-  participant TenantMiddleware as ResolveTenantMiddleware
+  participant TenantMiddleware as TenancyMiddleware
   participant AuthMiddleware as AuthMiddleware
   participant PermMiddleware as PermissionMiddleware
   participant Controller
@@ -23,8 +23,8 @@ sequenceDiagram
   Router->>TenantMiddleware: Match route
 
   TenantMiddleware->>TenantMiddleware: Resolve tenant from subdomain/header/auth
-  TenantMiddleware->>TenantMiddleware: app('current_tenant') = Tenant
-  TenantMiddleware->>TenantMiddleware: TenantScope::setCurrentTenantId(id)
+  TenantMiddleware->>TenantMiddleware: tenancy()->initialize($tenant)
+  TenantMiddleware->>TenantMiddleware: BelongsToTenant trait active
   TenantMiddleware->>AuthMiddleware: Forward
 
   AuthMiddleware->>AuthMiddleware: Validate Sanctum token
@@ -43,7 +43,7 @@ sequenceDiagram
   Service->>Service: Business logic + DB::transaction()
   Service->>Repository: query / persist
   Repository->>Model: Eloquent operation
-  Model->>Model: TenantScope appends WHERE tenant_id = ?
+  Model->>Model: BelongsToTenant trait appends WHERE tenant_id = ?
   Model->>DB: Execute query
   DB-->>Model: Result
   Model-->>Repository: Eloquent model(s)

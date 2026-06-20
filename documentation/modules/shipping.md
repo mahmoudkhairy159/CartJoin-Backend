@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Shipping`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`, public (carrier webhooks)
-**Route files**: `admin-api.php`, `tenant-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`, public (carrier webhooks)
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
 **Priority**: P1 — needed for shipping estimation at cart time and checkout
 
 ## Responsibility

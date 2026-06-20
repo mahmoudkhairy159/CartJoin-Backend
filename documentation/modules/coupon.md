@@ -54,7 +54,7 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 
 ## Eligibility Checks (all must pass)
 
-1. `coupons.tenant_id = currentTenantId()`
+1. `coupons.tenant_id = tenant('id')`
 2. `is_active = true`
 3. `starts_at <= NOW() <= ends_at`
 4. `used_count < usage_limit_global` (if set)

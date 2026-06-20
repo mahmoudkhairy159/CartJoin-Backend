@@ -185,7 +185,7 @@ For `auth:vendor` routes, tenant context is derived from:
 `ResolveVendorTenantMiddleware` validates the combination on every request:
 ```php
 $vendorAdmin = auth('vendor')->user();
-$tenantId    = request()->header('X-Tenant-ID') ?? $vendorAdmin->currentTenantId();
+$tenantId    = request()->header('X-Tenant-ID') ?? tenant('id');
 
 $approved = TenantVendor::where('vendor_id', $vendorAdmin->vendor_id)
     ->where('tenant_id', $tenantId)
@@ -194,7 +194,7 @@ $approved = TenantVendor::where('vendor_id', $vendorAdmin->vendor_id)
 
 if (!$approved) abort(403, 'Vendor not approved for this tenant');
 
-app()->instance('current_tenant', Tenant::find($tenantId));
+tenancy()->initialize(Tenant::find($tenantId));
 ```
 
 ---
@@ -207,7 +207,7 @@ A vendor admin query is automatically scoped:
 ```php
 // VendorScope applied to vendor-owned models
 ->where('vendor_id', auth('vendor')->user()->vendor_id)
-->where('tenant_id', currentTenantId())
+->where('tenant_id', tenant('id'))
 ```
 
 A vendor admin:

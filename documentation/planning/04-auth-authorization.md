@@ -132,7 +132,7 @@ vendor.documents.manage
 
 ### Customer — Ownership-Based Authorization
 - No RBAC — ownership IS the authorization
-- Policies check `model.user_id === auth()->id()` AND `model.tenant_id === currentTenantId()`
+- Policies check `model.user_id === auth()->id()` AND `model.tenant_id === tenant('id')`
 
 ---
 
@@ -145,7 +145,7 @@ api → auth:admin → permission:key
 
 ### Tenant Admin Routes (`tenant-api.php`)
 ```
-api → ResolveTenantMiddleware → auth:tenant-admin → TenantPermissionMiddleware:key
+api → InitializeTenancyByDomainOrSubdomain/InitializeTenancyByRequestData → auth:tenant-admin → TenantPermissionMiddleware:key
 ```
 
 ### Vendor Admin Routes (`vendor-api.php`) *(new)*
@@ -157,16 +157,16 @@ api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddle
 1. Get `vendor_admin` from `auth('vendor')->user()`
 2. Resolve tenant from `X-Tenant-ID` header
 3. Verify `tenant_vendors WHERE vendor_id = ? AND tenant_id = ? AND status = approved`
-4. Set `app('current_tenant')` and `TenantScope` active
+4. Call `tenancy()->initialize($tenant)` and activate `BelongsToTenant` trait
 
 ### Customer Routes (`api.php`)
 ```
-api → ResolveTenantMiddleware → auth:api → policy check
+api → tenancy initialization middleware → auth:api → policy check
 ```
 
 ### Public Routes (`public-api.php`)
 ```
-api → ResolveTenantMiddleware → throttle
+api → tenancy initialization middleware → throttle
 ```
 
 ---

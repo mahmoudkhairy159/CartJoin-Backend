@@ -110,12 +110,8 @@ Modules/{ModuleName}/
       RouteServiceProvider.php
     Repositories/
       {Model}Repository.php
-    Scopes/
-      TenantScope.php          ← per module if needed
     Services/
       {Feature}Service.php
-    Traits/
-      HasTenantScope.php       ← per module if needed
   config/
     acl.php
     config.php

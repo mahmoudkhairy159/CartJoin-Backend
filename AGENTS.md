@@ -1,0 +1,88 @@
+# AGENTS.md
+
+This file orients any AI coding agent working in this repository. It is the
+single entry point — read it first.
+
+## What this project is
+
+A **multitenant e-commerce marketplace platform** built as a Laravel 12 modular
+monolith (`nwidart/laravel-modules`) on a single shared database. Multiple
+businesses (tenants) operate isolated storefronts; vendors are global
+organizations approved onto one or more tenants.
+
+## How we work: Spec-Driven Development (spec-kit)
+
+This repo uses [GitHub Spec Kit](https://github.com/github/spec-kit). Do NOT
+write feature code directly — follow the spec workflow.
+
+**Workflow per feature:**
+
+```
+/speckit.constitution  →  /speckit.specify  →  /speckit.plan  →  /speckit.tasks  →  /speckit.implement  →  /speckit.converge
+```
+
+1. **Specs** live in `specs/NNN-<slug>/spec.md` (16 exist, mapping to the roadmap).
+2. The **active feature** is tracked in `.specify/feature.json`.
+3. Slash commands live in `.claude/commands/speckit.*.md` (Claude) and
+   `.opencode/command/speckit.*.md` (opencode).
+
+### Memory layer (READ THESE BEFORE PLANNING)
+
+Every `/speckit.*` command reads `.specify/memory/`. You must too:
+
+- [`constitution.md`](.specify/memory/constitution.md) — the 7 non-negotiable
+  principles. Plans violating Principles I, II, or IV are INVALID.
+- [`tech-stack.md`](.specify/memory/tech-stack.md) — Laravel 12, JWT guards,
+  prettus repositories, eloquentfilter, etc.
+- [`project.md`](.specify/memory/project.md) — directory layout, module
+  conventions, known gaps.
+- [`product.md`](.specify/memory/product.md) — actors, core invariants, roadmap.
+
+## Critical constraints (do not violate)
+
+- **Tenant isolation is absolute.** `tenant_id` comes from resolved context,
+  never the request body. Wrong-tenant requests return **404, not 403**.
+  Uniques (slug, SKU, coupon) are per-tenant, not global.
+- **There is NO global tenant scope yet.** Scoping is manual today. Feature 001
+  exists to install `stancl/tenancy` + `BelongsToTenant`. Until then, every
+  tenant query must be explicitly `where('tenant_id', ...)`.
+- **Follow existing module conventions.** New code goes in `Modules/<Name>/`
+  with `Controller → ServiceInterface → Service → Repository → Model` layering.
+  Use `ApiResponseTrait`, Form Requests, API Resources, eloquentfilter.
+- **No `app/` business logic.** Shared traits and framework helpers only.
+- **Three JWT guards:** `admin-api`, `tenant-api`, `user-api`. RBAC is custom
+  (config-driven `acl.php` / `tenant_acl.php`), NOT spatie.
+
+## Useful commands
+
+```bash
+composer install
+php artisan key:generate
+php artisan migrate --graceful
+php artisan db:seed
+php artisan test              # PHPUnit (NOT Pest)
+./vendor/bin/pint             # code style
+composer dev                  # server + queue + logs + vite (local)
+
+# spec-kit
+bash .specify/scripts/bash/setup-plan.sh --json   # see active feature paths
+specify version                                    # CLI + template version
+specify check                                      # tool availability
+```
+
+## Key reference docs
+
+- `documentation/ecommerce-roadmap.md` — the 14-phase build order.
+- `documentation/architecture.md` — system architecture.
+- `documentation/feature-development-guide.md` — how to build a module.
+- `documentation/business-requirements/*.md` — per-actor needs.
+- `documentation/diagrams/` — architecture, ERD, module deps, request/tenant flow.
+
+## Active feature
+
+Currently: `specs/001-platform-multitenancy` (Phase 0 foundation).
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan
+<!-- SPECKIT END -->

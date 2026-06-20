@@ -71,9 +71,19 @@ GET|PUT          /api/tenant/settings
 
 ## Tenant Scope Enforcement
 
-`TenantScope` global scope class lives in the Tenant module and is applied to
-all tenant-owned models via their `booted()` method. The `ResolveTenantMiddleware`
-sets the active tenant context at request start.
+Tenant scoping is provided by the **`stancl/tenancy`** package (single-database mode).
+
+- The `Tenant` model extends `Stancl\Tenancy\Database\Models\Tenant` and uses
+  the `HasDomains` trait for subdomain/custom-domain resolution.
+- All primary models (Product, Order, Cart, etc.) use the `BelongsToTenant` trait
+  which auto-applies `WHERE tenant_id = tenant('id')` on every query.
+- Secondary models (OrderItem, CartItem, etc.) use `BelongsToPrimaryModel`.
+- Tenant initialization is handled by package middleware:
+  - `InitializeTenancyByDomainOrSubdomain` — for browser/storefront access
+  - `InitializeTenancyByRequestData` (header `X-Tenant-ID`) — for API clients
+- The active tenant is accessible anywhere via `tenant()` and `tenant('id')`.
+- Platform-admin cross-tenant queries use `withoutTenancy()`.
+- The `DatabaseTenancyBootstrapper` is **disabled** (no per-tenant database switching).
 
 ## Dependencies
 

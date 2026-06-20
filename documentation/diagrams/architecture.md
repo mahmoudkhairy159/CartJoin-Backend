@@ -24,7 +24,7 @@ flowchart TD
   end
 
   subgraph Middleware_Stack["Middleware Stack"]
-    TRes[ResolveTenantMiddleware]
+    TRes[TenancyMiddleware]
     Auth[Auth Guard\nadmin / tenant-admin / api]
     Perm[PermissionMiddleware]
     Rate[RateLimiter]
@@ -35,7 +35,7 @@ flowchart TD
     Req[FormRequest\nvalidation + authz]
     Svc[Service\nbusiness logic]
     Repo[Repository\nDB queries]
-    Mdl[Eloquent Model\n+ TenantScope]
+    Mdl[Eloquent Model\n+ BelongsToTenant]
     Res[JsonResource\nAPI output shaping]
   end
 
@@ -80,13 +80,13 @@ flowchart TD
 
 ```
 HTTP Request
-  → ResolveTenantMiddleware (sets app('current_tenant'))
+  → Tenancy initialization middleware (calls tenancy()->initialize($tenant))
   → Auth guard (validates token, loads actor)
   → Permission middleware (checks ACL key)
   → Controller (delegates to service)
   → FormRequest (validates input)
   → Service (business logic + transaction)
-  → Repository (Eloquent queries, filtered by TenantScope)
+  → Repository (Eloquent queries, filtered by BelongsToTenant trait)
   → Model → Database
   → JsonResource (shapes output)
   → ApiResponseTrait envelope
@@ -98,8 +98,8 @@ HTTP Request
 ```mermaid
 flowchart LR
   Request --> ResolveTenant[Resolve Tenant\nfrom domain/header/auth]
-  ResolveTenant --> SetContext[app current_tenant = Tenant]
-  SetContext --> TenantScope[TenantScope::setCurrentTenantId]
-  TenantScope --> Query[All tenant-model queries\nauto-add WHERE tenant_id = ?]
+  ResolveTenant --> SetContext[tenancy initialize Tenant]
+  SetContext --> BelongsToTenant[BelongsToTenant trait active]
+  BelongsToTenant --> Query[All tenant-model queries\nauto-add WHERE tenant_id = ?]
   Query --> DB[(Shared DB)]
 ```

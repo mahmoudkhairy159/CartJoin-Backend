@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Product`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
 **Priority**: P1 — core catalog module; depends on Category and Brand
 
 ## Responsibility
@@ -70,7 +70,7 @@ A product is storefront-visible only when ALL of the following are true:
 - `products.status = active`
 - `products.published_at IS NOT NULL AND published_at <= NOW()`
 - At least one `product_variants.is_active = true` with `price > 0`
-- `tenant_id` matches current tenant (TenantScope)
+- `tenant_id` matches current tenant (enforced by `BelongsToTenant` trait)
 
 ## ACL Permission Keys (`config/acl.php`)
 

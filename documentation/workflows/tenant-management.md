@@ -85,12 +85,11 @@ calculation when no specific location is specified.
 
 ```mermaid
 flowchart LR
-  Request --> ResolveTenantMiddleware
-  ResolveTenantMiddleware --> |sets app current_tenant| TenantScope
-  TenantScope --> |WHERE tenant_id = ?| AllTenantModels
+  Request --> TenancyMiddleware
+  TenancyMiddleware --> |calls tenancy initialize| BelongsToTenant
+  BelongsToTenant --> |WHERE tenant_id = ?| AllTenantModels
   AllTenantModels --> DB[(Shared Database)]
 ```
 
-Every tenant-owned model registers `TenantScope` as a global Eloquent scope.
-Platform admin routes use `withoutGlobalScope(TenantScope::class)` to access
-cross-tenant data.
+Every tenant-owned model applies the `BelongsToTenant` trait for automatic query scoping.
+Platform admin routes use `withoutTenancy()` to access cross-tenant data.

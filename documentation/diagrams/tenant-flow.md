@@ -73,21 +73,21 @@ flowchart TD
 
   S1 & S2 & S3 & S4 --> Validate{Tenant\nstatus = active?}
   Validate -->|no| Suspended[503 — tenant suspended]
-  Validate -->|yes| SetContext[app current_tenant = Tenant\nTenantScope active]
+  Validate -->|yes| SetContext[tenancy initialize Tenant\nBelongsToTenant active]
 ```
 
 ## Tenant Isolation Enforcement
 
 ```mermaid
 flowchart LR
-  TenantA_Request --> TenantScope_A[TenantScope\ntenant_id = A]
-  TenantB_Request --> TenantScope_B[TenantScope\ntenant_id = B]
-  TenantScope_A --> DB[(Shared DB)]
-  TenantScope_B --> DB
+  TenantA_Request --> BelongsToTenant_A[BelongsToTenant\ntenant_id = A]
+  TenantB_Request --> BelongsToTenant_B[BelongsToTenant\ntenant_id = B]
+  BelongsToTenant_A --> DB[(Shared DB)]
+  BelongsToTenant_B --> DB
   DB --> DataA[Tenant A rows only]
   DB --> DataB[Tenant B rows only]
 ```
 
-Tenant A can never see Tenant B's data because `TenantScope` automatically
+Tenant A can never see Tenant B's data because the `BelongsToTenant` trait automatically
 appends `WHERE tenant_id = A` to every query on tenant-owned models.
-Platform admins bypass TenantScope explicitly via `withoutGlobalScope(TenantScope::class)`.
+Platform admins bypass tenant scope explicitly via `withoutTenancy()`.

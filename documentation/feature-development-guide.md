@@ -23,7 +23,7 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 
 ### 3. Model
 - Define `$fillable`, `$casts`, `$table`, relationships
-- Apply `TenantScope` global scope via `booted()`
+- Apply `BelongsToTenant` trait
 - Add `Filterable` (EloquentFilter), `Translatable` (if multilingual),
   `HasFactory`, `SoftDeletes` as appropriate
 - Register observer in `ServiceProvider::boot()`
@@ -73,11 +73,11 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 - Use `Route::apiResource()` for standard CRUD
 
 ### 11. Tenant Isolation Verification Checklist
-- [ ] `tenant_id` derived from `app('current_tenant')`, never from request body
-- [ ] All `exists:` rules include `->where('tenant_id', currentTenantId())`
+- [ ] `tenant_id` derived from `tenant()`, never from request body
+- [ ] All `exists:` rules include `->where('tenant_id', tenant('id'))`
 - [ ] All `unique:` rules include tenant-scoped WHERE clause
-- [ ] Service creates records with `tenant_id = currentTenantId()`
-- [ ] No raw Eloquent query bypasses TenantScope
+- [ ] Service creates records with `tenant_id = tenant('id')`
+- [ ] No raw Eloquent query bypasses the tenant scope
 - [ ] 404 returned (not 403) when accessing another tenant's resource
 
 ### 12. Tests
@@ -114,12 +114,12 @@ Write feature tests for every new endpoint:
 
 ### Tenant-Scoped Unique Rule
 ```php
-Rule::unique('products', 'slug')->where(fn ($q) => $q->where('tenant_id', currentTenantId()))
+Rule::unique('products', 'slug')->where(fn ($q) => $q->where('tenant_id', tenant('id')))
 ```
 
 ### Tenant-Scoped Exists Rule
 ```php
-Rule::exists('categories', 'id')->where('tenant_id', currentTenantId())
+Rule::exists('categories', 'id')->where('tenant_id', tenant('id'))
 ```
 
 ### Atomic Counter Increment (no race condition)

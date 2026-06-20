@@ -22,7 +22,7 @@ api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddle
 `ResolveVendorTenantMiddleware` validates on every request:
 1. `vendor_admins.status = active`
 2. `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = X-Tenant-ID AND status = approved`
-3. Sets `app('current_tenant')` and activates `TenantScope`
+3. Calls `tenancy()->initialize($tenant)` and activates `BelongsToTenant` trait
 
 ---
 
@@ -240,7 +240,7 @@ class StoreProductRequest extends FormRequest
             'status'                      => 'required|in:draft,active,inactive',
             'sku'                         => ['nullable', 'string',
                                               Rule::unique('products')->where(
-                                                  fn ($q) => $q->where('tenant_id', currentTenantId())
+                                                  fn ($q) => $q->where('tenant_id', tenant('id'))
                                               )],
             'price'                       => 'required_if:type,simple|numeric|min:0',
         ];
@@ -367,7 +367,7 @@ class OrderPolicy
     public function view(User $user, Order $order): bool
     {
         return $order->user_id === $user->id
-            && $order->tenant_id === currentTenantId();
+            && $order->tenant_id === tenant('id');
     }
 
     public function cancel(User $user, Order $order): bool
@@ -409,9 +409,9 @@ Log all 5xx errors to the log channel. Never expose stack traces in production.
    with a `where` clause adding `tenant_id`.
 2. Validate that referenced IDs belong to the current tenant:
    ```php
-   Rule::exists('categories', 'id')->where('tenant_id', currentTenantId())
+   Rule::exists('categories', 'id')->where('tenant_id', tenant('id'))
    ```
 3. Never trust `tenant_id` from request body. Always derive from middleware
-   context (`currentTenantId()` helper or `app('current_tenant')->id`).
+   context (`tenant('id')` from the `stancl/tenancy` package).
 4. Validate enum values using `in:` rule or Laravel `Enum` rule.
 5. For nested arrays (variants, translations), use `array` + `*` dot notation.

@@ -52,7 +52,7 @@ A product appears on the storefront only when **all** of the following are true:
 | `products.published_at <= NOW()` | DB query filter |
 | At least one `product_variants.is_active = true` | Eager loaded check |
 | Variant has `price > 0` | Eager loaded check |
-| `tenant_id` matches current tenant | TenantScope global scope |
+| `tenant_id` matches current tenant | `BelongsToTenant` trait global scope |
 
 ## Category Tree
 

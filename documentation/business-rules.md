@@ -5,7 +5,7 @@
 ## Platform Rules
 
 - Platform admins require roles and permissions for every protected platform action.
-- Platform admins can access cross-tenant data — all platform-level queries bypass `TenantScope`.
+- Platform admins can access cross-tenant data — all platform-level queries use `withoutTenancy()`.
 - Tenant admins require tenant-scoped permissions for every protected tenant action.
 - User (customer) accounts belong to one tenant; they can never access another tenant's data.
 - Support tickets use a polymorphic creator model and can be reviewed by platform admins.

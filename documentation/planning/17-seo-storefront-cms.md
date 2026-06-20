@@ -88,7 +88,7 @@ Sitemap: https://{domain}/sitemap.xml
 
 `HandleSeoRedirectsMiddleware` runs on every public request:
 ```php
-$redirect = SeoRedirect::where('tenant_id', currentTenantId())
+$redirect = SeoRedirect::where('tenant_id', tenant('id'))
     ->where('from_path', $request->path())
     ->where('is_active', true)
     ->first();

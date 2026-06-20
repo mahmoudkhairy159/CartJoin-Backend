@@ -46,7 +46,7 @@ sequenceDiagram
   participant TenantAdmin
 
   Client->>ResolveTenant: POST /api/tenant/auth/login (+ X-Tenant-ID header or subdomain)
-  ResolveTenant->>ResolveTenant: Resolve tenant → set app('current_tenant')
+  ResolveTenant->>ResolveTenant: Resolve tenant → tenancy()->initialize($tenant)
   ResolveTenant->>AuthController: Forward request
   AuthController->>AuthService: login(credentials, tenant_id)
   AuthService->>TenantAdmin: findByEmail(email) WHERE tenant_id = ?
@@ -117,7 +117,7 @@ TenantVendor::query()
     ->where('status', 'approved')
     ->firstOrFail();  // 403 if not found
 
-app()->instance('current_tenant', Tenant::findOrFail($tenantId));
+tenancy()->initialize(Tenant::findOrFail($tenantId));
 ```
 
 ## Customer Login & Registration
@@ -141,7 +141,7 @@ sequenceDiagram
   AuthController-->>Client: 200 { data: { user, token } }
 ```
 
-Registration creates a `User` record with `tenant_id = currentTenantId()`.
+Registration creates a `User` record with `tenant_id = tenant('id')`.
 
 ## OTP & Password Reset
 

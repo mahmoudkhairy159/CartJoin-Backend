@@ -88,7 +88,7 @@ tenant-vendor relationship.
 | Decision | Choice | Reason |
 |---|---|---|
 | Multitenancy model | Single DB + `tenant_id` | Lower infra cost, simpler migrations |
-| Tenant isolation enforcement | Global `TenantScope` Eloquent scope | Automatic filtering, no manual WHERE |
+| Tenant isolation enforcement | `BelongsToTenant` trait (via `stancl/tenancy`) | Automatic filtering, no manual WHERE |
 | Order totals | Server-side only, immutable after placement | Prevents manipulation |
 | Inventory reservation | Atomic DB UPDATE, no application locks | Race condition safe |
 | Payment state | Webhook-driven only, not redirect callbacks | Webhooks are reliable, callbacks are spoofable |

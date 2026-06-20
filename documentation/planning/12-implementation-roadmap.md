@@ -20,6 +20,22 @@ establish module conventions for commerce.
 - [ ] Audit all modules for transport/driver/HR/vehicle artifacts
 - [ ] Delete any transport-domain controllers, models, migrations, routes
 - [ ] Drop the `can_control_any_contract` migration (verify column removal first)
+- [ ] Install `stancl/tenancy` v3: `composer require stancl/tenancy`
+- [ ] Publish tenancy config: `php artisan vendor:publish --tag=tenancy`
+- [ ] Configure `config/tenancy.php`:
+      - Set `tenant_model` → `Modules\Tenant\App\Models\Tenant`
+      - Remove `DatabaseTenancyBootstrapper` from `bootstrappers` (single-db mode)
+      - Disable `CreateDatabase`, `MigrateDatabase`, `SeedDatabase` listeners
+      - Set `id_generator` → `null` (use auto-increment IDs)
+      - Set `central_domains` to the platform's own domain(s)
+- [ ] Extend `Tenant` model with `Stancl\Tenancy\Database\Models\Tenant` + `HasDomains` trait
+- [ ] Add `InitializeTenancyByDomainOrSubdomain` middleware to subdomain/domain routes
+- [ ] Add `InitializeTenancyByRequestData` (header `X-Tenant-ID`) to API routes
+- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor` routes
+- [ ] Apply `BelongsToTenant` trait to all existing primary tenant-owned models
+- [ ] Apply `BelongsToPrimaryModel` to all secondary models (access via parent only)
+- [ ] Replace any `currentTenantId()` calls with `tenant('id')` package helper
+- [ ] Replace any `Model::withoutGlobalScope(TenantScope::class)` with `withoutTenancy()`
 - [ ] Run `php artisan migrate:fresh --seed` on a clean database to confirm
       all existing migrations pass
 - [ ] Verify all active module routes load (`php artisan route:list`)
@@ -27,8 +43,6 @@ establish module conventions for commerce.
       tenant resolution middleware
 - [ ] Add `tenant_settings` table and `TenantSetting` model (extend Tenant module)
 - [ ] Add `user_addresses` table and CRUD (extend User module)
-- [ ] Establish the shared `TenantScope` global scope class in Core module
-- [ ] Add `currentTenantId()` helper function
 - [ ] Define the `PaymentGatewayInterface` and `CarrierInterface` contracts
       in Core (no implementations yet)
 - [ ] Document the ACL key naming convention for all future modules
