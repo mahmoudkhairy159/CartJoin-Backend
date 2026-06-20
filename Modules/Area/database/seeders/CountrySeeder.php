@@ -30,7 +30,6 @@ class CountrySeeder extends Seeder
                         'phone_code' => $country['phone_code'],
                         'longitude' => $country['longitude'],
                         'latitude' => $country['latitude'],
-                        'geometry' => $country['geometry'],
                         'ar' => [
                             'name' => $country['translations']['ar'] ?? $country['name']
                         ],

@@ -22,7 +22,6 @@ return new class extends Migration
             $table->foreignId('created_by')->nullable();
             $table->tinyInteger('status')->default(1);
             $table->timestamps();
-            $table->softDeletes();
             $table->index('country_id');
             $table->index('status');
         });
@@ -38,7 +37,6 @@ return new class extends Migration
             $table->dropForeign(['updated_by']);
             $table->dropIndex(['country_id']);
             $table->dropIndex(['status']);
-            $table->dropSoftDeletes();
         });
         Schema::dropIfExists('states');
     }

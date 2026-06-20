@@ -40,7 +40,6 @@ class Country extends Model implements TranslatableContract
         'phone_code',
         'longitude',
         'latitude',
-        'geometry',
         'status',
         'created_by',
         'updated_by',
@@ -52,7 +51,6 @@ class Country extends Model implements TranslatableContract
      * @var array
      */
     protected $casts = [
-        'geometry' => 'array',
 
 
     ];

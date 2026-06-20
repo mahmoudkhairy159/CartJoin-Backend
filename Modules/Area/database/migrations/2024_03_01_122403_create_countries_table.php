@@ -21,12 +21,10 @@ return new class extends Migration
             $table->string('phone_code')->nullable();
             $table->decimal('longitude', 10, 7);
             $table->decimal('latitude', 10, 7);
-            $table->json('geometry')->nullable();
             $table->foreignId('updated_by')->nullable();
             $table->foreignId('created_by')->nullable();
             $table->tinyInteger('status')->default(1);
             $table->timestamps();
-            $table->softDeletes();
             $table->index('status');
         });
     }
@@ -40,7 +38,6 @@ return new class extends Migration
             $table->dropForeign(['created_by']);
             $table->dropForeign(['updated_by']);
             $table->dropIndex(['status']);
-            $table->dropSoftDeletes();
         });
         Schema::dropIfExists('countries');
     }
