@@ -11,7 +11,7 @@ The project uses **four dedicated Laravel guards** — one per actor type.
 | `admin` | `Admin` | `admins` | Sanctum |
 | `tenant-admin` | `TenantAdmin` | `tenant_admins` | Sanctum |
 | `vendor` | `VendorAdmin` | `vendor_admins` | Sanctum |
-| `api` (customer) | `User` | `users` | Sanctum |
+| `api` (User) | `User` | `users` | Sanctum |
 
 ```php
 // config/auth.php
@@ -27,7 +27,7 @@ Middleware aliases:
 - `auth:admin` — platform admin routes
 - `auth:tenant-admin` — tenant admin routes
 - `auth:vendor` — vendor admin routes
-- `auth:api` — customer routes
+- `auth:api` — User routes
 
 ---
 
@@ -58,7 +58,7 @@ Middleware aliases:
 - Switch tenant context: `POST /api/vendor/auth/switch-tenant { tenant_id }`
 - Password reset via email
 
-### Customer (User)
+### User (User)
 - Register and login via email + password (`/api/auth/login`)
 - Social login via OAuth providers (stored in `user_auth_providers`)
 - Phone OTP login (optional)
@@ -130,7 +130,7 @@ vendor.team.manage
 vendor.documents.manage
 ```
 
-### Customer — Ownership-Based Authorization
+### User — Ownership-Based Authorization
 - No RBAC — ownership IS the authorization
 - Policies check `model.user_id === auth()->id()` AND `model.tenant_id === tenant('id')`
 
@@ -159,7 +159,7 @@ api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddle
 3. Verify `tenant_vendors WHERE vendor_id = ? AND tenant_id = ? AND status = approved`
 4. Call `tenancy()->initialize($tenant)` and activate `BelongsToTenant` trait
 
-### Customer Routes (`api.php`)
+### User Routes (`api.php`)
 ```
 api → tenancy initialization middleware → auth:api → policy check
 ```
@@ -178,7 +178,7 @@ api → tenancy initialization middleware → throttle
 | Platform Admin | No tenant — cross-tenant by default |
 | Tenant Admin | `X-Tenant-ID` header / subdomain / domain (pre-auth) |
 | **Vendor Admin** | `X-Tenant-ID` header, validated against approved `tenant_vendors` (post-auth) |
-| Customer | `X-Tenant-ID` header / subdomain / domain (pre-auth) |
+| User | `X-Tenant-ID` header / subdomain / domain (pre-auth) |
 | Public | Subdomain / domain / `X-Tenant-ID` header |
 
 ---
@@ -256,7 +256,7 @@ return [
    the `tenant_vendors` relationship allows
 6. **Cross-vendor isolation**: Vendor A's products/orders are never visible to Vendor B's
    admin even on the same tenant
-7. **Soft-deletes**: `vendor_admins.deleted_at IS NULL` enforced in auth lookups
+7. **Active-status enforcement**: only `vendor_admins.status = active` rows match in auth lookups (no soft deletes are used)
 8. **Email enumeration**: Login errors never reveal whether email exists
 9. **Payout credential encryption**: `vendor_payout_accounts.external_account_reference`
    stored encrypted at rest

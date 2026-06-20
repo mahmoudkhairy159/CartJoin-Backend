@@ -1,4 +1,4 @@
-# Operations Admin Business Requirement Specification
+﻿# Operations Admin Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: platform operations may operate across tenants; tenant 
 
 Relationship to vendors: monitors vendor fulfillment, product moderation queues, SLA breaches, and operational disputes.
 
-Relationship to customers: can view customer/order context necessary for fulfillment and support escalation.
+Relationship to Users: can view User/order context necessary for fulfillment and support escalation.
 
 Authentication guard: `auth:admin` for platform operations or `auth:tenant-admin` for tenant operations.
 
@@ -44,7 +44,7 @@ Marketplace Operations, Order, Inventory, Shipment, Shipping Provider, Branch, V
 1. Operations Admin receives delayed order or shipment alert.
 2. Admin reviews tenant, branch, vendor, inventory, payment, and shipment status.
 3. Admin assigns action to warehouse, vendor, shipping provider, or support.
-4. Customer and internal teams receive status updates.
+4. User and internal teams receive status updates.
 5. SLA outcome is recorded.
 
 Expected outcome: delayed order is resolved or escalated with traceability.
@@ -59,7 +59,7 @@ Expected outcome: vendor accountability is enforced within tenant relationship.
 
 ### Operational Incident
 1. Alert is raised for failed jobs, webhook outage, import failure, search lag, or provider issue.
-2. Operations Admin assesses impact by tenant, vendor, module, and customer scope.
+2. Operations Admin assesses impact by tenant, vendor, module, and User scope.
 3. Admin coordinates fix, retry, communication, or maintenance mode.
 4. Incident report is created after resolution.
 
@@ -94,7 +94,7 @@ Quick actions:
 - Vendor operational views require vendor-tenant relationship validation.
 - Job retries must be idempotent and audited.
 - Operations Admin cannot change immutable order totals.
-- Customer communication must use approved templates where required.
+- User communication must use approved templates where required.
 
 ## 8. Permissions Matrix
 

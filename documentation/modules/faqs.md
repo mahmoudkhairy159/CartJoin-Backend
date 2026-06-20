@@ -11,7 +11,7 @@
 
 Manages tenant-scoped help content: FAQ categories and individual FAQ items
 with multilingual translations, publishing controls, and display ordering.
-FAQs are surfaced on the storefront to help customers without requiring
+FAQs are surfaced on the storefront to help Users without requiring
 support contact.
 
 ## Models

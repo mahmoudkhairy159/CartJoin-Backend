@@ -1,4 +1,4 @@
-# Auth Module
+﻿# Auth Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -18,12 +18,12 @@ Defines the authentication model for every actor in the marketplace. The current
 | Platform Admin | `auth:admin` | `admins` | None by default; explicit tenant selected for moderation |
 | Tenant Admin | `auth:tenant-admin` | `tenant_admins` | Derived from authenticated tenant admin |
 | Vendor Admin | `auth:vendor` | `vendor_admins` | Required `tenant_id`, validated through `tenant_vendors` |
-| Customer | `auth:api` | `users` | Resolved from storefront domain/header and customer session |
+| User | `auth:api` | `users` | Resolved from storefront domain/header and User session |
 | Public Visitor | none | none | Resolved storefront tenant only |
 
 ## Business Rules
 
-- Vendor admins never authenticate through customer or tenant-admin guards.
+- Vendor admins never authenticate through User or tenant-admin guards.
 - Vendor login requires tenant workspace selection and approval validation before token issuance.
 - Tokens must carry enough metadata to bind vendor sessions to a tenant workspace.
 - Auth endpoints are rate-limited per IP, credential identifier, tenant, and guard.

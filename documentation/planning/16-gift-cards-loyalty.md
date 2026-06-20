@@ -17,7 +17,7 @@
 | **Gift Card** | A purchasable code with a fixed monetary value, redeemable at checkout |
 | **Store Credit** | Credit issued by tenant (refund alternative, manual grant, loyalty reward) |
 
-Both are treated as a balance on the customer's account within a tenant.
+Both are treated as a balance on the User's account within a tenant.
 Store credit is a sub-type of gift card issued at $0 purchase price.
 
 ### Data Model
@@ -38,7 +38,7 @@ gift_cards
   expires_at (nullable timestamp)
   order_id (nullable — the order that purchased this card)
   created_by_id, created_by_type
-  created_at, updated_at, deleted_at
+  created_at, updated_at
   UNIQUE(tenant_id, code)
   INDEX(tenant_id, status)
 
@@ -65,7 +65,7 @@ apply brute-force protection: 5 failed redemption attempts → block for 1 hour.
 ### Purchasing a Gift Card
 
 ```
-Customer adds "Gift Card - EGP 500" product to cart
+User adds "Gift Card - EGP 500" product to cart
   → Product type = gift_card (special type in Product module)
   → On order confirmed:
       OrderConfirmed listener → CreateGiftCardJob
@@ -89,7 +89,7 @@ Payment split: if order total > gift card balance, remaining is paid via gateway
 
 ```
 RefundService: issue_store_credit option
-  → Create gift_card (type = store_credit, recipient = refund customer)
+  → Create gift_card (type = store_credit, recipient = refund User)
   → Send "You have received EGP X store credit" notification
 ```
 
@@ -102,11 +102,11 @@ POST /api/tenant/gift-cards/store-credit
 ### API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET   /api/gift-cards/balance?code=GC-xxx
 POST  /api/cart/gift-cards       { code }
 DELETE /api/cart/gift-cards/{code}
-GET   /api/store-credit           (customer's own store credit balance)
+GET   /api/store-credit           (User's own store credit balance)
 
 // Tenant admin surface
 GET|POST         /api/tenant/gift-cards
@@ -136,7 +136,7 @@ gift_cards.show / create / cancel / grant_credit / export
 
 ```
 loyalty_programs
-  id, tenant_id, name, is_active (bool)
+  id, tenant_id, name, is_active (unsignedTinyInteger, default 1)
   points_per_currency_unit (decimal)  -- e.g. 1.0 = 1 point per EGP 1
   currency_per_point_redemption (decimal) -- e.g. 0.10 = 1 point = EGP 0.10
   min_redemption_points (int)         -- minimum to redeem
@@ -218,13 +218,13 @@ WHERE expires_at <= NOW() AND type = 'earn'
   AND NOT EXISTS (related expiry debit)
 → Create negative 'expire' transaction
 → Update loyalty_accounts.points_balance
-→ Notify customer
+→ Notify User
 ```
 
 ### API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET   /api/loyalty/account          { balance, tier, lifetime_points }
 GET   /api/loyalty/transactions     paginated history
 POST  /api/cart/loyalty-points      { points_to_redeem }
@@ -256,8 +256,8 @@ loyalty.export
 
 | Event | Trigger | Action |
 |---|---|---|
-| `PointsEarned` | Order confirmed | Notify customer of points earned |
+| `PointsEarned` | Order confirmed | Notify User of points earned |
 | `PointsRedeemed` | Order placed with points | Notify balance deducted |
-| `PointsExpiring` | 7 days before expiry | Warn customer via email/push |
+| `PointsExpiring` | 7 days before expiry | Warn User via email/push |
 | `PointsExpired` | Expiry job runs | Notify expired points |
-| `LoyaltyTierUpgraded` | Tier threshold crossed | Congratulate customer, notify benefits |
+| `LoyaltyTierUpgraded` | Tier threshold crossed | Congratulate User, notify benefits |

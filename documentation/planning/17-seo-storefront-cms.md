@@ -31,7 +31,7 @@ seo_redirects
   from_path (varchar)         -- e.g. /old-product
   to_path (varchar)           -- e.g. /new-product or full URL
   type (301|302)
-  is_active (bool)
+  is_active (unsignedTinyInteger, default 1)
   hit_count (int, default 0)
   created_at, updated_at
   UNIQUE(tenant_id, from_path)
@@ -43,10 +43,10 @@ seo_settings (extend tenant_settings or dedicated model)
   google_analytics_id (varchar, nullable)
   google_tag_manager_id (varchar, nullable)
   facebook_pixel_id (varchar, nullable)
-  noindex_out_of_stock_products (bool, default false)
-  sitemap_include_products (bool, default true)
-  sitemap_include_categories (bool, default true)
-  sitemap_include_pages (bool, default true)
+  noindex_out_of_stock_products (unsignedTinyInteger, default 0)
+  sitemap_include_products (unsignedTinyInteger, default 1)
+  sitemap_include_categories (unsignedTinyInteger, default 1)
+  sitemap_include_pages (unsignedTinyInteger, default 1)
   sitemap_change_frequency (daily|weekly|monthly)
   sitemap_last_generated_at
 
@@ -57,7 +57,7 @@ seo_meta_overrides (per-URL manual override beyond model defaults)
   keywords (varchar, nullable)
   og_image (varchar, nullable)
   canonical_url (varchar, nullable)
-  noindex (bool, default false)
+  noindex (unsignedTinyInteger, default 0)
   created_at, updated_at
 ```
 
@@ -155,9 +155,9 @@ storefront_pages
   id, tenant_id,
   slug (varchar, unique per tenant)
   template (blank|about|contact|terms|policy)
-  sort_order, is_published (bool)
+  sort_order, is_published (unsignedTinyInteger, default 0)
   created_by_id, created_by_type
-  created_at, updated_at, deleted_at
+  created_at, updated_at
   UNIQUE(tenant_id, slug)
   INDEX(tenant_id, is_published)
 
@@ -175,17 +175,17 @@ storefront_menus
 storefront_menu_items
   id, menu_id, parent_id (nullable, self-ref)
   label (varchar), url (varchar), target (_self|_blank)
-  sort_order, is_active (bool)
+  sort_order, is_active (unsignedTinyInteger, default 1)
 
 storefront_settings
   tenant_id,
-  announcement_bar_enabled (bool)
+  announcement_bar_enabled (unsignedTinyInteger, default 0)
   announcement_bar_text (varchar, nullable)
   announcement_bar_url (varchar, nullable)
   announcement_bar_bg_color, announcement_bar_text_color
-  maintenance_mode (bool, default false)
+  maintenance_mode (unsignedTinyInteger, default 0)
   maintenance_message (text, nullable)
-  cookie_consent_enabled (bool)
+  cookie_consent_enabled (unsignedTinyInteger, default 0)
   cookie_consent_text (text, nullable)
   footer_copyright_text (varchar)
   social_links (json)               -- { instagram: url, facebook: url, ... }

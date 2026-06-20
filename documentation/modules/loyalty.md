@@ -9,9 +9,9 @@
 
 ## Responsibility
 
-Manages customer loyalty programs: points earning on purchases, redemption
+Manages User loyalty programs: points earning on purchases, redemption
 at checkout, optional tier upgrades (Silver/Gold/Platinum), points expiry,
-and special earning events (referral, birthday, review). Increases customer
+and special earning events (referral, birthday, review). Increases User
 lifetime value and repeat purchase rates.
 
 ## Models
@@ -42,9 +42,9 @@ lifetime value and repeat purchase rates.
 | Event | Points Awarded | Notes |
 |---|---|---|
 | `OrderConfirmed` | `FLOOR(grand_total × points_per_currency_unit)` | Main earning mechanism |
-| First order | Bonus points (configurable) | One-time new customer bonus |
+| First order | Bonus points (configurable) | One-time new User bonus |
 | Review published | Configurable bonus | Encourages reviews |
-| Referral signup | Configurable bonus | Both referrer and new customer |
+| Referral signup | Configurable bonus | Both referrer and new User |
 | Birthday | Configurable bonus | Auto-awarded on `users.date_of_birth` |
 | Manual grant | Admin-defined | Tenant admin gesture |
 
@@ -80,7 +80,7 @@ loyalty.export
 ## API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET   /api/loyalty/account
 GET   /api/loyalty/transactions
 POST  /api/cart/loyalty-points   { points_to_redeem }
@@ -110,10 +110,10 @@ GET          /api/admin/loyalty/programs
 
 | Event | Action |
 |---|---|
-| `PointsEarned` | Notify customer of points earned |
-| `PointsExpiring` | Warn customer 7 days before expiry |
+| `PointsEarned` | Notify User of points earned |
+| `PointsExpiring` | Warn User 7 days before expiry |
 | `PointsExpired` | Notify expired points |
-| `LoyaltyTierUpgraded` | Congratulate customer, send benefits summary |
+| `LoyaltyTierUpgraded` | Congratulate User, send benefits summary |
 
 ## Dependencies
 

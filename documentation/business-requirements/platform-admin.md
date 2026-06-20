@@ -1,4 +1,4 @@
-# Platform Admin Business Requirement Specification
+﻿# Platform Admin Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -9,7 +9,7 @@ The Platform Admin represents the organization operating the marketplace SaaS pl
 Business responsibilities:
 - Create, activate, suspend, and review tenants.
 - Manage platform admin accounts, roles, permissions, and security controls.
-- Moderate vendors, vendor admins, catalog violations, abusive customers, and policy breaches.
+- Moderate vendors, vendor admins, catalog violations, abusive Users, and policy breaches.
 - Review cross-tenant operational health, payment health, queue health, support escalations, and compliance signals.
 - Define global settings that tenants inherit unless overridden by tenant-specific configuration.
 
@@ -17,7 +17,7 @@ Relationship to tenants: global oversight across all tenants, with explicit perm
 
 Relationship to vendors: can approve, suspend, reactivate, investigate, or globally restrict vendors and vendor admins when marketplace policy requires intervention.
 
-Relationship to customers: can review customer accounts and activity for compliance, abuse, fraud, and support escalation, but does not act as a customer.
+Relationship to Users: can review User accounts and activity for compliance, abuse, fraud, and support escalation, but does not act as a User.
 
 Authentication guard: `auth:admin`.
 
@@ -28,7 +28,7 @@ Authentication guard: `auth:admin`.
 | Tenants | Global access to tenant records and lifecycle status |
 | Vendors | Global vendor directory, documents, platform suspension status, and tenant-vendor relationships |
 | Vendor Admins | Global view and suspension of vendor-admin identities |
-| Customers | Cross-tenant moderation view; no impersonation unless separately approved |
+| Users | Cross-tenant moderation view; no impersonation unless separately approved |
 | Orders, payments, refunds | Cross-tenant aggregate and investigation access |
 | Settings | Platform-level settings and approved global defaults |
 | Audit logs | Global access for security, compliance, and incident response |
@@ -48,7 +48,7 @@ The Platform Admin may bypass tenant scope only through explicit platform-admin 
 
 ## 4. Managed Modules
 
-Admin, Auth, Tenant, Vendor, Vendor Admin, Customer/User, Product, Product Variant, Category, Brand, Order, Payment, Refund, Shipping Provider, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Localization, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Recommendation Engine, Search, Marketplace Operations.
+Admin, Auth, Tenant, Vendor, Vendor Admin, User/User, Product, Product Variant, Category, Brand, Order, Payment, Refund, Shipping Provider, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Localization, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Recommendation Engine, Search, Marketplace Operations.
 
 ## 5. Business Workflows
 
@@ -128,7 +128,7 @@ Quick actions:
 | Tenant orders | Edit financial snapshots | No | Not allowed |
 | Payments/refunds | View/export/override with permission | Conditional | Global finance governance |
 | Products/reviews/CMS | Moderate | Yes | Global policy moderation |
-| Customer accounts | View/suspend for abuse | Conditional | Global compliance |
+| User accounts | View/suspend for abuse | Conditional | Global compliance |
 | Tenant private settings | View/update | Conditional | Support/governance only |
 | Audit logs | View/export | Yes | Global |
 

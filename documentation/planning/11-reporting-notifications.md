@@ -25,7 +25,7 @@
 | **Order Analytics** | Orders by status, orders by day/week/month, fulfillment rate | `orders`, `order_status_history` |
 | **Top Products** | Best-selling by quantity and revenue, low performers | `order_items` |
 | **Top Categories** | Revenue by category | `order_items` + `product_category` |
-| **Customer Analytics** | New vs returning, customer LTV, acquisition by period | `orders`, `users` |
+| **User Analytics** | New vs returning, User LTV, acquisition by period | `orders`, `users` |
 | **Inventory Levels** | Current stock, reserved, low-stock alerts, out-of-stock | `inventory_balances` |
 | **Coupon Performance** | Redemption count, total discount given, revenue with coupon | `coupon_redemptions`, `orders` |
 | **Payment Summary** | Paid, pending, failed, refunded by gateway | `payments`, `payment_intents` |
@@ -73,7 +73,7 @@ Response:
   "today": {
     "orders": 12,
     "revenue": 4500.00,
-    "new_customers": 3
+    "new_Users": 3
   },
   "this_month": {
     "orders": 243,
@@ -100,18 +100,18 @@ All commerce notifications use this existing infrastructure.
 
 | Trigger | Recipient | Channels |
 |---|---|---|
-| New order placed | Customer | email, database |
+| New order placed | User | email, database |
 | New order placed | Tenant admin | database, push |
-| Order confirmed (payment paid) | Customer | email, database, push |
-| Order status changed | Customer | email, push |
-| Order cancelled | Customer | email, push |
-| Shipment dispatched | Customer | email, push, SMS |
-| Shipment delivered | Customer | push |
-| Refund processed | Customer | email, database |
+| Order confirmed (payment paid) | User | email, database, push |
+| Order status changed | User | email, push |
+| Order cancelled | User | email, push |
+| Shipment dispatched | User | email, push, SMS |
+| Shipment delivered | User | push |
+| Refund processed | User | email, database |
 | Low stock threshold reached | Tenant admin | database, push |
 | New contact message | Tenant admin | database, push |
-| Contact message replied | Customer | email |
-| Flash sale starting | Subscribed customers | push |
+| Contact message replied | User | email |
+| Flash sale starting | Subscribed Users | push |
 | Vendor approved | Vendor | email |
 | New vendor application | Tenant admin | database |
 
@@ -123,9 +123,9 @@ Each notification type has:
 - Channel-specific content (email HTML template, push title + body, SMS text)
 - Translatable per locale
 
-### Customer Notification Preferences
+### User Notification Preferences
 
-Customers control which notification types and channels they receive via the
+Users control which notification types and channels they receive via the
 existing `user_notification_settings` pattern. Commerce notifications should
 respect opt-out flags. Transactional notifications (order confirmation, payment)
 CANNOT be opted out of — they are legally required.
@@ -139,7 +139,7 @@ CANNOT be opted out of — they are legally required.
 |---|---|---|---|
 | Products | Product | CSV, Excel | Includes variants, images, categories |
 | Inventory adjustments | Inventory | CSV | Bulk stock updates |
-| Customers | User | CSV | Admin-initiated bulk import |
+| Users | User | CSV | Admin-initiated bulk import |
 | Orders | Order | — | NOT supported (orders must be placed through flow) |
 | Coupons | Coupon | CSV | Bulk coupon code generation |
 
@@ -160,7 +160,7 @@ CANNOT be opted out of — they are legally required.
 |---|---|---|
 | Products | Product | CSV, Excel |
 | Orders | Order | CSV, Excel |
-| Customers | User | CSV |
+| Users | User | CSV |
 | Inventory levels | Inventory | CSV, Excel |
 | Coupon redemptions | Coupon | CSV |
 | Revenue report | CommerceReport | CSV, Excel |

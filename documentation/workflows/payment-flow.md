@@ -84,7 +84,7 @@ POST /api/tenant/payments/{payment}/refund  { amount, reason }
   → Await refund.succeeded webhook
   → Update refund.status = succeeded
   → Update order.payment_status = refunded or partial_refund
-  → Fire RefundProcessed event → email to customer
+  → Fire RefundProcessed event → email to User
 ```
 
 ## COD (Cash on Delivery) Special Case

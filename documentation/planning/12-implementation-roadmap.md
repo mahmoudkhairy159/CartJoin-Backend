@@ -106,12 +106,12 @@ establish module conventions for commerce.
 
 ## Phase 3 — Cart, Wishlist, Coupons & Promotions *(2–3 weeks)*
 
-**Goal**: Customers can save products, build carts, apply coupons and automatic promotions.
+**Goal**: Users can save products, build carts, apply coupons and automatic promotions.
 
 ### Modules: Wishlist, Cart, Coupon, Promotion
 
-- [ ] Wishlist: migrations, customer API (add/remove/list, move to cart)
-- [ ] Cart: migrations, customer API (add/update/remove items, apply coupon,
+- [ ] Wishlist: migrations, User API (add/remove/list, move to cart)
+- [ ] Cart: migrations, User API (add/update/remove items, apply coupon,
       estimate shipping), cart merge on login, cart expiry job
 - [ ] Coupon: migrations, ACL, tenant API (CRUD), coupon validation service,
       eligibility rules engine
@@ -126,7 +126,7 @@ establish module conventions for commerce.
 
 ## Phase 4 — Orders & Inventory *(3–4 weeks)*
 
-**Goal**: Customers can place orders. Inventory is tracked and reserved.
+**Goal**: Users can place orders. Inventory is tracked and reserved.
 
 ### Modules: Order, Inventory
 
@@ -146,7 +146,7 @@ establish module conventions for commerce.
       order_status_history, order_notes
 - [ ] CheckoutService (full checkout flow orchestration)
 - [ ] OrderService (status transitions, cancellation, notes)
-- [ ] Customer API: checkout, order list, order detail, cancel
+- [ ] User API: checkout, order list, order detail, cancel
 - [ ] Tenant API: order list, order detail, status update, notes, export
 - [ ] Admin API: cross-tenant order view
 - [ ] Events: OrderPlaced, OrderConfirmed, OrderCancelled, OrderDelivered
@@ -158,7 +158,7 @@ establish module conventions for commerce.
 
 ## Phase 5 — Payments, Tax, Refund & Finance *(2–3 weeks)*
 
-**Goal**: Customers can pay for orders. Tax is applied at checkout. Refunds and vendor finances are tracked.
+**Goal**: Users can pay for orders. Tax is applied at checkout. Refunds and vendor finances are tracked.
 
 ### Modules: Payment, Tax, Refund, Commission, SettlementPayout
 
@@ -175,7 +175,7 @@ establish module conventions for commerce.
 - [ ] RefundService: full/partial refund → reverses payment, optionally restocks inventory, optionally credits wallet
 - [ ] CommissionService: `calculate()` called from `OnOrderItemConfirmedListener`, rate from `tenant_vendors`
 - [ ] SettlementService: `createSettlement()` aggregates commissions by vendor + period, creates payout record
-- [ ] Customer API: initiate payment, payment methods
+- [ ] User API: initiate payment, payment methods
 - [ ] Tenant API: payment gateway configuration, transaction history, refund initiation, tax zone management, payout history
 - [ ] Vendor API: commission history, settlement view
 - [ ] Webhook endpoint with signature verification, idempotency, queued processing
@@ -200,7 +200,7 @@ establish module conventions for commerce.
 - [ ] CarrierInterface + first flat-rate implementation
 - [ ] ShippingProviderService: manage tenant carrier credentials, dispatch rate/label API requests
 - [ ] Tenant API: zone/method/rate management, shipment management, provider configuration
-- [ ] Customer API: shipment status, tracking
+- [ ] User API: shipment status, tracking
 - [ ] Carrier webhook endpoint with signature verification
 - [ ] Tests: zone resolution, rate calculation, shipment lifecycle, carrier webhook
 
@@ -265,9 +265,9 @@ MVP hardening tasks:
 ## Risks & Edge Cases
 
 ### Inventory Race Conditions
-**Risk**: Two customers buy the last unit simultaneously.
+**Risk**: Two Users buy the last unit simultaneously.
 **Mitigation**: Atomic SQL update with `WHERE available >= qty` check.
-The first update succeeds; the second returns 0 rows → error to customer.
+The first update succeeds; the second returns 0 rows → error to User.
 
 ### Webhook Replay & Idempotency
 **Risk**: Payment provider sends duplicate webhook events.
@@ -275,7 +275,7 @@ The first update succeeds; the second returns 0 rows → error to customer.
 Duplicate events are detected and return 200 without reprocessing.
 
 ### Cart Price Drift
-**Risk**: Price changes after customer adds to cart; customer sees stale prices.
+**Risk**: Price changes after User adds to cart; User sees stale prices.
 **Mitigation**: Always recalculate totals at checkout. Display a "prices may
 have changed" warning if any item price differs from its snapshot.
 

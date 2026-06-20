@@ -28,7 +28,7 @@ table and field definitions.
 ### User tables
 `users`, `user_auth_providers`, `user_o_t_ps`, `fcm_tokens`, `user_notification_settings`
 
-**Planned extension:** `user_addresses` — customer billing and shipping addresses
+**Planned extension:** `user_addresses` — User billing and shipping addresses
 
 ### Area tables
 `countries`, `country_translations`, `states`, `state_translations`,
@@ -54,7 +54,7 @@ table and field definitions.
 `vendor_addresses`,
 `products`, `product_translations`, `product_category`, `product_images`,
 `product_variants`, `product_variant_attributes`, `product_prices`,
-`price_lists`, `price_list_customer_groups`
+`price_lists`, `user_groups`, `user_group_members`
 
 ### Promotions
 `banners`, `banner_translations`,
@@ -116,7 +116,7 @@ table and field definitions.
 INDEX(tenant_id)
 INDEX(tenant_id, status)         -- tables with status column
 INDEX(tenant_id, created_at)     -- time-series queries
-INDEX(tenant_id, user_id)        -- customer-owned records
+INDEX(tenant_id, user_id)        -- user-owned records
 UNIQUE(tenant_id, slug)          -- slug columns
 UNIQUE(tenant_id, sku)           -- SKU columns
 UNIQUE(tenant_id, code)          -- coupon codes
@@ -155,37 +155,64 @@ Run in this sequence to satisfy all foreign key constraints:
 4.  brands → brand_translations
 5.  attribute_groups → attributes → attribute_values
 6.  branch_addresses → branch_working_hours → branch_vendor_access
-7.  vendors → vendor_translations → vendor_admins → vendor_roles
-    → vendor_role_admin → tenant_vendors → vendor_documents
-    → vendor_payout_accounts → vendor_addresses
+7.  vendors → vendor_translations → vendor_admins → vendor_admin_otps
+    → vendor_roles → vendor_role_admin → vendor_admin_invites
+    → tenant_vendors → vendor_documents → vendor_payout_accounts → vendor_addresses
 8.  products → product_translations → product_category → product_images
 9.  product_variants → product_variant_attributes → product_prices
-    → price_lists → price_list_customer_groups
-10. banners → banner_translations
-11. flash_sales → flash_sale_products
-12. promotions → promotion_rules → promotion_rewards → promotion_redemptions
-13. faqs → faq_categories → faq_translations → faq_category_translations
-14. cms_pages → cms_page_translations → navigation_menus
+    → user_groups → user_group_members → price_lists → price_list_items
+10. tax_classes → tax_zones → tax_zone_regions → tax_rates → tax_exemptions
+11. banners → banner_translations
+12. flash_sales → flash_sale_products
+13. promotions → promotion_rules → promotion_rewards → promotion_redemptions
+14. faqs → faq_categories → faq_translations → faq_category_translations
+15. cms_pages → cms_page_translations → navigation_menus
     → navigation_menu_items → content_blocks
-15. contact_message_replies
-16. wishlists → wishlist_items
-17. coupons → coupon_products → coupon_categories
-18. carts → cart_items → coupon_redemptions
-19. orders → order_items → order_addresses → order_status_history → order_notes
-20. inventory_locations → inventory_balances → inventory_reservations
+16. storefront_pages → storefront_page_translations → storefront_menus
+    → storefront_menu_items → storefront_settings
+17. locales → tenant_locales → translation_keys → translation_values
+18. contact_messages → contact_message_replies
+19. support_tickets → support_ticket_messages → support_ticket_attachments
+    → support_ticket_links
+20. wishlists → wishlist_items
+21. coupons → coupon_products → coupon_categories → coupon_redemptions
+22. carts → cart_items
+23. orders → order_items → order_addresses → order_status_history → order_notes
+24. return_requests → return_items → return_shipments
+25. inventory_locations → inventory_balances → inventory_reservations
     → inventory_movements → inventory_adjustments → inventory_adjustment_items
-21. payment_gateways → payment_intents → payments → payment_events
+26. payment_gateways → payment_intents → payments → payment_events
     → refunds → refund_items → refund_events → refund_status_history
-22. shipping_zones → shipping_zone_regions → shipping_methods → shipping_rates
+27. shipping_zones → shipping_zone_regions → shipping_methods → shipping_rates
     → shipping_providers → tenant_shipping_providers → shipments
     → shipment_events → provider_rate_quotes → shipment_labels
-23. commission_rules → order_item_commissions → commission_adjustments
-24. settlements → settlement_lines → payouts → payout_events
-25. wallet_accounts → wallet_ledger_entries → wallet_holds
-26. support_ticket_messages → support_ticket_attachments → support_ticket_links
-27. media → media_variants → upload_sessions
-28. import_jobs → import_row_errors → export_jobs
-29. locales → tenant_locales → translation_keys → translation_values
-30. audit_logs → commerce_report_snapshots → search_events
+28. commission_rules → order_item_commissions → commission_adjustments
+29. settlements → settlement_lines → payouts → payout_events
+30. wallet_accounts → wallet_ledger_entries → wallet_holds
+31. gift_cards → gift_card_transactions → order_gift_card_redemptions
+32. loyalty_programs → loyalty_tiers → loyalty_accounts → loyalty_transactions
+33. reviews → review_images → review_votes → review_responses
+    → product_rating_summaries → product_questions → product_answers
+34. seo_redirects → seo_meta_overrides
+35. tenant_webhooks → tenant_webhook_deliveries
+36. audit_logs → media → media_variants → upload_sessions
+    → import_jobs → import_row_errors → export_jobs
+    → commerce_report_snapshots → search_events
+    → search_synonyms → recommendation_snapshots
+```
+
+## Conventions
+
+All migrations in this project follow three hard rules:
+
+1. **No soft deletes.** No `deleted_at` column, no `SoftDeletes` trait. Records
+   are hard-deleted or anonymized.
+2. **No `boolean` columns.** Every flag is declared as
+   `unsignedTinyInteger` with a `0`/`1` default (`is_active`, `is_featured`,
+   `first_order_only`, `is_internal`, `processed`, `is_free`, etc.).
+3. **`user` (never `customer`).** The buyer is the `users` table, referenced by
+   `user_id`. Segmentation tables are `user_groups` / `user_group_members`
+   (FK `user_group_id`), coupon limits use `usage_limit_per_user`, and the
+   outbound webhook event is `user.registered`.
     → search_synonyms → recommendation_snapshots
 ```

@@ -60,7 +60,7 @@ POST /api/tenant/users/export  { filters... }
 
 ## Social Auth
 
-Customers can link social accounts via `user_auth_providers`:
+Users can link social accounts via `user_auth_providers`:
 - Supported providers: Google, Apple, Facebook (configurable per platform)
 - `POST /api/auth/social/{provider}` — exchange provider token for Sanctum token
 - If email already exists: link provider to existing account
@@ -74,7 +74,7 @@ DELETE /api/account
   → Invalidate all Sanctum tokens
   → Schedule anonymization job for 30 days later:
     - null name, email replaced with hash, null phone
-    - preserve orders (anonymized customer name/email in order snapshot)
+    - preserve orders (anonymized User name/email in order snapshot)
     - keep analytics data (aggregated, no PII)
 ```
 

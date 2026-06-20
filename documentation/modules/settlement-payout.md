@@ -17,7 +17,7 @@ Groups captured order revenue, commissions, refunds, fees, and adjustments into 
 |---|---|---|
 | `Settlement` | `settlements` | `tenant_id`, `vendor_id`, `period_start`, `period_end`, `gross_amount`, `commission_amount`, `net_amount`, `status` |
 | `SettlementLine` | `settlement_lines` | `tenant_id`, `settlement_id`, `source_type`, `source_id`, `amount`, `description` |
-| `Payout` | `payouts` | `tenant_id`, `vendor_id`, `settlement_id`, `amount`, `provider`, `status`, `paid_at` |
+| `Payout` | `payouts` | `tenant_id`, `vendor_id`, `settlement_id`, `amount`, `currency_id` (FK→currencies), `provider`, `status`, `paid_at` |
 | `PayoutEvent` | `payout_events` | `tenant_id`, `payout_id`, `event_type`, `payload`, `idempotency_key` |
 
 ## Rules

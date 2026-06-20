@@ -22,18 +22,18 @@ rules pass.
 | `is_active` | Must be true |
 | `starts_at / ends_at` | Current time within the window |
 | `usage_limit_global` | Total redemptions < limit (if set) |
-| `usage_limit_per_customer` | This customer's redemptions < limit (if set) |
+| `usage_limit_per_User` | This User's redemptions < limit (if set) |
 | `min_order_amount` | Cart subtotal ≥ threshold (if set) |
 | `coupon_products` | At least one cart item is in the allowed product set (if any rows exist) |
 | `coupon_categories` | At least one cart item's product is in the allowed category set (if any rows exist) |
-| `first_order_only` | Customer has zero prior completed orders (if true) |
+| `first_order_only` | User has zero prior completed orders (if true) |
 
 ---
 
 ## Coupon Application Flow
 
 ```
-Customer submits coupon code at cart
+User submits coupon code at cart
     │
     ▼
 CouponService::validate($code, $cart, $user)
@@ -100,7 +100,7 @@ for the relevant variants. This uses `DB::table(...)->increment()` for atomicity
 
 ## Promotional Banners
 
-Banners are content items, not discount rules. They are shown to customers
+Banners are content items, not discount rules. They are shown to Users
 on the storefront based on placement and schedule. No business-logic gating —
 they are purely informational/CTA.
 

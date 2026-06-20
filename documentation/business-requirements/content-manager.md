@@ -1,4 +1,4 @@
-# Content Manager Business Requirement Specification
+﻿# Content Manager Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: tenant-scoped content ownership.
 
 Relationship to vendors: may review vendor-submitted product content and media for tenant policy compliance.
 
-Relationship to customers: manages content consumed by customers and guests; cannot access private customer data.
+Relationship to Users: manages content consumed by Users and guests; cannot access private User data.
 
 Authentication guard: `auth:tenant-admin` with content permissions.
 
@@ -24,7 +24,7 @@ Authentication guard: `auth:tenant-admin` with content permissions.
 | SEO metadata | Own tenant |
 | Localization | Own tenant locales and translations |
 | Media | Tenant-owned media and approved vendor-submitted media |
-| Customer data | No private customer data |
+| User data | No private User data |
 
 ## 3. Business Capabilities
 
@@ -104,7 +104,7 @@ Quick actions:
 | Product content | Review/edit content fields | Conditional | Own tenant permission |
 | Vendor content | Approve/reject/request changes | Conditional | Approved tenant vendor |
 | SEO/localization | Manage | Yes | Own tenant |
-| Orders/payments/customers | Manage | No | Not allowed |
+| Orders/payments/Users | Manage | No | Not allowed |
 | Other tenant content | Any | No | Not allowed |
 
 ## 9. Notifications

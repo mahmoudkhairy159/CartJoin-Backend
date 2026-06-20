@@ -17,7 +17,7 @@ Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers
 |---|---|---|
 | `ShippingProvider` | `shipping_providers` | `code`, `name`, `status`, `supports_labels`, `supports_tracking` |
 | `TenantShippingProvider` | `tenant_shipping_providers` | `tenant_id`, `provider_id`, encrypted credentials, `status` |
-| `ProviderRateQuote` | `provider_rate_quotes` | `tenant_id`, `provider_id`, `shipment_id`, `amount`, `expires_at` |
+| `ProviderRateQuote` | `provider_rate_quotes` | `tenant_id`, `provider_id`, `shipment_id`, `amount`, `currency_id` (FK→currencies), `expires_at` |
 | `ShipmentLabel` | `shipment_labels` | `tenant_id`, `shipment_id`, `provider_id`, `label_path`, `tracking_number` |
 
 ## Rules

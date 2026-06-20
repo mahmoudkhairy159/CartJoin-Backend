@@ -1,4 +1,4 @@
-# Pricing Module
+﻿# Pricing Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -9,7 +9,7 @@
 
 ## Responsibility
 
-Centralizes price resolution for product variants, customer groups, flash sales, coupons, taxes, currency display, and vendor commission inputs. Pricing is server-side and deterministic; clients never submit trusted totals.
+Centralizes price resolution for product variants, User groups, flash sales, coupons, taxes, currency display, and vendor commission inputs. Pricing is server-side and deterministic; clients never submit trusted totals.
 
 ## Price Resolution Order
 
@@ -26,7 +26,7 @@ Centralizes price resolution for product variants, customer groups, flash sales,
 | Object | Purpose |
 |---|---|
 | `PriceQuote` | Calculated price, discount, tax, subtotal, currency, and source metadata |
-| `PriceContext` | Tenant, customer, vendor, channel, currency, date, and quantity |
+| `PriceContext` | Tenant, User, vendor, channel, currency, date, and quantity |
 | `Money` | Decimal-safe amount and currency value object |
 
 ## Rules
@@ -40,4 +40,4 @@ Centralizes price resolution for product variants, customer groups, flash sales,
 
 - [ ] Define `PriceResolver` contract and ordered resolver pipeline.
 - [ ] Add price audit snapshots to order items.
-- [ ] Add customer-group and vendor-specific price overrides.
+- [ ] Add User-group and vendor-specific price overrides.

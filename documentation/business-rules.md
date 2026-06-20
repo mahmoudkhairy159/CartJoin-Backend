@@ -7,13 +7,13 @@
 - Platform admins require roles and permissions for every protected platform action.
 - Platform admins can access cross-tenant data — all platform-level queries use `withoutTenancy()`.
 - Tenant admins require tenant-scoped permissions for every protected tenant action.
-- User (customer) accounts belong to one tenant; they can never access another tenant's data.
+- User (User) accounts belong to one tenant; they can never access another tenant's data.
 - Support tickets use a polymorphic creator model and can be reviewed by platform admins.
 - Notification delivery can target users, tenant admins, platform admins, topics, or broadcasts.
 
 ## Tenant Rules
 
-- A tenant may be suspended by a platform admin, which immediately blocks all tenant admin and customer API access.
+- A tenant may be suspended by a platform admin, which immediately blocks all tenant admin and User API access.
 - Tenant admins inherit only the permissions explicitly granted by their tenant role.
 - A tenant admin cannot grant permissions they do not themselves hold.
 - Tenant branches map to physical locations and are used by inventory locations and shipping origin resolution.
@@ -22,7 +22,7 @@
 ## Vendor Rules
 
 - **Vendors are global organizations** with no `tenant_id`. A vendor can associate with multiple tenants via `tenant_vendors` pivot.
-- **Vendor admins** use the dedicated `auth:vendor` guard with their own `vendor_admins` table. They are NOT customers and NOT tenant admins.
+- **Vendor admins** use the dedicated `auth:vendor` guard with their own `vendor_admins` table. They are NOT Users and NOT tenant admins.
 - A vendor admin can manage multiple tenants. Each request is scoped by `X-Tenant-ID` header, validated against an approved `tenant_vendors` row.
 - A vendor's products are storefront-visible on a tenant only when `tenant_vendors.status = approved`.
 - A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global status.
@@ -51,21 +51,21 @@
 - Price resolution order is: base variant price, price list, flash sale, automatic promotion, coupon, tax.
 - Promotion stacking is tenant-configured and must be explicit: exclusive, priority, best discount, or combinable.
 - Vendor-funded promotions require vendor approval and must record commission impact.
-- Public price cache keys include tenant, locale, currency, customer segment, product/variant, and promotion state.
+- Public price cache keys include tenant, locale, currency, User segment, product/variant, and promotion state.
 
 ## Cart Rules
 
 - A cart can contain products from one tenant only. Mixed-tenant carts are forbidden.
 - Cart items reference `product_variants`, never parent products.
 - Price snapshots are recorded at add-time but must always be re-validated server-side at checkout.
-- Cart expiry: 24 hours for guests, 7 days for authenticated customers (configurable).
+- Cart expiry: 24 hours for guests, 7 days for authenticated Users (configurable).
 - On login, guest cart items are merged into the authenticated cart.
 
 ## Coupon Rules
 
 - Coupon codes are unique per tenant: `UNIQUE(tenant_id, code)`.
 - All coupon eligibility checks must be performed server-side at checkout, regardless of any client-submitted discount values. Client values are ignored.
-- Eligibility checks: active flag, validity window, global usage limit, per-customer usage limit, minimum order amount, product/category restrictions, first-order-only flag.
+- Eligibility checks: active flag, validity window, global usage limit, per-user usage limit, minimum order amount, product/category restrictions, first-order-only flag.
 - Discount types: percentage (capped at `max_discount_amount`), fixed amount, free shipping.
 - `used_count` is incremented atomically using `DB::table()->increment()` to prevent race conditions.
 - Coupon redemption is marked `pending` at order placement and `confirmed` only after payment succeeds.
@@ -101,7 +101,7 @@
 
 ## Refund, Returns & RMA Rules
 
-- A return request is tenant-scoped and may include only order items from the requesting customer's order.
+- A return request is tenant-scoped and may include only order items from the requesting User's order.
 - Vendor admins can view or respond only to return/refund lines for their own vendor and current tenant.
 - Partial refunds and partial returns are allowed only up to the remaining refundable quantity and amount.
 - Restocking after return approval creates inventory movements and preserves the original sale movement.

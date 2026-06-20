@@ -1,4 +1,4 @@
-# Warehouse Manager Business Requirement Specification
+﻿# Warehouse Manager Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: tenant-scoped, usually limited to one or more assigned 
 
 Relationship to vendors: may handle vendor-owned stock only when the vendor has approved tenant relationship and branch access.
 
-Relationship to customers: sees customer shipping information only for fulfillment tasks.
+Relationship to Users: sees User shipping information only for fulfillment tasks.
 
 Authentication guard: `auth:tenant-admin` with warehouse/inventory permissions.
 
@@ -22,7 +22,7 @@ Authentication guard: `auth:tenant-admin` with warehouse/inventory permissions.
 | Stock balances/movements | Assigned tenant locations |
 | Orders/shipments | Orders assigned to managed location |
 | Vendor stock | Vendor-owned stock in assigned location only |
-| Customer address | Fulfillment-needed shipment details only |
+| User address | Fulfillment-needed shipment details only |
 | Reports | Inventory and fulfillment reports for assigned scope |
 
 ## 3. Business Capabilities
@@ -53,7 +53,7 @@ Expected outcome: stock changes are traceable and scoped.
 1. Warehouse Manager receives fulfillment task.
 2. Manager verifies reserved inventory and item list.
 3. Manager picks items, reports shortages, packs order, and creates shipment handoff.
-4. Customer, vendor, and operations receive relevant updates.
+4. User, vendor, and operations receive relevant updates.
 
 Expected outcome: order leaves warehouse with accurate shipment status.
 
@@ -90,7 +90,7 @@ Quick actions:
 - All manual adjustments require reason and audit trail.
 - Inventory reservations cannot be manually deleted without authorized workflow.
 - Shipment status updates must match allowed lifecycle transitions.
-- Customer data is limited to fulfillment needs.
+- User data is limited to fulfillment needs.
 
 ## 8. Permissions Matrix
 

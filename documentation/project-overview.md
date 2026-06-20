@@ -15,7 +15,7 @@ on shared infrastructure managed by a central platform owner.
 Platform Admin
   └── manages Tenants
         ├── Tenant Admins / Staff   (run the store)
-        └── Customers / Users       (end buyers)
+        └── Users / Users       (end buyers)
 
 Vendors  (independent organizations — many-to-many with Tenants)
   └── Vendor Admins               (manage their products/orders on approved tenants)
@@ -26,7 +26,7 @@ Vendors  (independent organizations — many-to-many with Tenants)
 | Platform Admin | `auth:admin` | `Admin` | All tenants, platform-level config and moderation |
 | Tenant Admin | `auth:tenant-admin` | `TenantAdmin` | Their one tenant — catalog, orders, settings |
 | **Vendor Admin** | **`auth:vendor`** | **`VendorAdmin`** | Their vendor's data, scoped per approved tenant |
-| Customer | `auth:api` | `User` | Their own data within one tenant |
+| User | `auth:api` | `User` | Their own data within one tenant |
 
 ### Key Vendor Architecture Points
 - A `Vendor` is a global independent organization — no `tenant_id` on the `vendors` table
@@ -59,7 +59,7 @@ tenant-vendor relationship.
 | **Core** | Active | Shared config, uploads, tags, colors, support tickets, working hours |
 | **Notification** | Active | Database, push (FCM), email, SMS notification delivery |
 | **Tenant** | Active | Tenant org, branches, tenant admin RBAC, commerce settings |
-| **User** | Active | Customer auth, profiles, addresses, notification preferences |
+| **User** | Active | User auth, profiles, addresses, notification preferences |
 
 ## Commerce Modules (To Build)
 
@@ -68,7 +68,7 @@ tenant-vendor relationship.
 | **Category** | P1 | Tenant-scoped category trees with translations and SEO |
 | **Brand** | P1 | Tenant-scoped brand records with media |
 | **Product** | P1 | Products, variants, attributes, pricing, media, publishing |
-| **Wishlist** | P1 | Customer saved products, per-tenant isolation |
+| **Wishlist** | P1 | User saved products, per-tenant isolation |
 | **Cart** | P1 | Cart items, price snapshots, coupon attachment, checkout prep |
 | **Coupon** | P1 | Coupon rules, eligibility engine, redemption tracking |
 | **Order** | P1 | Order lifecycle, immutable snapshots, status history |

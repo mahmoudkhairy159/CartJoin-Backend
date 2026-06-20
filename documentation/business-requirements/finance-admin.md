@@ -1,4 +1,4 @@
-# Finance Admin Business Requirement Specification
+﻿# Finance Admin Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: platform finance may view cross-tenant financial health
 
 Relationship to vendors: manages tenant-vendor commission, settlement, payout, adjustments, and disputes within authorized scope.
 
-Relationship to customers: can view customer financial records needed for refunds, wallet, payment disputes, and reconciliation.
+Relationship to Users: can view User financial records needed for refunds, wallet, payment disputes, and reconciliation.
 
 Authentication guard: `auth:admin` for platform finance or `auth:tenant-admin` for tenant finance.
 
@@ -20,11 +20,11 @@ Authentication guard: `auth:admin` for platform finance or `auth:tenant-admin` f
 |---|---|
 | Payments | Authorized platform or tenant scope |
 | Refunds | Authorized platform or tenant scope |
-| Wallet/store credit/gift cards | Authorized tenant/customer financial scope |
+| Wallet/store credit/gift cards | Authorized tenant/User financial scope |
 | Commission | Tenant-vendor relationships in authorized scope |
 | Settlement/payout | Authorized vendors and tenants |
 | Tax reports | Authorized tenant or global aggregate |
-| Customer data | Financially relevant subset only |
+| User data | Financially relevant subset only |
 
 ## 3. Business Capabilities
 
@@ -38,7 +38,7 @@ Authentication guard: `auth:admin` for platform finance or `auth:tenant-admin` f
 
 ## 4. Managed Modules
 
-Payment, Refund, Tax, Commission, Settlement/Payout, Store Credit/Wallet, GiftCard, Loyalty financial liability, Order financial snapshots, Customer/User financial views, Vendor financial views, Reports, Dashboard, Audit Log, Notification, Support Ticket, Marketplace Operations, Settings financial fields.
+Payment, Refund, Tax, Commission, Settlement/Payout, Store Credit/Wallet, GiftCard, Loyalty financial liability, Order financial snapshots, User/User financial views, Vendor financial views, Reports, Dashboard, Audit Log, Notification, Support Ticket, Marketplace Operations, Settings financial fields.
 
 ## 5. Business Workflows
 
@@ -108,12 +108,12 @@ Quick actions:
 |---|---|---|---|
 | Payments | View/reconcile/export | Yes | Authorized financial scope |
 | Refunds | Approve/reject/partial | Yes | Authorized thresholds |
-| Wallet/store credit | Issue/adjust/view ledger | Conditional | Tenant/customer scope |
+| Wallet/store credit | Issue/adjust/view ledger | Conditional | Tenant/User scope |
 | Commission rules | View/update | Conditional | Tenant/vendor scope |
 | Settlements | Generate/approve/hold/export | Yes | Authorized vendor/tenant scope |
 | Payouts | Create/retry/hold/view | Yes | Authorized vendor/tenant scope |
 | Orders | Edit totals | No | Not allowed |
-| Customer PII | View full profile | Conditional | Financial need only |
+| User PII | View full profile | Conditional | Financial need only |
 | Platform-wide finance | View | Conditional | Platform finance only |
 
 ## 9. Notifications

@@ -38,7 +38,7 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 
 ## Identified Gaps by Domain
 
-### 1. Customer Trust & Engagement
+### 1. User Trust & Engagement
 | Missing Feature | Module | Priority | Notes |
 |---|---|---|---|
 | Product reviews & star ratings | **Review** | P1 | Core to purchase decisions on every real platform |
@@ -46,12 +46,12 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 | Review photo uploads | Review | P2 | Social proof |
 | Helpful votes on reviews | Review | P2 | Amazon-style helpfulness ranking |
 | Review moderation / spam filter | Review | P1 | Admin/tenant can approve or reject |
-| Q&A on product pages | Review | P2 | Customers ask questions; others answer |
+| Q&A on product pages | Review | P2 | Users ask questions; others answer |
 
 ### 2. Post-Order Management
 | Missing Feature | Module | Priority | Notes |
 |---|---|---|---|
-| Return requests (RMA) | **Return** | P1 | Customers request returns; tenant approves/rejects |
+| Return requests (RMA) | **Return** | P1 | Users request returns; tenant approves/rejects |
 | Return policy per tenant | Return | P1 | Configurable return window, conditions |
 | Return shipping label generation | Return | P2 | Carrier API integration |
 | Restocking on confirmed return | Return | P1 | Add stock back to inventory |
@@ -66,7 +66,7 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 | Tax-inclusive vs exclusive pricing | Tax | P1 | Currently a field in tenant_settings but no Tax module |
 | Tax calculation at checkout | Tax | P1 | VAT, GST, sales tax — jurisdiction-based |
 | Tax report / breakdown in order | Tax | P1 | Item-level tax amount shown in invoice |
-| Tax exemption for B2B customers | Tax | P2 | Customer group tax override |
+| Tax exemption for B2B Users | Tax | P2 | User group tax override |
 
 ### 4. Store Credit & Gifting
 | Missing Feature | Module | Priority | Notes |
@@ -78,15 +78,15 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 | Gift message on order | GiftCard | P2 | Text message for recipient |
 | Gift wrapping option | Order | P2 | Upsell at checkout |
 
-### 5. Customer Loyalty
+### 5. User Loyalty
 | Missing Feature | Module | Priority | Notes |
 |---|---|---|---|
 | Earn points on purchase | **Loyalty** | P2 | X points per currency unit spent |
 | Redeem points at checkout | Loyalty | P2 | Discount applied as points value |
 | Loyalty tiers (Silver/Gold/Platinum) | Loyalty | P3 | Tier-based earn multipliers and benefits |
 | Points expiry | Loyalty | P2 | Scheduled job expires stale points |
-| Referral rewards | Loyalty | P2 | Earn points for referring new customers |
-| Birthday bonus | Loyalty | P3 | Auto-award points on customer birthday |
+| Referral rewards | Loyalty | P2 | Earn points for referring new Users |
+| Birthday bonus | Loyalty | P3 | Auto-award points on User birthday |
 
 ### 6. SEO & Discoverability
 | Missing Feature | Module | Priority | Notes |
@@ -120,14 +120,14 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 | Product tags for filtering | Product | P1 | Already has Tags in Core — wire up |
 | Recently viewed products | Product | P2 | Per-user browsing history (Redis) |
 | Product comparison | Product | P2 | Compare up to 4 products |
-| Min/max order quantity per product | Product | P1 | Limit how much one customer can buy |
+| Min/max order quantity per product | Product | P1 | Limit how much one User can buy |
 | Stock status display (in/out/low) | Product/Inventory | P1 | Storefront availability indicator |
 | Volume / bulk pricing | **PriceList** | P2 | Buy 10+ get 20% off |
 
-### 9. Customer Segmentation & Groups
+### 9. User Segmentation & Groups
 | Missing Feature | Module | Priority | Notes |
 |---|---|---|---|
-| Customer groups (retail / wholesale) | **PriceList** | P2 | B2B vs B2C pricing |
+| User groups (retail / wholesale) | **PriceList** | P2 | B2B vs B2C pricing |
 | Group-specific pricing | PriceList | P2 | Wholesale price list per group |
 | Group-specific shipping rates | Shipping | P2 | Free shipping for premium members |
 | Group-specific coupon access | Coupon | P2 | Coupon only for VIP group |
@@ -147,9 +147,9 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 |---|---|---|---|
 | Abandoned cart recovery emails | Cart | P1 | Fire after cart idle for X hours |
 | Restock notifications | Inventory | P1 | Notify wishlist users when item is back |
-| Back-in-stock alert subscription | Inventory/Wishlist | P1 | Customer subscribes to out-of-stock item |
+| Back-in-stock alert subscription | Inventory/Wishlist | P1 | User subscribes to out-of-stock item |
 | Price drop alerts | Product | P2 | Notify when price decreases |
-| Win-back campaigns | Loyalty | P3 | Inactive customer re-engagement |
+| Win-back campaigns | Loyalty | P3 | Inactive User re-engagement |
 
 ### 12. Multi-Currency & Internationalisation
 | Missing Feature | Module | Priority | Notes |
@@ -166,14 +166,14 @@ and roadmap documents; they are no longer undocumented architectural unknowns.
 |---|---|---|---|
 | Subscribe & save (recurring orders) | **Subscription** | P3 | Repeat orders on schedule |
 | Subscription billing | Subscription | P3 | Automatic charge on renewal |
-| Pause / cancel subscription | Subscription | P3 | Customer self-service |
+| Pause / cancel subscription | Subscription | P3 | User self-service |
 | Subscription analytics | Subscription | P3 | MRR, churn rate |
 
 ### 14. Delivery & Fulfilment Enhancements
 | Missing Feature | Module | Priority | Notes |
 |---|---|---|---|
-| Click & collect / in-store pickup | Shipping | P2 | Customer picks up at branch |
-| Delivery time slots | Shipping | P2 | Customer chooses date+time window |
+| Click & collect / in-store pickup | Shipping | P2 | User picks up at branch |
+| Delivery time slots | Shipping | P2 | User chooses date+time window |
 | Multi-warehouse routing | Inventory | P2 | Ship from nearest / cheapest location |
 | Dropshipping (auto PO to supplier) | Vendor | P3 | Vendor fulfils directly |
 | Split shipments | Shipping | P2 | Multi-package for one order |

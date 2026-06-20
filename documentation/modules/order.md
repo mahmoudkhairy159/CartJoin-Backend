@@ -20,7 +20,7 @@ checkout flow that produces an order.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Order` | `orders` | `tenant_id`, `user_id`, `order_number`, `status`, `currency`, `subtotal`, `discount_total`, `coupon_id`, `coupon_code`, `coupon_discount`, `tax_total`, `shipping_total`, `grand_total`, `payment_status`, `shipping_status`, `notes`, `placed_at` |
+| `Order` | `orders` | `tenant_id`, `user_id`, `order_number`, `status`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `coupon_id`, `coupon_code`, `coupon_discount`, `tax_total`, `shipping_total`, `grand_total`, `payment_status`, `shipping_status`, `notes`, `placed_at` |
 | `OrderItem` | `order_items` | `order_id`, `tenant_id`, `variant_id`, `product_id`, `product_name`, `variant_name`, `sku`, `unit_price`, `unit_discount`, `tax_amount`, `quantity`, `line_total`, `image_url` |
 | `OrderAddress` | `order_addresses` | `order_id`, `tenant_id`, `type` (billing\|shipping), `first_name`, `last_name`, `phone`, `address_line_1`, `address_line_2`, `city`, `state`, `country`, `postal_code` |
 | `OrderStatusHistory` | `order_status_history` | `order_id`, `tenant_id`, `from_status`, `to_status`, `comment`, `changed_by_id`, `changed_by_type` |
@@ -64,9 +64,9 @@ confirmed → cancelled   (admin cancel — triggers auto-refund)
 processing → shipped    (shipment dispatched + tracking)
 processing → cancelled  (before dispatch — triggers auto-refund)
 
-shipped → delivered     (carrier / customer confirms delivery)
+shipped → delivered     (carrier / User confirms delivery)
 
-delivered → refund_requested   (customer initiates return)
+delivered → refund_requested   (User initiates return)
 
 refund_requested → refunded    (refund processed)
 refund_requested → confirmed   (refund rejected — back to delivered)
@@ -78,11 +78,11 @@ Transitions outside this graph throw `InvalidOrderStatusTransitionException` (42
 
 | Event | Fired When | Listeners |
 |---|---|---|
-| `OrderPlaced` | Order created (status = pending) | Email + push to customer, push to tenant admin |
+| `OrderPlaced` | Order created (status = pending) | Email + push to User, push to tenant admin |
 | `OrderConfirmed` | Payment webhook confirms payment | Confirm inventory, confirm coupon, clear cart, send email |
-| `OrderStatusChanged` | Any status transition | Record history, notify customer |
+| `OrderStatusChanged` | Any status transition | Record history, notify User |
 | `OrderCancelled` | Order cancelled | Release inventory, release coupon, initiate refund if paid |
-| `OrderDelivered` | Status → delivered | Send delivery notification to customer |
+| `OrderDelivered` | Status → delivered | Send delivery notification to User |
 
 ## ACL Permission Keys (`config/acl.php`)
 
@@ -108,7 +108,7 @@ POST             /api/tenant/orders/{order}/cancel
 POST             /api/tenant/orders/{order}/notes
 GET              /api/tenant/orders/export
 
-// Customer surface
+// user surface
 POST             /api/checkout
 GET              /api/orders
 GET              /api/orders/{order}

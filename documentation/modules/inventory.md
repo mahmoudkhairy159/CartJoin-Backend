@@ -115,7 +115,7 @@ GET              /api/tenant/inventory/export
 | Event | Fired When | Listener Action |
 |---|---|---|
 | `StockReserved` | Reservation created | — |
-| `StockReleased` | Reservation released | Notify customer if wishlist item back in stock |
+| `StockReleased` | Reservation released | Notify User if wishlist item back in stock |
 | `StockConfirmed` | Reservation → order fulfilled | Record movement |
 | `StockAdjusted` | Adjustment applied | — |
 | `LowStockThresholdReached` | `available <= threshold` | Notify tenant admin (push + database) |

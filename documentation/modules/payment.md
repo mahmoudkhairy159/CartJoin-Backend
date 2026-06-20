@@ -20,10 +20,10 @@ only provider references, statuses, and raw webhook payloads are kept.
 | Model | Table | Key Fields |
 |---|---|---|
 | `PaymentGateway` | `payment_gateways` | `tenant_id`, `provider`, `label`, `is_active`, `config` (JSON, encrypted), `sort_order` |
-| `PaymentIntent` | `payment_intents` | `tenant_id`, `order_id`, `provider`, `provider_intent_id`, `amount`, `currency`, `status`, `client_secret_reference`, `metadata`, `expires_at` |
-| `Payment` | `payments` | `tenant_id`, `order_id`, `payment_intent_id`, `provider`, `provider_transaction_id`, `amount`, `currency`, `status`, `paid_at`, `metadata` |
+| `PaymentIntent` | `payment_intents` | `tenant_id`, `order_id`, `provider`, `provider_intent_id`, `amount`, `currency_id` (FK→currencies), `status`, `client_secret_reference`, `metadata`, `expires_at` |
+| `Payment` | `payments` | `tenant_id`, `order_id`, `payment_intent_id`, `provider`, `provider_transaction_id`, `amount`, `currency_id` (FK→currencies), `status`, `paid_at`, `metadata` |
 | `PaymentEvent` | `payment_events` | `tenant_id`, `provider`, `event_type`, `provider_event_id`, `payload` (JSON), `processed`, `processed_at`, `idempotency_key` |
-| `Refund` | `refunds` | `tenant_id`, `payment_id`, `order_id`, `provider_refund_id`, `amount`, `currency`, `reason`, `status`, `initiated_by_id`, `initiated_by_type` |
+| `Refund` | `refunds` | `tenant_id`, `payment_id`, `order_id`, `provider_refund_id`, `amount`, `currency_id` (FK→currencies), `reason`, `status`, `initiated_by_id`, `initiated_by_type` |
 
 ## Services & Contracts
 
@@ -109,7 +109,7 @@ GET              /api/tenant/payments/{payment}
 POST             /api/tenant/payments/{payment}/refund  { amount, reason }
 GET              /api/tenant/refunds
 
-// Customer surface
+// user surface
 GET              /api/payment/methods           (active gateways for current tenant)
 POST             /api/orders/{order}/pay        { payment_gateway }
 
@@ -143,7 +143,7 @@ POST             /webhooks/paymob
 | `PaymentSucceeded` | Webhook confirms payment | Handled internally — triggers `OrderConfirmed` |
 | `PaymentFailed` | Webhook reports failure | Handled internally — triggers `OrderPaymentFailed` |
 | `RefundInitiated` | Refund submitted to provider | — |
-| `RefundProcessed` | Refund webhook confirmed | Notify customer (email) |
+| `RefundProcessed` | Refund webhook confirmed | Notify User (email) |
 
 ## Database Notes
 

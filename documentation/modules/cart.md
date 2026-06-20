@@ -3,13 +3,13 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Cart`
-**Guard**: `auth:api` (customer); guest carts use session
+**Guard**: `auth:api` (User); guest carts use session
 **Route file**: `api.php`
 **Priority**: P1 — core shopping module; depends on Coupon and Shipping for estimates
 
 ## Responsibility
 
-Manages customer shopping carts: line items referencing product variants,
+Manages User shopping carts: line items referencing product variants,
 price snapshots recorded at add-time, coupon application, shipping estimation,
 and cart expiry. Serves as the checkout entry point — the `CheckoutService`
 (in the Order module) reads the cart and validates it before creating an order.
@@ -21,7 +21,7 @@ cart on login.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Cart` | `carts` | `tenant_id`, `user_id` (nullable), `session_id` (nullable), `coupon_id`, `coupon_code`, `coupon_discount`, `currency`, `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
+| `Cart` | `carts` | `tenant_id`, `user_id` (nullable), `session_id` (nullable), `coupon_id`, `coupon_code`, `coupon_discount`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
 | `CartItem` | `cart_items` | `cart_id`, `tenant_id`, `variant_id`, `quantity`, `unit_price`, `unit_discount`, `tax_amount`, `line_total` |
 
 ## Services & Contracts

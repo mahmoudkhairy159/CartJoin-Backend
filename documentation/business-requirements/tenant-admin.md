@@ -1,16 +1,16 @@
-# Tenant Admin Business Requirement Specification
+﻿# Tenant Admin Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
 ## 1. Actor Overview
 
-The Tenant Admin is a tenant staff member responsible for day-to-day marketplace operations. This actor may manage catalog, vendors, orders, inventory, promotions, customer support, reports, or settings depending on assigned permissions.
+The Tenant Admin is a tenant staff member responsible for day-to-day marketplace operations. This actor may manage catalog, vendors, orders, inventory, promotions, User support, reports, or settings depending on assigned permissions.
 
 Relationship to tenants: tenant-scoped to one tenant per authenticated session.
 
 Relationship to vendors: manages tenant-vendor workflows only when granted vendor permissions.
 
-Relationship to customers: manages tenant customer records, support tickets, orders, returns, and communications according to permissions.
+Relationship to Users: manages tenant User records, support tickets, orders, returns, and communications according to permissions.
 
 Authentication guard: `auth:tenant-admin`.
 
@@ -21,14 +21,14 @@ Authentication guard: `auth:tenant-admin`.
 | Tenant data | Own tenant only |
 | Vendors | Vendors connected to own tenant only |
 | Vendor-admin data | Limited relationship visibility only |
-| Customers | Own tenant customers |
+| Users | Own tenant Users |
 | Branches | Own tenant branches, optionally limited by assigned branch |
 | Reports | Own tenant reports; vendor breakdown only inside tenant |
 | Settings | Only permitted tenant settings |
 
 ## 3. Business Capabilities
 
-- View and manage tenant-scoped catalog, inventory, orders, customers, promotions, CMS, support, and reports.
+- View and manage tenant-scoped catalog, inventory, orders, Users, promotions, CMS, support, and reports.
 - Review vendor applications and vendor product submissions when permission allows.
 - Approve or reject reviews, returns, refunds, and support escalations within policy limits.
 - Export tenant-scoped operational data.
@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-admin`.
 
 ## 4. Managed Modules
 
-Tenant, Vendor, Vendor Admin relationship views, Customer/User, Branch, Product, Product Variant, Category, Brand, Inventory, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider, Address, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Localization, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Search, Marketplace Operations.
+Tenant, Vendor, Vendor Admin relationship views, User/User, Branch, Product, Product Variant, Category, Brand, Inventory, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider, Address, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Localization, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Search, Marketplace Operations.
 
 ## 5. Business Workflows
 
@@ -52,17 +52,17 @@ Expected outcome: only tenant-approved, tenant-scoped, valid products become vis
 1. Tenant Admin reviews new order.
 2. System shows payment, inventory reservation, shipping, vendor split, and risk status.
 3. Admin confirms operational status, assigns fulfillment, cancels where allowed, or escalates issue.
-4. Customer and vendors receive relevant notifications.
+4. User and vendors receive relevant notifications.
 
 Expected outcome: order progresses without breaking payment, inventory, vendor, or tenant constraints.
 
 ### Refund and Return Review
-1. Customer or staff submits return/refund request.
+1. User or staff submits return/refund request.
 2. Tenant Admin validates order ownership, refundable amount, return window, vendor line ownership, and product condition.
 3. Admin approves, rejects, requests evidence, or escalates.
 4. Approved refund triggers gateway or wallet workflow and audit logging.
 
-Expected outcome: customer request is resolved inside policy and financial limits.
+Expected outcome: User request is resolved inside policy and financial limits.
 
 ## 6. Dashboard Requirements
 
@@ -107,7 +107,7 @@ Quick actions:
 | Orders | View/update/cancel | Conditional | Own tenant |
 | Refunds/returns | Approve/reject | Conditional | Own tenant and threshold |
 | Inventory | Adjust/transfer/export | Conditional | Own tenant or assigned branch |
-| Customers | View/update/support | Conditional | Own tenant |
+| Users | View/update/support | Conditional | Own tenant |
 | Settings | View/update | Conditional | Own tenant and permission |
 | Reports | View/export | Conditional | Own tenant |
 | Other tenant data | Any | No | Not allowed |
@@ -132,7 +132,7 @@ Quick actions:
 - Inventory and low-stock reports.
 - Refund and return reports.
 - Coupon, promotion, and flash sale reports.
-- Customer and support reports.
+- User and support reports.
 
 ## 11. Audit Requirements
 
@@ -142,7 +142,7 @@ Must audit:
 - Order cancellation and status changes.
 - Refund, return, wallet credit, and settlement actions.
 - Inventory adjustments and transfers.
-- Customer account changes.
+- User account changes.
 - Settings, role, and permission updates.
 - Data exports.
 

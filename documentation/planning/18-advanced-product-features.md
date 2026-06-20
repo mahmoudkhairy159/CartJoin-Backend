@@ -19,7 +19,7 @@ product comparison.
 
 ```sql
 -- Add to product_variants table:
-allow_backorder       BOOLEAN DEFAULT FALSE
+allow_backorder       UNSIGNED TINYINT DEFAULT 0
 backorder_limit       INT NULLABLE                -- max units on backorder
 pre_order_message     VARCHAR(255) NULLABLE       -- "Ships Feb 2026"
 pre_order_release_at  TIMESTAMP NULLABLE          -- expected availability date
@@ -64,7 +64,7 @@ product_bundles
 product_bundle_items
   id, bundle_id, variant_id,
   quantity (int, default 1)
-  is_optional (bool, default false)   -- customer can toggle some components
+  is_optional (unsignedTinyInteger, default 0)   -- user can toggle some components
   sort_order
 ```
 
@@ -93,7 +93,7 @@ if pricing_type = percentage_discount:
 **Dependencies**: Product, Order, User
 
 ### Concept
-After a confirmed payment for a digital product, the customer receives a
+After a confirmed payment for a digital product, the User receives a
 download link (time-limited, download-count-limited).
 
 ### Data Model
@@ -105,7 +105,7 @@ digital_assets
   file_name, file_size, file_type
   created_at, updated_at
 
-digital_entitlements (granted to customers after purchase)
+digital_entitlements (granted to Users after purchase)
   id, tenant_id, order_item_id, user_id, digital_asset_id,
   download_limit (int, nullable)
   download_count (int, default 0)
@@ -114,7 +114,7 @@ digital_entitlements (granted to customers after purchase)
   created_at
 
 -- Add to products table:
-is_digital (bool, default false)
+is_digital (unsignedTinyInteger, default 0)
 ```
 
 ### Delivery Flow
@@ -126,7 +126,7 @@ OrderConfirmed event
       → For each digital product order_item:
           → Create digital_entitlement record
           → Generate time-limited signed download URL (valid 48h by default)
-          → Email download link to customer
+          → Email download link to User
 ```
 
 ### Download URL Generation
@@ -181,7 +181,7 @@ Add bulk pricing as step 1.5 in the price resolution order:
 ```
 1. Flash sale price (if active)
 1.5. Bulk price tier (if quantity qualifies) ← NEW
-2. Customer group / tier price
+2. User group / tier price
 3. Regular price
 ```
 
@@ -256,7 +256,7 @@ Phase 2: ML-based collaborative filtering (out of scope for now).
 
 ### Storage: Redis (session-based)
 
-Customers can compare up to 4 products:
+Users can compare up to 4 products:
 ```
 Key: product_compare:{tenant_id}:{session_id}   (list, max 4)
 ```
@@ -287,12 +287,12 @@ product_questions
 
 product_answers
   id, question_id, responder_id, responder_type (user|tenant_admin)
-  answer (text), is_official (bool), helpful_count (int)
+  answer (text), is_official (unsignedTinyInteger, default 0), helpful_count (int)
   created_at, updated_at
 ```
 
-Public customers can ask questions on product pages. Tenant admins answer officially.
-Other customers can also answer (marked non-official).
+Public Users can ask questions on product pages. Tenant admins answer officially.
+Other Users can also answer (marked non-official).
 
 ---
 
@@ -309,7 +309,7 @@ restock_subscriptions
 
 Flow:
 ```
-Customer on out-of-stock product page
+User on out-of-stock product page
   → POST /api/products/{variant}/restock-notify  { email? }
   → Record in restock_subscriptions
 

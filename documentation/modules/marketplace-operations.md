@@ -1,4 +1,4 @@
-# Marketplace Operations Module
+﻿# Marketplace Operations Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -18,7 +18,7 @@ Coordinates operational workflows that cut across vendor onboarding, catalog mod
 | Vendor onboarding queue | Applications, documents, approval, rejection, suspension |
 | Catalog moderation | Product review, rejection reasons, policy violations, appeal workflow |
 | Order operations | Split order visibility, vendor fulfillment SLA, escalation |
-| Dispute operations | Customer-vendor disputes, support tickets, refund/return mediation |
+| Dispute operations | User-vendor disputes, support tickets, refund/return mediation |
 | Financial operations | Commission, settlement, payout, adjustments, reconciliation |
 | Trust and safety | Abuse detection, fraud flags, restricted products, audit evidence |
 

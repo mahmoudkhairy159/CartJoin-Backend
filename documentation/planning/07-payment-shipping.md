@@ -148,7 +148,7 @@ Tenant
               └── ShippingRate (e.g., flat_rate: EGP 30, or weight: EGP 5/kg)
 ```
 
-Zone is matched by customer's delivery address:
+Zone is matched by User's delivery address:
 1. Check `shipping_zone_regions` for city match
 2. Fallback to state match
 3. Fallback to country match

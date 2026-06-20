@@ -1,4 +1,4 @@
-# Recommendation Engine Module
+﻿# Recommendation Engine Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -25,11 +25,11 @@ Provides product recommendations such as related products, frequently bought tog
 
 - Recommendation queries are always tenant-scoped.
 - Vendor visibility and approval status are checked before recommending vendor products.
-- Customer personalization uses tenant-local behavior only.
+- User personalization uses tenant-local behavior only.
 - Never recommend inactive, unpublished, out-of-policy, or unavailable products.
 
 ## TODOs
 
 - [ ] Start with related-products and frequently-bought-together jobs.
-- [ ] Add cache keys by tenant, locale, customer segment, and product.
+- [ ] Add cache keys by tenant, locale, User segment, and product.
 - [ ] Add exclusion rules for restricted or hidden products.

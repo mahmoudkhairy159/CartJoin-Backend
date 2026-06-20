@@ -9,7 +9,7 @@ erDiagram
   TENANTS ||--o{ TENANT_ADMINS : has
   TENANTS ||--o{ TENANT_BRANCHES : has
   TENANTS ||--o{ TENANT_SETTINGS : configures
-  TENANTS ||--o{ USERS : owns_customers
+  TENANTS ||--o{ USERS : owns_Users
   ADMINS }o--o{ ROLES : assigned
   TENANT_ADMINS }o--o{ TENANT_ROLES : assigned
   USERS ||--o{ USER_ADDRESSES : has

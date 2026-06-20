@@ -105,7 +105,7 @@ draft  → cancelled
 
 | Event | Fired When | Listener Action |
 |---|---|---|
-| `FlashSaleStarted` | Sale activated | Bust cache, notify subscribed customers (push) |
+| `FlashSaleStarted` | Sale activated | Bust cache, notify subscribed Users (push) |
 | `FlashSaleEnded` | Sale ended/expired | Bust cache, update sold_count reporting |
 
 ## Database Notes

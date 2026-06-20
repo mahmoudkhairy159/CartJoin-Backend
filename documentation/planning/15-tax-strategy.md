@@ -27,7 +27,7 @@ covers simple cases. A dedicated **Tax module** handles the full complexity.
 
 ```
 tax_classes
-  id, tenant_id, name, description, is_default (bool)
+  id, tenant_id, name, description, is_default (unsignedTinyInteger, default 0)
   -- Examples: Standard Rate, Reduced Rate, Zero Rate, Exempt
   INDEX(tenant_id)
 
@@ -42,14 +42,14 @@ tax_rates
   id, tenant_id, tax_zone_id, tax_class_id
   rate (decimal 5,4)   -- e.g. 0.1400 = 14%
   name (varchar)        -- e.g. "Egypt VAT 14%"
-  is_compound (bool)    -- whether this rate stacks on top of another
+  is_compound (unsignedTinyInteger, default 0)    -- whether this rate stacks on top of another
   priority (int)        -- order of application for compound taxes
   created_at, updated_at
   UNIQUE(tenant_id, tax_zone_id, tax_class_id)
 
-tax_exemptions (B2B customer exemptions)
+tax_exemptions (B2B user exemptions)
   id, tenant_id, user_id, tax_registration_number
-  is_active (bool), expires_at (nullable)
+  is_active (unsignedTinyInteger, default 1), expires_at (nullable)
   created_at, updated_at
 
 -- product_tax_class (on products table, not a separate pivot)
@@ -114,7 +114,7 @@ GET /api/tenant/reports/tax?period=monthly&from=...&to=...
 ```
 tenant_settings additions:
   tax_number (varchar, nullable)     -- tenant's VAT/GST registration number
-  show_tax_on_invoice (bool)
+  show_tax_on_invoice (unsignedTinyInteger, default 1)
   invoice_footer_text (text, nullable)
 ```
 
@@ -164,9 +164,9 @@ When a tenant is provisioned, seed:
 ## B2B Tax Exemption Flow
 
 ```
-1. Tenant admin creates tax_exemption for a specific customer (user_id)
+1. Tenant admin creates tax_exemption for a specific User (user_id)
    with their VAT registration number
 2. At checkout, TaxCalculationService checks for active exemption
-3. If exempt → all tax rates = 0 for that customer
+3. If exempt → all tax rates = 0 for that User
 4. Order invoice shows "Tax Exempt — VAT Reg: [number]"
 ```

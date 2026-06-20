@@ -45,7 +45,7 @@ shipment.dispatched / shipment.delivered / shipment.status_changed
 inventory.low_stock
 review.published
 return.approved / return.refunded
-customer.registered
+user.registered
 ```
 
 ## Delivery Flow

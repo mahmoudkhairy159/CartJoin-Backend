@@ -11,7 +11,7 @@
 
 Provides a tamper-evident audit trail of all significant data changes across
 the platform. Records who changed what, when, from what value to what value.
-Supports security investigation, customer dispute resolution, GDPR compliance,
+Supports security investigation, User dispute resolution, GDPR compliance,
 and production debugging.
 
 ## Models

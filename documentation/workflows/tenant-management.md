@@ -56,7 +56,7 @@ Tenant roles follow the same RBAC pattern as platform admin roles:
 Platform admin → POST /api/admin/tenants/{tenant}/suspend
   → Set tenants.status = suspended
   → All auth:tenant-admin tokens for this tenant become invalid
-  → All auth:api (customer) tokens for this tenant become invalid
+  → All auth:api (User) tokens for this tenant become invalid
   → Storefront returns 503 "Tenant temporarily unavailable"
   → Scheduled orders and payment webhooks still process (do not block)
 ```

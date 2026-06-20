@@ -1,4 +1,4 @@
-# Guest User Business Requirement Specification
+﻿# Guest User Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: resolved to one tenant storefront by domain, subdomain,
 
 Relationship to vendors: can view public vendor/product information only when vendor is approved for the active tenant.
 
-Relationship to customers: has no access to customer accounts until authenticated or checkout identity is captured.
+Relationship to Users: has no access to User accounts until authenticated or checkout identity is captured.
 
 Authentication guard: none.
 
@@ -33,7 +33,7 @@ Authentication guard: none.
 - Apply coupon for validation preview where tenant permits.
 - Complete guest checkout if enabled.
 - Submit contact messages or pre-sale inquiries.
-- Register or log in and merge guest cart into customer cart.
+- Register or log in and merge guest cart into User cart.
 
 ## 4. Managed Modules
 
@@ -77,7 +77,7 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 
 ## 7. Business Rules
 
-- Guest cannot access authenticated customer, tenant, vendor, or admin data.
+- Guest cannot access authenticated User, tenant, vendor, or admin data.
 - Guest cart cannot contain items from multiple tenants.
 - Guest checkout is allowed only when tenant setting permits.
 - Guest cannot view private prices, wholesale price lists, wallet, loyalty, support history, or order history.
@@ -94,7 +94,7 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 | Coupon | Preview/apply to cart | Conditional | Active tenant rules |
 | Checkout | Place order | Conditional | Tenant guest checkout enabled |
 | Contact message | Create | Yes | Active tenant |
-| Customer account data | View/update | No | Not allowed |
+| User account data | View/update | No | Not allowed |
 | Orders | View history | No | Auth required or secure lookup |
 | Vendor/admin data | Any | No | Not allowed |
 
@@ -103,7 +103,7 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 | Event | Channel | Priority | Escalation |
 |---|---|---|---|
 | Guest order placed | Email | High | Support if delivery email bounces |
-| Guest payment failed | Email or on-screen | High | Customer retry prompt |
+| Guest payment failed | Email or on-screen | High | User retry prompt |
 | Contact message received | Email confirmation | Medium | Support SLA |
 | Cart abandonment | Email only if consent captured | Low | Marketing rules |
 
@@ -123,7 +123,7 @@ Must audit:
 - Payment initiation and webhook status.
 - Contact message submission.
 - Suspicious rate-limit or abuse events.
-- Guest-to-customer cart merge.
+- Guest-to-User cart merge.
 
 ## 12. Future Enhancements
 

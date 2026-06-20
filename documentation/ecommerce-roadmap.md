@@ -7,7 +7,7 @@
 **Goal**: Remove cloned-over artifacts, stabilize active modules, establish
 module conventions for all commerce work that follows.
 
-**Marketplace-first priority update:** Before customer checkout launches,
+**Marketplace-first priority update:** Before User checkout launches,
 complete the Auth, Vendor, VendorAdmin, Branch, Settings, ProductVariant,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
 AuditLog, MediaUpload, ImportExport, Localization, SupportTicket, and
@@ -84,9 +84,9 @@ or vendor-admin dual scoping.
 **Modules**: Wishlist, Cart, Coupon, Promotion
 
 **Deliverables**:
-- Customers can save products to a wishlist and move items to cart
-- Customers can add/update/remove cart items with real-time totals
-- Customers can apply and remove coupon codes with server-side validation
+- Users can save products to a wishlist and move items to cart
+- Users can add/update/remove cart items with real-time totals
+- Users can apply and remove coupon codes with server-side validation
 - Shipping estimation from cart before checkout
 - Guest carts with merge on login
 - Cart expiry with inventory reservation cleanup
@@ -109,7 +109,7 @@ or vendor-admin dual scoping.
 **Deliverables**:
 - Full checkout flow: validate → address → shipping → calculate totals → reserve stock → create order → initiate payment
 - Order lifecycle with status transitions and history
-- Customers can view order history and cancel eligible orders
+- Users can view order history and cancel eligible orders
 - Tenant admins can manage orders, add notes, update status, export
 - Inventory balances, reservations, and movements tracked per variant per location
 - Tenant admins can run manual stock adjustments
@@ -129,7 +129,7 @@ or vendor-admin dual scoping.
 **Modules**: Payment, Tax, Refund, Commission, SettlementPayout
 
 **Deliverables**:
-- Customers can pay via configured payment gateways (COD first, then Stripe, then others)
+- Users can pay via configured payment gateways (COD first, then Stripe, then others)
 - Payment state is updated exclusively via signed webhooks
 - Tenant admins can configure payment gateways and view transaction history
 - Tenant admins can initiate refunds (full or partial); refunds may issue cash or store credit
@@ -158,7 +158,7 @@ or vendor-admin dual scoping.
 - Tenant admins can configure shipping zones, methods, and rates
 - Shipping rate is resolved during cart estimation and checkout
 - Tenant admins can create shipment records and add tracking
-- Customers can track their shipments
+- Users can track their shipments
 - Tenant admins can integrate third-party carriers (DHL, FedEx, etc.) via ShippingProvider
 - Carrier webhook support for automated tracking status updates
 
@@ -223,12 +223,12 @@ or vendor-admin dual scoping.
 **Modules**: Review, Return
 
 **Deliverables**:
-- Customers can submit reviews with star ratings and photos
+- Users can submit reviews with star ratings and photos
 - Verified purchase badge for buyers
 - Merchant reply to reviews
 - Tenant admin can moderate (approve/reject) reviews
 - Product rating summary (avg, distribution) on storefront
-- Customers can request returns with item-level selection
+- Users can request returns with item-level selection
 - Tenant admin approves/rejects return requests
 - Physical return tracked via carrier tracking number
 - On receipt: restocking back to inventory
@@ -248,9 +248,9 @@ or vendor-admin dual scoping.
 
 **Deliverables**:
 - Tenants can create and sell gift cards (physical and digital)
-- Customers can redeem gift cards at checkout (stackable with coupons)
+- Users can redeem gift cards at checkout (stackable with coupons)
 - Tenant admin can issue store credit as a refund alternative
-- Store credit/wallet balance tracked per customer per tenant; spendable at checkout
+- Store credit/wallet balance tracked per User per tenant; spendable at checkout
 - Loyalty points earned on every confirmed purchase
 - Points redeemable at checkout for a discount
 - Optional tier system (Silver/Gold/Platinum) with point multipliers per tier
@@ -272,7 +272,7 @@ or vendor-admin dual scoping.
 **Modules**: PriceList, extensions to Product
 
 **Deliverables**:
-- Customer groups (retail, wholesale, VIP) per tenant
+- User groups (retail, wholesale, VIP) per tenant
 - Group-specific price lists override regular product prices
 - Pre-order support (allow purchase before stock arrival)
 - Backorder support (allow purchase when stock = 0)
@@ -292,7 +292,7 @@ or vendor-admin dual scoping.
 **Deliverables**:
 - Multiple display currencies per tenant
 - Exchange rates updated daily (external API or manual entry)
-- Customer currency preference stored in profile
+- User currency preference stored in profile
 - All price fields return `price_converted` in API responses
 - Locale switcher respecting `supported_locales` per tenant
 - RTL layout support for Arabic/Hebrew storefronts
@@ -310,7 +310,7 @@ or vendor-admin dual scoping.
 - Tenant-configured outbound webhooks for order/payment/shipment events
 - Webhook delivery tracking with retry support and dead-letter queue
 - Centralized media library with deduplication, CDN links, and malware scanning
-- Bulk import/export for products, inventory, orders, customers — chunked async processing
+- Bulk import/export for products, inventory, orders, Users — chunked async processing
 - MarketplaceOperations: platform-admin tools for vendor dispute management, escalation queue, bulk approval/suspension
 - (Optional) Recurring subscription orders with auto-billing and renewal notifications
 
@@ -322,7 +322,7 @@ or vendor-admin dual scoping.
 
 - Rate limiting per tenant on all API surfaces (login, checkout, coupon, webhook retry)
 - API response caching for catalog endpoints (categories, brands, product listings)
-- RecommendationEngine: collaborative filtering / "customers also bought" powered by order/view history
+- RecommendationEngine: collaborative filtering / "Users also bought" powered by order/view history
 - SupportTicket: advanced routing rules, SLA timers, escalation to platform admin
 - Feature flags per tenant (marketplace mode, vendor marketplace, flash sales, pre-orders)
 - Performance profiling — slow query log per tenant → missing index detection

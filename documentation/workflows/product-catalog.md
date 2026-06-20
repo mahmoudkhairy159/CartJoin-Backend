@@ -32,7 +32,7 @@ flowchart TD
    → YES: use flash_sale_products.sale_price
    → NO: continue
 
-2. Does the customer qualify for a tier price?
+2. Does the User qualify for a tier price?
    → YES: use product_prices.price (wholesale / member)
    → NO: continue
 

@@ -10,7 +10,7 @@ entirely at the application layer using `tenant_id` column filtering.
 
 ### Rules
 1. Every tenant-owned table MUST have `tenant_id` (FK → `tenants.id`).
-2. Every customer-owned table MUST have both `tenant_id` AND `user_id`.
+2. Every user-owned table MUST have both `tenant_id` AND `user_id`.
 3. Vendor-owned records carry `tenant_id` AND `vendor_id`.
 4. Global lookup tables (countries, states, cities, colors, tags) intentionally
    omit `tenant_id` — they are shared across all tenants.
@@ -32,7 +32,7 @@ Every tenant-owned table should have:
 - `INDEX(tenant_id, status)` on tables with status filtering
 - `INDEX(tenant_id, created_at)` on tables queried by date
 - `INDEX(tenant_id, slug)` on publicly-browsed records
-- `INDEX(tenant_id, user_id)` on customer-owned records
+- `INDEX(tenant_id, user_id)` on user-owned records
 - `INDEX(tenant_id, is_active, published_at)` on catalog tables
 
 ---
@@ -46,7 +46,7 @@ Every tenant-owned table should have:
 id, code, type, status, email, phone, image,
 created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 ```
 
 #### `tenant_translations`
@@ -75,14 +75,14 @@ created_at, updated_at
 id, name, email, password, image, status,
 created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 ```
 
 #### `roles` (platform admin roles)
 ```
 id, status, created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 ```
 
 #### `role_translations`
@@ -95,12 +95,12 @@ id, role_id, locale, name
 admin_id, role_id
 ```
 
-#### `users` (customers)
+#### `users` (end buyers — formerly "Users")
 ```
 id, tenant_id, name, email, phone, password,
 status, email_verified_at, phone_verified_at,
 image, gender, date_of_birth,
-created_at, updated_at, deleted_at
+created_at, updated_at
 ```
 
 #### `user_addresses` (NEW — extend User module)
@@ -113,9 +113,9 @@ city_id (FK cities),
 state_id (FK states),
 country_id (FK countries),
 postal_code,
-is_default_billing (bool),
-is_default_shipping (bool),
-created_at, updated_at, deleted_at
+is_default_billing (unsignedTinyInteger, default 0),
+is_default_shipping (unsignedTinyInteger, default 0),
+created_at, updated_at
 INDEX(tenant_id, user_id)
 ```
 
@@ -127,10 +127,10 @@ INDEX(tenant_id, user_id)
 ```
 id, tenant_id, parent_id (nullable self-ref),
 image, icon, sort_order (int),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 INDEX(tenant_id, parent_id)
 INDEX(tenant_id, is_active)
 UNIQUE(tenant_id, slug)  -- via translation table
@@ -150,11 +150,11 @@ ancestor_id, descendant_id, depth (int)
 
 #### `brands`
 ```
-id, tenant_id, image, website_url, is_active (bool),
+id, tenant_id, image, website_url, is_active (unsignedTinyInteger, default 1),
 sort_order,
 created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(tenant_id, slug)
 INDEX(tenant_id, is_active)
 ```
@@ -169,7 +169,7 @@ id, brand_id, locale, name, slug, description
 id, name, slug (unique globally),
 email, phone, logo, description, website,
 status (active|suspended|inactive),
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(slug)
 ```
 
@@ -183,8 +183,8 @@ id, vendor_id, locale, name, description
 id, vendor_id,
 name, email (unique), password,
 status (active|inactive|suspended),
-is_owner (bool),
-created_at, updated_at, deleted_at
+is_owner (unsignedTinyInteger, default 0),
+created_at, updated_at
 UNIQUE(email)
 INDEX(vendor_id, status)
 ```
@@ -227,7 +227,7 @@ id, vendor_id, type, file_path, status, created_at, updated_at
 ```
 id, vendor_id, tenant_id,
 provider (stripe_connect|bank_transfer|etc),
-external_account_reference (encrypted), is_verified (bool),
+external_account_reference (encrypted), is_verified (unsignedTinyInteger, default 0),
 created_at, updated_at
 UNIQUE(vendor_id, tenant_id)
 ```
@@ -240,7 +240,7 @@ status (draft|active|inactive|archived),
 sku (varchar, nullable — used if type=simple),
 slug (varchar),
 image (main featured image path),
-sort_order, is_featured (bool),
+sort_order, is_featured (unsignedTinyInteger, default 0),
 weight (decimal), weight_unit (g|kg|lb),
 width, height, depth, dimension_unit,
 tax_class (none|standard|reduced),
@@ -248,7 +248,7 @@ published_at (nullable timestamp),
 meta_title, meta_description,
 created_by_id, created_by_type,
 updated_by_id, updated_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(tenant_id, slug)
 INDEX(tenant_id, status, published_at)
 INDEX(tenant_id, vendor_id)
@@ -265,14 +265,14 @@ meta_title, meta_description
 
 #### `product_category` (pivot)
 ```
-product_id, category_id, is_primary (bool)
+product_id, category_id, is_primary (unsignedTinyInteger, default 0)
 INDEX(category_id), INDEX(product_id)
 ```
 
 #### `product_images`
 ```
 id, product_id, variant_id (nullable),
-path, alt_text, sort_order, is_primary (bool),
+path, alt_text, sort_order, is_primary (unsignedTinyInteger, default 0),
 created_at, updated_at
 INDEX(product_id)
 ```
@@ -286,7 +286,7 @@ id, tenant_id, name, sort_order, created_at, updated_at
 ```
 id, tenant_id, attribute_group_id (nullable),
 name, type (select|text|color|boolean),
-is_filterable (bool), is_required (bool),
+is_filterable (unsignedTinyInteger, default 0), is_required (unsignedTinyInteger, default 0),
 sort_order, created_at, updated_at
 ```
 
@@ -305,9 +305,9 @@ compare_at_price (decimal, nullable),
 cost_price (decimal, nullable),
 weight (decimal, nullable),
 image_id (FK product_images, nullable),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 sort_order,
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(tenant_id, sku)
 INDEX(product_id)
 INDEX(tenant_id, is_active)
@@ -337,10 +337,10 @@ id, tenant_id, title, subtitle,
 image, mobile_image (nullable),
 link_url, link_target,
 placement (homepage_hero|category_top|sidebar|popup),
-sort_order, is_active (bool),
+sort_order, is_active (unsignedTinyInteger, default 1),
 starts_at, ends_at,
 created_by_id, created_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 INDEX(tenant_id, placement, is_active)
 INDEX(tenant_id, starts_at, ends_at)
 ```
@@ -357,7 +357,7 @@ status (draft|active|ended|cancelled),
 starts_at, ends_at,
 banner_image (nullable),
 created_by_id, created_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 INDEX(tenant_id, status, starts_at, ends_at)
 ```
 
@@ -367,7 +367,7 @@ id, flash_sale_id, tenant_id, variant_id,
 sale_price (decimal),
 stock_limit (int, nullable),
 sold_count (int, default 0),
-is_active (bool, default true)
+is_active (unsignedTinyInteger, default 1)
 UNIQUE(flash_sale_id, variant_id)
 INDEX(tenant_id, flash_sale_id)
 ```
@@ -375,9 +375,9 @@ INDEX(tenant_id, flash_sale_id)
 #### `faqs`
 ```
 id, tenant_id, faq_category_id (nullable),
-sort_order, is_active (bool),
+sort_order, is_active (unsignedTinyInteger, default 1),
 created_by_id, created_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 INDEX(tenant_id, faq_category_id, is_active)
 ```
 
@@ -388,8 +388,8 @@ id, faq_id, locale, question, answer
 
 #### `faq_categories`
 ```
-id, tenant_id, sort_order, is_active (bool),
-created_at, updated_at, deleted_at
+id, tenant_id, sort_order, is_active (unsignedTinyInteger, default 1),
+created_at, updated_at
 ```
 
 #### `faq_category_translations`
@@ -471,13 +471,13 @@ value (decimal),
 min_order_amount (decimal, nullable),
 max_discount_amount (decimal, nullable),
 usage_limit_global (int, nullable),
-usage_limit_per_customer (int, nullable),
+usage_limit_per_user (int, nullable),
 used_count (int, default 0),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 starts_at, ends_at,
-first_order_only (bool, default false),
+first_order_only (unsignedTinyInteger, default 0),
 created_by_id, created_by_type,
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(tenant_id, code)
 INDEX(tenant_id, is_active, starts_at, ends_at)
 ```
@@ -522,7 +522,7 @@ payment_status (pending|paid|failed|refunded|partial_refund),
 shipping_status (pending|processing|shipped|delivered|returned),
 notes (text, nullable),
 placed_at (timestamp),
-created_at, updated_at, deleted_at
+created_at, updated_at
 UNIQUE(tenant_id, order_number)
 INDEX(tenant_id, status, created_at)
 INDEX(tenant_id, user_id, created_at)
@@ -573,7 +573,7 @@ INDEX(order_id)
 #### `order_notes`
 ```
 id, order_id, tenant_id,
-body, is_internal (bool),
+body, is_internal (unsignedTinyInteger, default 1),
 created_by_id, created_by_type,
 created_at, updated_at
 INDEX(order_id)
@@ -587,7 +587,7 @@ INDEX(order_id)
 ```
 id, tenant_id, name, type (warehouse|store|virtual),
 branch_id (nullable FK tenant_branches),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 created_at, updated_at
 INDEX(tenant_id)
 ```
@@ -658,7 +658,7 @@ quantity_after (int)
 id, tenant_id,
 provider (stripe|paypal|tap|paymob|cod|bank_transfer),
 label (varchar),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 config (json — encrypted gateway credentials reference, NOT raw keys),
 sort_order,
 created_at, updated_at
@@ -699,7 +699,7 @@ id, tenant_id, provider,
 event_type (varchar),
 provider_event_id (varchar),
 payload (json — raw webhook body),
-processed (bool, default false),
+processed (unsignedTinyInteger, default 0),
 processed_at (timestamp, nullable),
 idempotency_key (varchar, unique),
 created_at
@@ -727,7 +727,7 @@ INDEX(payment_id)
 
 #### `shipping_zones`
 ```
-id, tenant_id, name, is_active (bool, default true),
+id, tenant_id, name, is_active (unsignedTinyInteger, default 1),
 sort_order, created_at, updated_at
 INDEX(tenant_id, is_active)
 ```
@@ -742,7 +742,7 @@ region_id (FK to countries/states/cities)
 ```
 id, tenant_id, shipping_zone_id,
 name, type (flat_rate|weight_based|free|pickup),
-is_active (bool, default true),
+is_active (unsignedTinyInteger, default 1),
 sort_order, estimated_days (int, nullable),
 carrier (varchar, nullable),
 created_at, updated_at
@@ -757,7 +757,7 @@ max_order_amount (decimal, nullable),
 min_weight (decimal, nullable),
 max_weight (decimal, nullable),
 rate (decimal),
-is_free (bool, default false),
+is_free (unsignedTinyInteger, default 0),
 created_at, updated_at
 INDEX(shipping_method_id)
 ```
@@ -814,22 +814,64 @@ All other reporting is query-driven from the transactional tables above.
 2. user_addresses
 3. categories, category_translations, category_closures
 4. brands, brand_translations
-5. vendors, vendor_documents, vendor_payout_accounts
+5. vendors, vendor_translations, vendor_admins, vendor_admin_otps,
+   tenant_vendors, vendor_roles, vendor_role_admin, vendor_documents,
+   vendor_payout_accounts, vendor_addresses, vendor_admin_invites
 6. attribute_groups, attributes, attribute_values
 7. products, product_translations, product_category, product_images
-8. product_variants, product_variant_attributes, product_prices
-9. banners, banner_translations
-10. flash_sales, flash_sale_products
-11. faqs, faq_categories, faq_translations, faq_category_translations
-12. contact_message_replies (extend existing contact_messages)
-13. wishlists, wishlist_items
-14. coupons, coupon_products, coupon_categories
-15. carts, cart_items, coupon_redemptions
-16. orders, order_items, order_addresses, order_status_history, order_notes
-17. inventory_locations, inventory_balances, inventory_reservations,
+8. product_variants, product_variant_attributes, product_prices,
+   price_lists, price_list_items, user_groups, user_group_members
+9. tax_classes, tax_zones, tax_zone_regions, tax_rates, tax_exemptions
+10. banners, banner_translations
+11. flash_sales, flash_sale_products
+12. promotions, promotion_rules, promotion_rewards, promotion_redemptions
+13. faqs, faq_categories, faq_translations, faq_category_translations
+14. cms_pages, cms_page_translations, navigation_menus,
+    navigation_menu_items, content_blocks
+15. storefront_pages, storefront_page_translations, storefront_menus,
+    storefront_menu_items, storefront_settings
+16. locales, tenant_locales, translation_keys, translation_values
+17. branch_addresses, branch_working_hours, branch_vendor_access
+18. contact_messages, contact_message_replies
+19. support_tickets, support_ticket_messages, support_ticket_attachments,
+    support_ticket_links
+20. wishlists, wishlist_items
+21. coupons, coupon_products, coupon_categories, coupon_redemptions
+22. carts, cart_items
+23. orders, order_items, order_addresses, order_status_history, order_notes
+24. return_requests, return_items, return_shipments
+25. inventory_locations, inventory_balances, inventory_reservations,
     inventory_movements, inventory_adjustments, inventory_adjustment_items
-18. payment_gateways, payment_intents, payments, payment_events, refunds
-19. shipping_zones, shipping_zone_regions, shipping_methods, shipping_rates,
+26. payment_gateways, payment_intents, payments, payment_events
+27. refunds, refund_items, refund_events, refund_status_history
+28. shipping_zones, shipping_zone_regions, shipping_methods, shipping_rates,
     shipments, shipment_events
-20. commerce_report_snapshots
+29. shipping_providers, tenant_shipping_providers,
+    provider_rate_quotes, shipment_labels
+30. commission_rules, order_item_commissions, commission_adjustments
+31. settlements, settlement_lines, payouts, payout_events
+32. wallet_accounts, wallet_ledger_entries, wallet_holds
+33. gift_cards, gift_card_transactions, order_gift_card_redemptions
+34. loyalty_programs, loyalty_tiers, loyalty_accounts, loyalty_transactions
+35. reviews, review_images, review_votes, review_responses,
+    product_rating_summaries, product_questions, product_answers
+36. seo_redirects, seo_meta_overrides
+37. audit_logs
+38. media, media_variants, upload_sessions
+39. import_jobs, import_row_errors, export_jobs
+40. tenant_webhooks, tenant_webhook_deliveries
+41. commerce_report_snapshots
+```
+
+### Conventions applied to all migrations
+
+1. **No soft deletes.** No table carries `deleted_at` or uses the
+   `SoftDeletes` trait. Records are hard-deleted or anonymized instead.
+2. **No `boolean` columns.** Every flag is declared as
+   `unsignedTinyInteger` with a `0`/`1` default (e.g. `is_active`, `is_featured`,
+   `first_order_only`, `is_internal`, `processed`, `is_free`).
+3. **`user` (never `User`).** The buyer is the `users` table referenced by
+   `user_id`. Group/segmentation tables are `user_groups` / `user_group_members`
+   (FK column `user_group_id`), coupon limits use `usage_limit_per_user`, and
+   the outbound webhook event is `user.registered`.
 ```

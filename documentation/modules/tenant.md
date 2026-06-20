@@ -22,7 +22,7 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 | `TenantBranch` | `tenant_branches` | `tenant_id`, `name`, `city_id`, `address`, `phone`, `is_main` |
 | `TenantRole` | `tenant_roles` | `tenant_id`, `status` |
 | `TenantOwner` | `tenant_owners` | `tenant_id`, `user_id` |
-| `TenantSetting` *(new)* | `tenant_settings` | `tenant_id`, `currency`, `timezone`, `tax_mode`, `payment_gateway`, `vendor_marketplace_enabled`, etc. |
+| `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id` (FK→currencies, nullable), `timezone`, `tax_mode`, `payment_gateway`, `vendor_marketplace_enabled`, etc. |
 
 ## Planned Extension: `tenant_settings`
 
@@ -31,15 +31,15 @@ per-tenant commerce configuration:
 
 | Setting | Type | Default |
 |---|---|---|
-| `currency` | varchar | `USD` |
+| `currency_id` | FK → currencies (nullable) | null |
 | `timezone` | varchar | `UTC` |
 | `tax_mode` | enum | `none` |
 | `tax_percentage` | decimal | `0.00` |
 | `payment_gateway` | varchar | `cod` |
 | `shipping_origin_country_id` | FK | null |
-| `allow_guest_checkout` | bool | `true` |
+| `allow_guest_checkout` | unsignedTinyInteger | `1` |
 | `marketplace_mode` | enum | `multi_vendor` |
-| `vendor_marketplace_enabled` | bool | `true` |
+| `vendor_marketplace_enabled` | unsignedTinyInteger | `1` |
 | `low_stock_threshold` | int | `5` |
 
 ## Active API Endpoints

@@ -9,7 +9,7 @@
 
 ## Responsibility
 
-Manages product reviews and star ratings submitted by customers. Supports
+Manages product reviews and star ratings submitted by Users. Supports
 verified-purchase badges, photo uploads, helpful votes, merchant replies,
 Q&A, and review moderation. Maintains a real-time `product_rating_summaries`
 table for fast storefront display.
@@ -69,7 +69,7 @@ GET  /api/public/products/{slug}/reviews          (approved only, paginated)
 GET  /api/public/products/{slug}/reviews/summary  (avg, distribution)
 GET  /api/public/products/{slug}/questions        (published questions + answers)
 
-// Customer (auth required)
+// User (auth required)
 POST   /api/products/{productId}/reviews
 PUT    /api/products/{productId}/reviews/{review}
 DELETE /api/products/{productId}/reviews/{review}
@@ -97,9 +97,9 @@ DELETE /api/admin/reviews/{review}
 | Trigger | Recipient | Channel |
 |---|---|---|
 | Review submitted (pending) | Tenant admin | database, push |
-| Review approved | Customer | database |
+| Review approved | User | database |
 | Merchant replies | Reviewer | email |
-| Post-delivery review request | Customer | email (3 days after delivery) |
+| Post-delivery review request | User | email (3 days after delivery) |
 
 ## Dependencies
 

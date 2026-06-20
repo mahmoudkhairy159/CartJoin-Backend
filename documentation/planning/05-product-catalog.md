@@ -96,7 +96,7 @@ then customizes prices and SKUs per variant.
 |---|---|
 | `price` | Active selling price (used at checkout) |
 | `compare_at_price` | Original price (shown as strikethrough for promotions) |
-| `cost_price` | Internal cost for margin reporting (never shown to customers) |
+| `cost_price` | Internal cost for margin reporting (never shown to Users) |
 
 ### Price Resolution Order at Checkout
 
@@ -105,7 +105,7 @@ then customizes prices and SKUs per variant.
    → if found and sale is active: use flash_sale_products.sale_price
 
 2. Check product_prices for tier pricing (wholesale / member)
-   → if customer qualifies: use tier price
+   → if User qualifies: use tier price
 
 3. Fall back to product_variants.price
 ```
@@ -195,7 +195,7 @@ product indexing. Scout index name includes `tenant_id` prefix for isolation.
 
 ## Localization / Translations
 
-All customer-facing product fields use the `astrotomic/laravel-translatable`
+All user-facing product fields use the `astrotomic/laravel-translatable`
 package (already installed based on Tenant model). Each translatable model has
 a `*_translations` table.
 

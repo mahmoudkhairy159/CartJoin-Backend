@@ -17,7 +17,7 @@ owner (admin).
 Platform Admin
   └── manages Tenants
         ├── Tenant Admins / Staff  (run the store, control vendor relationships)
-        └── Customers / Users      (end buyers)
+        └── Users / Users      (end buyers)
 
 Vendor Organizations  (independent entities — NOT owned by tenants)
   └── Vendor Admins  (dedicated auth:vendor guard, manage own catalog on approved tenants)
@@ -29,7 +29,7 @@ Vendor Organizations  (independent entities — NOT owned by tenants)
 | **Platform Admin** | `auth:admin` | Team that owns the SaaS platform | Manage tenants, moderate activity, platform reports |
 | **Tenant Admin** | `auth:tenant-admin` | Business owner/store manager | Manage store: catalog, orders, inventory, settings |
 | **Vendor Admin** | **`auth:vendor`** | Third-party seller organization admin | Manage own products and orders across approved tenant storefronts |
-| **Customer (User)** | `auth:api` | End buyer at a tenant storefront | Browse, purchase, track orders |
+| **User (User)** | `auth:api` | End buyer at a tenant storefront | Browse, purchase, track orders |
 
 ### Key Vendor Architectural Facts
 - `vendors` table has **no `tenant_id`** — a vendor is a global independent business
@@ -72,9 +72,9 @@ infrastructure.
 ### Tenant Layer (Per-Tenant)
 Concerns: store configuration, catalog management, vendor management,
 order processing, inventory, coupon/promotion management, shipping setup,
-customer management, tenant reporting.
+User management, tenant reporting.
 
-### Customer Layer (Per-Tenant, Per-User)
+### User Layer (Per-Tenant, Per-User)
 Concerns: browsing, wishlist, cart, checkout, order history, profile, addresses,
 payment confirmation.
 
@@ -119,13 +119,13 @@ resolution.
 | **Core** | Configs, tags, colors, uploads, support tickets, working hours — all reusable |
 | **Notification** | Full notification infrastructure — required by all commerce modules |
 | **Tenant** | Tenant provisioning, branches, roles — core foundation |
-| **User** | Customer authentication — required |
+| **User** | User authentication — required |
 
 ### Refactor / Extend
 | Module | Action |
 |---|---|
 | **Core** | Extract `ContactMessage` into a dedicated `ContactMessage` module if workflow ownership grows beyond simple capture |
-| **User** | Add customer address management (addresses table, user-facing CRUD) |
+| **User** | Add User address management (addresses table, user-facing CRUD) |
 | **Tenant** | Add tenant commerce settings (currency, timezone, payment/shipping defaults) |
 
 ### Remove / Clean Up
@@ -147,7 +147,7 @@ No entire module should be removed. However, review the following
 
 | Gap | Required Module | Priority |
 |---|---|---|
-| Customer addresses | extend User module | P1 |
+| User addresses | extend User module | P1 |
 | Product catalog | Product, Category, Brand | P1 |
 | Vendor management | Vendor | P1 |
 | Vendor admin guard and team management | VendorAdmin, Auth | P1 |

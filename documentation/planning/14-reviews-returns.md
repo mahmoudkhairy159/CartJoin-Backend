@@ -25,11 +25,11 @@ reviews
   title (varchar, nullable)
   body (text, nullable)
   status (pending|approved|rejected|hidden)
-  is_verified_purchase (bool) — true if order_item_id is set
+  is_verified_purchase (unsignedTinyInteger, default 0) — 1 if order_item_id is set
   helpful_count (int, default 0)
   not_helpful_count (int, default 0)
   approved_by_id, approved_at
-  created_at, updated_at, deleted_at
+  created_at, updated_at
   UNIQUE(tenant_id, product_id, user_id)
   INDEX(tenant_id, product_id, status)
   INDEX(tenant_id, user_id)
@@ -64,7 +64,7 @@ product_rating_summaries (cache table)
 4. Review images limited to 5 per review (configurable).
 5. Merchant reply is visible to all; only one reply per review per tenant admin.
 6. `product_rating_summaries` is updated by an observer after any review status change.
-7. Minimum review window: customer can only review after order `delivered` status.
+7. Minimum review window: User can only review after order `delivered` status.
 8. `is_verified_purchase` is set by checking `order_items WHERE user_id AND product_id AND order.status = delivered`.
 
 ### Rating Summary Update
@@ -82,7 +82,7 @@ Storefront product listing queries can JOIN `product_rating_summaries` for
 GET  /api/public/products/{slug}/reviews          { sort, rating_filter, page }
 GET  /api/public/products/{slug}/reviews/summary  { avg, distribution }
 
-// Customer (auth required)
+// User (auth required)
 POST /api/products/{productId}/reviews            write review
 PUT  /api/products/{productId}/reviews/{review}   update own review
 DELETE /api/products/{productId}/reviews/{review}
@@ -110,14 +110,14 @@ reviews.show / approve / reject / respond / export
 
 | Event | Trigger | Action |
 |---|---|---|
-| `ReviewPublished` | Status → approved | Notify customer their review is live |
+| `ReviewPublished` | Status → approved | Notify User their review is live |
 | `ReviewSubmitted` | New review created | Notify tenant admin to moderate |
 | `MerchantReplied` | Merchant adds response | Notify reviewer |
 
 ### Notification Prompt (Post-Delivery)
 
 `SendReviewRequestJob` fires 3 days after `OrderDelivered` event:
-- Sends email to customer with "How was your order?" CTA
+- Sends email to User with "How was your order?" CTA
 - Respects `user_notification_settings` opt-out
 
 ---
@@ -141,7 +141,7 @@ return_requests
   return_number (varchar, unique per tenant)
   reason (defective|wrong_item|changed_mind|damaged|other)
   notes (text, nullable)
-  customer_notes (text, nullable)
+  User_notes (text, nullable)
   approved_by_id, approved_at
   received_at, restocked_at
   refund_method (original_payment|store_credit|exchange)
@@ -155,7 +155,7 @@ return_items
   quantity_requested (int)
   quantity_received (int, nullable)
   condition (new|good|damaged|unusable)
-  restock (bool, default true)
+  restock (unsignedTinyInteger, default 1)
 
 return_shipments (carrier tracking for return)
   id, return_request_id, carrier, tracking_number, tracking_url
@@ -163,9 +163,9 @@ return_shipments (carrier tracking for return)
 
 return_policy_settings (per tenant, stored in tenant_settings or own table)
   tenant_id, return_window_days (int, default 30)
-  allow_exchange (bool)
+  allow_exchange (unsignedTinyInteger, default 0)
   restocking_fee_percentage (decimal, default 0)
-  require_original_packaging (bool)
+  require_original_packaging (unsignedTinyInteger, default 0)
   non_returnable_categories (json — category IDs)
 ```
 
@@ -201,7 +201,7 @@ restocked / received
 ### API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET   /api/orders/{order}/return-eligibility    { eligible, window_expires_at, items }
 POST  /api/orders/{order}/returns               { items: [{order_item_id, qty, reason}] }
 GET   /api/returns
@@ -232,9 +232,9 @@ return_policy.manage
 
 | Event | Trigger | Action |
 |---|---|---|
-| `ReturnRequested` | Customer submits return | Notify tenant admin |
-| `ReturnApproved` | Tenant approves | Email instructions to customer |
-| `ReturnRejected` | Tenant rejects | Email rejection reason to customer |
+| `ReturnRequested` | User submits return | Notify tenant admin |
+| `ReturnApproved` | Tenant approves | Email instructions to User |
+| `ReturnRejected` | Tenant rejects | Email rejection reason to User |
 | `ReturnReceived` | Tenant marks received | Update status, trigger restock/refund |
 | `ReturnRestocked` | Inventory added back | Update inventory balance |
-| `ReturnRefunded` | Refund processed | Notify customer |
+| `ReturnRefunded` | Refund processed | Notify User |

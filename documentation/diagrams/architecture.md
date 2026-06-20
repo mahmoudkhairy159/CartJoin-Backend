@@ -10,7 +10,7 @@ flowchart TD
     AC[Admin Client]
     TC[Tenant Client]
     VC[Vendor Client]
-    UC[Customer Client]
+    UC[User Client]
     PC[Public / Storefront]
   end
 

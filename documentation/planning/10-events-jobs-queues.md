@@ -75,23 +75,23 @@ Workers: `php artisan queue:work --queue=critical,default,exports,imports,mainte
 
 | Event | Listener | Queue | Action |
 |---|---|---|---|
-| `OrderPlaced` | `SendOrderConfirmationEmail` | default | Email to customer |
+| `OrderPlaced` | `SendOrderConfirmationEmail` | default | Email to User |
 | `OrderPlaced` | `NotifyTenantAdminNewOrder` | default | DB + push notification |
 | `OrderPlaced` | `ReserveInventoryForOrder` | critical | Already done in checkout; verify reservations |
 | `OrderConfirmed` | `ConfirmInventoryReservations` | critical | Convert reservations to confirmed sales |
 | `OrderConfirmed` | `ConfirmCouponRedemption` | default | Mark coupon_redemption confirmed |
-| `OrderConfirmed` | `SendOrderPaidEmail` | default | Email to customer |
+| `OrderConfirmed` | `SendOrderPaidEmail` | default | Email to User |
 | `OrderCancelled` | `ReleaseInventoryReservations` | critical | Release reserved stock |
 | `OrderCancelled` | `ReleaseCouponRedemption` | default | Decrement used_count |
 | `OrderCancelled` | `InitiateRefundIfPaid` | default | Auto-trigger refund if payment was captured |
-| `OrderDelivered` | `SendDeliveryConfirmationEmail` | default | Email to customer |
+| `OrderDelivered` | `SendDeliveryConfirmationEmail` | default | Email to User |
 | `OrderStatusChanged` | `CreateOrderStatusHistory` | critical | Record in order_status_history |
 | `PaymentSucceeded` | `HandlePaymentSuccess` | critical | Updates payment, order, inventory |
 | `PaymentFailed` | `HandlePaymentFailure` | critical | Updates order, releases stock |
 | `RefundProcessed` | `UpdateOrderRefundStatus` | default | Update order.payment_status |
 | `LowStockThresholdReached` | `SendLowStockAlert` | default | Notify tenant admin |
 | `FlashSaleStarted` | `IndexFlashSaleProducts` | default | Update cache / search index |
-| `ShipmentStatusUpdated` | `NotifyCustomerShipmentUpdate` | default | Push/email to customer |
+| `ShipmentStatusUpdated` | `NotifyUsershipmentUpdate` | default | Push/email to User |
 | `VendorApproved` | `SendVendorApprovalEmail` | default | Email to vendor |
 
 ---

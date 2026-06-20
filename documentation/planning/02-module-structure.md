@@ -12,7 +12,7 @@
 | **Core** | Keep + extend | Shared config, tags, colors, uploads, support tickets, working hours |
 | **Notification** | Keep | All notification channels: database, push, email, SMS |
 | **Tenant** | Keep + extend | Tenant org, branches, roles, settings, commerce config |
-| **User** | Keep + extend | Customer auth, profile, addresses |
+| **User** | Keep + extend | User auth, profile, addresses |
 | **Auth** | Cross-cutting | Guard contracts, login/session flows, rate limits, OTP conventions |
 | **Settings** | Cross-cutting | Typed platform, tenant, vendor-tenant, and user settings |
 
@@ -33,9 +33,9 @@
 | **Promotion** | P2 | Automatic promotions, stacking policy, campaign rules |
 | **FAQs** | P2 | Tenant-scoped help content with categories and localization |
 | **CMS** | P1 | Pages, menus, content blocks, legal policy content |
-| **ContactMessage** | P2 | Customer inquiries, support routing, admin response workflow |
-| **SupportTicket** | P1 | Customer, vendor, tenant, and platform support workflows |
-| **Wishlist** | P1 | Customer saved products, per-tenant isolation |
+| **ContactMessage** | P2 | User inquiries, support routing, admin response workflow |
+| **SupportTicket** | P1 | User, vendor, tenant, and platform support workflows |
+| **Wishlist** | P1 | User saved products, per-tenant isolation |
 | **Cart** | P1 | Cart ownership, line items, coupon attachment, price snapshots |
 | **Coupon** | P1 | Coupon definitions, eligibility rules, redemption tracking |
 | **Order** | P1 | Order lifecycle, order items, status history, immutable snapshots |
@@ -44,12 +44,12 @@
 | **Refund** | P1 | Partial/full refunds, gateway attempts, wallet credit, reversals |
 | **Shipping** | P1 | Zones, methods, rates, shipments, carrier tracking |
 | **ShippingProvider** | P2 | Carrier credentials, labels, tracking sync, provider webhooks |
-| **Address** | P1 | Customer, branch, vendor, shipping, billing, and order snapshots |
+| **Address** | P1 | User, branch, vendor, shipping, billing, and order snapshots |
 | **Tax** | P1 | Tax classes, zones, rates, checkout tax calculation |
 | **Commission** | P1 | Vendor commission rules and order item commission snapshots |
 | **SettlementPayout** | P1 | Vendor settlement periods, payout runs, reconciliation |
 | **StoreCreditWallet** | P2 | Store credit, refund credit, wallet ledger, holds |
-| **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment, customer reporting |
+| **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment, User reporting |
 | **Dashboard** | P1 | Role-specific operational widgets and cached KPIs |
 | **AuditLog** | P1 | Actor activity, data changes, security-sensitive events |
 | **MediaUpload** | P1 | Secure upload, scans, transformations, CDN, signed URLs |
@@ -122,7 +122,7 @@ Modules/{ModuleName}/
   routes/
     admin-api.php
     tenant-api.php
-    api.php            ← user / customer routes
+    api.php            ← user / User routes
     public-api.php     ← unauthenticated routes (catalog, FAQs, contact)
     web.php
   module.json
@@ -140,7 +140,7 @@ Modules/{ModuleName}/
 
 ### Area (existing)
 - Countries, states, cities with translations
-- Used by shipping zones, customer addresses, and tenant branch locations
+- Used by shipping zones, User addresses, and tenant branch locations
 
 ### Core (existing — extended)
 - Shared application config (key-value)
@@ -164,9 +164,9 @@ Modules/{ModuleName}/
   preference, shipping origin, tax mode
 
 ### User (existing — extended)
-- Customer registration, login, profile
+- User registration, login, profile
 - Password reset, OTP, social auth providers
-- **Customer addresses** (new): default billing and shipping addresses
+- **User addresses** (new): default billing and shipping addresses
 - Notification preferences
 
 ### Category (new)
@@ -184,7 +184,7 @@ Modules/{ModuleName}/
 
 ### Product (new — largest module)
 - Product records: name, slug, description, type (simple/variable)
-- Translation support for all customer-facing fields
+- Translation support for all user-facing fields
 - Product-category pivot (many-to-many)
 - Product-brand relation
 - Product-vendor relation (optional)
@@ -237,13 +237,13 @@ Modules/{ModuleName}/
 - Reply thread history
 
 ### Wishlist (new)
-- One wishlist per customer per tenant
+- One wishlist per User per tenant
 - Wishlist items reference product variants
 - Move item to cart action
 - Out-of-stock notification hook
 
 ### Cart (new)
-- Active cart per customer per tenant
+- Active cart per User per tenant
 - Cart items: variant reference, quantity, price snapshot at add-time
 - Applied coupon code reference
 - Cart total, subtotal, discount, shipping estimate
@@ -254,8 +254,8 @@ Modules/{ModuleName}/
 - Coupon codes scoped to tenant
 - Types: percentage, fixed amount, free shipping
 - Eligibility: min order amount, specific products, specific categories,
-  first order only, customer-specific
-- Usage limits: global limit, per-customer limit
+  first order only, User-specific
+- Usage limits: global limit, per-user limit
 - Validity window: start/end datetime
 - Redemption tracking with user and order references
 
@@ -269,7 +269,7 @@ Modules/{ModuleName}/
 - Status lifecycle: pending, confirmed, processing, shipped, delivered,
   cancelled, refund-requested, refunded
 - Status history with timestamps and actor reference
-- Order notes (internal admin notes + customer notes)
+- Order notes (internal admin notes + User notes)
 
 ### Inventory (new)
 - Inventory locations (maps to tenant branches or warehouse locations)
@@ -301,7 +301,7 @@ Modules/{ModuleName}/
 - No persistent report tables (except optional snapshot cache)
 - Query-driven report services reading from finalized transactional tables
 - Report types: revenue, orders, top products, top categories, inventory levels,
-  coupon usage, payment reconciliation, customer activity, vendor performance,
+  coupon usage, payment reconciliation, User activity, vendor performance,
   shipping fulfillment
 - Tenant-scoped reports for tenant admins
 - Platform-wide aggregate reports for platform admins
@@ -316,12 +316,12 @@ Modules/{ModuleName}/
 | **Branch** | Extends tenant branches into warehouses, pickup points, shipping origins, and vendor-accessible fulfillment locations. |
 | **ProductVariant** | Owns sellable SKU variants, variant attributes, barcode/external SKU mapping, variant media, and variant-level purchasability. |
 | **Pricing** | Resolves base price, price list, flash sale, automatic promotion, coupon, tax, and immutable order price snapshots. |
-| **Address** | Normalizes customer, branch, vendor, billing, shipping, and order snapshot addresses. |
+| **Address** | Normalizes User, branch, vendor, billing, shipping, and order snapshot addresses. |
 | **Promotion** | Coordinates automatic promotions such as buy X get Y, free gifts, tiered discounts, and stacking rules. |
 | **Refund** | Handles partial/full refunds, gateway attempts, refund events, wallet credit, and commission reversal hooks. |
 | **ShippingProvider** | Manages carrier credentials, labels, tracking synchronization, provider webhooks, and adapter capability flags. |
 | **CMS** | Manages pages, menus, content blocks, legal pages, localized slugs, and draft/published storefront content. |
-| **SupportTicket** | Manages tenant, customer, vendor, and platform support cases with messages, attachments, links, and escalation. |
+| **SupportTicket** | Manages tenant, User, vendor, and platform support cases with messages, attachments, links, and escalation. |
 | **Dashboard** | Provides role-specific cached widgets for platform admins, tenant admins, and vendor admins. |
 | **MediaUpload** | Centralizes upload validation, scanning, transformations, CDN paths, attachment ownership, and signed URLs. |
 | **ImportExport** | Provides async import/export jobs, row errors, templates, progress notifications, and expiring download links. |
@@ -329,7 +329,7 @@ Modules/{ModuleName}/
 | **Settings** | Stores typed platform, tenant, vendor-tenant, and user settings with validation, caching, encryption, and audit logs. |
 | **Commission** | Calculates order-item marketplace commission from tenant-vendor rules and immutable order snapshots. |
 | **SettlementPayout** | Groups vendor revenue, commission, refunds, fees, and adjustments into settlement and payout workflows. |
-| **StoreCreditWallet** | Maintains tenant-scoped customer wallet ledgers for refund credit, goodwill credit, and checkout holds. |
+| **StoreCreditWallet** | Maintains tenant-scoped User wallet ledgers for refund credit, goodwill credit, and checkout holds. |
 | **Search** | Manages search indexes, facets, autocomplete, synonyms, typo tolerance, analytics, and zero-result handling. |
 | **RecommendationEngine** | Provides tenant-scoped related products, frequently-bought-together, recently viewed, and curated recommendations. |
 | **MarketplaceOperations** | Coordinates vendor onboarding, moderation, disputes, SLA tracking, trust and safety, and financial operations. |

@@ -10,7 +10,7 @@
 ## Responsibility
 
 Manages the full return / RMA (Return Merchandise Authorization) lifecycle:
-customer return request, tenant admin approval, physical return tracking,
+user return request, tenant admin approval, physical return tracking,
 inventory restocking, and refund or exchange processing. Connects directly
 to the Order, Inventory, and Payment modules.
 
@@ -19,7 +19,7 @@ to the Order, Inventory, and Payment modules.
 | Model | Table | Key Fields |
 |---|---|---|
 | `ReturnRequest` | `return_requests` | `tenant_id`, `order_id`, `user_id`, `status` (pending\|approved\|rejected\|received\|restocked\|refunded\|exchanged), `return_number`, `reason`, `notes`, `refund_method` (original_payment\|store_credit\|exchange), `approved_by_id`, `received_at`, `restocked_at` |
-| `ReturnItem` | `return_items` | `return_request_id`, `order_item_id`, `variant_id`, `quantity_requested`, `quantity_received`, `condition` (new\|good\|damaged\|unusable), `restock` (bool) |
+| `ReturnItem` | `return_items` | `return_request_id`, `order_item_id`, `variant_id`, `quantity_requested`, `quantity_received`, `condition` (new\|good\|damaged\|unusable), `restock` (unsignedTinyInteger, default 1) |
 | `ReturnShipment` | `return_shipments` | `return_request_id`, `carrier`, `tracking_number`, `tracking_url`, `shipped_at`, `received_at` |
 
 ## Services & Contracts
@@ -73,7 +73,7 @@ return_policy.manage
 ## API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET   /api/orders/{order}/return-eligibility
 POST  /api/orders/{order}/returns
 GET   /api/returns
@@ -98,12 +98,12 @@ GET              /api/admin/returns
 
 | Event | Trigger | Listener Action |
 |---|---|---|
-| `ReturnRequested` | Customer submits | Notify tenant admin |
-| `ReturnApproved` | Approved | Email instructions to customer |
-| `ReturnRejected` | Rejected | Email reason to customer |
+| `ReturnRequested` | User submits | Notify tenant admin |
+| `ReturnApproved` | Approved | Email instructions to user |
+| `ReturnRejected` | Rejected | Email reason to user |
 | `ReturnReceived` | Marked received | Trigger restock/refund workflow |
 | `ReturnRestocked` | Inventory added | Update balance, audit log |
-| `ReturnRefunded` | Refund issued | Notify customer |
+| `ReturnRefunded` | Refund issued | Notify user |
 
 ## Dependencies
 

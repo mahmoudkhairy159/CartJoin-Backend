@@ -1,8 +1,8 @@
-﻿# Customer Management Workflow
+﻿# User Management Workflow
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Customer Registration & Onboarding
+## User Registration & Onboarding
 
 ```mermaid
 flowchart TD
@@ -15,16 +15,16 @@ flowchart TD
   B -->|yes| H[POST /api/auth/login]
   H --> I[Verify email + password for this tenant]
   I --> G
-  G --> J[Customer is authenticated]
+  G --> J[User is authenticated]
   J --> K{Guest cart exists?}
   K -->|yes| L[Merge guest cart into authenticated cart]
   K -->|no| M[Begin shopping]
   L --> M
 ```
 
-## Customer Profile
+## User Profile
 
-Customers manage their profile via:
+Users manage their profile via:
 ```
 GET  /api/auth/me          → current profile
 PUT  /api/profile          → update name, phone, image, date_of_birth
@@ -44,10 +44,10 @@ Address fields: label (home/work/other), first_name, last_name, phone,
 address_line_1, address_line_2, city_id, state_id, country_id, postal_code,
 is_default_billing, is_default_shipping.
 
-Exactly one address per customer per tenant can have `is_default_billing = true`
+Exactly one address per User per tenant can have `is_default_billing = true`
 and one with `is_default_shipping = true` (enforced by observer or service logic).
 
-## Customer Commerce Journey
+## User Commerce Journey
 
 ```
 Register / Login
@@ -75,9 +75,9 @@ Receive delivery notification
 Request refund if needed
 ```
 
-## Customer Data Owned Records
+## User Data Owned Records
 
-All customer records include both `tenant_id` and `user_id`:
+All User records include both `tenant_id` and `user_id`:
 
 | Table | `tenant_id` | `user_id` |
 |---|---|---|
@@ -89,19 +89,19 @@ All customer records include both `tenant_id` and `user_id`:
 | `coupon_redemptions` | ✓ | ✓ |
 | `contact_messages` | ✓ | ✓ (nullable) |
 
-## Tenant Admin View of Customers
+## Tenant Admin View of Users
 
 ```
-GET  /api/tenant/users           → paginated customer list with filters
-GET  /api/tenant/users/{user}    → customer detail + order history
+GET  /api/tenant/users           → paginated User list with filters
+GET  /api/tenant/users/{user}    → User detail + order history
 PUT  /api/tenant/users/{user}    → update status (block/unblock)
 ```
 
-Platform admins can view customers cross-tenant via `/api/admin/users`.
+Platform admins can view Users cross-tenant via `/api/admin/users`.
 
 ## Notification Preferences
 
-Customers control which notification types and channels they receive:
+Users control which notification types and channels they receive:
 ```
 GET  /api/notification-settings        → current settings
 PUT  /api/notification-settings        → update preferences

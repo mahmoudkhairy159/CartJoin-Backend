@@ -32,7 +32,7 @@ E-Commerce platform.
 | 16 | [Gift Cards & Loyalty](16-gift-cards-loyalty.md) | Gift cards, store credit, loyalty points, tiers, expiry, birthday rewards |
 | 17 | [SEO & Storefront CMS](17-seo-storefront-cms.md) | XML sitemaps, robots.txt, redirects, JSON-LD, custom pages, menus, maintenance mode |
 | 18 | [Advanced Product Features](18-advanced-product-features.md) | Pre-orders, backorders, bundles, digital products, bulk pricing, min/max qty, restock alerts |
-| 19 | [Customer Retention & Search](19-customer-retention-search.md) | Abandoned cart, price alerts, customer groups, Scout+Meilisearch, outbound webhooks |
+| 19 | [User Retention & Search](19-customer-retention-search.md) | Abandoned cart, price alerts, user groups, Scout+Meilisearch, outbound webhooks |
 | 20 | [Multi-Currency & i18n](20-multi-currency-internationalization.md) | Currency conversion, exchange rates, RTL, locale switching, subscriptions |
 | 21 | [Platform Operations](21-platform-operations.md) | Audit log, media library, feature flags, async job tracker |
 

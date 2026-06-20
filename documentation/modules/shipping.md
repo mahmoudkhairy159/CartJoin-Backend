@@ -13,7 +13,7 @@ Manages the full shipping infrastructure: zone definition (geographic regions),
 shipping methods per zone, rate rules per method, shipment record creation and
 lifecycle management, tracking updates, and optional carrier API integration.
 The `ShippingCalculatorService` resolves applicable methods and rates given a
-customer address and cart contents.
+User address and cart contents.
 
 ## Models
 
@@ -49,7 +49,7 @@ customer address and cart contents.
 ## Zone Resolution Algorithm
 
 ```
-Given: customer address (city_id, state_id, country_id)
+Given: User address (city_id, state_id, country_id)
 
 1. Find zones with a matching city_id in shipping_zone_regions
 2. If none → find zones with matching state_id
@@ -104,7 +104,7 @@ GET|PUT          /api/tenant/shipments/{shipment}
 POST             /api/tenant/shipments/{shipment}/tracking  { carrier, tracking_number, url }
 POST             /api/tenant/shipments/{shipment}/events    { status, description, location }
 
-// Customer surface
+// user surface
 GET              /api/orders/{order}/shipments
 GET              /api/shipments/{shipment}/tracking
 
@@ -135,8 +135,8 @@ webhooks (`shipment_events.idempotency_key`).
 | Event | Fired When | Listener Action |
 |---|---|---|
 | `ShipmentCreated` | Shipment record created | — |
-| `ShipmentStatusUpdated` (dispatched) | Status → dispatched | Email + push + SMS to customer |
-| `ShipmentDelivered` | Status → delivered | Push to customer, update order |
+| `ShipmentStatusUpdated` (dispatched) | Status → dispatched | Email + push + SMS to User |
+| `ShipmentDelivered` | Status → delivered | Push to User, update order |
 
 ## Database Notes
 

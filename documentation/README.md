@@ -17,7 +17,7 @@ infrastructure managed by a central platform admin.
 | [Core](modules/core.md) | Active | Shared config, uploads, tags, colors, support tickets |
 | [Notification](modules/notification.md) | Active | Database, push, email, SMS notification infrastructure |
 | [Tenant](modules/tenant.md) | Active + extend | Tenant org, branches, roles, commerce settings |
-| [User](modules/user.md) | Active + extend | Customer auth, profiles, addresses |
+| [User](modules/user.md) | Active + extend | User auth, profiles, addresses |
 
 ## Marketplace Modules (To Build)
 
@@ -43,7 +43,7 @@ infrastructure managed by a central platform admin.
 | [database.md](database.md) | Active and planned schema areas, indexes, migration order |
 | [business-rules.md](business-rules.md) | Complete business rules for all domains |
 | [business-requirements/README.md](business-requirements/README.md) | Business Requirement Specifications per guard and actor |
-| [api-reference.md](api-reference.md) | Full API surface: Admin, Tenant, Customer, Public, Webhooks |
+| [api-reference.md](api-reference.md) | Full API surface: Admin, Tenant, User, Public, Webhooks |
 | [feature-development-guide.md](feature-development-guide.md) | Step-by-step guide for adding commerce modules |
 | [dependency-map.md](dependency-map.md) | Module dependency graph and rules |
 | [ecommerce-roadmap.md](ecommerce-roadmap.md) | 8-phase implementation roadmap with task checklists |
@@ -145,8 +145,8 @@ infrastructure managed by a central platform admin.
 | Workflow | Link |
 |---|---|
 | Authentication | [workflows/authentication.md](workflows/authentication.md) |
-| Customer management | [workflows/customer-management.md](workflows/customer-management.md) |
-| User management | [workflows/user-management.md](workflows/user-management.md) |
+| User (buyer) management | [workflows/customer-management.md](workflows/customer-management.md) |
+| User account management | [workflows/user-management.md](workflows/user-management.md) |
 | Tenant management | [workflows/tenant-management.md](workflows/tenant-management.md) |
 | Product catalog | [workflows/product-catalog.md](workflows/product-catalog.md) |
 | Order & checkout | [workflows/order-checkout.md](workflows/order-checkout.md) |

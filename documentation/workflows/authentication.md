@@ -8,7 +8,7 @@
 |---|---|---|---|
 | `admin` | `Admin` | email + password | Sanctum |
 | `tenant-admin` | `TenantAdmin` | email + password (tenant-scoped) | Sanctum |
-| `api` (customer) | `User` | email + password, social, phone OTP | Sanctum |
+| `api` (User) | `User` | email + password, social, phone OTP | Sanctum |
 
 ## Platform Admin Login
 
@@ -120,7 +120,7 @@ TenantVendor::query()
 tenancy()->initialize(Tenant::findOrFail($tenantId));
 ```
 
-## Customer Login & Registration
+## User Login & Registration
 
 ```mermaid
 sequenceDiagram
@@ -156,13 +156,13 @@ POST /api/admin/auth/reset-password    { email, otp, password, password_confirma
   → Invalidate all existing tokens
 ```
 
-Same flow for tenant admin and customer password reset on their respective routes.
+Same flow for tenant admin and User password reset on their respective routes.
 
 ## Token Strategy
 
 - Access tokens have no built-in Sanctum expiry by default. Implement expiry
   via `tokenable` timestamps or a custom middleware that checks `created_at`.
-- Recommended token TTL: **24 hours** for admins, **7 days** for customers.
+- Recommended token TTL: **24 hours** for admins, **7 days** for Users.
 - On logout: `$user->currentAccessToken()->delete()`.
 - On password reset: `$user->tokens()->delete()` (invalidate all sessions).
 

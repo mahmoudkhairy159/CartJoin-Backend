@@ -18,11 +18,11 @@ to compute item-level and order-level tax amounts.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `TaxClass` | `tax_classes` | `tenant_id`, `name`, `description`, `is_default` (bool) |
+| `TaxClass` | `tax_classes` | `tenant_id`, `name`, `description`, `is_default` (unsignedTinyInteger, default 0) |
 | `TaxZone` | `tax_zones` | `tenant_id`, `name` |
 | `TaxZoneRegion` | `tax_zone_regions` | `tax_zone_id`, `region_type` (country\|state\|city), `region_id` |
-| `TaxRate` | `tax_rates` | `tenant_id`, `tax_zone_id`, `tax_class_id`, `rate` (decimal 5,4), `name`, `is_compound`, `priority` |
-| `TaxExemption` | `tax_exemptions` | `tenant_id`, `user_id`, `tax_registration_number`, `is_active`, `expires_at` |
+| `TaxRate` | `tax_rates` | `tenant_id`, `tax_zone_id`, `tax_class_id`, `rate` (decimal 5,4), `name`, `is_compound` (unsignedTinyInteger, default 0), `priority` |
+| `TaxExemption` | `tax_exemptions` | `tenant_id`, `user_id`, `tax_registration_number`, `is_active` (unsignedTinyInteger, default 1), `expires_at` |
 
 ## Services & Contracts
 

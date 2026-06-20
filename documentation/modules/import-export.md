@@ -1,4 +1,4 @@
-# Import Export Module
+﻿# Import Export Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -9,7 +9,7 @@
 
 ## Responsibility
 
-Provides asynchronous CSV/XLSX import and export workflows for catalog, inventory, orders, customers, vendors, reports, coupons, and settlements. Jobs are tenant-scoped and auditable.
+Provides asynchronous CSV/XLSX import and export workflows for catalog, inventory, orders, Users, vendors, reports, coupons, and settlements. Jobs are tenant-scoped and auditable.
 
 ## Models
 

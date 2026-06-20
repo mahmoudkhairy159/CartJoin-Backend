@@ -9,7 +9,7 @@
 
 ## Responsibility
 
-Manages inbound customer inquiries submitted through the public storefront
+Manages inbound User inquiries submitted through the public storefront
 contact form. Extends the base `contact_messages` table in Core with an
 assignment and reply workflow: tenant admin staff can be assigned to messages,
 add internal replies, and track message status through to resolution.
@@ -81,7 +81,7 @@ POST             /api/public/contact-messages   { name, email, phone, subject, m
 |---|---|---|
 | `ContactMessageCreated` | Public form submitted | Notify tenant admin (database + push) |
 | `ContactMessageAssigned` | Message assigned to admin | Notify assigned admin |
-| `ContactMessageReplied` | Admin adds a reply | Send reply email to customer |
+| `ContactMessageReplied` | Admin adds a reply | Send reply email to User |
 
 ## Database Notes
 

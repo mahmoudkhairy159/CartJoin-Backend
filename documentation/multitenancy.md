@@ -86,7 +86,7 @@ Model::withoutTenancy()->...
 | Rule | Detail |
 |---|---|
 | Every tenant-owned table has `tenant_id` | FK → `tenants.id`, indexed |
-| Customer-owned records carry both | `tenant_id` AND `user_id` |
+| user-owned records carry both | `tenant_id` AND `user_id` |
 | Vendor-owned records carry both | `tenant_id` AND `vendor_id` |
 | Global lookup tables intentionally omit `tenant_id` | countries, states, cities, colors, tags, area data |
 | Unique constraints are tenant-scoped | `UNIQUE(tenant_id, slug)`, `UNIQUE(tenant_id, sku)`, `UNIQUE(tenant_id, code)` |
@@ -122,10 +122,10 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | VendorAdmin | ✗ | `vendor_id`; tenant resolved per request |
 | Product | ✓ | `vendor_id` for vendor-owned listings |
 | ProductVariant | ✓ | via `product_id` → `tenant_id` |
-| Pricing | ✓ | `customer_group_id`, `vendor_id`, currency where applicable |
+| Pricing | ✓ | `user_group_id`, `vendor_id`, currency where applicable |
 | Banner | ✓ | — |
 | FlashSale | ✓ | — |
-| Promotion | ✓ | product/category/customer eligibility |
+| Promotion | ✓ | product/category/User eligibility |
 | FAQ | ✓ | — |
 | CMS | ✓ | locale and publish status |
 | ContactMessage | ✓ | `user_id` (nullable) |
@@ -178,7 +178,7 @@ INDEX(tenant_id, created_at)
 -- Storefront catalog queries
 INDEX(tenant_id, is_active, published_at)
 
--- Customer-owned record queries
+-- user-owned record queries
 INDEX(tenant_id, user_id, created_at)
 
 -- Slug / code lookups

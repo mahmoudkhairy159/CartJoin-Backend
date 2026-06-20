@@ -100,7 +100,7 @@ seo_google_analytics_id
 seo_google_tag_manager_id
 seo_facebook_pixel_id
 seo_robots_custom (text)
-seo_noindex_out_of_stock (bool, default false)
+seo_noindex_out_of_stock (unsignedTinyInteger, default 0)
 seo_sitemap_change_frequency (daily|weekly|monthly)
 ```
 

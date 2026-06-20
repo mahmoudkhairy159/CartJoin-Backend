@@ -89,7 +89,7 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
 | `admin` | `Admin` | `admins` | Platform admin API routes |
 | `tenant-admin` | `TenantAdmin` | `tenant_admins` | Tenant admin API routes |
 | `vendor` | `VendorAdmin` | `vendor_admins` | Vendor admin API routes |
-| `api` | `User` | `users` | Customer API routes |
+| `api` | `User` | `users` | User API routes |
 
 ## Route File Mapping
 
@@ -127,7 +127,7 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
 
 ## Guardrails
 
-- Never expose `tenant_id` in customer-facing API resources
+- Never expose `tenant_id` in user-facing API resources
 - Never store raw payment credentials — only encrypted references
 - Return 404 (not 403) when a resource from another tenant is requested
 - Use queued jobs for all imports, exports, notifications, payment processing

@@ -11,11 +11,11 @@ Each tenant configures one base currency in `tenant_settings.currency`.
 All prices stored, calculated, and displayed in that currency.
 
 ### Phase 2 — Multi-Currency Display (recommended for international stores)
-Prices stored in base currency. Display currency chosen by the customer.
+Prices stored in base currency. Display currency chosen by the User.
 Exchange rates updated daily via API or manual entry.
 
 ### Phase 3 — Multi-Currency Transactions (advanced)
-Customers actually pay in their local currency. Requires gateway support
+Users actually pay in their local currency. Requires gateway support
 (Stripe supports this natively). Out of scope for MVP.
 
 ---
@@ -31,13 +31,13 @@ currencies
   id, code (varchar 3, e.g. USD)  -- ISO 4217
   name, symbol (varchar)
   decimal_places (int, default 2)
-  is_active (bool)
+  is_active (unsignedTinyInteger, default 1)
   PRIMARY KEY(code)               -- global shared table, no tenant_id
 
 tenant_currencies
   id, tenant_id, currency_code (FK currencies)
-  is_base (bool)                  -- one base currency per tenant
-  is_active (bool)
+  is_base (unsignedTinyInteger, default 0)      -- one base currency per tenant
+  is_active (unsignedTinyInteger, default 1)
   created_at, updated_at
   UNIQUE(tenant_id, currency_code)
 
@@ -64,14 +64,14 @@ exchange_rates
 CurrencyService::convert(
     float $amount,
     string $from,   // tenant base currency
-    string $to,     // customer selected currency
+    string $to,     // User selected currency
     int $tenantId
 ): float
 ```
 
 Rounded per currency rules (USD to 2dp, JPY to 0dp, etc.).
 
-### Customer Currency Selection
+### User Currency Selection
 
 ```
 GET  /api/public/currencies        (active currencies for this tenant)
@@ -80,7 +80,7 @@ POST /api/preferences/currency     { currency_code }  (store in session/cookie)
 
 The selected currency is stored in:
 - `X-Currency` response header
-- Customer preference in `user_preferences` (if logged in)
+- User preference in `user_preferences` (if logged in)
 - Session for guests
 
 All API price fields return a `price_formatted` object:
@@ -119,7 +119,7 @@ supported_locales  JSON        -- ["en", "ar"]
 rtl_locales        JSON        -- ["ar", "he", "ur"]  (RTL rendering)
 ```
 
-Customer sends `Accept-Language: ar` header or `?lang=ar` param.
+User sends `Accept-Language: ar` header or `?lang=ar` param.
 `LocaleMiddleware` resolves and sets `App::setLocale($locale)`.
 
 Fallback chain: requested locale → tenant default locale → platform default (`en`).
@@ -133,7 +133,7 @@ When `locale` is in `rtl_locales`:
 #### 3. Localised Date/Time Formatting
 
 All timestamps in API responses are UTC ISO 8601.
-Frontend formats using the customer's timezone (`tenant_settings.timezone` or
+Frontend formats using the User's timezone (`tenant_settings.timezone` or
 browser timezone).
 
 #### 4. Number & Currency Formatting
@@ -141,9 +141,9 @@ browser timezone).
 Handled by frontend using `Intl.NumberFormat(locale, { style: 'currency', currency: code })`.
 Backend sends raw numeric values, not pre-formatted strings (except `price_display`).
 
-#### 5. Email Notifications in Customer Locale
+#### 5. Email Notifications in User Locale
 
-`SendOrderConfirmationEmail` uses the customer's `preferred_locale`
+`SendOrderConfirmationEmail` uses the User's `preferred_locale`
 (stored in `users.preferred_locale`) to select the right email template.
 
 ```sql
@@ -177,10 +177,10 @@ subscription_plans
   frequency_type (daily|weekly|monthly|quarterly|yearly)
   frequency_interval (int)  -- e.g. interval=2, type=weekly → every 2 weeks
   discount_percentage (decimal, default 0)  -- subscribe & save discount
-  is_active (bool)
+  is_active (unsignedTinyInteger, default 1)
   created_at, updated_at
 
-customer_subscriptions
+User_subscriptions
   id, tenant_id, user_id, subscription_plan_id, variant_id
   status (active|paused|cancelled|expired)
   billing_address_id, shipping_address_id
@@ -208,10 +208,10 @@ For each:
   3. Create order (mark as subscription_order)
   4. Charge saved payment method via gateway
   5. Update next_billing_at
-  6. On failure: retry 3× then pause subscription, notify customer
+  6. On failure: retry 3× then pause subscription, notify User
 ```
 
-### Customer Self-Service
+### User Self-Service
 
 ```
 GET    /api/subscriptions

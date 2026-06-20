@@ -31,8 +31,8 @@ flowchart TD
     Tenant --> ContactMessages["Contact Messages\n(support routing)"]
   end
 
-  subgraph Customers["Customer Activity"]
-    Tenant --> Users["Users\n(customers)"]
+  subgraph Users["User Activity"]
+    Tenant --> Users["Users\n(Users)"]
     Users --> Addresses["User Addresses"]
     Users --> Wishlists["Wishlists"]
     Users --> Carts["Carts\n(+ coupon)"]

@@ -34,23 +34,23 @@ delivery records, template translations, and channel dispatch.
 
 | Type Key | Trigger | Recipients | Channels |
 |---|---|---|---|
-| `order.placed` | Customer completes checkout | Customer + Tenant admin | email, database, push |
-| `order.confirmed` | Payment webhook succeeds | Customer | email, push |
-| `order.status_changed` | Any order status transition | Customer | email, push |
-| `order.cancelled` | Order cancelled | Customer | email, push |
-| `shipment.dispatched` | Shipment status → dispatched | Customer | email, push, SMS |
-| `shipment.delivered` | Shipment status → delivered | Customer | push |
-| `payment.refunded` | Refund confirmed by provider | Customer | email, database |
+| `order.placed` | User completes checkout | User + Tenant admin | email, database, push |
+| `order.confirmed` | Payment webhook succeeds | User | email, push |
+| `order.status_changed` | Any order status transition | User | email, push |
+| `order.cancelled` | Order cancelled | User | email, push |
+| `shipment.dispatched` | Shipment status → dispatched | User | email, push, SMS |
+| `shipment.delivered` | Shipment status → delivered | User | push |
+| `payment.refunded` | Refund confirmed by provider | User | email, database |
 | `inventory.low_stock` | Available stock ≤ threshold | Tenant admin | database, push |
 | `contact.new_message` | New contact form submission | Tenant admin | database, push |
-| `contact.replied` | Admin replies to contact | Customer | email |
+| `contact.replied` | Admin replies to contact | User | email |
 | `vendor.approved` | Vendor status → approved | Vendor user | email |
-| `flash_sale.starting` | FlashSale starts | Subscribed customers | push |
-| `cart.abandoned` | Cart idle for configurable TTL | Customer | push (opt-in) |
+| `flash_sale.starting` | FlashSale starts | Subscribed Users | push |
+| `cart.abandoned` | Cart idle for configurable TTL | User | push (opt-in) |
 
-## Customer Notification Preferences
+## User Notification Preferences
 
-Customers control per-type opt-out via `user_notification_settings`.
+Users control per-type opt-out via `user_notification_settings`.
 Rules:
 - Transactional notifications (`order.placed`, `order.confirmed`, `payment.refunded`)
   are **mandatory** — they cannot be opted out of

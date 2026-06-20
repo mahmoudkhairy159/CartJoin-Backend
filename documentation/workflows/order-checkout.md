@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-  A[Customer reviews cart] --> B[POST /api/checkout]
+  A[User reviews cart] --> B[POST /api/checkout]
   B --> C{Validate cart}
   C -->|fail: out of stock| ERR1[422 — item unavailable]
   C -->|fail: price changed| ERR2[422 — price changed]
@@ -19,7 +19,7 @@ flowchart TD
   G --> H[Snapshot order_items + addresses + coupon]
   H --> I[Create payment_intent via gateway]
   I --> J[Return intent data to frontend]
-  J --> K{Customer pays}
+  J --> K{User pays}
   K -->|payment succeeds — webhook| L[Order → confirmed, payment_status=paid]
   L --> M[Confirm inventory reservations]
   M --> N[Confirm coupon redemption]
@@ -47,10 +47,10 @@ processing
   └── cancelled     (before dispatch — triggers refund)
 
 shipped
-  └── delivered     (carrier confirms or customer confirms delivery)
+  └── delivered     (carrier confirms or User confirms delivery)
 
 delivered
-  └── refund_requested   (customer initiates return within return window)
+  └── refund_requested   (User initiates return within return window)
 
 refund_requested
   ├── refunded      (refund processed successfully)
@@ -121,7 +121,7 @@ Supported when `tenant_settings.allow_guest_checkout = true`:
 After `OrderPlaced` fires:
 | Listener | Queue | Action |
 |---|---|---|
-| `SendOrderConfirmationEmail` | default | Email to customer with order summary |
+| `SendOrderConfirmationEmail` | default | Email to User with order summary |
 | `NotifyTenantAdminNewOrder` | default | Push + database notification to tenant admin |
 
 After `OrderConfirmed` fires (payment webhook):
@@ -129,5 +129,5 @@ After `OrderConfirmed` fires (payment webhook):
 |---|---|---|
 | `ConfirmInventoryReservations` | critical | Convert reservations → reduce `on_hand` |
 | `ConfirmCouponRedemption` | default | Mark redemption confirmed |
-| `SendOrderPaidEmail` | default | Email to customer confirming payment |
-| `ClearCustomerCart` | default | Delete cart and items |
+| `SendOrderPaidEmail` | default | Email to User confirming payment |
+| `ClearUserCart` | default | Delete cart and items |

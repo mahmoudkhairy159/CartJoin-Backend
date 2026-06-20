@@ -1,4 +1,4 @@
-﻿# 19 — Customer Retention, Search & Discovery
+﻿# 19 — User Retention, Search & Discovery
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -16,7 +16,7 @@ highest-ROI marketing automations in e-commerce.
 ### Flow
 
 ```
-Customer adds items to cart, then leaves
+User adds items to cart, then leaves
     ↓
 AbandonedCartJob fires after configurable idle time (default: 1 hour)
     ↓
@@ -37,16 +37,16 @@ abandoned_at             TIMESTAMP NULLABLE
 recovery_token           VARCHAR(64) NULLABLE UNIQUE   -- magic link token
 ```
 
-Recovery link: `GET /cart/recover/{token}` — restores cart and logs customer in
+Recovery link: `GET /cart/recover/{token}` — restores cart and logs User in
 via one-time token (valid 7 days).
 
 ### Configuration (per tenant in `storefront_settings`)
 
 ```
-abandoned_cart_recovery_enabled  (bool, default false)
+abandoned_cart_recovery_enabled  (unsignedTinyInteger, default 0)
 abandoned_cart_delay_1_hours     (int, default 1)
 abandoned_cart_delay_2_hours     (int, default 24)
-abandoned_cart_discount_enabled  (bool)              -- offer coupon in recovery email
+abandoned_cart_discount_enabled  (unsignedTinyInteger, default 0)  -- offer coupon in recovery email
 abandoned_cart_discount_code     (varchar, nullable) -- auto-created coupon
 ```
 
@@ -85,7 +85,7 @@ DELETE /api/products/{variant}/price-alert
 
 ---
 
-## Part C: Customer Groups & Price Lists
+## Part C: User Groups & Price Lists
 
 ### Module: `PriceList`
 **Namespace**: `Modules\PriceList`
@@ -93,24 +93,24 @@ DELETE /api/products/{variant}/price-alert
 
 ### Why
 
-B2B commerce requires wholesale pricing. Retail stores need VIP/premium customer
-pricing. Without customer groups, the only tool is coupons — which are not designed
+B2B commerce requires wholesale pricing. Retail stores need VIP/premium User
+pricing. Without User groups, the only tool is coupons — which are not designed
 for permanent price overrides.
 
 ### Data Model
 
 ```
-customer_groups
-  id, tenant_id, name, description, is_default (bool)
+user_groups
+  id, tenant_id, name, description, is_default (unsignedTinyInteger, default 0)
   INDEX(tenant_id)
 
-customer_group_members
-  customer_group_id, user_id
-  PRIMARY KEY(customer_group_id, user_id)
+user_group_members
+  user_group_id, user_id
+  PRIMARY KEY(user_group_id, user_id)
 
 price_lists
-  id, tenant_id, customer_group_id, name
-  currency, is_active (bool)
+  id, tenant_id, user_group_id, name
+  currency, is_active (unsignedTinyInteger, default 1)
   valid_from, valid_to (nullable)
   created_at, updated_at
 
@@ -124,7 +124,7 @@ price_list_items
 
 ```
 1. Active flash sale for this variant
-2. Price list for customer's group (if active price list exists)
+2. Price list for User's group (if active price list exists)
 3. Bulk pricing tier (based on quantity)
 4. Regular product_variants.price
 ```
@@ -135,10 +135,10 @@ price_list_items
 
 ```
 // Tenant admin
-GET|POST         /api/tenant/customer-groups
-GET|PUT|DELETE   /api/tenant/customer-groups/{group}
-POST             /api/tenant/customer-groups/{group}/members     { user_ids[] }
-DELETE           /api/tenant/customer-groups/{group}/members/{user}
+GET|POST         /api/tenant/user-groups
+GET|PUT|DELETE   /api/tenant/user-groups/{group}
+POST             /api/tenant/user-groups/{group}/members     { user_ids[] }
+DELETE           /api/tenant/user-groups/{group}/members/{user}
 
 GET|POST         /api/tenant/price-lists
 GET|PUT|DELETE   /api/tenant/price-lists/{list}
@@ -147,7 +147,7 @@ GET|POST         /api/tenant/price-lists/{list}/items           (bulk set prices
 
 ### ACL Keys
 ```
-customer_groups.manage
+user_groups.manage
 price_lists.manage
 ```
 
@@ -157,7 +157,7 @@ price_lists.manage
 
 ### Why Make Search P1
 
-Search is how customers find products. DB `LIKE` queries don't scale.
+Search is how Users find products. DB `LIKE` queries don't scale.
 Moving Scout + Meilisearch from Phase 8 to Phase 1.5 is strongly recommended.
 
 ### Search Architecture
@@ -245,7 +245,7 @@ Instead of building all integrations internally, expose outbound webhooks.
 tenant_webhooks
   id, tenant_id, url (varchar), secret (varchar, encrypted)
   events (json)   -- ["order.placed", "order.confirmed", "payment.succeeded", ...]
-  is_active (bool)
+  is_active (unsignedTinyInteger, default 1)
   last_triggered_at, last_status_code (int)
   created_at, updated_at
   INDEX(tenant_id, is_active)

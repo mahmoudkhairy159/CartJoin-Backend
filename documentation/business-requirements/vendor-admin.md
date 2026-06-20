@@ -1,4 +1,4 @@
-# Vendor Admin Business Requirement Specification
+﻿# Vendor Admin Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: can access only tenants where an assigned vendor has an
 
 Relationship to vendors: can belong to multiple vendors and can switch active vendor/tenant workspace according to assignments and permissions.
 
-Relationship to customers: sees only customer/order information required to fulfill vendor-owned order items and support vendor-related issues.
+Relationship to Users: sees only User/order information required to fulfill vendor-owned order items and support vendor-related issues.
 
 Authentication guard: `auth:vendor`.
 
@@ -25,7 +25,7 @@ Authentication guard: `auth:vendor`.
 | Orders | Order items belonging to current vendor in current tenant |
 | Refunds/returns | Vendor-owned order lines only |
 | Payouts/settlements | Current vendor plus current tenant |
-| Customers | Minimal fulfillment/support information only |
+| Users | Minimal fulfillment/support information only |
 
 ## 3. Business Capabilities
 
@@ -65,7 +65,7 @@ Expected outcome: vendor product cannot appear without tenant approval where req
 1. Vendor Admin receives order item notification.
 2. Vendor Admin reviews items belonging to active vendor and tenant.
 3. Vendor Admin prepares shipment, adds tracking, and updates fulfillment status.
-4. Customer and tenant operations receive shipment updates.
+4. User and tenant operations receive shipment updates.
 
 Expected outcome: vendor fulfills only their own order items.
 
@@ -103,11 +103,11 @@ Quick actions:
 
 ## 7. Business Rules
 
-- Vendor Admin must never use `auth:admin`, `auth:tenant-admin`, or customer guard.
+- Vendor Admin must never use `auth:admin`, `auth:tenant-admin`, or User guard.
 - Every action requires active vendor assignment and approved tenant-vendor relationship.
 - Vendor Admin cannot access another vendor's products, orders, inventory, payouts, or tickets.
 - Vendor Admin cannot approve their own tenant application or product publication.
-- Vendor Admin cannot view full customer profile unless required for fulfillment/support.
+- Vendor Admin cannot view full User profile unless required for fulfillment/support.
 - Vendor Admin cannot change commission, settlement, or payout status.
 - Vendor Admin cannot bypass tenant product policy, tax policy, shipping policy, or restricted product rules.
 
@@ -124,7 +124,7 @@ Quick actions:
 | Orders | View/fulfill | Yes | Vendor-owned order items |
 | Refunds/returns | Respond | Yes | Vendor-owned order items |
 | Commission/settlement/payout | View/export | Yes | Active vendor plus tenant |
-| Customers | View full profile | No | Not allowed |
+| Users | View full profile | No | Not allowed |
 | Tenant settings | Update | No | Not allowed |
 
 ## 9. Notifications

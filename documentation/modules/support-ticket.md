@@ -1,15 +1,15 @@
-# Support Ticket Module
+﻿# Support Ticket Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Core\App\SupportTicket`
 **Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`
-**Priority**: P1 - customer and marketplace operations support
+**Priority**: P1 - User and marketplace operations support
 
 ## Responsibility
 
-Tracks support requests from customers, tenant staff, vendor admins, and platform operators. Tickets may relate to orders, returns, payments, vendor onboarding, catalog moderation, or technical incidents.
+Tracks support requests from Users, tenant staff, vendor admins, and platform operators. Tickets may relate to orders, returns, payments, vendor onboarding, catalog moderation, or technical incidents.
 
 ## Models
 
@@ -22,10 +22,10 @@ Tracks support requests from customers, tenant staff, vendor admins, and platfor
 
 ## Rules
 
-- Customers can see only their own tenant-scoped tickets.
+- Users can see only their own tenant-scoped tickets.
 - Vendor admins can see only tickets involving their vendor and current tenant.
 - Platform admins can view cross-tenant tickets for abuse, incidents, and escalations.
-- Private internal notes are hidden from customers and vendors.
+- Private internal notes are hidden from Users and vendors.
 
 ## TODOs
 

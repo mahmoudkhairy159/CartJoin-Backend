@@ -37,7 +37,7 @@
 ## Checkout Flow
 
 ```
-Customer initiates checkout
+User initiates checkout
         │
         ▼
 [1] Validate Cart
@@ -55,7 +55,7 @@ Customer initiates checkout
 [3] Select Shipping Method
     - Resolve shipping zone from destination address
     - Return applicable methods and rates
-    - Customer selects method
+    - User selects method
         │
         ▼
 [4] Calculate Final Totals (server-side only)
@@ -92,7 +92,7 @@ Customer initiates checkout
     │       - Confirm coupon redemption
     │       - Update order status → confirmed
     │       - Fire OrderPlaced event
-    │       - Clear customer's cart
+    │       - Clear User's cart
     │
     └─── Payment Failed / Timeout
             - Release inventory reservations
@@ -121,10 +121,10 @@ processing
   └─→ cancelled         (before dispatch — triggers refund)
 
 shipped
-  └─→ delivered         (carrier confirms / customer confirms delivery)
+  └─→ delivered         (carrier confirms / User confirms delivery)
 
 delivered
-  └─→ refund_requested  (customer initiates return/refund)
+  └─→ refund_requested  (User initiates return/refund)
 
 refund_requested
   ├─→ refunded          (refund processed)
@@ -192,7 +192,7 @@ SET reserved = reserved + :qty
 WHERE tenant_id = :tid AND variant_id = :vid AND location_id = :lid
   AND (on_hand - reserved) >= :qty
 ```
-If 0 rows updated → stock unavailable → return error to customer.
+If 0 rows updated → stock unavailable → return error to User.
 This is an atomic operation that prevents race conditions.
 
 ---
@@ -205,12 +205,12 @@ At checkout (server-side, every time):
 2. Coupon is active → `is_active = true`
 3. Coupon is within validity window → `starts_at <= NOW() <= ends_at`
 4. Global usage limit not exceeded → `used_count < usage_limit_global` (if set)
-5. Per-customer limit not exceeded →
-   `COUNT(redemptions WHERE user_id = customer) < usage_limit_per_customer`
+5. per-user limit not exceeded →
+   `COUNT(redemptions WHERE user_id = User) < usage_limit_per_User`
 6. Minimum order amount met → `cart.subtotal >= min_order_amount` (if set)
 7. Product/category eligibility → if `coupon_products` or `coupon_categories` rows
    exist, at least one cart item must match
-8. First order only → if `first_order_only = true`, customer must have 0 prior
+8. First order only → if `first_order_only = true`, User must have 0 prior
    completed orders
 
 Discount calculation:
@@ -233,7 +233,7 @@ Support is optional. If enabled:
 ## Order Confirmation Communication
 
 After `OrderPlaced` event fires, a listener dispatches:
-- Email notification to customer (order summary, estimated delivery)
+- Email notification to User (order summary, estimated delivery)
 - Email/push notification to tenant admin (new order alert)
 - Database notification to tenant admin dashboard
-- Optional SMS to customer (configurable per tenant)
+- Optional SMS to User (configurable per tenant)

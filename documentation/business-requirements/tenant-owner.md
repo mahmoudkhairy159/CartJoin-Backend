@@ -1,4 +1,4 @@
-# Tenant Owner Business Requirement Specification
+﻿# Tenant Owner Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -10,7 +10,7 @@ Relationship to tenants: belongs to exactly one tenant context per account sessi
 
 Relationship to vendors: approves, rejects, suspends, configures commission, and governs vendors selling on the tenant marketplace.
 
-Relationship to customers: owns customer experience policies, support escalation rules, refund policies, retention settings, and customer-facing content.
+Relationship to Users: owns user experience policies, support escalation rules, refund policies, retention settings, and user-facing content.
 
 Authentication guard: `auth:tenant-admin` with owner status or equivalent tenant-owner permission set.
 
@@ -22,7 +22,7 @@ Authentication guard: `auth:tenant-admin` with owner status or equivalent tenant
 | Tenant admins and roles | Own tenant only |
 | Vendors | Vendor relationships for own tenant only |
 | Vendor admins | Visibility through approved/pending vendor relationship; no direct identity ownership |
-| Customers | Own tenant customers |
+| Users | Own tenant Users |
 | Orders, inventory, payments, refunds | Own tenant only |
 | Branches and warehouses | Own tenant only |
 | Reports | Own tenant and vendor breakdowns inside tenant |
@@ -32,8 +32,8 @@ Authentication guard: `auth:tenant-admin` with owner status or equivalent tenant
 - Manage tenant profile, domains, settings, branding, locales, currency, tax mode, and feature flags.
 - Invite and manage tenant admins and specialized staff roles.
 - Approve, reject, suspend, reactivate, and configure vendors for the tenant.
-- Define commission, payout schedule, vendor product approval behavior, return policy, shipping strategy, and customer support policy.
-- Manage all tenant catalog, order, inventory, marketing, content, customer, and reporting functions.
+- Define commission, payout schedule, vendor product approval behavior, return policy, shipping strategy, and User support policy.
+- Manage all tenant catalog, order, inventory, marketing, content, User, and reporting functions.
 - Approve sensitive actions such as high-value refunds, payout holds, and manual wallet credits when policy requires owner approval.
 
 ## 4. Managed Modules
@@ -46,7 +46,7 @@ Tenant, Auth, Vendor, Vendor Admin relationship views, Branch, Product, Product 
 1. Tenant Owner updates business profile, domain, currency, locale, tax, checkout, and notification settings.
 2. System validates the settings do not conflict with platform policy.
 3. Affected cache, storefront configuration, and search metadata are refreshed.
-4. Staff and customers receive notifications only when the change affects operations.
+4. Staff and Users receive notifications only when the change affects operations.
 
 Expected outcome: tenant storefront operates with correct business rules.
 
@@ -74,7 +74,7 @@ KPIs:
 - Orders by status, fulfillment SLA, cancellation rate.
 - Vendor applications, active vendors, suspended vendors, vendor performance.
 - Inventory health, low stock, out-of-stock products.
-- Customer growth, repeat purchase rate, support SLA.
+- User growth, repeat purchase rate, support SLA.
 - Marketing campaign performance.
 
 Charts:
@@ -133,7 +133,7 @@ Quick actions:
 - Vendor performance and commission reports.
 - Order, refund, return, and cancellation reports.
 - Inventory, branch, and fulfillment reports.
-- Customer acquisition, retention, loyalty, and wallet reports.
+- User acquisition, retention, loyalty, and wallet reports.
 - Campaign, coupon, promotion, flash sale, and CMS engagement reports.
 - Staff activity and audit reports.
 
@@ -145,7 +145,7 @@ Must audit:
 - Vendor approval, rejection, suspension, commission changes.
 - Product publication, rejection, and moderation decisions.
 - Refund, return, wallet credit, settlement, and payout approvals.
-- Report exports and customer data exports.
+- Report exports and User data exports.
 
 ## 12. Future Enhancements
 

@@ -29,32 +29,32 @@ sequenceDiagram
 
 | Domain Event | Notification Type | Recipients | Channels |
 |---|---|---|---|
-| `OrderPlaced` | `order.placed` | Customer + Tenant admin | email, database, push |
-| `OrderConfirmed` | `order.confirmed` | Customer | email, push |
-| `OrderStatusChanged` | `order.status_changed` | Customer | email, push |
-| `OrderCancelled` | `order.cancelled` | Customer | email, push |
-| `OrderDelivered` | `order.delivered` | Customer | push |
+| `OrderPlaced` | `order.placed` | User + Tenant admin | email, database, push |
+| `OrderConfirmed` | `order.confirmed` | User | email, push |
+| `OrderStatusChanged` | `order.status_changed` | User | email, push |
+| `OrderCancelled` | `order.cancelled` | User | email, push |
+| `OrderDelivered` | `order.delivered` | User | push |
 | `PaymentSucceeded` | — | (via OrderConfirmed) | — |
-| `RefundProcessed` | `payment.refunded` | Customer | email, database |
-| `ShipmentCreated` | `shipment.created` | Customer | email, push |
-| `ShipmentStatusUpdated` (dispatched) | `shipment.dispatched` | Customer | email, push, SMS |
-| `ShipmentDelivered` | `shipment.delivered` | Customer | push |
+| `RefundProcessed` | `payment.refunded` | User | email, database |
+| `ShipmentCreated` | `shipment.created` | User | email, push |
+| `ShipmentStatusUpdated` (dispatched) | `shipment.dispatched` | User | email, push, SMS |
+| `ShipmentDelivered` | `shipment.delivered` | User | push |
 | `LowStockThresholdReached` | `inventory.low_stock` | Tenant admin | database, push |
 | `NewContactMessage` | `contact.new_message` | Tenant admin | database, push |
-| `ContactMessageReplied` | `contact.replied` | Customer | email |
+| `ContactMessageReplied` | `contact.replied` | User | email |
 | `VendorApproved` | `vendor.approved` | Vendor user | email |
-| `FlashSaleStarted` | `flash_sale.starting` | Subscribed customers | push |
+| `FlashSaleStarted` | `flash_sale.starting` | Subscribed Users | push |
 
-## Customer Opt-Out Rules
+## User Opt-Out Rules
 
 | Notification Type | Opt-out Allowed? |
 |---|---|
 | `order.placed`, `order.confirmed` | **No** — mandatory transactional |
 | `payment.refunded`, `shipment.dispatched` | **No** — mandatory transactional |
-| `order.status_changed`, `shipment.delivered` | Yes — customer can disable |
+| `order.status_changed`, `shipment.delivered` | Yes — User can disable |
 | `flash_sale.starting`, `cart.abandoned` | Yes — marketing, opt-in only |
 
-Customer preferences stored in `user_notification_settings`:
+User preferences stored in `user_notification_settings`:
 `(tenant_id, user_id, notification_type, channel, enabled)`.
 
 ## Notification Template Structure

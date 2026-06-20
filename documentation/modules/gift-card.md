@@ -11,14 +11,14 @@
 
 Manages digital gift cards (purchasable codes with monetary value) and store
 credit (issued by tenant as refund alternative or manual grant). Both are
-tracked as a balance against a customer account within a tenant and redeemable
+tracked as a balance against a User account within a tenant and redeemable
 at checkout alongside other payment methods.
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `GiftCard` | `gift_cards` | `tenant_id`, `code`, `type` (purchased\|store_credit\|promotional), `initial_balance`, `current_balance`, `currency`, `status` (active\|depleted\|expired\|cancelled), `purchaser_user_id`, `recipient_email`, `recipient_name`, `gift_message`, `expires_at`, `order_id` |
+| `GiftCard` | `gift_cards` | `tenant_id`, `code`, `type` (purchased\|store_credit\|promotional), `initial_balance`, `current_balance`, `currency_id` (FK→currencies), `status` (active\|depleted\|expired\|cancelled), `purchaser_user_id`, `recipient_email`, `recipient_name`, `gift_message`, `expires_at`, `order_id` |
 | `GiftCardTransaction` | `gift_card_transactions` | `gift_card_id`, `tenant_id`, `type` (credit\|debit\|expiry_debit), `amount`, `balance_after`, `reference_type`, `reference_id`, `notes` |
 | `OrderGiftCardRedemption` | `order_gift_card_redemptions` | `order_id`, `gift_card_id`, `amount_used` |
 
@@ -71,7 +71,7 @@ gift_cards.export
 ## API Endpoints
 
 ```
-// Customer surface
+// user surface
 GET    /api/gift-cards/balance?code=GC-xxx
 POST   /api/cart/gift-cards             { code }
 DELETE /api/cart/gift-cards/{code}

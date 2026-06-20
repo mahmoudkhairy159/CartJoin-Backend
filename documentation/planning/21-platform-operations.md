@@ -14,7 +14,7 @@
 A production multi-tenant platform must track every significant data change:
 who changed what, when, from what value to what value. This supports:
 - Security investigation
-- Customer dispute resolution
+- User dispute resolution
 - Compliance (GDPR, financial auditing)
 - Debugging production issues
 
@@ -95,7 +95,7 @@ Currently every module calls `UploadFileTrait` independently, storing files
 with no central registry. A centralized media library enables:
 - Reuse images across products
 - View all uploaded files with disk usage per tenant
-- Soft delete with dependency check (cannot delete image used by a product)
+- Hard delete with dependency check (cannot delete image used by a product)
 - CDN URL generation (CloudFront, BunnyCDN)
 
 ### Data Model
@@ -112,7 +112,7 @@ media
   width, height (int, nullable)
   alt_text (varchar, nullable)
   folder (varchar, nullable)   -- virtual folder for organisation
-  created_at, updated_at, deleted_at
+  created_at, updated_at
   INDEX(tenant_id, mime_type)
   INDEX(tenant_id, folder)
 
@@ -163,9 +163,9 @@ GET              /api/tenant/media/disk-usage       (total bytes used)
 
 ### Current Simple Flags (already planned)
 ```
-vendor_marketplace_enabled   (bool)
-allow_guest_checkout         (bool)
-maintenance_mode             (bool)
+vendor_marketplace_enabled   (unsignedTinyInteger, default 1)
+allow_guest_checkout         (unsignedTinyInteger, default 1)
+maintenance_mode             (unsignedTinyInteger, default 0)
 ```
 
 ### Full Feature Flag System
@@ -174,35 +174,35 @@ Add to `tenant_settings`:
 
 ```sql
 -- Catalog features
-feature_reviews_enabled         BOOL DEFAULT TRUE
-feature_qa_enabled              BOOL DEFAULT FALSE
-feature_comparison_enabled      BOOL DEFAULT TRUE
-feature_recently_viewed_enabled BOOL DEFAULT TRUE
-feature_restock_alerts_enabled  BOOL DEFAULT TRUE
-feature_price_alerts_enabled    BOOL DEFAULT FALSE
+feature_reviews_enabled         UNSIGNED TINYINT DEFAULT 1
+feature_qa_enabled              UNSIGNED TINYINT DEFAULT 0
+feature_comparison_enabled      UNSIGNED TINYINT DEFAULT 1
+feature_recently_viewed_enabled UNSIGNED TINYINT DEFAULT 1
+feature_restock_alerts_enabled  UNSIGNED TINYINT DEFAULT 1
+feature_price_alerts_enabled    UNSIGNED TINYINT DEFAULT 0
 
 -- Shopping features
-feature_wishlist_enabled        BOOL DEFAULT TRUE
-feature_flash_sales_enabled     BOOL DEFAULT TRUE
-feature_coupons_enabled         BOOL DEFAULT TRUE
-feature_gift_cards_enabled      BOOL DEFAULT FALSE
-feature_loyalty_enabled         BOOL DEFAULT FALSE
-feature_abandoned_cart_recovery BOOL DEFAULT FALSE
+feature_wishlist_enabled        UNSIGNED TINYINT DEFAULT 1
+feature_flash_sales_enabled     UNSIGNED TINYINT DEFAULT 1
+feature_coupons_enabled         UNSIGNED TINYINT DEFAULT 1
+feature_gift_cards_enabled      UNSIGNED TINYINT DEFAULT 0
+feature_loyalty_enabled         UNSIGNED TINYINT DEFAULT 0
+feature_abandoned_cart_recovery UNSIGNED TINYINT DEFAULT 0
 
 -- Checkout features
-feature_guest_checkout          BOOL DEFAULT TRUE
-feature_multi_currency          BOOL DEFAULT FALSE
-feature_subscriptions_enabled   BOOL DEFAULT FALSE
+feature_guest_checkout          UNSIGNED TINYINT DEFAULT 1
+feature_multi_currency          UNSIGNED TINYINT DEFAULT 0
+feature_subscriptions_enabled   UNSIGNED TINYINT DEFAULT 0
 
 -- Product features
-feature_digital_products        BOOL DEFAULT FALSE
-feature_bundles_enabled         BOOL DEFAULT FALSE
-feature_preorders_enabled       BOOL DEFAULT FALSE
-feature_bulk_pricing_enabled    BOOL DEFAULT FALSE
-feature_price_lists_enabled     BOOL DEFAULT FALSE
+feature_digital_products        UNSIGNED TINYINT DEFAULT 0
+feature_bundles_enabled         UNSIGNED TINYINT DEFAULT 0
+feature_preorders_enabled       UNSIGNED TINYINT DEFAULT 0
+feature_bulk_pricing_enabled    UNSIGNED TINYINT DEFAULT 0
+feature_price_lists_enabled     UNSIGNED TINYINT DEFAULT 0
 
 -- Vendor marketplace
-feature_vendor_marketplace      BOOL DEFAULT FALSE
+feature_vendor_marketplace      UNSIGNED TINYINT DEFAULT 0
 ```
 
 ### Runtime Feature Check

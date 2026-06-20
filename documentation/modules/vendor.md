@@ -22,7 +22,7 @@ Vendor admins authenticate through the dedicated `auth:vendor` guard using the
 `VendorAdmin` model and `vendor_admins` table. This is entirely separate from:
 - `Admin` (platform guard)
 - `TenantAdmin` (tenant guard)
-- `User` (customer guard)
+- `User` (user guard)
 
 A vendor admin can belong to one vendor organization but interact with multiple
 tenants (those where their vendor has been approved).
@@ -43,7 +43,7 @@ and `tenant_id`. When a vendor admin is active:
 |---|---|---|
 | `Vendor` | `vendors` | `id`, `name`, `slug`, `email`, `phone`, `logo`, `description`, `website`, `status` (active\|suspended\|inactive) — **no `tenant_id`** |
 | `VendorTranslation` | `vendor_translations` | `vendor_id`, `locale`, `name`, `description` |
-| `VendorAdmin` | `vendor_admins` | `vendor_id`, `name`, `email`, `password`, `status`, `is_owner`, `created_at`, `updated_at`, `deleted_at` |
+| `VendorAdmin` | `vendor_admins` | `vendor_id`, `name`, `email`, `password`, `status`, `is_owner`, `created_at`, `updated_at` |
 | `VendorAdminOTP` | `vendor_admin_otps` | `vendor_admin_id`, `otp` (hashed), `type`, `expires_at` |
 | `TenantVendor` | `tenant_vendors` | `tenant_id`, `vendor_id`, `status` (pending\|approved\|suspended\|rejected), `commission_percentage`, `approved_by_id` (FK tenant_admins), `approved_at`, `notes` |
 | `VendorDocument` | `vendor_documents` | `vendor_id`, `type`, `file_path`, `status` |
@@ -60,7 +60,7 @@ and `tenant_id`. When a vendor admin is active:
 vendors
   id, name, slug, email, phone, logo, description, website,
   status (active|suspended|inactive),
-  created_at, updated_at, deleted_at
+  created_at, updated_at
   UNIQUE(slug)
 
 vendor_translations
@@ -71,8 +71,8 @@ vendor_admins
   id, vendor_id,
   name, email (unique), password,
   status (active|inactive|suspended),
-  is_owner (bool),
-  created_at, updated_at, deleted_at
+  is_owner (unsignedTinyInteger, default 0),
+  created_at, updated_at
   UNIQUE(email)
   INDEX(vendor_id, status)
 
@@ -96,7 +96,7 @@ tenant_vendors
 vendor_payout_accounts
   id, vendor_id, tenant_id,
   provider, external_account_reference (encrypted),
-  is_verified (bool)
+  is_verified (unsignedTinyInteger, default 0)
   UNIQUE(vendor_id, tenant_id)
 
 -- Vendor roles (scoped to vendor, not tenant)
@@ -375,7 +375,7 @@ A vendor admin can create and edit products, but publication on the tenant
 storefront may require tenant admin approval (configurable):
 
 ```
-tenant_settings.vendor_product_auto_publish (bool, default false)
+tenant_settings.vendor_product_auto_publish (unsignedTinyInteger, default 0)
 ```
 
 When `false`:
@@ -423,4 +423,4 @@ When `true`: vendor can publish directly without tenant approval.
 
 ## Dependencies
 
-`Core`, `Tenant`, `User` (for customer-facing vendor profile), `Notification`
+`Core`, `Tenant`, `User` (for user-facing vendor profile), `Notification`

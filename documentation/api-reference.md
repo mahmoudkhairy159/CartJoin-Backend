@@ -12,7 +12,7 @@ route inventory. This document describes the planned full API surface.
 | Platform Admin API | `admin-api.php` | `auth:admin` | `/api/admin/` |
 | Tenant Admin API | `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
 | **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor`** | **`/api/vendor/`** |
-| Customer API | `api.php` | `auth:api` (Sanctum) | `/api/` |
+| User API | `api.php` | `auth:api` (Sanctum) | `/api/` |
 | Public API | `public-api.php` | none | `/api/public/` |
 
 ## Response Envelope
@@ -249,7 +249,7 @@ POST                 /contact-messages/{message}/reply
 GET                  /reports/revenue
 GET                  /reports/orders
 GET                  /reports/products/top
-GET                  /reports/customers
+GET                  /reports/Users
 GET                  /reports/inventory
 GET                  /reports/coupons
 GET                  /reports/payments
@@ -357,7 +357,7 @@ GET              /api/vendor/reports/products/top
 
 ---
 
-## Customer API `/api/`
+## User API `/api/`
 
 ### Auth
 ```

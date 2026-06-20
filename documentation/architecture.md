@@ -15,7 +15,7 @@ flowchart TD
     A[Admin client]
     T[Tenant client]
     V[Vendor admin client]
-    U[Customer client]
+    U[User client]
     P[Public / storefront]
   end
 
@@ -141,7 +141,7 @@ Modules/{ModuleName}/
   routes/
     admin-api.php
     tenant-api.php
-    api.php            customer routes
+    api.php            User routes
     public-api.php     unauthenticated routes
     web.php
   module.json
@@ -254,7 +254,7 @@ All public and authenticated API surfaces should be versioned before launch:
 | Admin | `/api/v1/admin` | Platform operations, moderation, cross-tenant reporting |
 | Tenant Admin | `/api/v1/tenant` | Tenant-owned commerce administration |
 | Vendor Admin | `/api/v1/vendor` | Dedicated `auth:vendor` guard and tenant-vendor workspace validation |
-| Customer | `/api/v1` | Customer account, cart, checkout, orders, wallet, reviews |
+| User | `/api/v1` | User account, cart, checkout, orders, wallet, reviews |
 | Public Storefront | `/api/v1/public` | Tenant-resolved catalog, CMS, search, recommendations |
 | Webhooks | `/api/webhooks/{provider}` | Provider versions handled by adapter payload parser |
 

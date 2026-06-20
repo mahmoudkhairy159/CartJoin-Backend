@@ -18,7 +18,7 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Coupon` | `coupons` | `tenant_id`, `code`, `name`, `description`, `type` (percentage\|fixed\|free_shipping), `value`, `min_order_amount`, `max_discount_amount`, `usage_limit_global`, `usage_limit_per_customer`, `used_count`, `is_active`, `starts_at`, `ends_at`, `first_order_only` |
+| `Coupon` | `coupons` | `tenant_id`, `code`, `name`, `description`, `type` (percentage\|fixed\|free_shipping), `value`, `min_order_amount`, `max_discount_amount`, `usage_limit_global`, `usage_limit_per_user`, `used_count`, `is_active`, `starts_at`, `ends_at`, `first_order_only` |
 | `CouponProduct` | `coupon_products` | `coupon_id`, `product_id` |
 | `CouponCategory` | `coupon_categories` | `coupon_id`, `category_id` |
 | `CouponRedemption` | `coupon_redemptions` | `coupon_id`, `tenant_id`, `user_id`, `order_id`, `discount_amount`, `status` (pending\|confirmed\|released) |
@@ -58,11 +58,11 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 2. `is_active = true`
 3. `starts_at <= NOW() <= ends_at`
 4. `used_count < usage_limit_global` (if set)
-5. Customer redemptions < `usage_limit_per_customer` (if set)
+5. User redemptions < `usage_limit_per_user` (if set)
 6. `cart.subtotal >= min_order_amount` (if set)
 7. Cart contains at least one product from `coupon_products` (if any rows exist)
 8. Cart contains at least one product from `coupon_categories` (if any rows exist)
-9. `first_order_only = false` OR customer has 0 prior completed orders
+9. `first_order_only = false` OR user has 0 prior completed orders
 
 ## ACL Permission Keys (`config/acl.php`)
 

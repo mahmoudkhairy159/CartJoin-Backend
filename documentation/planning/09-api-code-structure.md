@@ -11,7 +11,7 @@ Every module exposes endpoints on one or more of these surfaces:
 | Platform Admin API | `admin-api.php` | `auth:admin` | `/api/admin/` |
 | Tenant Admin API | `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
 | **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor`** | **`/api/vendor/`** |
-| Customer API | `api.php` | `auth:api` | `/api/` |
+| User API | `api.php` | `auth:api` | `/api/` |
 | Public API | `public-api.php` | none | `/api/public/` |
 
 ### Vendor API Middleware Stack
@@ -64,7 +64,7 @@ POST   /api/tenant/products/import
 GET    /api/tenant/products/export
 ```
 
-**`api.php`** — customer interactions
+**`api.php`** — User interactions
 ```
 GET    /api/wishlists
 POST   /api/wishlists/items
@@ -359,7 +359,7 @@ Following existing `ApiResponseTrait`:
 
 ## Policy Structure
 
-Policies gate resource-level authorization for customer-facing operations.
+Policies gate resource-level authorization for user-facing operations.
 
 ```php
 class OrderPolicy

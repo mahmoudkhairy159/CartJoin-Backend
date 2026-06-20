@@ -25,7 +25,8 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 - Define `$fillable`, `$casts`, `$table`, relationships
 - Apply `BelongsToTenant` trait
 - Add `Filterable` (EloquentFilter), `Translatable` (if multilingual),
-  `HasFactory`, `SoftDeletes` as appropriate
+  `HasFactory` as appropriate — do NOT use `SoftDeletes` (the project
+  convention is hard deletes only)
 - Register observer in `ServiceProvider::boot()`
 
 ### 4. ACL Config (`config/acl.php`)
@@ -61,13 +62,13 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 ### 9. JsonResource
 - Map only what the client needs
 - Use `$this->when()` and `$this->whenLoaded()` for conditional fields
-- Never expose `tenant_id` in customer-facing resources
+- Never expose `tenant_id` in user-facing resources
 
 ### 10. Routes
 - Add to appropriate route file(s):
   - Admin actions → `admin-api.php`
   - Tenant admin actions → `tenant-api.php`
-  - Customer actions → `api.php`
+  - User actions → `api.php`
   - Unauthenticated actions → `public-api.php`
 - Apply correct middleware: `auth:{guard}` + `permission:{key}` as needed
 - Use `Route::apiResource()` for standard CRUD
@@ -158,7 +159,7 @@ ProcessPaymentWebhookJob::dispatch($paymentEvent)
 - Store import/export work exclusively in queued jobs on `imports`/`exports` queues.
 - Dispatch domain events for all significant state changes. Listeners handle
   side effects (notifications, cache busting, search index updates).
-- Use `astrotomic/laravel-translatable` for all customer-facing text fields.
+- Use `astrotomic/laravel-translatable` for all user-facing text fields.
 - Keep payment-sensitive data in provider systems only. Store references, statuses,
   and raw webhook payloads for audit — never card numbers or bank details.
 - Use `DECIMAL(10,2)` for all monetary columns. Use `bcmath` in PHP — no floats.

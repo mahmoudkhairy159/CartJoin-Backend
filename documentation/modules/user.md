@@ -4,15 +4,15 @@
 
 **Namespace**: `Modules\User`
 **Guard**: `auth:api` (Sanctum)
-**Route files**: `api.php` (customer), `admin-api.php` (admin management), `tenant-api.php` (tenant management)
+**Route files**: `api.php` (user/buyer), `admin-api.php` (admin management), `tenant-api.php` (tenant management)
 
 ## Responsibility
 
-Provides the customer account base: registration, authentication, profile
+Provides the user account base: registration, authentication, profile
 management, social auth providers, OTP-based flows, notification preferences,
 FCM tokens, import/export, and account lifecycle management.
 
-Planned extension: **customer addresses** — billing and shipping address management.
+Planned extension: **user addresses** — billing and shipping address management.
 
 ## Models
 
@@ -25,18 +25,18 @@ Planned extension: **customer addresses** — billing and shipping address manag
 | `UserNotificationSetting` | `user_notification_settings` | `user_id`, `tenant_id`, `channel`, `type`, `enabled` |
 | `UserAddress` *(new)* | `user_addresses` | `tenant_id`, `user_id`, `label`, `first_name`, `last_name`, `phone`, `address_line_1`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_billing`, `is_default_shipping` |
 
-## Planned Extension: Customer Addresses
+## Planned Extension: User Addresses
 
 `user_addresses` provides billing and shipping address management for checkout:
-- A customer may have multiple addresses per tenant
+- A user may have multiple addresses per tenant
 - `is_default_billing` and `is_default_shipping` flags pre-fill checkout forms
 - Address records reference Area module (country/state/city)
-- Addresses are soft-deleted
+- Addresses are hard-deleted (no soft deletes are used anywhere in the platform)
 
 ## Active API Endpoints
 
 ```
-// Customer surface
+// user surface
 POST  /api/auth/register
 POST  /api/auth/login
 POST  /api/auth/logout
@@ -69,10 +69,10 @@ GET              /api/tenant/users/export
 
 ## Commerce Role of User Module
 
-The `User` model anchors all customer-owned commerce records:
+The `User` model anchors all user-owned commerce records:
 - `user_id` on `wishlists`, `carts`, `orders`, `coupon_redemptions`, `contact_messages`
 - `user_id` + `tenant_id` on `user_addresses`
-- Customer-facing catalog browsing (public, no auth required)
+- user-facing catalog browsing (public, no auth required)
 - Order history and shipment tracking (auth required)
 
 ## Dependencies

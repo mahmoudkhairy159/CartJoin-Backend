@@ -29,7 +29,7 @@ transactional tables only — they never write to business records.
 | Order analytics | `GET /api/tenant/reports/orders` | Orders by status, fulfillment rate, daily volume |
 | Top products | `GET /api/tenant/reports/products/top` | Best sellers by quantity and revenue |
 | Top categories | `GET /api/tenant/reports/categories/top` | Revenue and order share by category |
-| Customer analytics | `GET /api/tenant/reports/customers` | New vs returning, LTV, acquisition trend |
+| User analytics | `GET /api/tenant/reports/Users` | New vs returning, LTV, acquisition trend |
 | Inventory levels | `GET /api/tenant/reports/inventory` | On-hand, reserved, low-stock, out-of-stock counts |
 | Coupon performance | `GET /api/tenant/reports/coupons` | Redemption count, total discount, revenue with coupon |
 | Payment summary | `GET /api/tenant/reports/payments` | Paid/failed/refunded by gateway and period |
@@ -51,7 +51,7 @@ transactional tables only — they never write to business records.
 
 ```
 GET /api/tenant/dashboard
-→ today: { orders, revenue, new_customers }
+→ today: { orders, revenue, new_Users }
 → this_month: { orders, revenue }
 → pending_orders, low_stock_items, pending_contact_messages
 Cache: 5 minutes per tenant. Invalidated on new order, stock change, new message.
