@@ -32,11 +32,11 @@ class User extends Authenticatable implements JWTSubject
         return $this->image ? $this->getFileUrl($this->image) : null;
     }
 
-   
 
-   
 
-   
+
+
+
 
     /**
      * The attributes that are mass assignable.
@@ -157,7 +157,7 @@ class User extends Authenticatable implements JWTSubject
         return $this->belongsTo(Tenant::class);
     }
 
-  
+
     public function createdBy()
     {
         return $this->belongsTo(Admin::class, 'created_by');
@@ -175,5 +175,4 @@ class User extends Authenticatable implements JWTSubject
 
 
 
-    /**************************** End of Parent-Child Relationships  *************************************************/
 }

@@ -29,20 +29,11 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/tenant/{tenantId}', 'indexTenantUsers')->name('indexTenantUsers');
         Route::get('/{id}', 'show')->name('show');
         Route::get('/{id}/profile', 'showProfile')->name('showProfile');
-        Route::get('/{id}/parents', 'getUserParents')->name('getUserParents');
-        Route::get('/{id}/children', 'getUserChildren')->name('getUserChildren');
         Route::post('/{id}/toggle-status', 'toggleStatus')->name('toggle-status');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
 
-        // Parent-Child relationship routes
-        Route::post('/assign-parent', 'assignParent')->name('assignParent');
-        Route::post('/{childId}/create-and-assign-parent', 'createAndAssignParent')->name('createAndAssignParent');
-        Route::post('/assign-child', 'assignChild')->name('assignChild');
-        Route::post('/{parentId}/create-and-assign-child', 'createAndAssignChild')->name('createAndAssignChild');
-        Route::delete('/{childId}/remove-parent/{parentId}', 'removeParent')->name('removeParent');
-        Route::delete('/{parentId}/remove-child/{childId}', 'removeChild')->name('removeChild');
     });
     // users  routes
 

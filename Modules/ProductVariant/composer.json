@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/productvariant",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\ProductVariant\\": "App/",
+            "Modules\\ProductVariant\\Database\\Factories\\": "database/factories/",
+            "Modules\\ProductVariant\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\ProductVariant\\Tests\\": "tests/"
+        }
+    }
+}

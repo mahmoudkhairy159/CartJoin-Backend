@@ -1,0 +1,11 @@
+{
+    "name": "MarketplaceOperations",
+    "alias": "marketplaceoperations",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\MarketplaceOperations\\App\\Providers\\MarketplaceOperationsServiceProvider"
+    ],
+    "files": []
+}

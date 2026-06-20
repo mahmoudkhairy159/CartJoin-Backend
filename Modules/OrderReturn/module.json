@@ -1,0 +1,11 @@
+{
+    "name": "OrderReturn",
+    "alias": "orderreturn",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\OrderReturn\\App\\Providers\\OrderReturnServiceProvider"
+    ],
+    "files": []
+}

@@ -1,0 +1,11 @@
+{
+    "name": "SettlementPayout",
+    "alias": "settlementpayout",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\SettlementPayout\\App\\Providers\\SettlementPayoutServiceProvider"
+    ],
+    "files": []
+}

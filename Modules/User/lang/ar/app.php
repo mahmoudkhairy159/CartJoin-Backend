@@ -23,24 +23,7 @@ return [
         'data-updated-successfully' => 'تم تحديث بيانات المستخدم بنجاح',
 
     ],
-    'parent_child' => [
-        'child_not_found' => 'المستخدم الابن غير موجود',
-        'parent_not_found' => 'المستخدم الوالد غير موجود',
-        'child_id_required' => 'معرف المستخدم الابن مطلوب',
-        'parent_id_required' => 'معرف المستخدم الوالد مطلوب',
-        'parent_child_same' => 'الوالد والابن لا يمكن أن يكونا نفس المستخدم',
-        'different_tenants' => 'يجب أن ينتمي الوالد والابن إلى نفس المؤسسة',
-        'relationship_exists' => 'العلاقة بين الوالد والابن موجودة بالفعل',
-        'relationship_not_exists' => 'العلاقة بين الوالد والابن غير موجودة',
-        'circular_relationship' => 'تم اكتشاف علاقة دائرية: هذا سيخلق تبعية دائرية',
-        'assigned_successfully' => 'تم تعيين الوالد للابن بنجاح',
-        'created_and_assigned_successfully' => 'تم إنشاء الوالد وتعيينه للابن بنجاح',
-        'child_assigned_successfully' => 'تم تعيين الابن للوالد بنجاح',
-        'created_and_assigned_child_successfully' => 'تم إنشاء الابن وتعيينه للوالد بنجاح',
-        'removed_successfully' => 'تم حذف العلاقة بين الوالد والابن بنجاح',
-        'parent_creation_failed' => 'فشل إنشاء المستخدم الوالد',
-        'child_creation_failed' => 'فشل إنشاء المستخدم الابن',
-    ],
+
     'export' => [
         'no_users_found' => 'لم يتم العثور على مستخدمين للتصدير.',
         'failed_to_start' => 'فشل في بدء عملية التصدير.',

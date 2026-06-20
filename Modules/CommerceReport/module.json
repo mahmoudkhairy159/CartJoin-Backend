@@ -1,0 +1,11 @@
+{
+    "name": "CommerceReport",
+    "alias": "commercereport",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\CommerceReport\\App\\Providers\\CommerceReportServiceProvider"
+    ],
+    "files": []
+}

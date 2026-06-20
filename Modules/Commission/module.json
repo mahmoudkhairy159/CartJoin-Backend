@@ -1,0 +1,11 @@
+{
+    "name": "Commission",
+    "alias": "commission",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Commission\\App\\Providers\\CommissionServiceProvider"
+    ],
+    "files": []
+}

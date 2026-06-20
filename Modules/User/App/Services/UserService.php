@@ -5,7 +5,6 @@ namespace Modules\User\App\Services;
 use App\Support\ImportPreviewResponse;
 use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
-use Carbon\Carbon;
 use Exception;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
@@ -944,76 +943,6 @@ class UserService implements UserServiceInterface
         return $username;
     }
 
-    /**
-     * Assign an existing user as parent to a child user
-     */
-    public function assignParent(int $childId, int $parentId): array
-    {
-        try {
-            // Verify child exists
-            $child = $this->userRepository->find($childId);
-            if (! $child) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.child_not_found'),
-                    'status' => 404,
-                ];
-            }
-
-            // Verify parent exists
-            $parent = $this->userRepository->find($parentId);
-            if (! $parent) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.parent_not_found'),
-                    'status' => 404,
-                ];
-            }
-
-            // Ensure they have the same tenant
-            if ($child->tenant_id != $parent->tenant_id) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.different_tenants'),
-                    'status' => 400,
-                ];
-            }
-
-            // Check if relationship already exists
-            if ($child->parents()->where('users.id', $parentId)->exists()) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.relationship_exists'),
-                    'status' => 400,
-                ];
-            }
-
-            // Prevent circular relationships (check if child is already a parent of the parent)
-            if ($parent->parents()->where('users.id', $childId)->exists()) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.parent_child.circular_relationship'),
-                    'status' => 400,
-                ];
-            }
-
-            // Create the relationship
-            $child->parents()->attach($parentId);
-
-            return [
-                'success' => true,
-                'message' => __('user::app.parent_child.assigned_successfully'),
-                'status' => 200,
-            ];
-        } catch (\Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('app.something-went-wrong'),
-                'errors' => [$e->getMessage()],
-                'status' => 500,
-            ];
-        }
-    }
 
 
 

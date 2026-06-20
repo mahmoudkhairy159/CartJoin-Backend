@@ -111,25 +111,7 @@ class UserFilter extends ModelFilter
         });
     }
 
-    /**
-     * Filter by parent user ID
-     */
-    public function parentId($parentId)
-    {
-        return $this->whereHas('parents', function ($q) use ($parentId) {
-            $q->where('users.id', $parentId);
-        });
-    }
 
-    /**
-     * Filter by child user ID
-     */
-    public function childId($childId)
-    {
-        return $this->whereHas('children', function ($q) use ($childId) {
-            $q->where('users.id', $childId);
-        });
-    }
 
     public function deletedByUser($value = true)
     {

@@ -1,0 +1,11 @@
+{
+    "name": "GiftCard",
+    "alias": "giftcard",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\GiftCard\\App\\Providers\\GiftCardServiceProvider"
+    ],
+    "files": []
+}

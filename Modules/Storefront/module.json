@@ -1,0 +1,11 @@
+{
+    "name": "Storefront",
+    "alias": "storefront",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\Storefront\\App\\Providers\\StorefrontServiceProvider"
+    ],
+    "files": []
+}

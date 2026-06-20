@@ -1,0 +1,11 @@
+{
+    "name": "VendorAdmin",
+    "alias": "vendoradmin",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\VendorAdmin\\App\\Providers\\VendorAdminServiceProvider"
+    ],
+    "files": []
+}

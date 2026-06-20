@@ -1,0 +1,11 @@
+{
+    "name": "ShippingProvider",
+    "alias": "shippingprovider",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\ShippingProvider\\App\\Providers\\ShippingProviderServiceProvider"
+    ],
+    "files": []
+}

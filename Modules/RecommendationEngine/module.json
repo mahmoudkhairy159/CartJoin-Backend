@@ -1,0 +1,11 @@
+{
+    "name": "RecommendationEngine",
+    "alias": "recommendationengine",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\RecommendationEngine\\App\\Providers\\RecommendationEngineServiceProvider"
+    ],
+    "files": []
+}

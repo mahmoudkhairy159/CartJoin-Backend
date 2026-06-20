@@ -1,0 +1,11 @@
+{
+    "name": "ProductVariant",
+    "alias": "productvariant",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\ProductVariant\\App\\Providers\\ProductVariantServiceProvider"
+    ],
+    "files": []
+}

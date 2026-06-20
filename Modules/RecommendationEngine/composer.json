@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/recommendationengine",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\RecommendationEngine\\": "App/",
+            "Modules\\RecommendationEngine\\Database\\Factories\\": "database/factories/",
+            "Modules\\RecommendationEngine\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\RecommendationEngine\\Tests\\": "tests/"
+        }
+    }
+}

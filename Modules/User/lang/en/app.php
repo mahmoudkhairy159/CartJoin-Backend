@@ -23,24 +23,7 @@ return [
         'data-updated-successfully' => 'User data updated successfully',
 
     ],
-    'parent_child' => [
-        'child_not_found' => 'Child user not found',
-        'parent_not_found' => 'Parent user not found',
-        'child_id_required' => 'Child ID is required',
-        'parent_id_required' => 'Parent ID is required',
-        'parent_child_same' => 'Parent and child cannot be the same user',
-        'different_tenants' => 'Parent and child must belong to the same tenant',
-        'relationship_exists' => 'Parent-child relationship already exists',
-        'relationship_not_exists' => 'Parent-child relationship does not exist',
-        'circular_relationship' => 'Circular relationship detected: This would create a circular dependency',
-        'assigned_successfully' => 'Parent assigned to child successfully',
-        'created_and_assigned_successfully' => 'Parent created and assigned to child successfully',
-        'child_assigned_successfully' => 'Child assigned to parent successfully',
-        'created_and_assigned_child_successfully' => 'Child created and assigned to parent successfully',
-        'removed_successfully' => 'Parent-child relationship removed successfully',
-        'parent_creation_failed' => 'Failed to create parent user',
-        'child_creation_failed' => 'Failed to create child user',
-    ],
+
     'export' => [
         'no_users_found' => 'No users found to export.',
         'failed_to_start' => 'Failed to start export process.',
