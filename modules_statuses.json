@@ -51,5 +51,6 @@
     "Webhook": true,
     "Wishlist": true,
     "Branch": true,
-    "Cms": true
+    "Cms": true,
+    "Currency": true
 }
