@@ -26,7 +26,7 @@ return new class extends Migration
             $table->unsignedInteger('login_attempts')->default(0);
             $table->timestamp('last_failed_login_at')->nullable();
             $table->string('preferable_language', 10)->nullable()->default('en')->comment('User\'s preferred language code');
-            $table->boolean('dark_mode')->default(false)->comment('User dark mode preference');
+            $table->unsignedTinyInteger('dark_mode')->default(0)->comment('User dark mode preference');
             $table->string('registered_from', 50)->nullable()->comment('Registration source (e.g., web, mobile)');
             $table->timestampTz('last_login_at')->nullable();
             $table->timestamp('deleted_by_user_at')->nullable()->index();
@@ -34,10 +34,8 @@ return new class extends Migration
             $table->foreignId('updated_by')->nullable()->constrained('admins')->nullOnDelete();
             $table->foreignId('created_by')->nullable()->constrained('admins')->nullOnDelete();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
-            // address
-            $table->text('address')->nullable();
-            $table->decimal('address_latitude', 10, 7)->nullable();
-            $table->decimal('address_longitude', 10, 7)->nullable();
+            $table->unsignedBigInteger('address_default_shipping')->nullable();
+            $table->unsignedBigInteger('address_default_billing')->nullable();
             $table->timestamps();
 
             $table->index(['email']);

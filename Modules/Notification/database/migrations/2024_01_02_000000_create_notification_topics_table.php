@@ -18,8 +18,8 @@ return new class extends Migration
             $table->text('description')->nullable();
             $table->string('type')->index(); // tenant, role, user_type, custom, system
             $table->string('identifier')->nullable()->index(); // The ID or value (e.g., tenant ID)
-            $table->boolean('is_system')->default(false)->index(); // System topics are auto-managed
-            $table->boolean('is_active')->default(true)->index();
+            $table->unsignedTinyInteger('is_system')->default(0)->index(); // System topics are auto-managed
+            $table->unsignedTinyInteger('is_active')->default(1)->index();
             $table->json('metadata')->nullable(); // Additional topic data
             $table->timestamps();
             

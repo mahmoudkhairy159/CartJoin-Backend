@@ -15,7 +15,7 @@ return new class extends Migration
             $table->id();
             $table->morphs('workable');
             $table->tinyInteger('day');
-            $table->boolean('is_open')->default(false);
+            $table->unsignedTinyInteger('is_open')->default(0);
             $table->timestamps();
 
             // Unique constraint across workable_type, workable_id and day

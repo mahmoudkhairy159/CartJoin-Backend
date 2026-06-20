@@ -13,17 +13,34 @@ return new class extends Migration
     {
         Schema::create('contact_messages', function (Blueprint $table) {
             $table->id();
+
+            $table->unsignedBigInteger('tenant_id');
+            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+            $table->unsignedBigInteger('user_id')->nullable();
+
             $table->string('name')->nullable();
-            $table->string('phone')->nullable();
             $table->string('email')->nullable();
-            $table->string('status')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('subject')->nullable();
             $table->text('message')->nullable();
+
+            $table->enum('status', ['new', 'in_review', 'replied', 'closed'])->default('new');
+
+            // Assigned tenant staff (soft reference to tenant_admins to avoid cross-module FK)
+            $table->unsignedBigInteger('assigned_to_id')->nullable();
+
+            $table->string('ip_address')->nullable();
+
             $table->text('feedback')->nullable();
-            $table->foreignId('user_id')->nullable();
-            // $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
+
             $table->foreignId('updated_by')->nullable();
             $table->foreign('updated_by')->references('id')->on('admins')->onDelete('set null');
+
             $table->timestamps();
+
+            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'created_at']);
+            $table->index(['tenant_id', 'user_id']);
         });
     }
 
