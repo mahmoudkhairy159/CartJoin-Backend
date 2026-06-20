@@ -24,12 +24,25 @@ storefronts on shared infrastructure.
 
 ## Commerce Modules (To Build)
 
-Category, Brand, Product, Vendor, Banner, FlashSale, FAQs, ContactMessage
-(expanded), Wishlist, Cart, Coupon, Order, Inventory, Payment, Shipping, CommerceReport.
+Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecommerce-roadmap.md)):
 
-Build order: Category → Brand → Product → Vendor → Banner → FlashSale → FAQs
-→ ContactMessage → Wishlist → Cart → Coupon → Inventory → Order → Payment
-→ Shipping → CommerceReport.
+```
+Phase 1 (Catalog):      Category, Brand, Product, ProductVariant, Pricing, Address
+Phase 2 (Vendor/Content): Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage
+Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
+Phase 4 (Commerce):     Inventory, Order
+Phase 5 (Finance):      Payment, Tax, Refund, Commission, SettlementPayout
+Phase 6 (Fulfillment):  Shipping, ShippingProvider
+Phase 7 (Storefront):   SEO, Storefront, Search
+Phase 8 (Analytics):    CommerceReport, Dashboard
+Phase 9 (Post-order):   Review, Return
+Phase 10 (Rewards):     GiftCard, Loyalty, StoreCreditWallet
+Phase 11 (Advanced):    PriceList + Product extensions
+Phase 12 (i18n):        Currency, Localization
+Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
+                        MarketplaceOperations, Subscription
+Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
+```
 
 ## Reusable Patterns (Already Implemented)
 

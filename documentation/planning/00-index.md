@@ -63,36 +63,30 @@ E-Commerce platform.
 `SearchAnalytics`, `RecommendationEngine`
 
 ### Phase Summary (Full Platform)
+
+> Canonical source: [`documentation/ecommerce-roadmap.md`](../ecommerce-roadmap.md)
+> MVP detail (Phases 0–8): [`planning/12-implementation-roadmap.md`](12-implementation-roadmap.md)
+
 ```
-Phase 0:  Foundation cleanup                  (1–2 weeks)
-Phase 1:  Auth, Vendor, Branch, Settings      (2-3 weeks)
-Phase 2:  Catalog, Pricing, Search            (3-5 weeks)
-Phase 3:  Promotions & content                (2-3 weeks)
-Phase 4:  Cart, Wishlist, Coupon              (2-3 weeks)
-Phase 5:  Orders, Inventory, Refunds, RMA     (3-4 weeks)
-Phase 6:  Payments, Tax, Commission, Payouts  (3-4 weeks)
-Phase 7:  Shipping and providers              (2 weeks)
-Phase 8:  SEO, CMS, Storefront                (1-2 weeks)
-Phase 9:  Reporting, Dashboard, AuditLog      (1-2 weeks)
-Phase 10: Reviews, Support, Notifications     (2-3 weeks)
-Phase 11: Gift Cards, Wallet, Loyalty         (2-3 weeks)
-Phase 12: Advanced Products & Price Lists     (2-3 weeks)
-Phase 13: Multi-Currency & i18n               (1-2 weeks)
-Phase 14: Subscriptions, Webhooks, Recs       (2-3 weeks)
-Phase 15: Hardening & Scale                   (ongoing)
+Phase 0:  Foundation cleanup & conventions               (1–2 weeks)
+Phase 1:  Catalog — Category, Brand, Product, Pricing    (3–5 weeks)
+Phase 2:  Vendor, VendorAdmin, Content & Promotions      (2–3 weeks)
+Phase 3:  Shopping — Wishlist, Cart, Coupon, Promotion   (2–3 weeks)
+Phase 4:  Orders & Inventory                             (3–4 weeks)
+Phase 5:  Payments, Tax, Refund, Commission, Payouts     (2–3 weeks)
+Phase 6:  Shipping & ShippingProvider                    (2 weeks)
+Phase 7:  SEO, Storefront CMS, Search                    (1–2 weeks)
+Phase 8:  Reporting & Analytics, Dashboard               (1–2 weeks)
+Phase 9:  Reviews & Returns                              (2–3 weeks)
+Phase 10: Gift Cards, Loyalty, StoreCredit/Wallet        (2–3 weeks)
+Phase 11: Advanced Products & Price Lists                (2–3 weeks)
+Phase 12: Multi-Currency & i18n                          (1–2 weeks)
+Phase 13: Platform Operations (AuditLog, Webhooks, etc.) (2–3 weeks)
+Phase 14: Hardening & Scale                              (ongoing)
 ```
 
-### Tenant Isolation Rules
-1. All tenant tables have `tenant_id`
-2. Customer tables have both `tenant_id` and `user_id`
-3. Global scope `TenantScope` enforces filtering automatically
-4. Unique constraints scoped: `UNIQUE(tenant_id, slug/sku/code)`
-5. Never accept `tenant_id` from request body — always derive from middleware
-
-### Key Architectural Decisions
-- **Single DB, tenant_id scoping** — no schema-per-tenant
-- **Immutable order snapshots** — order items store copied prices, not FKs
-- **Webhook-driven payment state** — never trust redirect callbacks
-- **Atomic inventory reservation** — DB-level UPDATE with availability check
-- **Server-side price calculation** — client totals are never trusted
-- **Coupon re-validation at checkout** — not just at cart application
+### Quick Reference Links
+- Tenant isolation rules → [`multitenancy.md`](../multitenancy.md)
+- Key architectural decisions → [`project-overview.md`](../project-overview.md)
+- Guard and route mapping → [`ai-context.md`](../ai-context.md)
+- Module dependencies → [`dependency-map.md`](../dependency-map.md)

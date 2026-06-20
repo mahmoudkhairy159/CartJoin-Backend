@@ -191,17 +191,11 @@ Detailed architecture and implementation plans (created before any module is bui
 
 ## Quick Reference
 
-### Tenant Isolation Rules
-1. All tenant tables have `tenant_id` — FK + index
-2. Customer tables have `tenant_id` AND `user_id`
-3. `TenantScope` global scope auto-filters all tenant-owned models
-4. `tenant_id` is NEVER read from the request body — always from `app('current_tenant')`
-5. Return 404 (not 403) for cross-tenant resource requests
-
-### Money Handling
-- Store as `DECIMAL(10,2)` — never `float`
-- PHP arithmetic via `bcmath` — never native float operations
-- All totals calculated server-side — client values ignored
-
-### Queue Names
-`critical` · `default` · `exports` · `imports` · `maintenance`
+| Topic | Canonical source |
+|---|---|
+| Tenant isolation rules, TenantScope, vendor scoping | [multitenancy.md](multitenancy.md) |
+| Key architectural decisions | [project-overview.md](project-overview.md) |
+| Guards, route files, enum values, money handling, queue names | [ai-context.md](ai-context.md) |
+| Module dependency graph | [dependency-map.md](dependency-map.md) |
+| Full phase-by-phase build order | [ecommerce-roadmap.md](ecommerce-roadmap.md) |
+| MVP phase detail with task checklists | [planning/12-implementation-roadmap.md](planning/12-implementation-roadmap.md) |

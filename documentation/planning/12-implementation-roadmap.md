@@ -69,36 +69,44 @@ establish module conventions for commerce.
 
 ---
 
-## Phase 2 — Promotions & Content *(2–3 weeks)*
+## Phase 2 — Vendor, VendorAdmin & Content *(2–3 weeks)*
 
-**Goal**: Tenant admins can manage banners, flash sales, FAQs, and contact workflows.
+**Goal**: Vendor onboarding, vendor-admin workspace, and tenant content management.
 
-### Modules: Banner, FlashSale, FAQs, ContactMessage, Vendor (optional)
+### Modules: Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage
 
+- [ ] Vendor: migrations (`vendors`, `tenant_vendors`, `vendor_payout_accounts`),
+      onboarding flow, approval workflow, tenant-vendor pivot management,
+      admin API (list/approve/suspend), tenant API (invite/manage)
+- [ ] VendorAdmin: migrations (`vendor_admins`, `vendor_admin_roles`),
+      `auth:vendor` guard + `ResolveVendorTenantMiddleware`,
+      vendor API (team management, role assignment, login with `X-Tenant-ID`)
 - [ ] Banner: migrations, CRUD, public API, scheduled visibility
 - [ ] FlashSale: migrations, campaign lifecycle, product eligibility,
       stock limit, activate/end scheduled jobs, price resolver integration
 - [ ] FAQs: migrations, CRUD, public API
 - [ ] ContactMessage: extract from Core, add assignment/reply workflow,
       tenant API for management, public API for submission
-- [ ] Vendor: migrations, onboarding flow, vendor-admin guard,
-      approval workflow, vendor API
 
 ---
 
-## Phase 3 — Cart, Wishlist & Coupons *(2–3 weeks)*
+## Phase 3 — Cart, Wishlist, Coupons & Promotions *(2–3 weeks)*
 
-**Goal**: Customers can save products, build carts, apply coupons.
+**Goal**: Customers can save products, build carts, apply coupons and automatic promotions.
 
-### Modules: Wishlist, Cart, Coupon
+### Modules: Wishlist, Cart, Coupon, Promotion
 
 - [ ] Wishlist: migrations, customer API (add/remove/list, move to cart)
 - [ ] Cart: migrations, customer API (add/update/remove items, apply coupon,
       estimate shipping), cart merge on login, cart expiry job
 - [ ] Coupon: migrations, ACL, tenant API (CRUD), coupon validation service,
       eligibility rules engine
+- [ ] Promotion: migrations (`promotions`, `promotion_conditions`, `promotion_actions`),
+      tenant API (CRUD), `PromotionEvaluatorService` (evaluates buy-X-get-Y,
+      spend-and-save, free-gift rules automatically at cart total time)
 - [ ] Shipping estimate endpoint (stubbed shipping rates)
-- [ ] Tests: cart isolation, coupon rules, stock validation, price snapshots
+- [ ] Tests: cart isolation, coupon rules, promotion stacking, stock validation,
+      price snapshots
 
 ---
 
@@ -134,73 +142,109 @@ establish module conventions for commerce.
 
 ---
 
-## Phase 5 — Payments *(2–3 weeks)*
+## Phase 5 — Payments, Tax, Refund & Finance *(2–3 weeks)*
 
-**Goal**: Customers can pay for orders via configured payment gateways.
+**Goal**: Customers can pay for orders. Tax is applied at checkout. Refunds and vendor finances are tracked.
 
-### Module: Payment
+### Modules: Payment, Tax, Refund, Commission, SettlementPayout
 
-- [ ] Migrations: payment_gateways, payment_intents, payments,
-      payment_events, refunds
+- [ ] Migrations: `payment_gateways`, `payment_intents`, `payments`, `payment_events`
+- [ ] Migrations: `tax_classes`, `tax_zones`, `tax_zone_countries`, `tax_rates`
+- [ ] Migrations: `refunds`, `refund_items`
+- [ ] Migrations: `commissions`, `settlement_periods`, `settlements`, `payouts`
 - [ ] PaymentGatewayFactory and driver implementations
   - CodGateway (first — no external dependency)
   - StripeGateway (second)
   - Additional gateways as required
 - [ ] PaymentService: createIntent, confirmPayment, handleWebhook, refund
+- [ ] TaxCalculationService: resolves tax class for product type + zone for delivery address
+- [ ] RefundService: full/partial refund → reverses payment, optionally restocks inventory, optionally credits wallet
+- [ ] CommissionService: `calculate()` called from `OnOrderItemConfirmedListener`, rate from `tenant_vendors`
+- [ ] SettlementService: `createSettlement()` aggregates commissions by vendor + period, creates payout record
 - [ ] Customer API: initiate payment, payment methods
-- [ ] Tenant API: payment gateway configuration, transaction history, refund initiation
+- [ ] Tenant API: payment gateway configuration, transaction history, refund initiation, tax zone management, payout history
+- [ ] Vendor API: commission history, settlement view
 - [ ] Webhook endpoint with signature verification, idempotency, queued processing
 - [ ] ProcessPaymentWebhookJob with retry + dead-letter logic
 - [ ] RetryFailedPaymentWebhooksJob (scheduled)
-- [ ] Tests: webhook signature, idempotency, payment state machine, refund flow
+- [ ] Tests: webhook signature, idempotency, payment state machine, refund flow,
+      tax calculation, commission calculation, settlement aggregation
 
 ---
 
-## Phase 6 — Shipping *(2 weeks)*
+## Phase 6 — Shipping & Providers *(2 weeks)*
 
-**Goal**: Tenant can configure shipping zones. Orders get shipment records
-and tracking.
+**Goal**: Tenant can configure shipping zones and integrate carriers. Orders get shipment records and tracking.
 
-### Module: Shipping
+### Modules: Shipping, ShippingProvider
 
-- [ ] Migrations: shipping_zones, shipping_zone_regions, shipping_methods,
-      shipping_rates, shipments, shipment_events
-- [ ] ShippingCalculatorService: zone resolution, rate calculation
+- [ ] Migrations: `shipping_zones`, `shipping_zone_regions`, `shipping_methods`,
+      `shipping_rates`, `shipments`, `shipment_events`
+- [ ] Migrations: `shipping_providers`, `tenant_shipping_providers` (credentials per tenant)
+- [ ] ShippingCalculatorService: zone resolution by address + rate matching
 - [ ] ShipmentService: create shipment, update status, add tracking
-- [ ] Tenant API: zone/method/rate management, shipment management
+- [ ] CarrierInterface + first flat-rate implementation
+- [ ] ShippingProviderService: manage tenant carrier credentials, dispatch rate/label API requests
+- [ ] Tenant API: zone/method/rate management, shipment management, provider configuration
 - [ ] Customer API: shipment status, tracking
-- [ ] Webhook support for carrier tracking (Phase 2 of Shipping)
-- [ ] Tests: zone resolution, rate calculation, shipment lifecycle
+- [ ] Carrier webhook endpoint with signature verification
+- [ ] Tests: zone resolution, rate calculation, shipment lifecycle, carrier webhook
 
 ---
 
-## Phase 7 — Reporting & Analytics *(1–2 weeks)*
+## Phase 7 — SEO, Storefront CMS & Search *(1–2 weeks)*
 
-**Goal**: Tenant admins and platform admins can view commerce reports.
+**Goal**: Storefronts are discoverable. Tenant admins manage static content. Full-text search is live.
 
-### Module: CommerceReport
+### Modules: SEO, Storefront, Search
 
-- [ ] ReportService: query builders for each report type
-- [ ] Dashboard stats endpoint
-- [ ] Tenant API: all tenant report endpoints with period filters
+- [ ] SEO: migrations (`seo_metas`, `seo_redirects`), auto-generated XML sitemaps per tenant,
+      robots.txt configuration, 301/302 redirect management with hit tracking,
+      JSON-LD structured data service
+- [ ] Storefront: migrations (`storefront_pages`, `storefront_menus`, `storefront_settings`),
+      tenant API for pages/menus/settings, public API for page content
+- [ ] Search: Scout integration with Meilisearch/OpenSearch,
+      tenant-scoped product/category index, `SyncProductSearchIndexJob`
+      triggered by Product Observer on publish/price/stock change
+- [ ] GenerateSitemapJob (nightly at 02:30)
+- [ ] HandleSeoRedirectsMiddleware on all public routes
+- [ ] Tests: sitemap generation, redirect resolution, search result tenant isolation
+
+---
+
+## Phase 8 — Reporting, Analytics & Dashboard *(1–2 weeks)*
+
+**Goal**: Tenant admins and platform admins can view commerce reports and dashboard widgets.
+
+### Modules: CommerceReport, Dashboard
+
+- [ ] ReportService: query builders for revenue, orders, inventory, coupons, payments
+- [ ] DashboardService: aggregates widget data with cache key `dashboard:{guard}:{actor_id}:{tenant_id}`
+- [ ] Tenant API: all tenant report endpoints with period filters, dashboard widget endpoints
+- [ ] Vendor API: vendor-scoped revenue and order reports
 - [ ] Admin API: platform aggregate reports
 - [ ] Export support for all reports
-- [ ] GenerateCommerceReportSnapshotsJob (daily)
-- [ ] Cache strategy for dashboard widgets
+- [ ] GenerateCommerceReportSnapshotsJob (daily at 01:00)
+- [ ] Cache invalidation hooks on order/inventory/payment/review changes
+- [ ] Tests: report query isolation, dashboard cache invalidation
 
 ---
 
-## Phase 8 — Polish & Production Hardening *(ongoing)*
+## Phase 9 — Polish & Production Hardening *(ongoing)*
+
+See [`documentation/ecommerce-roadmap.md`](../../ecommerce-roadmap.md) Phases 9–14 for
+the extended plan covering Reviews, Gift Cards, Loyalty, Advanced Products,
+Multi-Currency, Platform Operations, and final hardening.
+
+MVP hardening tasks:
 
 - [ ] Rate limiting on all public and auth endpoints
 - [ ] API response caching (catalog, categories, brands)
-- [ ] Search integration (Scout + Meilisearch)
-- [ ] Feature flags per tenant (enable/disable vendor marketplace, flash sales)
-- [ ] Webhook retry monitoring dashboard
-- [ ] Performance profiling and query optimization (add missing indexes)
-- [ ] Load testing key endpoints (checkout, payment webhook)
+- [ ] Feature flags per tenant (vendor marketplace, flash sales)
+- [ ] Performance profiling — slow query log → add missing indexes
+- [ ] Load testing: checkout, payment webhook, search endpoints
 - [ ] Security audit (OWASP Top 10 review)
-- [ ] API versioning strategy (v1 prefix, support both v1 and v2 during transition)
+- [ ] API versioning finalized (`/api/v1/` prefix)
 
 ---
 
@@ -263,20 +307,26 @@ in PHP uses `bcmath` functions. Never use `float` for money.
 
 ---
 
-## Final Recommended Roadmap
+## MVP Roadmap (Phases 0–9)
+
+This document covers MVP phases 0–9 in full detail. The extended platform plan
+(Phases 9–14: Reviews, Gift Cards, Loyalty, Advanced Products, Multi-Currency,
+Platform Operations, and Production Hardening) is maintained in
+[`documentation/ecommerce-roadmap.md`](../../ecommerce-roadmap.md).
 
 ```
-Phase 0  — Foundation cleanup & conventions     1–2 weeks
-Phase 1  — Product catalog (Category, Brand, Product)  3–5 weeks
-Phase 2  — Promotions & content (Banner, FlashSale, FAQ, Contact, Vendor)  2–3 weeks
-Phase 3  — Shopping (Wishlist, Cart, Coupon)    2–3 weeks
-Phase 4  — Orders & Inventory                  3–4 weeks
-Phase 5  — Payments                            2–3 weeks
-Phase 6  — Shipping                            2 weeks
-Phase 7  — Reporting                           1–2 weeks
-Phase 8  — Hardening (ongoing)                 ongoing
+Phase 0  — Foundation cleanup & conventions                      1–2 weeks
+Phase 1  — Catalog: Category, Brand, Product, Pricing, Address   3–5 weeks
+Phase 2  — Vendor, VendorAdmin, Content: Banner, FlashSale, FAQs 2–3 weeks
+Phase 3  — Shopping: Wishlist, Cart, Coupon, Promotion           2–3 weeks
+Phase 4  — Commerce: Orders & Inventory                          3–4 weeks
+Phase 5  — Finance: Payment, Tax, Refund, Commission, Payouts    2–3 weeks
+Phase 6  — Fulfillment: Shipping & ShippingProvider              2 weeks
+Phase 7  — Discovery: SEO, Storefront CMS, Search               1–2 weeks
+Phase 8  — Analytics: Reporting & Dashboard                      1–2 weeks
+Phase 9  — Hardening (MVP launch readiness)                      ongoing
 
-Total estimated build time: 16–24 weeks for MVP
+Total estimated build time for MVP: 18–27 weeks
 ```
 
 **Deliverable after each phase:**

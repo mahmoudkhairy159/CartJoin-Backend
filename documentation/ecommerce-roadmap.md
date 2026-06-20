@@ -73,9 +73,9 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 3 — Cart, Wishlist & Coupons *(2–3 weeks)*
+## Phase 3 — Cart, Wishlist, Coupons & Promotions *(2–3 weeks)*
 
-**Modules**: Wishlist, Cart, Coupon
+**Modules**: Wishlist, Cart, Coupon, Promotion
 
 **Deliverables**:
 - Customers can save products to a wishlist and move items to cart
@@ -84,10 +84,12 @@ or vendor-admin dual scoping.
 - Shipping estimation from cart before checkout
 - Guest carts with merge on login
 - Cart expiry with inventory reservation cleanup
+- Tenant admins can create automatic promotions (buy X get Y, spend-and-save, free gift) that apply without a coupon code
 
 **Key technical work**:
 - Coupon eligibility rules engine (`CouponValidationService`)
-- Cart total recalculation service (subtotal, discount, tax, shipping estimate)
+- Promotion rules engine (`PromotionEvaluatorService`) — evaluated after coupon, before tax
+- Cart total recalculation service (subtotal, coupon discount, promotion discount, tax, shipping estimate)
 - `ReleaseExpiredReservationsJob` (every minute)
 - `ExpireCartsJob` (every 15 minutes)
 - Cart merge logic on authentication
@@ -116,64 +118,56 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 5 — Payments *(2–3 weeks)*
+## Phase 5 — Payments, Tax, Refunds & Finance *(2–3 weeks)*
 
-**Module**: Payment
+**Modules**: Payment, Tax, Refund, Commission, SettlementPayout
 
 **Deliverables**:
 - Customers can pay via configured payment gateways (COD first, then Stripe, then others)
 - Payment state is updated exclusively via signed webhooks
 - Tenant admins can configure payment gateways and view transaction history
-- Tenant admins can initiate refunds from the dashboard
+- Tenant admins can initiate refunds (full or partial); refunds may issue cash or store credit
 - Platform admins can view cross-tenant payment health
+- Tax classes and zones applied to order totals at checkout
+- Commission calculated per vendor-order-item according to tenant-vendor rate
+- Settlement periods aggregate vendor earnings; payouts created and tracked per vendor
 
 **Key technical work**:
 - `PaymentGatewayInterface` implementations: `CodGateway`, `StripeGateway`
 - Webhook endpoint with signature verification and idempotency
 - `ProcessPaymentWebhookJob` with retry + dead-letter handling
 - `RetryFailedPaymentWebhooksJob` scheduled every 5 minutes
-- Refund workflow with partial refund support
+- `TaxCalculationService`: resolves tax class for product + zone for address
+- `CommissionService::calculate()` triggered from `OnOrderItemConfirmed` listener
+- `SettlementService::createSettlement()` aggregates commission records by vendor and period
+- Refund workflow: partial refund → payout deduction + inventory restocking option
 
 ---
 
-## Phase 6 — Shipping *(2 weeks)*
+## Phase 6 — Shipping & Providers *(2 weeks)*
 
-**Module**: Shipping
+**Modules**: Shipping, ShippingProvider
 
 **Deliverables**:
 - Tenant admins can configure shipping zones, methods, and rates
 - Shipping rate is resolved during cart estimation and checkout
 - Tenant admins can create shipment records and add tracking
 - Customers can track their shipments
-- Carrier webhook support for automated tracking updates (optional)
+- Tenant admins can integrate third-party carriers (DHL, FedEx, etc.) via ShippingProvider
+- Carrier webhook support for automated tracking status updates
 
 **Key technical work**:
 - `ShippingCalculatorService`: zone resolution by address + rate matching
 - `ShipmentService`: lifecycle management and event recording
-- `CarrierInterface` abstraction for future carrier API integration
+- `CarrierInterface` abstraction with first implementation (e.g. flat-rate)
+- `ShippingProviderService`: manages carrier credentials per tenant and dispatches rate/label requests
+- Carrier webhook endpoint with signature verification
 
 ---
 
-## Phase 7 — Reporting & Analytics *(1–2 weeks)*
+## Phase 7 — SEO, Storefront CMS & Search *(1–2 weeks)*
 
-**Module**: CommerceReport
-
-**Deliverables**:
-- Tenant admins can access all commerce reports with period filters
-- Platform admins can view platform-wide aggregate metrics
-- All reports exportable to CSV/Excel
-- Dashboard widgets with 5-minute cache
-
-**Key technical work**:
-- `ReportService` with query builders per report type
-- `GenerateCommerceReportSnapshotsJob` running daily at 01:00
-- Cache invalidation hooks on order/inventory/payment changes
-
----
-
-## Phase 7 — SEO & Storefront CMS *(1–2 weeks)*
-
-**Modules**: SEO, Storefront
+**Modules**: SEO, Storefront, Search
 
 **Deliverables**:
 - Auto-generated XML sitemaps per tenant
@@ -183,6 +177,8 @@ or vendor-admin dual scoping.
 - Custom static pages (About, Terms, Privacy) with CMS editor
 - Navigation menus (header/footer) manageable by tenant admin
 - Announcement bar, maintenance mode, social links, cookie consent
+- Full-text product and category search powered by Scout + Meilisearch/OpenSearch
+- Tenant-scoped search indexes; results filtered by stock, price, category, brand
 
 **Key technical work**:
 - `GenerateSitemapJob` (nightly at 02:30)
@@ -190,14 +186,29 @@ or vendor-admin dual scoping.
 - `MaintenanceModeMiddleware` returning 503 on demand
 - `SeoStructuredDataService` injecting JSON-LD into API resources
 - Default page seeding on tenant provisioning
+- `SyncProductSearchIndexJob` triggered by Product/ProductVariant Observer on any publish/price/stock change
+- Search index includes: title, description, slug, category, brand, price, tags, is_active, tenant_id
 
 ---
 
-## Phase 8 — Reporting *(1–2 weeks)*
+## Phase 8 — Reporting & Analytics *(1–2 weeks)*
 
-**Module**: CommerceReport
+**Modules**: CommerceReport, Dashboard
 
-*(Same as previously documented Phase 7)*
+**Deliverables**:
+- Tenant admins can access all commerce reports with period filters (revenue, orders, inventory, coupons, payments)
+- Vendor admins can access their own revenue and order reports
+- Platform admins can view platform-wide aggregate metrics
+- All reports exportable to CSV/Excel
+- Dashboard widgets with 5-minute cache per actor per tenant
+- Pre-computed daily snapshots for period-comparison widgets
+
+**Key technical work**:
+- `ReportService` with query builders per report type
+- `GenerateCommerceReportSnapshotsJob` running daily at 01:00
+- Cache invalidation hooks on order/inventory/payment changes
+- `DashboardService` — aggregates widget data with cache key `dashboard:{guard}:{actor_id}:{tenant_id}`
+- Dashboard cache invalidated on: new order, payment state change, inventory adjustment, new review
 
 ---
 
@@ -225,22 +236,25 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 10 — Gift Cards & Loyalty *(2–3 weeks)*
+## Phase 10 — Gift Cards, Loyalty & Store Wallet *(2–3 weeks)*
 
-**Modules**: GiftCard, Loyalty
+**Modules**: GiftCard, Loyalty, StoreCreditWallet
 
 **Deliverables**:
-- Tenants can create gift cards and store credit
-- Customers can redeem gift cards at checkout (stackable)
-- Tenant admin can issue store credit as refund alternative
+- Tenants can create and sell gift cards (physical and digital)
+- Customers can redeem gift cards at checkout (stackable with coupons)
+- Tenant admin can issue store credit as a refund alternative
+- Store credit/wallet balance tracked per customer per tenant; spendable at checkout
 - Loyalty points earned on every confirmed purchase
-- Points redeemable at checkout for discount
-- Optional tier system (Silver/Gold/Platinum) with multipliers
+- Points redeemable at checkout for a discount
+- Optional tier system (Silver/Gold/Platinum) with point multipliers per tier
 - Points expiry with advance warning notification
 
 **Key technical work**:
 - `GiftCardService::redeem()` integrated into checkout total calculation
+- `StoreCreditWalletService` — debit/credit with immutable ledger records
 - `LoyaltyService::awardPoints()` called from `OnOrderConfirmedListener`
+- `LoyaltyService::revokePoints()` called on order cancellation/refund
 - Points confirmed/revoked based on order payment state
 - `ExpireLoyaltyPointsJob` (daily)
 - `AwardBirthdayPointsJob` (daily)
@@ -265,43 +279,51 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 12 — Multi-Currency & i18n *(1–2 weeks)*
+## Phase 12 — Multi-Currency, i18n & Localization *(1–2 weeks)*
 
-**Module**: Currency extensions to Tenant/User
+**Modules**: Currency extensions to Tenant/User, Localization
 
 **Deliverables**:
 - Multiple display currencies per tenant
-- Exchange rates updated daily (API or manual)
+- Exchange rates updated daily (external API or manual entry)
 - Customer currency preference stored in profile
 - All price fields return `price_converted` in API responses
 - Locale switcher respecting `supported_locales` per tenant
 - RTL layout support for Arabic/Hebrew storefronts
+- Translation management UI for tenant admins to manage content in multiple locales
+- Fallback locale chain: request locale → tenant default locale → platform default
 
 ---
 
 ## Phase 13 — Platform Operations *(2–3 weeks)*
 
-**Modules**: AuditLog, Webhook (outbound), Subscription (optional)
+**Modules**: AuditLog, Webhook (outbound), MediaUpload, ImportExport, MarketplaceOperations, Subscription (optional)
 
 **Deliverables**:
-- Audit trail on all significant model changes
-- Tenant-configured outbound webhooks for order/payment events
-- Webhook delivery tracking with retry support
-- (Optional) Recurring subscription orders with auto-billing
+- Audit trail on all significant model changes (auth, role changes, settings, vendor approvals, product publish, order transitions, refunds, payouts, manual stock changes)
+- Tenant-configured outbound webhooks for order/payment/shipment events
+- Webhook delivery tracking with retry support and dead-letter queue
+- Centralized media library with deduplication, CDN links, and malware scanning
+- Bulk import/export for products, inventory, orders, customers — chunked async processing
+- MarketplaceOperations: platform-admin tools for vendor dispute management, escalation queue, bulk approval/suspension
+- (Optional) Recurring subscription orders with auto-billing and renewal notifications
 
 ---
 
 ## Phase 14 — Production Hardening *(ongoing)*
 
-- Rate limiting per tenant on all API surfaces
-- API response caching (catalog endpoints)
-- Search integration (Scout + Meilisearch) — move from Phase 8 to earlier if traffic demands
-- Feature flags per tenant (full flag set from planning doc 21)
-- Performance profiling — slow query log → missing indexes
-- Load testing: checkout, payment webhook, search endpoints
-- Security audit: OWASP Top 10 review, dependency scanning
-- API versioning strategy (`/v1/` prefix)
-- CDN integration for media assets
+**Modules finalized here**: RecommendationEngine, SupportTicket (advanced routing)
+
+- Rate limiting per tenant on all API surfaces (login, checkout, coupon, webhook retry)
+- API response caching for catalog endpoints (categories, brands, product listings)
+- RecommendationEngine: collaborative filtering / "customers also bought" powered by order/view history
+- SupportTicket: advanced routing rules, SLA timers, escalation to platform admin
+- Feature flags per tenant (marketplace mode, vendor marketplace, flash sales, pre-orders)
+- Performance profiling — slow query log per tenant → missing index detection
+- Load testing: checkout, payment webhook, search, recommendation endpoints
+- Security audit: OWASP Top 10 review, dependency scanning, webhook signature audit
+- API versioning finalized (`/api/v1/` prefix across all surfaces)
+- CDN integration for media assets with signed URLs for private media
 
 ---
 
@@ -309,18 +331,19 @@ or vendor-admin dual scoping.
 
 ```
 Phase 0:  Foundation
-Phase 1:  1. Category  2. Brand  3. Product
-Phase 2:  4. Vendor  5. Banner  6. FlashSale  7. FAQs  8. ContactMessage
-Phase 3:  9. Wishlist  10. Cart  11. Coupon
-Phase 4:  12. Inventory  13. Order
-Phase 5:  14. Payment  15. Tax
-Phase 6:  16. Shipping
-Phase 7:  17. SEO  18. Storefront
-Phase 8:  19. CommerceReport
-Phase 9:  20. Review  21. Return
-Phase 10: 22. GiftCard  23. Loyalty
-Phase 11: 24. PriceList  (+ Product extensions)
-Phase 12: 25. Currency
-Phase 13: 26. AuditLog  27. Webhook  28. Subscription (optional)
-Phase 14: Hardening
+Phase 1:  1. Category  2. Brand  3. Product  4. ProductVariant  5. Pricing  6. Address
+Phase 2:  7. Vendor  8. VendorAdmin  9. Banner  10. FlashSale  11. FAQs  12. ContactMessage
+Phase 3:  13. Wishlist  14. Cart  15. Coupon  16. Promotion
+Phase 4:  17. Inventory  18. Order
+Phase 5:  19. Payment  20. Tax  21. Refund  22. Commission  23. SettlementPayout
+Phase 6:  24. Shipping  25. ShippingProvider
+Phase 7:  26. SEO  27. Storefront  28. Search
+Phase 8:  29. CommerceReport  30. Dashboard
+Phase 9:  31. Review  32. Return
+Phase 10: 33. GiftCard  34. Loyalty  35. StoreCreditWallet
+Phase 11: 36. PriceList  (+ Product extensions: pre-order, backorder, bundles)
+Phase 12: 37. Currency  38. Localization
+Phase 13: 39. AuditLog  40. Webhook  41. MediaUpload  42. ImportExport
+          43. MarketplaceOperations  44. Subscription (optional)
+Phase 14: Hardening (Search→Scout/Meilisearch, RecommendationEngine, SupportTicket, rate limits, CDN)
 ```
