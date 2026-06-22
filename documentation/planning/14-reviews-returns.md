@@ -79,15 +79,15 @@ Storefront product listing queries can JOIN `product_rating_summaries` for
 
 ```
 // Public storefront (no auth)
-GET  /api/public/products/{slug}/reviews          { sort, rating_filter, page }
-GET  /api/public/products/{slug}/reviews/summary  { avg, distribution }
+GET  /api/user/products/{slug}/reviews          { sort, rating_filter, page }
+GET  /api/user/products/{slug}/reviews/summary  { avg, distribution }
 
 // User (auth required)
-POST /api/products/{productId}/reviews            write review
-PUT  /api/products/{productId}/reviews/{review}   update own review
-DELETE /api/products/{productId}/reviews/{review}
-POST /api/reviews/{review}/helpful                vote helpful
-POST /api/reviews/{review}/images                 upload review photo
+POST /api/user/products/{productId}/reviews            write review
+PUT  /api/user/products/{productId}/reviews/{review}   update own review
+DELETE /api/user/products/{productId}/reviews/{review}
+POST /api/user/reviews/{review}/helpful                vote helpful
+POST /api/user/reviews/{review}/images                 upload review photo
 
 // Tenant admin
 GET|PUT /api/tenant/reviews                       list + moderate
@@ -202,10 +202,10 @@ restocked / received
 
 ```
 // user surface
-GET   /api/orders/{order}/return-eligibility    { eligible, window_expires_at, items }
-POST  /api/orders/{order}/returns               { items: [{order_item_id, qty, reason}] }
-GET   /api/returns
-GET   /api/returns/{return}
+GET   /api/user/orders/{order}/return-eligibility    { eligible, window_expires_at, items }
+POST  /api/user/orders/{order}/returns               { items: [{order_item_id, qty, reason}] }
+GET   /api/user/returns
+GET   /api/user/returns/{return}
 
 // Tenant admin surface
 GET   /api/tenant/returns

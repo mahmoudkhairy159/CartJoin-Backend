@@ -24,10 +24,10 @@ The project uses **four dedicated Laravel guards** — one per actor type.
 ```
 
 Middleware aliases:
-- `auth:admin` — platform admin routes
-- `auth:tenant-admin` — tenant admin routes
-- `auth:vendor` — vendor admin routes
-- `auth:api` — User routes
+- `auth:admin-api` — platform admin routes
+- `auth:tenant-api` — tenant admin routes
+- `auth:vendor-api` — vendor admin routes
+- `auth:user-api` — User routes
 
 ---
 
@@ -59,7 +59,7 @@ Middleware aliases:
 - Password reset via email
 
 ### User (User)
-- Register and login via email + password (`/api/auth/login`)
+- Register and login via email + password (`/api/user/auth/login`)
 - Social login via OAuth providers (stored in `user_auth_providers`)
 - Phone OTP login (optional)
 - Tenant context resolved before authentication
@@ -140,17 +140,17 @@ vendor.documents.manage
 
 ### Platform Admin Routes (`admin-api.php`)
 ```
-api → auth:admin → permission:key
+api → auth:admin-api → permission:key
 ```
 
 ### Tenant Admin Routes (`tenant-api.php`)
 ```
-api → InitializeTenancyByDomainOrSubdomain/InitializeTenancyByRequestData → auth:tenant-admin → TenantPermissionMiddleware:key
+api → InitializeTenancyByDomainOrSubdomain/InitializeTenancyByRequestData → auth:tenant-api → TenantPermissionMiddleware:key
 ```
 
 ### Vendor Admin Routes (`vendor-api.php`) *(new)*
 ```
-api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddleware:key
+api → auth:vendor-api → ResolveVendorTenantMiddleware → VendorPermissionMiddleware:key
 ```
 
 `ResolveVendorTenantMiddleware`:
@@ -159,12 +159,12 @@ api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddle
 3. Verify `tenant_vendors WHERE vendor_id = ? AND tenant_id = ? AND status = approved`
 4. Call `tenancy()->initialize($tenant)` and activate `BelongsToTenant` trait
 
-### User Routes (`api.php`)
+### User Routes (`user-api.php`)
 ```
-api → tenancy initialization middleware → auth:api → policy check
+api → tenancy initialization middleware → auth:user-api → policy check
 ```
 
-### Public Routes (`public-api.php`)
+### Public Routes (unauthenticated, served via `user-api.php` without `auth:user-api`)
 ```
 api → tenancy initialization middleware → throttle
 ```
@@ -248,7 +248,7 @@ return [
 ## Security Considerations
 
 1. **Rate limiting**: `throttle:5,1` on all auth login endpoints; `throttle:3,10` on OTP
-2. **Vendor tenant validation**: Every `auth:vendor` request validates the current tenant
+2. **Vendor tenant validation**: Every `auth:vendor-api` request validates the current tenant
    context against `tenant_vendors` — not just at login
 3. **Token isolation**: A vendor token for Tenant A cannot be used to access Tenant B data
 4. **Privilege escalation**: Vendor admins cannot approve their own vendor application

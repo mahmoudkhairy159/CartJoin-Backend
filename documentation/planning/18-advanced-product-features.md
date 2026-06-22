@@ -132,7 +132,7 @@ OrderConfirmed event
 ### Download URL Generation
 
 ```
-GET /api/downloads/{entitlement_token}
+GET /api/user/downloads/{entitlement_token}
   → Validate: token not expired, download_count < download_limit
   → Generate S3 pre-signed URL (valid 5 minutes) or serve file stream
   → Increment download_count
@@ -229,8 +229,8 @@ For guests: use `session_id` instead of `user_id`.
 ### API
 
 ```
-GET  /api/recently-viewed         (returns up to 10 product slugs/resources)
-POST /api/recently-viewed/{slug}  (record view event — called by frontend)
+GET  /api/user/recently-viewed         (returns up to 10 product slugs/resources)
+POST /api/user/recently-viewed/{slug}  (record view event — called by frontend)
 ```
 
 ### Product Recommendation — "You May Also Like"
@@ -264,10 +264,10 @@ Key: product_compare:{tenant_id}:{session_id}   (list, max 4)
 ### API
 
 ```
-POST   /api/compare/add     { product_id }  → 422 if > 4 items
-DELETE /api/compare/remove  { product_id }
-GET    /api/compare          → products with specs merged for comparison table
-DELETE /api/compare          → clear list
+POST   /api/user/compare/add     { product_id }  → 422 if > 4 items
+DELETE /api/user/compare/remove  { product_id }
+GET    /api/user/compare          → products with specs merged for comparison table
+DELETE /api/user/compare          → clear list
 ```
 
 The comparison response includes a merged attribute table showing all
@@ -310,7 +310,7 @@ restock_subscriptions
 Flow:
 ```
 User on out-of-stock product page
-  → POST /api/products/{variant}/restock-notify  { email? }
+  → POST /api/user/products/{variant}/restock-notify  { email? }
   → Record in restock_subscriptions
 
 InventoryService::confirmReservation() or ::addStock()

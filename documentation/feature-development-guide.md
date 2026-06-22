@@ -66,10 +66,11 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 
 ### 10. Routes
 - Add to appropriate route file(s):
-  - Admin actions → `admin-api.php`
-  - Tenant admin actions → `tenant-api.php`
-  - User actions → `api.php`
-  - Unauthenticated actions → `public-api.php`
+  - Admin actions → `admin-api.php` (`auth:admin-api`)
+  - Tenant admin actions → `tenant-api.php` (`auth:tenant-api`)
+  - Vendor admin actions → `vendor-api.php` (`auth:vendor-api`)
+  - User actions → `user-api.php` (`auth:user-api`)
+  - Unauthenticated storefront actions → `user-api.php` **without** the `auth:user-api` middleware (there is no separate `public-api.php` surface)
 - Apply correct middleware: `auth:{guard}` + `permission:{key}` as needed
 - Use `Route::apiResource()` for standard CRUD
 

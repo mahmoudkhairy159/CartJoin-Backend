@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Shipping`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`, public (carrier webhooks)
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public (carrier webhooks)
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — needed for shipping estimation at cart time and checkout
 
 ## Responsibility
@@ -105,8 +105,8 @@ POST             /api/tenant/shipments/{shipment}/tracking  { carrier, tracking_
 POST             /api/tenant/shipments/{shipment}/events    { status, description, location }
 
 // user surface
-GET              /api/orders/{order}/shipments
-GET              /api/shipments/{shipment}/tracking
+GET              /api/user/orders/{order}/shipments
+GET              /api/user/shipments/{shipment}/tracking
 
 // Carrier webhook surface (public, signature-verified)
 POST             /webhooks/shipping/{carrier}

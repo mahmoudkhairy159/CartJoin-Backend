@@ -3,7 +3,7 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Area`
-**Route files**: `api.php` (public), `admin-api.php` (admin management)
+**Route files**: `user-api.php` (public), `admin-api.php` (admin management)
 
 ## Responsibility
 
@@ -26,9 +26,9 @@ it is shared across all tenants as a global lookup catalog.
 
 ```
 // Public (no auth)
-GET  /api/public/area/countries
-GET  /api/public/area/states?country_id={id}
-GET  /api/public/area/cities?state_id={id}
+GET  /api/user/area/countries
+GET  /api/user/area/states?country_id={id}
+GET  /api/user/area/cities?state_id={id}
 
 // Admin management
 GET|POST         /api/admin/area/countries

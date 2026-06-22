@@ -220,7 +220,7 @@ if (!tenantFeature('gift_cards_enabled')) {
 ### API
 
 ```
-GET  /api/public/features   → public feature flags (which modules are enabled)
+GET  /api/user/features   → public feature flags (which modules are enabled)
 GET|PUT /api/tenant/features → tenant admin enable/disable features
 ```
 

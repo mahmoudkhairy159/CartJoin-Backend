@@ -12,7 +12,7 @@ Relationship to vendors: monitors vendor fulfillment, product moderation queues,
 
 Relationship to Users: can view User/order context necessary for fulfillment and support escalation.
 
-Authentication guard: `auth:admin` for platform operations or `auth:tenant-admin` for tenant operations.
+Authentication guard: `auth:admin-api` for platform operations or `auth:tenant-api` for tenant operations.
 
 ## 2. Access Scope
 

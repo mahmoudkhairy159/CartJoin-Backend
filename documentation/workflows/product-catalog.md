@@ -73,7 +73,7 @@ Maximum tree depth: 5 levels.
 
 ## Public Catalog API Filtering
 
-`GET /api/public/products` supports:
+`GET /api/user/products` supports:
 ```
 category_id   → include all descendant categories
 brand_id

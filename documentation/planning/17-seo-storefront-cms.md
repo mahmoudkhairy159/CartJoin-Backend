@@ -202,7 +202,7 @@ When `storefront_settings.maintenance_mode = true`:
 - Tenant admin API remains accessible
 - Platform admin API always accessible
 
-`MaintenanceModeMiddleware` applied to all `public-api.php` routes.
+`MaintenanceModeMiddleware` applied to all unauthenticated storefront routes in `user-api.php`.
 
 ### API Endpoints
 
@@ -218,9 +218,9 @@ PUT|DELETE       /api/tenant/storefront/menus/{menu}/items/{item}
 PUT              /api/tenant/storefront/menus/{menu}/items/reorder
 
 // Public (storefront)
-GET              /api/public/pages/{slug}
-GET              /api/public/menus/{handle}
-GET              /api/public/storefront/settings   (announcement bar, social links)
+GET              /api/user/pages/{slug}
+GET              /api/user/menus/{handle}
+GET              /api/user/storefront/settings   (announcement bar, social links)
 ```
 
 ### ACL Keys

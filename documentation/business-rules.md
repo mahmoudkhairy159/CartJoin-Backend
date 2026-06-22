@@ -22,7 +22,7 @@
 ## Vendor Rules
 
 - **Vendors are global organizations** with no `tenant_id`. A vendor can associate with multiple tenants via `tenant_vendors` pivot.
-- **Vendor admins** use the dedicated `auth:vendor` guard with their own `vendor_admins` table. They are NOT Users and NOT tenant admins.
+- **Vendor admins** use the dedicated `auth:vendor-api` guard with their own `vendor_admins` table. They are NOT Users and NOT tenant admins.
 - A vendor admin can manage multiple tenants. Each request is scoped by `X-Tenant-ID` header, validated against an approved `tenant_vendors` row.
 - A vendor's products are storefront-visible on a tenant only when `tenant_vendors.status = approved`.
 - A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global status.

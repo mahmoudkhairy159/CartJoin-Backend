@@ -11,7 +11,7 @@ flowchart TD
   C --> D[User is active and can log in]
   D --> E[User shops, places orders, manages profile]
   E --> F{Account status change}
-  F -->|User requests deletion| G[POST /api/account DELETE]
+  F -->|User requests deletion| G[POST /api/user/account DELETE]
   G --> H[Soft-delete User record]
   H --> I[Anonymize PII fields after grace period]
   F -->|Tenant admin blocks user| J[PUT /api/tenant/users/{user} status=blocked]
@@ -62,14 +62,14 @@ POST /api/tenant/users/export  { filters... }
 
 Users can link social accounts via `user_auth_providers`:
 - Supported providers: Google, Apple, Facebook (configurable per platform)
-- `POST /api/auth/social/{provider}` — exchange provider token for Sanctum token
+- `POST /api/user/auth/social/{provider}` — exchange provider token for Sanctum token
 - If email already exists: link provider to existing account
 - If new: create account with `tenant_id` + return Sanctum token
 
 ## Account Deletion & GDPR
 
 ```
-DELETE /api/account
+DELETE /api/user/account
   → Soft-delete user record (deleted_at set)
   → Invalidate all Sanctum tokens
   → Schedule anonymization job for 30 days later:

@@ -23,8 +23,7 @@ flowchart TD
     AR[admin-api routes]
     TR[tenant-api routes]
     VR[vendor-api routes]
-    UR[user api routes]
-    PR[public-api routes]
+    UR[user-api routes]
   end
 
   subgraph Middleware
@@ -60,7 +59,7 @@ flowchart TD
   T --> TR --> Middleware
   V --> VR --> Middleware
   U --> UR --> Middleware
-  P --> PR --> Throttle
+  P --> UR --> Throttle
 
   Middleware --> Ctrl
   Ctrl --> Req
@@ -97,11 +96,21 @@ The Vendor module introduces a **dedicated fifth API surface** with its own guar
 
 | Route File | Guard | Actor Model | Tenant Context |
 |---|---|---|---|
-| `admin-api.php` | `auth:admin` | `Admin` | None (cross-tenant) |
-| `tenant-api.php` | `auth:tenant-admin` | `TenantAdmin` | From `tenantAdmin->tenant_id` |
-| **`vendor-api.php`** | **`auth:vendor`** | **`VendorAdmin`** | From `X-Tenant-ID`, validated via `tenant_vendors` pivot |
-| `api.php` | `auth:api` | `User` | From subdomain/header |
-| `public-api.php` | none | — | From subdomain/header |
+| `admin-api.php` | `auth:admin-api` | `Admin` | None (cross-tenant) |
+| `tenant-api.php` | `auth:tenant-api` | `TenantAdmin` | From `tenantAdmin->tenant_id` |
+| **`vendor-api.php`** | **`auth:vendor-api`** | **`VendorAdmin`** | From `X-Tenant-ID`, validated via `tenant_vendors` pivot |
+| `user-api.php` | `auth:user-api` | `User` | From subdomain/header |
+
+The application exposes **four** API surfaces, mirroring the four JWT guards
+defined in `config/auth.php` (`admin-api`, `tenant-api`, `vendor-api`,
+`user-api`). Each module's `RouteServiceProvider` registers all four route
+files plus `web.php`.
+
+> **No separate `public-api.php` surface exists in the implementation.**
+> Unauthenticated storefront routes (catalog browse, FAQs, contact-message
+> submission) are served under `user-api.php` **without** the `auth:user-api`
+> middleware, not from a dedicated public file. Earlier planning referenced a
+> `public-api.php` file; treat that as folded into the user surface.
 
 `Vendor` itself has **no `tenant_id`** — it is a global organization.
 The relationship to a tenant lives in `tenant_vendors` (many-to-many pivot).
@@ -118,15 +127,24 @@ Modules/{ModuleName}/
     Filters/           EloquentFilter filter classes
     Http/
       Controllers/
-      Requests/        Store* and Update* FormRequests
-      resources/       JsonResource and ResourceCollection
+        Admin/          platform-admin surface
+        Tenant/         tenant-admin surface
+        Vendor/         vendor-admin surface
+        User/           user surface (replaces the former Api/ folder)
+      Middleware/
+      Requests/
+        Admin/{Resource}/
+        Tenant/{Resource}/
+        Vendor/{Resource}/
+        User/{Resource}/
+      resources/       JsonResource and ResourceCollection (lowercase)
     Imports/           Laravel Excel import classes
     Jobs/
     Listeners/
     Models/
     Notifications/
     Observers/
-    Providers/         ServiceProvider + RouteServiceProvider
+    Providers/         ServiceProvider + RouteServiceProvider + EventServiceProvider
     Repositories/
     Scopes/
     Services/
@@ -139,13 +157,22 @@ Modules/{ModuleName}/
     Seeders/
   lang/
   routes/
-    admin-api.php
-    tenant-api.php
-    api.php            User routes
-    public-api.php     unauthenticated routes
+    admin-api.php      /api/admin/  (auth:admin-api)
+    tenant-api.php     /api/tenant/ (auth:tenant-api)
+    vendor-api.php     /api/vendor/ (auth:vendor-api)
+    user-api.php       /api/user/   (auth:user-api); unauthenticated storefront
+                                     routes also live here, minus the auth mw
     web.php
   module.json
 ```
+
+> **Controller placement:** every module organizes its controllers by surface
+> subfolder — `Admin/`, `Tenant/`, `Vendor/`, `User/`. The user-facing surface
+> folder is `User/` (renamed from the earlier `Api/` convention), so a user
+> controller lives at `App/Http/Controllers/User/XController.php` under the
+> namespace `Modules\{Module}\App\Http\Controllers\User`. The `Admin` module is
+> the one documented exception: its controllers remain flat in
+> `Http/Controllers/` and are referenced by FQCN in `admin-api.php`.
 
 ## Module Inventory
 
@@ -153,59 +180,59 @@ Modules/{ModuleName}/
 
 | Module | Guards served | Route files used |
 |---|---|---|
-| Admin | `auth:admin` | `admin-api.php` |
-| Area | public | `api.php`, `public-api.php` |
+| Admin | `auth:admin-api` | `admin-api.php` |
+| Area | public | `user-api.php` |
 | Core | all | all |
-| Notification | all | `admin-api.php`, `tenant-api.php`, `api.php` |
-| Tenant | `auth:tenant-admin` | `admin-api.php`, `tenant-api.php` |
-| User | `auth:api` | `admin-api.php`, `tenant-api.php`, `api.php` |
+| Notification | all | `admin-api.php`, `tenant-api.php`, `user-api.php` |
+| Tenant | `auth:tenant-api` | `admin-api.php`, `tenant-api.php` |
+| User | `auth:user-api` | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 
 ### Commerce Modules (To Build)
 
 | Module | Guards served | Route files used |
 |---|---|---|
 | Auth | all guards | all route files |
-| Branch | admin + tenant + vendor + public | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `public-api.php` |
+| Branch | admin + tenant + vendor + public | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Category | admin + tenant + vendor + public | all storefront/catalog route files |
 | Brand | admin + tenant + vendor + public | all storefront/catalog route files |
-| Product | admin + tenant + vendor + user + public | all five API surfaces |
-| ProductVariant | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php`, `public-api.php` |
-| Pricing | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php`, `public-api.php` |
+| Product | admin + tenant + vendor + user + public | all four API surfaces |
+| ProductVariant | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php` |
+| Pricing | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php` |
 | Vendor | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | VendorAdmin | admin + vendor | `admin-api.php`, `vendor-api.php` |
-| Banner | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
-| FlashSale | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
-| Promotion | admin + tenant + public | `tenant-api.php`, `public-api.php` |
-| FAQs | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
-| CMS | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
-| ContactMessage | admin + tenant + public | `admin-api.php`, `tenant-api.php`, `public-api.php` |
-| Wishlist | user | `api.php` |
-| Cart | user | `api.php` |
+| Banner | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| FlashSale | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| Promotion | admin + tenant + public | `tenant-api.php` |
+| FAQs | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| CMS | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| ContactMessage | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| Wishlist | user | `user-api.php` |
+| Cart | user | `user-api.php` |
 | Coupon | admin + tenant | `admin-api.php`, `tenant-api.php` |
-| Order | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Order | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Inventory | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| Payment | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `api.php`, `public-api.php` webhook |
-| Refund | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
-| Shipping | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php` webhook |
+| Payment | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` webhook |
+| Refund | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
+| Shipping | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` webhook |
 | ShippingProvider | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| Address | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `api.php` |
-| Review | tenant + vendor + user + public | `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php` |
-| Return/RMA | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `api.php` |
+| Address | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
+| Review | tenant + vendor + user + public | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
+| Return/RMA | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Tax | admin + tenant | `admin-api.php`, `tenant-api.php` |
 | Commission | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Settlement/Payout | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| StoreCredit/Wallet | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `api.php` |
-| Loyalty | tenant + user | `tenant-api.php`, `api.php` |
+| StoreCredit/Wallet | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |
+| Loyalty | tenant + user | `tenant-api.php`, `user-api.php` |
 | Notification | all guards | all authenticated route files |
-| SupportTicket | all guards | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php` |
+| SupportTicket | all guards | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Dashboard | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | CommerceReport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |
 | MediaUpload | all authenticated guards | all authenticated route files |
 | ImportExport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Settings | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| Search | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |
-| RecommendationEngine | tenant + user + public | `tenant-api.php`, `api.php`, `public-api.php` |
+| Search | tenant + user + public | `tenant-api.php`, `user-api.php` |
+| RecommendationEngine | tenant + user + public | `tenant-api.php`, `user-api.php` |
 | MarketplaceOperations | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 
 ## Dependency Direction Rule
@@ -248,13 +275,13 @@ Driver: **Redis**. Cache tags used where Redis supports them for grouped invalid
 
 All public and authenticated API surfaces should be versioned before launch:
 
-| Surface | Recommended Prefix | Notes |
+| Surface | Prefix | Notes |
 |---|---|---|
-| Admin | `/api/v1/admin` | Platform operations, moderation, cross-tenant reporting |
-| Tenant Admin | `/api/v1/tenant` | Tenant-owned commerce administration |
-| Vendor Admin | `/api/v1/vendor` | Dedicated `auth:vendor` guard and tenant-vendor workspace validation |
-| User | `/api/v1` | User account, cart, checkout, orders, wallet, reviews |
-| Public Storefront | `/api/v1/public` | Tenant-resolved catalog, CMS, search, recommendations |
+| Admin | `/api/admin/v1` | Platform operations, moderation, cross-tenant reporting |
+| Tenant Admin | `/api/tenant/v1` | Tenant-owned commerce administration |
+| Vendor Admin | `/api/vendor/v1` | Dedicated `auth:vendor-api` guard and tenant-vendor workspace validation |
+| User | `/api/user/v1` | User account, cart, checkout, orders, wallet, reviews |
+| Storefront (unauthenticated) | `/api/user/v1` (no `auth:user-api` mw) | Tenant-resolved catalog, CMS, search, recommendations — same surface, no auth middleware |
 | Webhooks | `/api/webhooks/{provider}` | Provider versions handled by adapter payload parser |
 
 Versioning rules:

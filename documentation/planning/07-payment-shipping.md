@@ -60,7 +60,7 @@ text. Options:
 
 ### 1. Payment Intent Creation
 ```
-POST /api/orders/{order}/pay
+POST /api/user/orders/{order}/pay
   → PaymentService::createIntent($order, $gateway)
   → Gateway::createIntent(dto)
   → Store payment_intent record (status: pending)

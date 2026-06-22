@@ -12,7 +12,7 @@ Relationship to vendors: manages tenant-vendor workflows only when granted vendo
 
 Relationship to Users: manages tenant User records, support tickets, orders, returns, and communications according to permissions.
 
-Authentication guard: `auth:tenant-admin`.
+Authentication guard: `auth:tenant-api`.
 
 ## 2. Access Scope
 

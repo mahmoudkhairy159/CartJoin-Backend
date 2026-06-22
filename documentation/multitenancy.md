@@ -224,12 +224,12 @@ Before any new endpoint or service method ships, verify:
 - [ ] All `exists:` validation rules are tenant-scoped via `$tenant->exists()` or `Rule::exists()->where('tenant_id', tenant('id'))`
 - [ ] All `unique:` validation rules are tenant-scoped via `$tenant->unique()` or `Rule::unique()->where('tenant_id', tenant('id'))`
 - [ ] No cross-tenant data leak is possible in the query path
-- [ ] Platform-admin cross-tenant access uses `withoutTenancy()` and is guarded by `auth:admin` + permission check
+- [ ] Platform-admin cross-tenant access uses `withoutTenancy()` and is guarded by `auth:admin-api` + permission check
 - [ ] Error responses return 404 (not 403) when a resource from another tenant is requested
 
 ### Additional Checks for Vendor Routes
 
-- [ ] Every `auth:vendor` endpoint runs `ResolveVendorTenantMiddleware` (validates `tenant_vendors.status = approved`)
+- [ ] Every `auth:vendor-api` endpoint runs `ResolveVendorTenantMiddleware` (validates `tenant_vendors.status = approved`)
 - [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor')->user()->vendor_id AND tenant_id = tenant('id')`
 - [ ] Vendor admins cannot see another vendor's products, orders, or inventory even on the same tenant
 - [ ] Vendor admins cannot approve their own application to a tenant

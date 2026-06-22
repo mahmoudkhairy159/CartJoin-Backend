@@ -4,7 +4,7 @@
 
 **Namespace**: `Modules\Core\App\Media`
 **Guards**: all authenticated guards
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 - product, CMS, review, ticket, and vendor documents
 
 ## Responsibility

@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Storefront`
-**Guards**: `auth:admin`, `auth:tenant-admin`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`
 **Priority**: P1 — needed for custom pages (Terms, Privacy, About) from launch
 
 ## Responsibility
@@ -33,7 +33,7 @@ This module is the backend for what headless frontends render as non-catalog pag
 ## Maintenance Mode
 
 When `storefront_settings.maintenance_mode = true`:
-- `MaintenanceModeMiddleware` on all `public-api.php` routes returns 503
+- `MaintenanceModeMiddleware` on all unauthenticated storefront routes in `user-api.php` returns 503
 - Tenant admin API remains accessible
 - Platform admin always accessible
 
@@ -59,9 +59,9 @@ PUT|DELETE       /api/tenant/storefront/menus/{menu}/items/{item}
 PUT              /api/tenant/storefront/menus/{menu}/items/reorder
 
 // Public (storefront, no auth)
-GET              /api/public/pages/{slug}
-GET              /api/public/menus/{handle}
-GET              /api/public/storefront/settings
+GET              /api/user/pages/{slug}
+GET              /api/user/menus/{handle}
+GET              /api/user/storefront/settings
 ```
 
 ## Database Tables

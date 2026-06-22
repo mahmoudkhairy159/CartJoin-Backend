@@ -12,7 +12,7 @@ Relationship to vendors: can communicate with vendors only for support cases inv
 
 Relationship to Users: can view User records needed for support resolution but cannot perform unrestricted account actions.
 
-Authentication guard: `auth:admin` for platform support or `auth:tenant-admin` for tenant support.
+Authentication guard: `auth:admin-api` for platform support or `auth:tenant-api` for tenant support.
 
 ## 2. Access Scope
 

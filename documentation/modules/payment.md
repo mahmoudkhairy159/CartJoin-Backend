@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Payment`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`, public (webhooks only)
-**Route files**: `admin-api.php`, `tenant-api.php`, `api.php`, `public-api.php` (webhooks)
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, public (webhooks only)
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` (webhooks)
 **Priority**: P1 — required for order confirmation flow
 
 ## Responsibility
@@ -110,8 +110,8 @@ POST             /api/tenant/payments/{payment}/refund  { amount, reason }
 GET              /api/tenant/refunds
 
 // user surface
-GET              /api/payment/methods           (active gateways for current tenant)
-POST             /api/orders/{order}/pay        { payment_gateway }
+GET              /api/user/payment/methods           (active gateways for current tenant)
+POST             /api/user/orders/{order}/pay        { payment_gateway }
 
 // Webhook surface (public, signature-verified)
 POST             /webhooks/stripe

@@ -3,7 +3,7 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Vendor`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor` (new dedicated guard)
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api` (new dedicated guard)
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
 **Priority**: P1 - core marketplace module; required for vendor and vendor-admin workflows
 
@@ -18,7 +18,7 @@ storefronts. The relationship between a vendor and a tenant is many-to-many,
 managed through the `tenant_vendors` pivot table.
 
 ### Vendor Admins Have Their Own Guard
-Vendor admins authenticate through the dedicated `auth:vendor` guard using the
+Vendor admins authenticate through the dedicated `auth:vendor-api` guard using the
 `VendorAdmin` model and `vendor_admins` table. This is entirely separate from:
 - `Admin` (platform guard)
 - `TenantAdmin` (tenant guard)
@@ -263,7 +263,7 @@ Indexes: `INDEX(vendor_id, email)`, `INDEX(token_hash)`
 
 ---
 
-## Authentication — `auth:vendor` Guard
+## Authentication — `auth:vendor-api` Guard
 
 ```php
 // config/auth.php
@@ -299,7 +299,7 @@ different tokens.
 
 ### Vendor Tenant Resolution
 
-For `auth:vendor` routes, tenant context is derived from:
+For `auth:vendor-api` routes, tenant context is derived from:
 1. The `tenant_id` stored on the active Sanctum token's `tokenable` meta
 2. OR `X-Tenant-ID` header, cross-checked against approved `tenant_vendors`
 
@@ -420,7 +420,7 @@ catalog.vendors.commission.update
 ## API Endpoints
 
 ```
-// ─── Vendor self-service (auth:vendor) ─────────────────────────────────────
+// ─── Vendor self-service (auth:vendor-api) ─────────────────────────────────────
 
 // Auth
 POST   /api/vendor/auth/login

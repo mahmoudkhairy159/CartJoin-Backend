@@ -23,15 +23,15 @@ Vendors  (independent organizations — many-to-many with Tenants)
 
 | Actor | Authentication Guard | Model | Primary Scope |
 |---|---|---|---|
-| Platform Admin | `auth:admin` | `Admin` | All tenants, platform-level config and moderation |
-| Tenant Admin | `auth:tenant-admin` | `TenantAdmin` | Their one tenant — catalog, orders, settings |
-| **Vendor Admin** | **`auth:vendor`** | **`VendorAdmin`** | Their vendor's data, scoped per approved tenant |
-| User | `auth:api` | `User` | Their own data within one tenant |
+| Platform Admin | `auth:admin-api` | `Admin` | All tenants, platform-level config and moderation |
+| Tenant Admin | `auth:tenant-api` | `TenantAdmin` | Their one tenant — catalog, orders, settings |
+| **Vendor Admin** | **`auth:vendor-api`** | **`VendorAdmin`** | Their vendor's data, scoped per approved tenant |
+| User | `auth:user-api` | `User` | Their own data within one tenant |
 
 ### Key Vendor Architecture Points
 - A `Vendor` is a global independent organization — no `tenant_id` on the `vendors` table
 - A vendor can be approved on **multiple tenants** via the `tenant_vendors` pivot
-- Vendor admins have a **dedicated guard** (`auth:vendor`) and their own `vendor_admins` table
+- Vendor admins have a **dedicated guard** (`auth:vendor-api`) and their own `vendor_admins` table
 - A vendor admin logs in specifying which tenant workspace they want to enter (`X-Tenant-ID`)
 - Vendor data queries are always dual-scoped: `vendor_id = auth.vendor_id AND tenant_id = current_tenant`
 
@@ -46,7 +46,7 @@ dual scoping for any vendor-managed data.
 pricing, and fulfillment directly.
 
 **Multi-vendor marketplace:** A tenant hosts many third-party vendors. Vendors
-submit products for approval, vendor admins work through `auth:vendor`, orders
+submit products for approval, vendor admins work through `auth:vendor-api`, orders
 may route to multiple vendors, and commission/settlement workflows apply per
 tenant-vendor relationship.
 

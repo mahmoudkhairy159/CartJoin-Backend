@@ -12,7 +12,7 @@ Relationship to vendors: manages tenant-vendor commission, settlement, payout, a
 
 Relationship to Users: can view User financial records needed for refunds, wallet, payment disputes, and reconciliation.
 
-Authentication guard: `auth:admin` for platform finance or `auth:tenant-admin` for tenant finance.
+Authentication guard: `auth:admin-api` for platform finance or `auth:tenant-api` for tenant finance.
 
 ## 2. Access Scope
 

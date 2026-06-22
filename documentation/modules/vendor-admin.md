@@ -3,13 +3,13 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Vendor\App\VendorAdmin`
-**Guards**: `auth:vendor`, `auth:admin`
+**Guards**: `auth:vendor-api`, `auth:admin-api`
 **Route files**: `vendor-api.php`, `admin-api.php`
 **Priority**: P1 - required for marketplace operations
 
 ## Responsibility
 
-Manages vendor staff accounts that operate through the dedicated `auth:vendor` guard. Vendor admins belong to vendor organizations and can work across multiple tenant marketplaces only where their vendor has an approved `tenant_vendors` relationship.
+Manages vendor staff accounts that operate through the dedicated `auth:vendor-api` guard. Vendor admins belong to vendor organizations and can work across multiple tenant marketplaces only where their vendor has an approved `tenant_vendors` relationship.
 
 ## Models
 
@@ -94,7 +94,7 @@ Indexes: `INDEX(vendor_id, email)`, `INDEX(token_hash)`
 ## Access Rules
 
 - A vendor admin can manage only their own vendor profile, team, catalog, inventory, order items, and payouts.
-- Every data query under `auth:vendor` includes both `vendor_id` and current `tenant_id` when the target data is tenant-owned.
+- Every data query under `auth:vendor-api` includes both `vendor_id` and current `tenant_id` when the target data is tenant-owned.
 - Team management is restricted to owner or `vendor.team.manage` permission.
 - Platform admins can suspend vendor admins globally; tenant admins cannot edit vendor-admin identities directly.
 

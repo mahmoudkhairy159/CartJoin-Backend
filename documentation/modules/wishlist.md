@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Wishlist`
-**Guard**: `auth:api` (User)
-**Route file**: `api.php`
+**Guard**: `auth:user-api` (User)
+**Route file**: `user-api.php`
 **Priority**: P1 — build at the start of the shopping phase
 
 ## Responsibility
@@ -38,10 +38,10 @@ low-stock hook.
 ## API Endpoints
 
 ```
-GET     /api/wishlist                         User's wishlist with items
-POST    /api/wishlist/items                   { variant_id }
-DELETE  /api/wishlist/items/{variantId}
-POST    /api/wishlist/items/{variantId}/move-to-cart
+GET     /api/user/wishlist                         User's wishlist with items
+POST    /api/user/wishlist/items                   { variant_id }
+DELETE  /api/user/wishlist/items/{variantId}
+POST    /api/user/wishlist/items/{variantId}/move-to-cart
 ```
 
 ## Business Rules

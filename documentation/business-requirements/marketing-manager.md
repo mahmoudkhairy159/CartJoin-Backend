@@ -12,7 +12,7 @@ Relationship to vendors: may coordinate vendor-funded promotions only for approv
 
 Relationship to Users: can access marketing segments and campaign analytics, not sensitive User financial or support data unless permission allows.
 
-Authentication guard: `auth:tenant-admin` with marketing permissions.
+Authentication guard: `auth:tenant-api` with marketing permissions.
 
 ## 2. Access Scope
 

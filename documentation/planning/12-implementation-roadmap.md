@@ -31,7 +31,7 @@ establish module conventions for commerce.
 - [ ] Extend `Tenant` model with `Stancl\Tenancy\Database\Models\Tenant` + `HasDomains` trait
 - [ ] Add `InitializeTenancyByDomainOrSubdomain` middleware to subdomain/domain routes
 - [ ] Add `InitializeTenancyByRequestData` (header `X-Tenant-ID`) to API routes
-- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor` routes
+- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor-api` routes
 - [ ] Apply `BelongsToTenant` trait to all existing primary tenant-owned models
 - [ ] Apply `BelongsToPrimaryModel` to all secondary models (access via parent only)
 - [ ] Replace any `currentTenantId()` calls with `tenant('id')` package helper
@@ -93,7 +93,7 @@ establish module conventions for commerce.
       onboarding flow, approval workflow, tenant-vendor pivot management,
       admin API (list/approve/suspend), tenant API (invite/manage)
 - [ ] VendorAdmin: migrations (`vendor_admins`, `vendor_admin_roles`),
-      `auth:vendor` guard + `ResolveVendorTenantMiddleware`,
+      `auth:vendor-api` guard + `ResolveVendorTenantMiddleware`,
       vendor API (team management, role assignment, login with `X-Tenant-ID`)
 - [ ] Banner: migrations, CRUD, public API, scheduled visibility
 - [ ] FlashSale: migrations, campaign lifecycle, product eligibility,
@@ -258,7 +258,7 @@ MVP hardening tasks:
 - [ ] Performance profiling — slow query log → add missing indexes
 - [ ] Load testing: checkout, payment webhook, search endpoints
 - [ ] Security audit (OWASP Top 10 review)
-- [ ] API versioning finalized (`/api/v1/` prefix)
+- [ ] API versioning finalized (`/api/user/v1/` prefix)
 
 ---
 

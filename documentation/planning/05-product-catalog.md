@@ -165,13 +165,13 @@ Slugs auto-generated from name, de-duped with numeric suffix if collision.
 Public APIs for browsing (no auth required, tenant context from domain/header):
 
 ```
-GET /api/public/categories               — tree
-GET /api/public/categories/{slug}        — single + products
-GET /api/public/brands                   — list
-GET /api/public/products                 — paginated list w/ filters
-GET /api/public/products/{slug}          — single product detail w/ variants
-GET /api/public/search?q=keyword         — product search
-GET /api/public/flash-sales/active       — current active flash sale
+GET /api/user/categories               — tree
+GET /api/user/categories/{slug}        — single + products
+GET /api/user/brands                   — list
+GET /api/user/products                 — paginated list w/ filters
+GET /api/user/products/{slug}          — single product detail w/ variants
+GET /api/user/search?q=keyword         — product search
+GET /api/user/flash-sales/active       — current active flash sale
 ```
 
 Filtering parameters for product list:

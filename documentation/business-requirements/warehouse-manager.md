@@ -12,7 +12,7 @@ Relationship to vendors: may handle vendor-owned stock only when the vendor has 
 
 Relationship to Users: sees User shipping information only for fulfillment tasks.
 
-Authentication guard: `auth:tenant-admin` with warehouse/inventory permissions.
+Authentication guard: `auth:tenant-api` with warehouse/inventory permissions.
 
 ## 2. Access Scope
 

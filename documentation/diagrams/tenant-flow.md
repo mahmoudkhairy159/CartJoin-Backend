@@ -16,7 +16,7 @@ flowchart TD
     Tenant --> Categories["Categories\n(tree, translated)"]
     Tenant --> Brands["Brands"]
     Tenant --- TenantVendors["tenant_vendors pivot\n(approval + commission)"]
-    TenantVendors --- Vendors["Vendors\n(global org — no tenant_id)\n managed by auth:vendor guard"]
+    TenantVendors --- Vendors["Vendors\n(global org — no tenant_id)\n managed by auth:vendor-api guard"]
     Vendors --> VendorAdmins["VendorAdmins\n(own guard, multi-tenant)"]
     Tenant --> Products["Products + Variants\n(vendor_id + tenant_id)"]
     Categories --> Products

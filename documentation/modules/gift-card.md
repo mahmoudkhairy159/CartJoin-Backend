@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\GiftCard`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
 **Priority**: P2 — build after core commerce flow is stable
 
 ## Responsibility
@@ -133,10 +133,10 @@ gift_cards.export
 
 ```
 // user surface
-GET    /api/gift-cards/balance?code=GC-xxx
-POST   /api/cart/gift-cards             { code }
-DELETE /api/cart/gift-cards/{code}
-GET    /api/store-credit               (own balance across all gift cards/credit)
+GET    /api/user/gift-cards/balance?code=GC-xxx
+POST   /api/user/cart/gift-cards             { code }
+DELETE /api/user/cart/gift-cards/{code}
+GET    /api/user/store-credit               (own balance across all gift cards/credit)
 
 // Tenant admin surface
 GET|POST         /api/tenant/gift-cards

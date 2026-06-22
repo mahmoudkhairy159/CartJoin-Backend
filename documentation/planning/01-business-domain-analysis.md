@@ -20,21 +20,21 @@ Platform Admin
         └── Users / Users      (end buyers)
 
 Vendor Organizations  (independent entities — NOT owned by tenants)
-  └── Vendor Admins  (dedicated auth:vendor guard, manage own catalog on approved tenants)
+  └── Vendor Admins  (dedicated auth:vendor-api guard, manage own catalog on approved tenants)
         └── can be approved on MANY Tenants simultaneously
 ```
 
 | Actor | Auth Guard | Who They Are | Primary Goal |
 |---|---|---|---|
-| **Platform Admin** | `auth:admin` | Team that owns the SaaS platform | Manage tenants, moderate activity, platform reports |
-| **Tenant Admin** | `auth:tenant-admin` | Business owner/store manager | Manage store: catalog, orders, inventory, settings |
-| **Vendor Admin** | **`auth:vendor`** | Third-party seller organization admin | Manage own products and orders across approved tenant storefronts |
-| **User (User)** | `auth:api` | End buyer at a tenant storefront | Browse, purchase, track orders |
+| **Platform Admin** | `auth:admin-api` | Team that owns the SaaS platform | Manage tenants, moderate activity, platform reports |
+| **Tenant Admin** | `auth:tenant-api` | Business owner/store manager | Manage store: catalog, orders, inventory, settings |
+| **Vendor Admin** | **`auth:vendor-api`** | Third-party seller organization admin | Manage own products and orders across approved tenant storefronts |
+| **User (User)** | `auth:user-api` | End buyer at a tenant storefront | Browse, purchase, track orders |
 
 ### Key Vendor Architectural Facts
 - `vendors` table has **no `tenant_id`** — a vendor is a global independent business
 - The vendor↔tenant relationship is **many-to-many** via `tenant_vendors` pivot
-- Vendor admins have their **own dedicated authentication guard** (`auth:vendor`) with their own `vendor_admins` table
+- Vendor admins have their **own dedicated authentication guard** (`auth:vendor-api`) with their own `vendor_admins` table
 - A vendor admin specifies which tenant workspace they want to enter at login (`tenant_id` parameter)
 - Vendor admin requests are always validated against `tenant_vendors.status = approved` on every call
 - All vendor-managed data (products, inventory) carries **both** `vendor_id` AND `tenant_id`

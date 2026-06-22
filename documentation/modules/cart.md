@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Cart`
-**Guard**: `auth:api` (User); guest carts use session
-**Route file**: `api.php`
+**Guard**: `auth:user-api` (User); guest carts use session
+**Route file**: `user-api.php`
 **Priority**: P1 — core shopping module; depends on Coupon and Shipping for estimates
 
 ## Responsibility
@@ -60,13 +60,13 @@ Client-submitted totals are ignored.
 ## API Endpoints
 
 ```
-GET     /api/cart
-POST    /api/cart/items              { variant_id, quantity }
-PUT     /api/cart/items/{item}       { quantity }
-DELETE  /api/cart/items/{item}
-POST    /api/cart/coupon             { code }
-DELETE  /api/cart/coupon
-POST    /api/cart/shipping-estimate  { address }
+GET     /api/user/cart
+POST    /api/user/cart/items              { variant_id, quantity }
+PUT     /api/user/cart/items/{item}       { quantity }
+DELETE  /api/user/cart/items/{item}
+POST    /api/user/cart/coupon             { code }
+DELETE  /api/user/cart/coupon
+POST    /api/user/cart/shipping-estimate  { address }
 ```
 
 ## Business Rules

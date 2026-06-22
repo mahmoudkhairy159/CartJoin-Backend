@@ -106,7 +106,7 @@ Each token is scoped to exactly one tenant workspace.
 
 ### Per-Request Vendor Tenant Validation
 
-Every `auth:vendor` request runs `ResolveVendorTenantMiddleware`:
+Every `auth:vendor-api` request runs `ResolveVendorTenantMiddleware`:
 ```php
 $vendorAdmin = auth('vendor')->user();
 $tenantId    = request()->header('X-Tenant-ID');
@@ -131,7 +131,7 @@ sequenceDiagram
   participant User
   participant Sanctum
 
-  Client->>ResolveTenant: POST /api/auth/login
+  Client->>ResolveTenant: POST /api/user/auth/login
   ResolveTenant->>ResolveTenant: Resolve tenant
   AuthController->>AuthService: login(credentials, tenant_id)
   AuthService->>User: findByEmailAndTenant(email, tenant_id)

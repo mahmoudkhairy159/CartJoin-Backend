@@ -8,15 +8,20 @@ Every module exposes endpoints on one or more of these surfaces:
 
 | Surface | Route File | Auth Guard | Base Prefix |
 |---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin` | `/api/admin/` |
-| Tenant Admin API | `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
-| **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor`** | **`/api/vendor/`** |
-| User API | `api.php` | `auth:api` | `/api/` |
-| Public API | `public-api.php` | none | `/api/public/` |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` | `/api/admin/` |
+| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` | `/api/tenant/` |
+| **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor-api`** | **`/api/vendor/`** |
+| User API | `user-api.php` | `auth:user-api` | `/api/user/` |
+
+All four guards are JWT guards defined in `config/auth.php`. There is **no
+separate public surface**: unauthenticated storefront routes (catalog browse,
+FAQs, contact-message submission) live in `user-api.php` without the
+`auth:user-api` middleware. Earlier planning referenced a `public-api.php`
+file; treat that as folded into the user surface.
 
 ### Vendor API Middleware Stack
 ```
-api → auth:vendor → ResolveVendorTenantMiddleware → VendorPermissionMiddleware:key
+api → auth:vendor-api → ResolveVendorTenantMiddleware → VendorPermissionMiddleware:key
 ```
 
 `ResolveVendorTenantMiddleware` validates on every request:
@@ -64,42 +69,42 @@ POST   /api/tenant/products/import
 GET    /api/tenant/products/export
 ```
 
-**`api.php`** — User interactions
+**`user-api.php`** — User interactions (`auth:user-api`)
 ```
-GET    /api/wishlists
-POST   /api/wishlists/items
-DELETE /api/wishlists/items/{variant}
+GET    /api/user/wishlists
+POST   /api/user/wishlists/items
+DELETE /api/user/wishlists/items/{variant}
 
-GET    /api/cart
-POST   /api/cart/items
-PUT    /api/cart/items/{item}
-DELETE /api/cart/items/{item}
-POST   /api/cart/coupon
-DELETE /api/cart/coupon
-POST   /api/cart/shipping-estimate
+GET    /api/user/cart
+POST   /api/user/cart/items
+PUT    /api/user/cart/items/{item}
+DELETE /api/user/cart/items/{item}
+POST   /api/user/cart/coupon
+DELETE /api/user/cart/coupon
+POST   /api/user/cart/shipping-estimate
 
-POST   /api/checkout
-GET    /api/orders
-GET    /api/orders/{order}
-POST   /api/orders/{order}/cancel
+POST   /api/user/checkout
+GET    /api/user/orders
+GET    /api/user/orders/{order}
+POST   /api/user/orders/{order}/cancel
 
-POST   /api/orders/{order}/pay
-GET    /api/payment/methods
+POST   /api/user/orders/{order}/pay
+GET    /api/user/payment/methods
 ```
 
-**`public-api.php`** — unauthenticated storefront
+**`user-api.php`** — unauthenticated storefront (same file, **no** `auth:user-api` middleware)
 ```
-GET    /api/public/categories
-GET    /api/public/categories/{slug}
-GET    /api/public/brands
-GET    /api/public/products
-GET    /api/public/products/{slug}
-GET    /api/public/search
-GET    /api/public/flash-sales/active
-GET    /api/public/banners/{placement}
-GET    /api/public/faqs
-GET    /api/public/faqs/{id}
-POST   /api/public/contact-messages
+GET    /api/user/categories
+GET    /api/user/categories/{slug}
+GET    /api/user/brands
+GET    /api/user/products
+GET    /api/user/products/{slug}
+GET    /api/user/search
+GET    /api/user/flash-sales/active
+GET    /api/user/banners/{placement}
+GET    /api/user/faqs
+GET    /api/user/faqs/{id}
+POST   /api/user/contact-messages
 ```
 
 ---

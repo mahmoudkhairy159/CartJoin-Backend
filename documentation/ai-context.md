@@ -62,9 +62,9 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
 ## Vendor Architecture Rules
 
 - `vendors` table has **no `tenant_id`** — vendors are global organizations
-- `vendor_admins` use the `auth:vendor` guard — a completely separate model/table from `User` and `TenantAdmin`
+- `vendor_admins` use the `auth:vendor-api` guard — a completely separate model/table from `User` and `TenantAdmin`
 - A vendor can be approved on many tenants via `tenant_vendors` pivot
-- Every `auth:vendor` request validates: `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = X-Tenant-ID AND status = approved`
+- Every `auth:vendor-api` request validates: `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = X-Tenant-ID AND status = approved`
 - Vendor queries are dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = tenant('id')`
 - Vendor login requires `tenant_id` parameter to establish workspace context
 - Vendor admin can hold multiple active tokens for different tenants simultaneously
@@ -95,11 +95,16 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
 
 | File | Guard | Prefix |
 |---|---|---|
-| `admin-api.php` | `auth:admin` | `/api/admin/` |
-| `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
-| `vendor-api.php` | `auth:vendor` | `/api/vendor/` |
-| `api.php` | `auth:api` | `/api/` |
-| `public-api.php` | none | `/api/public/` |
+| `admin-api.php` | `auth:admin-api` | `/api/admin/` |
+| `tenant-api.php` | `auth:tenant-api` | `/api/tenant/` |
+| `vendor-api.php` | `auth:vendor-api` | `/api/vendor/` |
+| `user-api.php` | `auth:user-api` | `/api/user/` |
+
+Controllers are organized by surface subfolder: `Http/Controllers/{Admin,Tenant,Vendor,User}/`.
+The user surface folder is `User/` (renamed from the earlier `Api/` convention), so
+user controllers live at `App/Http/Controllers/User/XController.php`. There is **no separate
+`public-api.php`** surface — unauthenticated storefront routes live in `user-api.php` without
+the `auth:user-api` middleware.
 
 ## Key Enum Values
 

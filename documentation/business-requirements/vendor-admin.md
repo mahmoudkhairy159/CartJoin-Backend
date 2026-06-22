@@ -12,7 +12,7 @@ Relationship to vendors: can belong to multiple vendors and can switch active ve
 
 Relationship to Users: sees only User/order information required to fulfill vendor-owned order items and support vendor-related issues.
 
-Authentication guard: `auth:vendor`.
+Authentication guard: `auth:vendor-api`.
 
 ## 2. Access Scope
 
@@ -103,7 +103,7 @@ Quick actions:
 
 ## 7. Business Rules
 
-- Vendor Admin must never use `auth:admin`, `auth:tenant-admin`, or User guard.
+- Vendor Admin must never use `auth:admin-api`, `auth:tenant-api`, or User guard.
 - Every action requires active vendor assignment and approved tenant-vendor relationship.
 - Vendor Admin cannot access another vendor's products, orders, inventory, payouts, or tickets.
 - Vendor Admin cannot approve their own tenant application or product publication.

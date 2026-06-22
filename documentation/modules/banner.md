@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Banner`
-**Guards**: `auth:admin`, `auth:tenant-admin`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`
 **Priority**: P2 — build in the promotions phase
 
 ## Responsibility
@@ -55,7 +55,7 @@ GET|POST         /api/tenant/banners
 GET|PUT|DELETE   /api/tenant/banners/{banner}
 
 // Public surface (storefront — no auth)
-GET              /api/public/banners/{placement}
+GET              /api/user/banners/{placement}
 ```
 
 ### Active Banner Query

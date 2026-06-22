@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\ContactMessage`
-**Guards**: `auth:admin`, `auth:tenant-admin`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`
 **Priority**: P2 — build in the promotions & content phase; extends Core's contact_messages
 
 ## Responsibility
@@ -64,7 +64,7 @@ POST             /api/tenant/contact-messages/{message}/reply  { body }
 DELETE           /api/tenant/contact-messages/{message}
 
 // Public surface (unauthenticated submission)
-POST             /api/public/contact-messages   { name, email, phone, subject, message }
+POST             /api/user/contact-messages   { name, email, phone, subject, message }
 ```
 
 ## Business Rules

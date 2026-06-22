@@ -12,7 +12,7 @@ Relationship to vendors: approves, rejects, suspends, configures commission, and
 
 Relationship to Users: owns user experience policies, support escalation rules, refund policies, retention settings, and user-facing content.
 
-Authentication guard: `auth:tenant-admin` with owner status or equivalent tenant-owner permission set.
+Authentication guard: `auth:tenant-api` with owner status or equivalent tenant-owner permission set.
 
 ## 2. Access Scope
 

@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\User`
-**Guard**: `auth:api` (Sanctum)
-**Route files**: `api.php` (user/buyer), `admin-api.php` (admin management), `tenant-api.php` (tenant management)
+**Guard**: `auth:user-api` (Sanctum)
+**Route files**: `user-api.php` (user/buyer), `admin-api.php` (admin management), `tenant-api.php` (tenant management)
 
 ## Responsibility
 
@@ -137,24 +137,24 @@ Indexes: `INDEX(tenant_id, user_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `INDE
 
 ```
 // user surface
-POST  /api/auth/register
-POST  /api/auth/login
-POST  /api/auth/logout
-POST  /api/auth/forgot-password
-POST  /api/auth/reset-password
-GET   /api/auth/me
-PUT   /api/profile
-DELETE /api/account
+POST  /api/user/auth/register
+POST  /api/user/auth/login
+POST  /api/user/auth/logout
+POST  /api/user/auth/forgot-password
+POST  /api/user/auth/reset-password
+GET   /api/user/auth/me
+PUT   /api/user/profile
+DELETE /api/user/account
 
-GET|POST         /api/addresses
-GET|PUT|DELETE   /api/addresses/{address}
+GET|POST         /api/user/addresses
+GET|PUT|DELETE   /api/user/addresses/{address}
 
-GET   /api/notifications
-POST  /api/notifications/{id}/read
-PUT   /api/notification-settings
+GET   /api/user/notifications
+POST  /api/user/notifications/{id}/read
+PUT   /api/user/notification-settings
 
-GET|POST         /api/support-tickets
-GET              /api/support-tickets/{ticket}
+GET|POST         /api/user/support-tickets
+GET              /api/user/support-tickets/{ticket}
 
 // Admin surface
 GET              /api/admin/users

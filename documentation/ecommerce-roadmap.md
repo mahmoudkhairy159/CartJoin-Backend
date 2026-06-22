@@ -21,7 +21,7 @@ or vendor-admin dual scoping.
 - [ ] Extend `Tenant` model with `Stancl\Tenancy\Database\Models\Tenant` and `HasDomains`
 - [ ] Wire `InitializeTenancyByDomainOrSubdomain` on domain/subdomain routes,
       `InitializeTenancyByRequestData` (header `X-Tenant-ID`) on API routes
-- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor` routes
+- [ ] Implement `ResolveVendorTenantMiddleware` for `auth:vendor-api` routes
 - [ ] Apply `BelongsToTenant` trait to all primary tenant-owned models;
       `BelongsToPrimaryModel` to secondary models
 - [ ] Run `php artisan migrate:fresh --seed` on a clean database — all must pass
@@ -328,7 +328,7 @@ or vendor-admin dual scoping.
 - Performance profiling — slow query log per tenant → missing index detection
 - Load testing: checkout, payment webhook, search, recommendation endpoints
 - Security audit: OWASP Top 10 review, dependency scanning, webhook signature audit
-- API versioning finalized (`/api/v1/` prefix across all surfaces)
+- API versioning finalized (`/api/{admin|tenant|vendor|user}/v1/` prefix across all surfaces)
 - CDN integration for media assets with signed URLs for private media
 
 ---

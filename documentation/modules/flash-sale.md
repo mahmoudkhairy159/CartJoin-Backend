@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\FlashSale`
-**Guards**: `auth:admin`, `auth:tenant-admin`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`
 **Priority**: P2 — build in the promotions phase; integrates into Product price resolution
 
 ## Responsibility
@@ -82,7 +82,7 @@ GET|POST         /api/tenant/flash-sales/{flashSale}/products
 DELETE           /api/tenant/flash-sales/{flashSale}/products/{variant}
 
 // Public surface
-GET              /api/public/flash-sales/active    (active sale + discounted products)
+GET              /api/user/flash-sales/active    (active sale + discounted products)
 ```
 
 ## Flash Sale Status Lifecycle

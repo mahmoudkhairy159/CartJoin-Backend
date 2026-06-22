@@ -12,7 +12,7 @@ Relationship to vendors: may review vendor-submitted product content and media f
 
 Relationship to Users: manages content consumed by Users and guests; cannot access private User data.
 
-Authentication guard: `auth:tenant-admin` with content permissions.
+Authentication guard: `auth:tenant-api` with content permissions.
 
 ## 2. Access Scope
 

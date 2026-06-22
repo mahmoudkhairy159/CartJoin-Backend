@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Product`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — core catalog module; depends on Category and Brand
 
 ## Responsibility
@@ -108,9 +108,9 @@ GET|POST         /api/tenant/attributes
 GET|PUT|DELETE   /api/tenant/attributes/{attribute}
 
 // Public surface (storefront)
-GET              /api/public/products                  (paginated, filterable)
-GET              /api/public/products/{slug}           (detail + variants + images)
-GET              /api/public/search?q=keyword
+GET              /api/user/products                  (paginated, filterable)
+GET              /api/user/products/{slug}           (detail + variants + images)
+GET              /api/user/search?q=keyword
 ```
 
 ### Public Product List Filters

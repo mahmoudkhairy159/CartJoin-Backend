@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-  A[User reviews cart] --> B[POST /api/checkout]
+  A[User reviews cart] --> B[POST /api/user/checkout]
   B --> C{Validate cart}
   C -->|fail: out of stock| ERR1[422 — item unavailable]
   C -->|fail: price changed| ERR2[422 — price changed]

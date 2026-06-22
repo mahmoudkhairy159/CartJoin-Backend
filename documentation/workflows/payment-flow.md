@@ -6,7 +6,7 @@
 
 ```mermaid
 flowchart TD
-  A[Order created status=pending] --> B[POST /api/orders/{order}/pay]
+  A[Order created status=pending] --> B[POST /api/user/orders/{order}/pay]
   B --> C[PaymentService::createIntent]
   C --> D[PaymentGatewayFactory::driver provider]
   D --> E[Gateway::createIntent]

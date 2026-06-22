@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Order`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — depends on Cart, Inventory, Coupon, Shipping being ready
 
 ## Responsibility
@@ -109,10 +109,10 @@ POST             /api/tenant/orders/{order}/notes
 GET              /api/tenant/orders/export
 
 // user surface
-POST             /api/checkout
-GET              /api/orders
-GET              /api/orders/{order}
-POST             /api/orders/{order}/cancel    (only pending/confirmed)
+POST             /api/user/checkout
+GET              /api/user/orders
+GET              /api/user/orders/{order}
+POST             /api/user/orders/{order}/cancel    (only pending/confirmed)
 ```
 
 ## Order Number Format

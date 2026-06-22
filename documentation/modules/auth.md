@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: Cross-cutting authentication across `Admin`, `Tenant`, `User`, and `Vendor`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P0 - required before commerce workflows
 
 ## Responsibility
@@ -15,10 +15,10 @@ Defines the authentication model for every actor in the marketplace. The current
 
 | Actor | Guard | Provider | Tenant Context |
 |---|---|---|---|
-| Platform Admin | `auth:admin` | `admins` | None by default; explicit tenant selected for moderation |
-| Tenant Admin | `auth:tenant-admin` | `tenant_admins` | Derived from authenticated tenant admin |
-| Vendor Admin | `auth:vendor` | `vendor_admins` | Required `tenant_id`, validated through `tenant_vendors` |
-| User | `auth:api` | `users` | Resolved from storefront domain/header and User session |
+| Platform Admin | `auth:admin-api` | `admins` | None by default; explicit tenant selected for moderation |
+| Tenant Admin | `auth:tenant-api` | `tenant_admins` | Derived from authenticated tenant admin |
+| Vendor Admin | `auth:vendor-api` | `vendor_admins` | Required `tenant_id`, validated through `tenant_vendors` |
+| User | `auth:user-api` | `users` | Resolved from storefront domain/header and User session |
 | Public Visitor | none | none | Resolved storefront tenant only |
 
 ## Business Rules
@@ -39,7 +39,7 @@ Defines the authentication model for every actor in the marketplace. The current
 
 ## TODOs
 
-- [ ] Document `vendor-api.php` route registration for the `auth:vendor` guard.
+- [ ] Document `vendor-api.php` route registration for the `auth:vendor-api` guard.
 - [ ] Add `ResolveVendorTenantMiddleware` before any vendor service call.
 - [ ] Add guard-specific rate limiters and lockout telemetry.
 - [ ] Add auth smoke tests for every guard and tenant-isolation path.

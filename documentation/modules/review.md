@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Review`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:vendor`, `auth:api`, public
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `api.php`, `public-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 (post-order) — build after Order module is live
 
 ## Responsibility
@@ -192,17 +192,17 @@ review_settings.manage
 
 ```
 // Public (storefront — no auth)
-GET  /api/public/products/{slug}/reviews          (approved only, paginated)
-GET  /api/public/products/{slug}/reviews/summary  (avg, distribution)
-GET  /api/public/products/{slug}/questions        (published questions + answers)
+GET  /api/user/products/{slug}/reviews          (approved only, paginated)
+GET  /api/user/products/{slug}/reviews/summary  (avg, distribution)
+GET  /api/user/products/{slug}/questions        (published questions + answers)
 
 // User (auth required)
-POST   /api/products/{productId}/reviews
-PUT    /api/products/{productId}/reviews/{review}
-DELETE /api/products/{productId}/reviews/{review}
-POST   /api/reviews/{review}/helpful
-POST   /api/reviews/{review}/images
-POST   /api/products/{productId}/questions
+POST   /api/user/products/{productId}/reviews
+PUT    /api/user/products/{productId}/reviews/{review}
+DELETE /api/user/products/{productId}/reviews/{review}
+POST   /api/user/reviews/{review}/helpful
+POST   /api/user/reviews/{review}/images
+POST   /api/user/products/{productId}/questions
 
 // Tenant admin
 GET    /api/tenant/reviews

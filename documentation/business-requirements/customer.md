@@ -12,7 +12,7 @@ Relationship to vendors: customers may buy products supplied by multiple vendors
 
 Relationship to customers: can access only self-owned data.
 
-Authentication guard: `auth:api`.
+Authentication guard: `auth:user-api`.
 
 ## 2. Access Scope
 

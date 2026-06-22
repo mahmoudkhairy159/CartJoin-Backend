@@ -18,14 +18,13 @@ flowchart TD
     AR[admin-api.php\n/api/admin/]
     TR[tenant-api.php\n/api/tenant/]
     VR[vendor-api.php\n/api/vendor/]
-    UR[api.php\n/api/user/]
-    PR[public-api.php\n/api/public/]
+    UR[user-api.php\n/api/user/]
     WR[webhooks/\npayment + shipping]
   end
 
   subgraph Middleware_Stack["Middleware Stack"]
     TRes[TenancyMiddleware]
-    Auth[Auth Guard\nadmin / tenant-admin / api]
+    Auth[Auth Guard\nadmin-api / tenant-api / user-api / vendor-api]
     Perm[PermissionMiddleware]
     Rate[RateLimiter]
   end
@@ -56,7 +55,7 @@ flowchart TD
   TC --> TR --> TRes --> Auth --> Perm --> Ctrl
   VC --> VR --> VRes[ResolveVendorTenant\n validates tenant_vendors] --> Auth --> Perm --> Ctrl
   UC --> UR --> TRes --> Auth --> Ctrl
-  PC --> PR --> Rate --> Ctrl
+  PC --> UR --> Rate --> Ctrl
   WR --> Rate --> Ctrl
 
   Ctrl --> Req

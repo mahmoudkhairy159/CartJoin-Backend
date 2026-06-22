@@ -7,12 +7,12 @@
 ```mermaid
 flowchart TD
   A[Visitor lands on tenant storefront] --> B{Has account?}
-  B -->|no| C[POST /api/auth/register]
+  B -->|no| C[POST /api/user/auth/register]
   C --> D[Validate: email unique per tenant]
   D --> E[Create User with tenant_id]
   E --> F[Optional: send welcome email]
   F --> G[Return Sanctum token]
-  B -->|yes| H[POST /api/auth/login]
+  B -->|yes| H[POST /api/user/auth/login]
   H --> I[Verify email + password for this tenant]
   I --> G
   G --> J[User is authenticated]
@@ -26,18 +26,18 @@ flowchart TD
 
 Users manage their profile via:
 ```
-GET  /api/auth/me          → current profile
-PUT  /api/profile          → update name, phone, image, date_of_birth
-DELETE /api/account        → request account deletion (soft-delete + anonymize)
+GET  /api/user/auth/me          → current profile
+PUT  /api/user/profile          → update name, phone, image, date_of_birth
+DELETE /api/user/account        → request account deletion (soft-delete + anonymize)
 ```
 
 ## Address Management
 
 ```
-GET    /api/addresses                  → list all addresses
-POST   /api/addresses                  → create address
-PUT    /api/addresses/{address}        → update address
-DELETE /api/addresses/{address}        → soft-delete
+GET    /api/user/addresses                  → list all addresses
+POST   /api/user/addresses                  → create address
+PUT    /api/user/addresses/{address}        → update address
+DELETE /api/user/addresses/{address}        → soft-delete
 ```
 
 Address fields: label (home/work/other), first_name, last_name, phone,
@@ -103,8 +103,8 @@ Platform admins can view Users cross-tenant via `/api/admin/users`.
 
 Users control which notification types and channels they receive:
 ```
-GET  /api/notification-settings        → current settings
-PUT  /api/notification-settings        → update preferences
+GET  /api/user/notification-settings        → current settings
+PUT  /api/user/notification-settings        → update preferences
 ```
 
 Transactional notifications (order confirmation, payment, shipment) cannot

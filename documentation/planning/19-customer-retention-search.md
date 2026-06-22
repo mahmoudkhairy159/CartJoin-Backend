@@ -53,7 +53,7 @@ abandoned_cart_discount_code     (varchar, nullable) -- auto-created coupon
 ### API
 
 ```
-POST  /api/cart/recover        { token }   → restore cart + auto-login
+POST  /api/user/cart/recover        { token }   → restore cart + auto-login
 GET   /api/tenant/reports/abandoned-carts  → rate, recovery rate, revenue recovered
 ```
 
@@ -79,8 +79,8 @@ price_drop_subscriptions
 
 API:
 ```
-POST   /api/products/{variant}/price-alert
-DELETE /api/products/{variant}/price-alert
+POST   /api/user/products/{variant}/price-alert
+DELETE /api/user/products/{variant}/price-alert
 ```
 
 ---
@@ -195,7 +195,7 @@ Meilisearch `filterableAttributes`: `category_ids`, `brand_id`, `attributes.*`,
 
 Storefront request:
 ```
-GET /api/public/search?q=shoes&filter=category_ids=5&filter=attributes.color=Red
+GET /api/user/search?q=shoes&filter=category_ids=5&filter=attributes.color=Red
                         &filter=price_min>=100&filter=price_max<=500
                         &sort=avg_rating:desc&page=1&hitsPerPage=24
 ```
@@ -205,7 +205,7 @@ Returns: hits, facet distribution, total hits count.
 #### Auto-complete / Suggestions
 
 ```
-GET /api/public/search/suggest?q=sho
+GET /api/user/search/suggest?q=sho
 → Meilisearch prefix search on name field
 → Return top 5 product names + category suggestions
 ```

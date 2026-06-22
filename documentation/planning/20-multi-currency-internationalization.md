@@ -74,8 +74,8 @@ Rounded per currency rules (USD to 2dp, JPY to 0dp, etc.).
 ### User Currency Selection
 
 ```
-GET  /api/public/currencies        (active currencies for this tenant)
-POST /api/preferences/currency     { currency_code }  (store in session/cookie)
+GET  /api/user/currencies        (active currencies for this tenant)
+POST /api/user/preferences/currency     { currency_code }  (store in session/cookie)
 ```
 
 The selected currency is stored in:
@@ -214,11 +214,11 @@ For each:
 ### User Self-Service
 
 ```
-GET    /api/subscriptions
-POST   /api/subscriptions              { plan_id, variant_id, ... }
-PUT    /api/subscriptions/{sub}        (update address, quantity)
-POST   /api/subscriptions/{sub}/pause  { pause_until }
-POST   /api/subscriptions/{sub}/resume
-DELETE /api/subscriptions/{sub}        (cancel)
-GET    /api/subscriptions/{sub}/orders (order history)
+GET    /api/user/subscriptions
+POST   /api/user/subscriptions              { plan_id, variant_id, ... }
+PUT    /api/user/subscriptions/{sub}        (update address, quantity)
+POST   /api/user/subscriptions/{sub}/pause  { pause_until }
+POST   /api/user/subscriptions/{sub}/resume
+DELETE /api/user/subscriptions/{sub}        (cancel)
+GET    /api/user/subscriptions/{sub}/orders (order history)
 ```

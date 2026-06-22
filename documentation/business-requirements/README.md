@@ -8,18 +8,18 @@ This folder contains business-oriented requirement specifications for every majo
 
 | Actor | File | Primary Guard |
 |---|---|---|
-| Platform Admin | [platform-admin.md](platform-admin.md) | `auth:admin` |
-| Tenant Owner | [tenant-owner.md](tenant-owner.md) | `auth:tenant-admin` |
-| Tenant Admin | [tenant-admin.md](tenant-admin.md) | `auth:tenant-admin` |
-| Vendor Admin | [vendor-admin.md](vendor-admin.md) | `auth:vendor` |
-| User (Customer) | [customer.md](customer.md) | `auth:api` |
+| Platform Admin | [platform-admin.md](platform-admin.md) | `auth:admin-api` |
+| Tenant Owner | [tenant-owner.md](tenant-owner.md) | `auth:tenant-api` |
+| Tenant Admin | [tenant-admin.md](tenant-admin.md) | `auth:tenant-api` |
+| Vendor Admin | [vendor-admin.md](vendor-admin.md) | `auth:vendor-api` |
+| User (Customer) | [customer.md](customer.md) | `auth:user-api` |
 | Guest User | [guest-user.md](guest-user.md) | none |
-| Support Agent | [support-agent.md](support-agent.md) | `auth:admin` or `auth:tenant-admin` |
-| Finance Admin | [finance-admin.md](finance-admin.md) | `auth:admin` or `auth:tenant-admin` |
-| Operations Admin | [operations-admin.md](operations-admin.md) | `auth:admin` or `auth:tenant-admin` |
-| Warehouse Manager | [warehouse-manager.md](warehouse-manager.md) | `auth:tenant-admin` |
-| Marketing Manager | [marketing-manager.md](marketing-manager.md) | `auth:tenant-admin` |
-| Content Manager | [content-manager.md](content-manager.md) | `auth:tenant-admin` |
+| Support Agent | [support-agent.md](support-agent.md) | `auth:admin-api` or `auth:tenant-api` |
+| Finance Admin | [finance-admin.md](finance-admin.md) | `auth:admin-api` or `auth:tenant-api` |
+| Operations Admin | [operations-admin.md](operations-admin.md) | `auth:admin-api` or `auth:tenant-api` |
+| Warehouse Manager | [warehouse-manager.md](warehouse-manager.md) | `auth:tenant-api` |
+| Marketing Manager | [marketing-manager.md](marketing-manager.md) | `auth:tenant-api` |
+| Content Manager | [content-manager.md](content-manager.md) | `auth:tenant-api` |
 
 ## Shared Business Principles
 

@@ -9,11 +9,17 @@ route inventory. This document describes the planned full API surface.
 
 | Surface | Route File | Auth | Base Prefix |
 |---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin` | `/api/admin/` |
-| Tenant Admin API | `tenant-api.php` | `auth:tenant-admin` | `/api/tenant/` |
-| **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor`** | **`/api/vendor/`** |
-| User API | `api.php` | `auth:api` (Sanctum) | `/api/` |
-| Public API | `public-api.php` | none | `/api/public/` |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` | `/api/admin/` |
+| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` | `/api/tenant/` |
+| **Vendor Admin API** | **`vendor-api.php`** | **`auth:vendor-api`** | **`/api/vendor/`** |
+| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/` |
+
+All four guards are JWT guards defined in `config/auth.php`
+(`admin-api`, `tenant-api`, `vendor-api`, `user-api`). There is **no separate
+public surface**: unauthenticated storefront routes (catalog browse, FAQs,
+contact-message submission) live in `user-api.php` without the `auth:user-api`
+middleware. Earlier planning referenced a `public-api.php` file; it has been
+folded into the user surface.
 
 ## Response Envelope
 
@@ -271,7 +277,7 @@ GET                  /exports
 
 ## Vendor Admin API `/api/vendor/`
 
-> All routes use `auth:vendor` guard + `ResolveVendorTenantMiddleware`.
+> All routes use `auth:vendor-api` guard + `ResolveVendorTenantMiddleware`.
 > `X-Tenant-ID` header is required on every request after login.
 
 ### Auth & Workspace
@@ -447,7 +453,10 @@ POST                 /support-tickets/{ticket}/messages
 
 ---
 
-## Public API `/api/public/`
+## Storefront Endpoints `/api/user/v1/` (unauthenticated — no `auth:user-api` middleware)
+
+These catalog/storefront endpoints live in `user-api.php` but are reachable
+without authentication:
 
 ```
 GET    /categories                   category tree

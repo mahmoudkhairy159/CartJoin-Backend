@@ -19,7 +19,7 @@ Relationship to vendors: can approve, suspend, reactivate, investigate, or globa
 
 Relationship to Users: can review User accounts and activity for compliance, abuse, fraud, and support escalation, but does not act as a User.
 
-Authentication guard: `auth:admin`.
+Authentication guard: `auth:admin-api`.
 
 ## 2. Access Scope
 

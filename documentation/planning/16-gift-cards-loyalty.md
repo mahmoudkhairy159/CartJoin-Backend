@@ -77,7 +77,7 @@ User adds "Gift Card - EGP 500" product to cart
 
 Multiple gift cards (and/or store credit) can be stacked:
 ```
-POST /api/cart/gift-cards   { code }
+POST /api/user/cart/gift-cards   { code }
   → Validate: code exists, is_active, current_balance > 0, not expired
   → Record on cart: applied_gift_cards[] (json)
   → Recalculate cart: gift_card discount applied after coupon, before tax
@@ -103,10 +103,10 @@ POST /api/tenant/gift-cards/store-credit
 
 ```
 // user surface
-GET   /api/gift-cards/balance?code=GC-xxx
-POST  /api/cart/gift-cards       { code }
-DELETE /api/cart/gift-cards/{code}
-GET   /api/store-credit           (User's own store credit balance)
+GET   /api/user/gift-cards/balance?code=GC-xxx
+POST  /api/user/cart/gift-cards       { code }
+DELETE /api/user/cart/gift-cards/{code}
+GET   /api/user/store-credit           (User's own store credit balance)
 
 // Tenant admin surface
 GET|POST         /api/tenant/gift-cards
@@ -186,7 +186,7 @@ Special earning: referral, birthday, review submission (configurable).
 ### Points Redemption at Checkout
 
 ```
-POST /api/cart/loyalty-points   { points_to_redeem }
+POST /api/user/cart/loyalty-points   { points_to_redeem }
   → Validate: account.points_balance >= points_to_redeem
   → Validate: points_to_redeem >= min_redemption_points
   → Validate: discount ≤ order.subtotal × max_redemption_percentage
@@ -225,10 +225,10 @@ WHERE expires_at <= NOW() AND type = 'earn'
 
 ```
 // user surface
-GET   /api/loyalty/account          { balance, tier, lifetime_points }
-GET   /api/loyalty/transactions     paginated history
-POST  /api/cart/loyalty-points      { points_to_redeem }
-DELETE /api/cart/loyalty-points
+GET   /api/user/loyalty/account          { balance, tier, lifetime_points }
+GET   /api/user/loyalty/transactions     paginated history
+POST  /api/user/cart/loyalty-points      { points_to_redeem }
+DELETE /api/user/cart/loyalty-points
 
 // Tenant admin surface
 GET|PUT  /api/tenant/loyalty/program

@@ -3,7 +3,7 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Coupon`
-**Guards**: `auth:admin`, `auth:tenant-admin`
+**Guards**: `auth:admin-api`, `auth:tenant-api`
 **Route files**: `admin-api.php`, `tenant-api.php`
 **Priority**: P1 — needed before Cart and Checkout can apply discounts
 

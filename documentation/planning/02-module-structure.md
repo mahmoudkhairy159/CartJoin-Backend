@@ -84,13 +84,17 @@ Modules/{ModuleName}/
       {Model}Filter.php
     Http/
       Controllers/
-        {Feature}Controller.php
+        Admin/{Feature}Controller.php    ← platform-admin surface
+        Tenant/{Feature}Controller.php   ← tenant-admin surface
+        Vendor/{Feature}Controller.php   ← vendor-admin surface
+        User/{Feature}Controller.php     ← user surface (replaces the former Api/ folder)
       Requests/
-        Store{Model}Request.php
-        Update{Model}Request.php
-      resources/          ← JsonResource files
-        {Model}Resource.php
-        {Model}Collection.php
+        Admin/{Resource}/Store{Model}Request.php
+        Tenant/{Resource}/Update{Model}Request.php
+        Vendor/{Resource}/...
+        User/{Resource}/...
+      resources/          ← JsonResource files (lowercase folder)
+        Admin/{Resource}/, Tenant/{Resource}/, Vendor/{Resource}/, User/{Resource}/
     Imports/
       {Model}Import.php
     Jobs/
@@ -119,13 +123,20 @@ Modules/{ModuleName}/
     Seeders/
   lang/
   routes/
-    admin-api.php
-    tenant-api.php
-    api.php            ← user / User routes
-    public-api.php     ← unauthenticated routes (catalog, FAQs, contact)
+    admin-api.php      /api/admin/  (auth:admin-api)
+    tenant-api.php     /api/tenant/ (auth:tenant-api)
+    vendor-api.php     /api/vendor/ (auth:vendor-api)
+    user-api.php       /api/user/   (auth:user-api); unauthenticated
+                                     storefront routes also live here, minus the auth mw
     web.php
   module.json
 ```
+
+Controllers are organized by surface subfolder — `Http/Controllers/{Admin,Tenant,Vendor,User}/`.
+The user-facing folder is `User/` (renamed from the earlier `Api/` convention), so a user
+controller lives at `App/Http/Controllers/User/XController.php`. There is **no separate
+`public-api.php`** surface; earlier planning that referenced one has been folded into
+`user-api.php`.
 
 ---
 
@@ -200,10 +211,10 @@ Modules/{ModuleName}/
 - **Vendor is a global independent organization** — `vendors` table has no `tenant_id`
 - Vendor↔Tenant relationship is **many-to-many** via `tenant_vendors` pivot
 - `tenant_vendors` stores per-relationship: status, commission_percentage, approval actor
-- **Vendor admins use their own dedicated guard** (`auth:vendor`) with `vendor_admins` table
+- **Vendor admins use their own dedicated guard** (`auth:vendor-api`) with `vendor_admins` table
 - A vendor admin can be approved on and work across multiple tenants simultaneously
 - At login, vendor admin specifies `tenant_id` to establish workspace context
-- Every `auth:vendor` request validates `tenant_vendors.status = approved`
+- Every `auth:vendor-api` request validates `tenant_vendors.status = approved`
 - Vendor payout accounts are per `(vendor_id, tenant_id)` — different config per tenant
 - Vendor-managed products carry both `vendor_id` AND `tenant_id`
 - Optional: tenant admin can require approval before vendor products go live (`vendor_product_auto_publish`)

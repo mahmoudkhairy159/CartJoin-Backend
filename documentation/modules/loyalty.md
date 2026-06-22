@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Loyalty`
-**Guards**: `auth:admin`, `auth:tenant-admin`, `auth:api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
 **Priority**: P2 — build after Order and Payment are stable
 
 ## Responsibility
@@ -148,7 +148,7 @@ Indexes: `INDEX(tenant_id, loyalty_account_id)`, `INDEX(tenant_id, expires_at)`
 ## Checkout Integration
 
 ```
-POST /api/cart/loyalty-points   { points_to_redeem }
+POST /api/user/cart/loyalty-points   { points_to_redeem }
   → Validate minimum, percentage cap, balance
   → Calculate discount = points × currency_per_point_redemption
   → Apply to cart totals
@@ -178,10 +178,10 @@ loyalty.export
 
 ```
 // user surface
-GET   /api/loyalty/account
-GET   /api/loyalty/transactions
-POST  /api/cart/loyalty-points   { points_to_redeem }
-DELETE /api/cart/loyalty-points
+GET   /api/user/loyalty/account
+GET   /api/user/loyalty/transactions
+POST  /api/user/cart/loyalty-points   { points_to_redeem }
+DELETE /api/user/cart/loyalty-points
 
 // Tenant admin surface
 GET|PUT      /api/tenant/loyalty/program
