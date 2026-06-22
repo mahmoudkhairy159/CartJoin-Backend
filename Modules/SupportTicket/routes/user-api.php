@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\SupportTicket\App\Http\Controllers\Api\SupportTicketController;
+use Modules\SupportTicket\App\Http\Controllers\User\SupportTicketController;
 
 /*
     |--------------------------------------------------------------------------

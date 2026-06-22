@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use Exception;
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Modules\User\App\Http\Requests\Api\Auth\ChangePasswordRequest;
+use Modules\User\App\Http\Requests\User\Auth\ChangePasswordRequest;
 use Modules\User\App\Repositories\UserRepository;
 
 class ChangePasswordController extends Controller

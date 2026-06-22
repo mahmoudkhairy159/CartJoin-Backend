@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Core\App\Http\Controllers\Api;
+namespace Modules\Core\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -8,7 +8,7 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\SupportTicketServiceInterface;
 use Modules\Core\App\Enums\SupportTicketStatus;
-use Modules\Core\App\Http\Requests\Api\SupportTicket\StoreSupportTicketRequest;
+use Modules\Core\App\Http\Requests\User\SupportTicket\StoreSupportTicketRequest;
 use Modules\Core\App\resources\Api\SupportTicket\SupportTicketCollection;
 use Modules\Core\App\resources\Api\SupportTicket\SupportTicketResource;
 use Modules\User\App\Models\User;

@@ -1,9 +1,9 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Area\App\Http\Controllers\Api\CityController;
-use Modules\Area\App\Http\Controllers\Api\CountryController;
-use Modules\Area\App\Http\Controllers\Api\StateController;
+use Modules\Area\App\Http\Controllers\User\CityController;
+use Modules\Area\App\Http\Controllers\User\CountryController;
+use Modules\Area\App\Http\Controllers\User\StateController;
 
 /*
     |--------------------------------------------------------------------------

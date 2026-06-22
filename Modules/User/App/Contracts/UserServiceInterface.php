@@ -2,29 +2,34 @@
 
 namespace Modules\User\App\Contracts;
 
-use Modules\User\App\Http\Requests\Api\Auth\ResetPasswordRequest;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Http\UploadedFile;
+use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Models\User;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 interface UserServiceInterface
 {
     /**
      * Get all users with filtering and pagination
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
     /**
      * Get all tenant users with filtering and pagination
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
     /**
      * Get all active users with filtering and pagination.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllActiveUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'asc', $perPage = 15, array $withCount = []);
 
@@ -103,7 +108,7 @@ interface UserServiceInterface
      * Get users by bucket ID
      *
      * @param  int  $bucketId
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @return Collection
      */
     public function getUsersByBucketId($bucketId);
 
@@ -147,7 +152,7 @@ interface UserServiceInterface
     /**
      * Filter users
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function filter(array $filters);
 
@@ -204,19 +209,19 @@ interface UserServiceInterface
     /**
      * Export users directly and return file download
      *
-     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse|array
+     * @return BinaryFileResponse|array
      */
     public function exportUsers(array $filters = [], int $chunkSize = 1000);
 
     /**
      * Dispatch import users job
      */
-    public function importUsers(\Illuminate\Http\UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
+    public function importUsers(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
 
     /**
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImportUsers(\Illuminate\Http\UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
+    public function validateImportUsers(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
 
     /**
      * Restore user account

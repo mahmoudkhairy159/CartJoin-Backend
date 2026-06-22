@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Notification\App\Http\Controllers\Api;
+namespace Modules\Notification\App\Http\Controllers\User;
 
 use Modules\Notification\App\Http\Controllers\BaseUserNotificationController;
 

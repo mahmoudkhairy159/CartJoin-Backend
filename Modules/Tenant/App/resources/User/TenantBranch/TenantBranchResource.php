@@ -3,7 +3,6 @@
 namespace Modules\Tenant\App\resources\Api\TenantBranch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Tenant\App\resources\Api\Tenant\TenantResource;
 
 class TenantBranchResource extends JsonResource
 {
@@ -13,17 +12,17 @@ class TenantBranchResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'               => $this->id,
-            'tenant_id'        => $this->tenant_id,
-            'name'             => $this->name,
-            'slug'             => $this->slug,
-            'address'          => $this->address,
-            'latitude'         => $this->latitude,
-            'longitude'        => $this->longitude,
-            'phone'            => $this->phone,
-            'email'            => $this->email,
-            'created_at'       => $this->created_at,
-            'updated_at'       => $this->updated_at,
+            'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'address' => $this->address,
+            'latitude' => $this->latitude,
+            'longitude' => $this->longitude,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
         ];
     }
 }

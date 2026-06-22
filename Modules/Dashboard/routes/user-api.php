@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Dashboard\App\Http\Controllers\Api\DashboardController;
+use Modules\Dashboard\App\Http\Controllers\User\DashboardController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Commission\App\Http\Controllers\Api\CommissionController;
+use Modules\Commission\App\Http\Controllers\User\CommissionController;
 
 /*
     |--------------------------------------------------------------------------

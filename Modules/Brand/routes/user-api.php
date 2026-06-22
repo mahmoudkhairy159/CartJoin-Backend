@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Brand\App\Http\Controllers\Api\BrandController;
+use Modules\Brand\App\Http\Controllers\User\BrandController;
 
 /*
     |--------------------------------------------------------------------------

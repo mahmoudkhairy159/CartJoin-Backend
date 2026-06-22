@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\CommerceReport\App\Http\Controllers\Api\CommerceReportController;
+use Modules\CommerceReport\App\Http\Controllers\User\CommerceReportController;
 
 /*
     |--------------------------------------------------------------------------

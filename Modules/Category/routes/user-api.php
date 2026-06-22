@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Category\App\Http\Controllers\Api\CategoryController;
+use Modules\Category\App\Http\Controllers\User\CategoryController;
 
 /*
     |--------------------------------------------------------------------------

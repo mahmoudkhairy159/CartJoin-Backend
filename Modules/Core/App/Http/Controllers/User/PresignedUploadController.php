@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Modules\Core\App\Http\Controllers\Api;
+namespace Modules\Core\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
-use Modules\Core\App\Http\Requests\Api\PresignedUpload\GeneratePresignedUploadRequest;
+use Modules\Core\App\Http\Requests\User\PresignedUpload\GeneratePresignedUploadRequest;
 use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
 
 class PresignedUploadController extends Controller

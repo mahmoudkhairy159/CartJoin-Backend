@@ -21,7 +21,7 @@ class CityResource extends JsonResource
             'state_name' => $this->whenLoaded('state', function () {
                 return $this->state->name;
             }),
-            "name" => $this->name,
+            'name' => $this->name,
 
         ];
     }

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Branch\App\Http\Controllers\Api\BranchController;
+use Modules\Branch\App\Http\Controllers\User\BranchController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Coupon\App\Http\Controllers\Api\CouponController;
+use Modules\Coupon\App\Http\Controllers\User\CouponController;
 
 /*
     |--------------------------------------------------------------------------

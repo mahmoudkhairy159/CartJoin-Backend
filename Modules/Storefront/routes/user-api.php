@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Storefront\App\Http\Controllers\Api\StorefrontController;
+use Modules\Storefront\App\Http\Controllers\User\StorefrontController;
 
 /*
     |--------------------------------------------------------------------------

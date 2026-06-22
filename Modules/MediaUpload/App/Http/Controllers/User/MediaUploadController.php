@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\MediaUpload\App\Http\Controllers\Api;
+namespace Modules\MediaUpload\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

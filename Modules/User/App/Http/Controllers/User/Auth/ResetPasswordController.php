@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\Api\Auth\ResetPasswordRequest;
+use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Traits\OtpTrait;
 
 class ResetPasswordController extends Controller

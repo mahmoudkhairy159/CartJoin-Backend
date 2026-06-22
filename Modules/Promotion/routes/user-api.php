@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Promotion\App\Http\Controllers\Api\PromotionController;
+use Modules\Promotion\App\Http\Controllers\User\PromotionController;
 
 /*
     |--------------------------------------------------------------------------

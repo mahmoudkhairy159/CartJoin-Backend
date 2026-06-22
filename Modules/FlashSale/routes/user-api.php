@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\FlashSale\App\Http\Controllers\Api\FlashSaleController;
+use Modules\FlashSale\App\Http\Controllers\User\FlashSaleController;
 
 /*
     |--------------------------------------------------------------------------

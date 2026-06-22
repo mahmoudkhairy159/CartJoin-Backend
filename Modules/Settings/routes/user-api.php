@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Settings\App\Http\Controllers\Api\SettingsController;
+use Modules\Settings\App\Http\Controllers\User\SettingsController;
 
 /*
     |--------------------------------------------------------------------------

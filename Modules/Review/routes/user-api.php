@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Review\App\Http\Controllers\Api\ReviewController;
+use Modules\Review\App\Http\Controllers\User\ReviewController;
 
 /*
     |--------------------------------------------------------------------------

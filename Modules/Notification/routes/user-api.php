@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Notification\App\Http\Controllers\Api\NotificationController;
+use Modules\Notification\App\Http\Controllers\User\NotificationController;
 
 Route::prefix('v1')->name('user-api.')->group(function () {
     Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {

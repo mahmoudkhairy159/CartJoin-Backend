@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Banner\App\Http\Controllers\Api\BannerController;
+use Modules\Banner\App\Http\Controllers\User\BannerController;
 
 /*
     |--------------------------------------------------------------------------

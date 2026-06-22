@@ -1,12 +1,12 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Core\App\Http\Controllers\Api\ColorController;
-use Modules\Core\App\Http\Controllers\Api\ContactMessageController;
-use Modules\Core\App\Http\Controllers\Api\CoreConfigController;
-use Modules\Core\App\Http\Controllers\Api\PresignedUploadController;
-use Modules\Core\App\Http\Controllers\Api\SupportTicketController;
-use Modules\Core\App\Http\Controllers\Api\TagController;
+use Modules\Core\App\Http\Controllers\User\ColorController;
+use Modules\Core\App\Http\Controllers\User\ContactMessageController;
+use Modules\Core\App\Http\Controllers\User\CoreConfigController;
+use Modules\Core\App\Http\Controllers\User\PresignedUploadController;
+use Modules\Core\App\Http\Controllers\User\SupportTicketController;
+use Modules\Core\App\Http\Controllers\User\TagController;
 
 /*
     |--------------------------------------------------------------------------

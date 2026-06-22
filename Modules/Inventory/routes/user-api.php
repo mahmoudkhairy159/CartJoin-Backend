@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Inventory\App\Http\Controllers\Api\InventoryController;
+use Modules\Inventory\App\Http\Controllers\User\InventoryController;
 
 /*
     |--------------------------------------------------------------------------

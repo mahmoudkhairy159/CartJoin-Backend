@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\ContactMessage\App\Http\Controllers\Api\ContactMessageController;
+use Modules\ContactMessage\App\Http\Controllers\User\ContactMessageController;
 
 /*
     |--------------------------------------------------------------------------

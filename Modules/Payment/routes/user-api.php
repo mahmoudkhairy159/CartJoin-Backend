@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Payment\App\Http\Controllers\Api\PaymentController;
+use Modules\Payment\App\Http\Controllers\User\PaymentController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\MediaUpload\App\Http\Controllers\Api\MediaUploadController;
+use Modules\MediaUpload\App\Http\Controllers\User\MediaUploadController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Tenant\App\Http\Controllers\Api;
+namespace Modules\Tenant\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;

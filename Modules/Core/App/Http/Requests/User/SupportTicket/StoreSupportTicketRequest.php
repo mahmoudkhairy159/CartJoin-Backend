@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Core\App\Http\Requests\Api\SupportTicket;
+namespace Modules\Core\App\Http\Requests\User\SupportTicket;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;

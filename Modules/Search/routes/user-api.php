@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Search\App\Http\Controllers\Api\SearchController;
+use Modules\Search\App\Http\Controllers\User\SearchController;
 
 /*
     |--------------------------------------------------------------------------

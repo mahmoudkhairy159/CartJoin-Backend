@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Address\App\Http\Controllers\Api\AddressController;
+use Modules\Address\App\Http\Controllers\User\AddressController;
 
 /*
     |--------------------------------------------------------------------------

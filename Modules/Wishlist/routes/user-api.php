@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Wishlist\App\Http\Controllers\Api\WishlistController;
+use Modules\Wishlist\App\Http\Controllers\User\WishlistController;
 
 /*
     |--------------------------------------------------------------------------

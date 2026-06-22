@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Currency\App\Http\Controllers\Api\CurrencyController;
+use Modules\Currency\App\Http\Controllers\User\CurrencyController;
 
 /*
     |--------------------------------------------------------------------------

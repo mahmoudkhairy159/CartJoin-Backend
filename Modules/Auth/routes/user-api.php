@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Auth\App\Http\Controllers\Api\AuthController;
+use Modules\Auth\App\Http\Controllers\User\AuthController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Shipping\App\Http\Controllers\Api\ShippingController;
+use Modules\Shipping\App\Http\Controllers\User\ShippingController;
 
 /*
     |--------------------------------------------------------------------------

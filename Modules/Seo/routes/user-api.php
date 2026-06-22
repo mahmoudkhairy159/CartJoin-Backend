@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Seo\App\Http\Controllers\Api\SeoController;
+use Modules\Seo\App\Http\Controllers\User\SeoController;
 
 /*
     |--------------------------------------------------------------------------

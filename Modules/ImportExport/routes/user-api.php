@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\ImportExport\App\Http\Controllers\Api\ImportExportController;
+use Modules\ImportExport\App\Http\Controllers\User\ImportExportController;
 
 /*
     |--------------------------------------------------------------------------

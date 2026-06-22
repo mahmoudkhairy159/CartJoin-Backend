@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Pricing\App\Http\Controllers\Api\PricingController;
+use Modules\Pricing\App\Http\Controllers\User\PricingController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\AuditLog\App\Http\Controllers\Api\AuditLogController;
+use Modules\AuditLog\App\Http\Controllers\User\AuditLogController;
 
 /*
     |--------------------------------------------------------------------------

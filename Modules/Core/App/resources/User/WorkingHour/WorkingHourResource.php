@@ -14,17 +14,17 @@ class WorkingHourResource extends JsonResource
         return [
             'id' => $this->id,
             'day' => $this->day,
-            'day_name' =>$this->day->label(),
+            'day_name' => $this->day->label(),
             'is_open' => $this->is_open,
-            'slots' => $this->when($this->is_open, function() {
+            'slots' => $this->when($this->is_open, function () {
                 return $this->slots->map(function ($slot) {
                     return [
                         'id' => $slot->id,
                         'from' => $slot->start_time,
-                        'to' => $slot->end_time
+                        'to' => $slot->end_time,
                     ];
                 });
-            }, [])
+            }, []),
         ];
     }
 }

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Webhook\App\Http\Controllers\Api\WebhookController;
+use Modules\Webhook\App\Http\Controllers\User\WebhookController;
 
 /*
     |--------------------------------------------------------------------------

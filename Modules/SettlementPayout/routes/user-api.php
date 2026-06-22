@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\SettlementPayout\App\Http\Controllers\Api\SettlementPayoutController;
+use Modules\SettlementPayout\App\Http\Controllers\User\SettlementPayoutController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Webhook\App\Http\Controllers\Api;
+namespace Modules\Webhook\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

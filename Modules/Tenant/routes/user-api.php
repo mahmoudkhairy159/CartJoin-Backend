@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Tenant\App\Http\Controllers\Api\TenantBranchController;
+use Modules\Tenant\App\Http\Controllers\User\TenantBranchController;
 
 Route::prefix('v1')->name('user-api.')->group(function () {
     // Tenant Branches routes

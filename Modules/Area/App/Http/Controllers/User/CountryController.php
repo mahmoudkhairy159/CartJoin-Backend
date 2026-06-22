@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Area\App\Http\Controllers\Api;
+namespace Modules\Area\App\Http\Controllers\User;
 
 use Exception;
 use App\Traits\ApiResponseTrait;

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\MarketplaceOperations\App\Http\Controllers\Api\MarketplaceOperationsController;
+use Modules\MarketplaceOperations\App\Http\Controllers\User\MarketplaceOperationsController;
 
 /*
     |--------------------------------------------------------------------------

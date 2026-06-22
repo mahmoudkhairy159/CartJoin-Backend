@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Wishlist\App\Http\Controllers\Api;
+namespace Modules\Wishlist\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

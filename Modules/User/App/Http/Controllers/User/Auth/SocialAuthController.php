@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\Api\Auth\UserSocialLoginRequest;
+use Modules\User\App\Http\Requests\User\Auth\UserSocialLoginRequest;
 use Modules\User\App\Models\User;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;

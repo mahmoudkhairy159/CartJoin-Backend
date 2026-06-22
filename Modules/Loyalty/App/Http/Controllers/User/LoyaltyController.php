@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Loyalty\App\Http\Controllers\Api;
+namespace Modules\Loyalty\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

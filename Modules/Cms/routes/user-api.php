@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Cms\App\Http\Controllers\Api\CmsController;
+use Modules\Cms\App\Http\Controllers\User\CmsController;
 
 /*
     |--------------------------------------------------------------------------

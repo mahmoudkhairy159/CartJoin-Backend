@@ -18,9 +18,9 @@ class SupportTicketResource extends JsonResource
             'status' => $this->status?->value,
             'status_label' => $this->status?->label(),
             'response' => $this->response,
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
-            'updated_at'    => $this->updated_at?->toISO8601String(),
+            'updated_at' => $this->updated_at?->toISO8601String(),
             'reviewed_at' => $this->reviewed_at,
             'reviewed_by' => $this->whenLoaded('reviewedBy', function () {
                 return [

@@ -1,12 +1,12 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use Exception;
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\User\App\Http\Requests\Api\Auth\LoginRequest;
+use Modules\User\App\Http\Requests\User\Auth\LoginRequest;
 use Modules\User\App\Traits\OtpTrait;
 use Modules\User\App\Contracts\UserServiceInterface;
 

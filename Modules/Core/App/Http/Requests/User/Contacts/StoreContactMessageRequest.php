@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Core\App\Http\Requests\Api\Contacts;
+namespace Modules\Core\App\Http\Requests\User\Contacts;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Order\App\Http\Controllers\Api\OrderController;
+use Modules\Order\App\Http\Controllers\User\OrderController;
 
 /*
     |--------------------------------------------------------------------------

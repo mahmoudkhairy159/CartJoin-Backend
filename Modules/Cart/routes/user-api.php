@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Cart\App\Http\Controllers\Api\CartController;
+use Modules\Cart\App\Http\Controllers\User\CartController;
 
 /*
     |--------------------------------------------------------------------------

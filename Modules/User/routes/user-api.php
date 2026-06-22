@@ -1,16 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\User\App\Http\Controllers\Api\Auth\ChangePasswordController;
-use Modules\User\App\Http\Controllers\Api\Auth\ForgotPasswordController;
-use Modules\User\App\Http\Controllers\Api\Auth\LoginController;
-use Modules\User\App\Http\Controllers\Api\Auth\LogoutController;
-use Modules\User\App\Http\Controllers\Api\Auth\PhoneChangeController;
-use Modules\User\App\Http\Controllers\Api\Auth\ResetPasswordController;
-use Modules\User\App\Http\Controllers\Api\Auth\SocialAuthController;
-use Modules\User\App\Http\Controllers\Api\Auth\VerificationController;
-use Modules\User\App\Http\Controllers\Api\UserController;
-use Modules\User\App\Http\Controllers\Api\UserNotificationSettingController;
+use Modules\User\App\Http\Controllers\User\Auth\ChangePasswordController;
+use Modules\User\App\Http\Controllers\User\Auth\ForgotPasswordController;
+use Modules\User\App\Http\Controllers\User\Auth\LoginController;
+use Modules\User\App\Http\Controllers\User\Auth\LogoutController;
+use Modules\User\App\Http\Controllers\User\Auth\PhoneChangeController;
+use Modules\User\App\Http\Controllers\User\Auth\ResetPasswordController;
+use Modules\User\App\Http\Controllers\User\Auth\SocialAuthController;
+use Modules\User\App\Http\Controllers\User\Auth\VerificationController;
+use Modules\User\App\Http\Controllers\User\UserController;
+use Modules\User\App\Http\Controllers\User\UserNotificationSettingController;
 
 /*
     |--------------------------------------------------------------------------

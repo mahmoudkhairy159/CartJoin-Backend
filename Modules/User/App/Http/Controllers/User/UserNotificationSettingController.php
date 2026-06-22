@@ -1,12 +1,12 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api;
+namespace Modules\User\App\Http\Controllers\User;
 
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Exception;
 use Illuminate\Support\Facades\Auth;
-use Modules\User\App\Http\Requests\Api\User\UpdateUserNotificationSettingsRequest;
+use Modules\User\App\Http\Requests\User\User\UpdateUserNotificationSettingsRequest;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\resources\Api\User\UserNotificationSettingResource;
 

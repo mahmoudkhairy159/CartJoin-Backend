@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\PriceList\App\Http\Controllers\Api\PriceListController;
+use Modules\PriceList\App\Http\Controllers\User\PriceListController;
 
 /*
     |--------------------------------------------------------------------------

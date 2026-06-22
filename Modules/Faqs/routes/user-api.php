@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Faqs\App\Http\Controllers\Api\FaqsController;
+use Modules\Faqs\App\Http\Controllers\User\FaqsController;
 
 /*
     |--------------------------------------------------------------------------

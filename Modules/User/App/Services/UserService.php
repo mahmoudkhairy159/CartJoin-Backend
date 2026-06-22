@@ -6,6 +6,9 @@ use App\Support\ImportPreviewResponse;
 use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
 use Exception;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -16,13 +19,16 @@ use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\User\App\Contracts\OtpServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Enums\OtpPurpose;
-use Modules\User\App\Http\Requests\Api\Auth\ResetPasswordRequest;
+use Modules\User\App\Exports\UsersExport;
+use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Imports\UsersImportPreview;
+use Modules\User\App\Jobs\ImportUsersJob;
 use Modules\User\App\Models\User;
 use Modules\User\App\Notifications\SendUserOtpNotification;
 use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\resources\Api\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserService implements UserServiceInterface
 {
@@ -38,7 +44,7 @@ class UserService implements UserServiceInterface
     /**
      * Get all users with filtering and pagination.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
     {
@@ -48,7 +54,7 @@ class UserService implements UserServiceInterface
     /**
      * Get all tenant users with filtering and pagination.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
     {
@@ -58,7 +64,7 @@ class UserService implements UserServiceInterface
     /**
      * Get all active users with filtering and pagination.
      *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
+     * @return LengthAwarePaginator
      */
     public function getAllActiveUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = 'created_at', string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
     {
@@ -164,7 +170,7 @@ class UserService implements UserServiceInterface
      * Get users by bucket ID
      *
      * @param  int  $bucketId
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @return Collection
      */
     public function getUsersByBucketId($bucketId)
     {
@@ -236,7 +242,7 @@ class UserService implements UserServiceInterface
     /**
      * Filter users
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function filter(array $filters)
     {
@@ -502,7 +508,7 @@ class UserService implements UserServiceInterface
                     'status' => 400,
                 ];
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
@@ -557,7 +563,7 @@ class UserService implements UserServiceInterface
                 'message' => __('user::app.auth.otp.valid_otp'),
                 'status' => 200,
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
@@ -703,7 +709,7 @@ class UserService implements UserServiceInterface
                 'message' => __('user::app.auth.login.logged_in_successfully'),
                 'status' => 200,
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
@@ -730,7 +736,7 @@ class UserService implements UserServiceInterface
                 'nickname' => $socialUser->getNickname(),
                 'avatar' => $socialUser->getAvatar(),
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return null;
         }
     }
@@ -748,7 +754,7 @@ class UserService implements UserServiceInterface
     /**
      * Export users directly and return file download
      *
-     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse|array
+     * @return BinaryFileResponse|array
      */
     public function exportUsers(array $filters = [], int $chunkSize = 1000)
     {
@@ -765,16 +771,16 @@ class UserService implements UserServiceInterface
             }
 
             // Create the export with chunking
-            $export = new \Modules\User\App\Exports\UsersExport($filters, $chunkSize);
+            $export = new UsersExport($filters, $chunkSize);
 
             // Generate filename
             $fileName = 'users_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
             // Return direct download
-            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('user::app.export.failed_to_start'),
@@ -786,7 +792,7 @@ class UserService implements UserServiceInterface
     /**
      * Dispatch import users job
      */
-    public function importUsers(\Illuminate\Http\UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
+    public function importUsers(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
         try {
             // Validate file type
@@ -822,10 +828,10 @@ class UserService implements UserServiceInterface
             }
 
             // Generate a unique job ID
-            $jobId = \Illuminate\Support\Str::uuid()->toString();
+            $jobId = Str::uuid()->toString();
 
             // Dispatch the import job
-            $job = \Modules\User\App\Jobs\ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            $job = ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
 
             return [
                 'success' => true,
@@ -836,7 +842,7 @@ class UserService implements UserServiceInterface
                     'file_size' => $this->formatBytes($file->getSize()),
                 ],
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('user::app.import.failed_to_start'),
@@ -890,7 +896,7 @@ class UserService implements UserServiceInterface
             } finally {
                 Storage::disk('local')->delete($filePath);
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('user::app.import.failed_to_start'),
@@ -942,12 +948,6 @@ class UserService implements UserServiceInterface
 
         return $username;
     }
-
-
-
-
-
-
 
     /**
      * Restore user account

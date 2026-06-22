@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Core\App\Http\Requests\Api\PresignedUpload;
+namespace Modules\Core\App\Http\Requests\User\PresignedUpload;
 
 use Modules\Core\App\Http\Requests\PresignedUpload\BaseGeneratePresignedUploadRequest;
 

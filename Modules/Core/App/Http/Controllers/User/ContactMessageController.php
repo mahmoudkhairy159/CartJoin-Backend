@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\Core\App\Http\Controllers\Api;
+namespace Modules\Core\App\Http\Controllers\User;
 
 use Exception;
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Events\ContactMessageCreated;
-use Modules\Core\App\Http\Requests\Api\Contacts\StoreContactMessageRequest;
+use Modules\Core\App\Http\Requests\User\Contacts\StoreContactMessageRequest;
 use Modules\Core\App\Repositories\ContactMessageRepository;
 
 class ContactMessageController extends Controller

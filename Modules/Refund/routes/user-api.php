@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Refund\App\Http\Controllers\Api\RefundController;
+use Modules\Refund\App\Http\Controllers\User\RefundController;
 
 /*
     |--------------------------------------------------------------------------

@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use Exception;
 

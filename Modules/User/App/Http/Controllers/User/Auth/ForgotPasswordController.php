@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Support\PhoneNormalizer;
@@ -8,7 +8,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Enums\OtpPurpose;
-use Modules\User\App\Http\Requests\Api\Auth\ForgotPasswordRequest;
+use Modules\User\App\Http\Requests\User\Auth\ForgotPasswordRequest;
 use Modules\User\App\Repositories\UserRepository;
 use Modules\User\App\Traits\OtpTrait;
 

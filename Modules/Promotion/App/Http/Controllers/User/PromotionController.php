@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Promotion\App\Http\Controllers\Api;
+namespace Modules\Promotion\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

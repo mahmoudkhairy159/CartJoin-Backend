@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\GiftCard\App\Http\Controllers\Api\GiftCardController;
+use Modules\GiftCard\App\Http\Controllers\User\GiftCardController;
 
 /*
     |--------------------------------------------------------------------------

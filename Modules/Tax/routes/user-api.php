@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Tax\App\Http\Controllers\Api\TaxController;
+use Modules\Tax\App\Http\Controllers\User\TaxController;
 
 /*
     |--------------------------------------------------------------------------

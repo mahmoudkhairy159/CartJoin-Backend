@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Loyalty\App\Http\Controllers\Api\LoyaltyController;
+use Modules\Loyalty\App\Http\Controllers\User\LoyaltyController;
 
 /*
     |--------------------------------------------------------------------------

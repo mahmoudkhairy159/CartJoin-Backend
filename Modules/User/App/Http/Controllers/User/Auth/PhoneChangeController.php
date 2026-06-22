@@ -1,13 +1,13 @@
 <?php
 
-namespace Modules\User\App\Http\Controllers\Api\Auth;
+namespace Modules\User\App\Http\Controllers\User\Auth;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\Api\Auth\ConfirmPhoneChangeRequest;
-use Modules\User\App\Http\Requests\Api\Auth\RequestPhoneChangeOtpRequest;
+use Modules\User\App\Http\Requests\User\Auth\ConfirmPhoneChangeRequest;
+use Modules\User\App\Http\Requests\User\Auth\RequestPhoneChangeOtpRequest;
 
 class PhoneChangeController extends Controller
 {

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\RecommendationEngine\App\Http\Controllers\Api\RecommendationEngineController;
+use Modules\RecommendationEngine\App\Http\Controllers\User\RecommendationEngineController;
 
 /*
     |--------------------------------------------------------------------------

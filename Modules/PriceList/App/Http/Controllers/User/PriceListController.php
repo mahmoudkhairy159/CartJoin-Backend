@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\PriceList\App\Http\Controllers\Api;
+namespace Modules\PriceList\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;

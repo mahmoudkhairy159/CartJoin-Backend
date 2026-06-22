@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Wallet\App\Http\Controllers\Api\WalletController;
+use Modules\Wallet\App\Http\Controllers\User\WalletController;
 
 /*
     |--------------------------------------------------------------------------
