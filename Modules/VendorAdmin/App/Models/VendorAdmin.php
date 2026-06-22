@@ -1,0 +1,126 @@
+<?php
+
+namespace Modules\VendorAdmin\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\Hash;
+use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
+
+class VendorAdmin extends Authenticatable implements JWTSubject
+{
+    use Filterable;
+    use HasFactory;
+    use Notifiable;
+
+    protected $table = 'vendor_admins';
+
+    /**
+     * The attributes that are mass assignable.
+     *
+     * @var array
+     */
+    protected $fillable = [
+        'vendor_id',
+        'role_id',
+        'name',
+        'email',
+        'password',
+        'status',
+        'is_owner',
+    ];
+
+    /**
+     * The attributes that should be hidden for arrays.
+     *
+     * @var array
+     */
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected $casts = [
+        'is_owner' => 'boolean',
+    ];
+
+    public function setPasswordAttribute($value)
+    {
+        $this->attributes['password'] = Hash::make($value);
+    }
+
+    /**
+     * Get the identifier that will be stored in the subject claim of the JWT.
+     *
+     * @return mixed
+     */
+    public function getJWTIdentifier()
+    {
+        return $this->getKey();
+    }
+
+    /**
+     * Return a key value array, containing any custom claims to be added to the JWT.
+     *
+     * @return array
+     */
+    public function getJWTCustomClaims()
+    {
+        return [];
+    }
+
+    /**
+     * Get the vendor (global organization) this admin belongs to.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Vendor\App\Models\Vendor::class, 'vendor_id');
+    }
+
+    /**
+     * Get the role that owns the vendor admin.
+     */
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Vendor\App\Models\VendorRole::class, 'role_id');
+    }
+
+    public function permissions()
+    {
+        if (! $this->role) {
+            return collect([]);
+        }
+
+        return collect($this->role->permissions);
+    }
+
+    public function hasPermission($permission)
+    {
+        if (! $this->role) {
+            return false;
+        }
+        if ($this->role->permission_type == \Modules\Vendor\App\Models\VendorRole::PERMISSION_TYPE_ALL) {
+            return true;
+        }
+        if ($this->role->permission_type == \Modules\Vendor\App\Models\VendorRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+            return false;
+        }
+        if (in_array($permission, $this->role->permissions)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Get the OTPs associated with the vendor admin.
+     */
+    public function otps(): HasMany
+    {
+        return $this->hasMany(\Modules\Vendor\App\Models\VendorAdminOtp::class, 'vendor_admin_id');
+    }
+}

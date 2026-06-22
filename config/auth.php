@@ -31,29 +31,27 @@ return [
     | users are actually retrieved out of your database or other storage
     | system used by the application. Typically, Eloquent is utilized.
     |
-    | Supported: "session"
+    | Supported: "session", "jwt"
     |
     */
 
     'guards' => [
-        // 'web' => [
-        //     'driver' => 'session',
-        //     'provider' => 'users',
-        // ],
-
         'admin-api' => [
             'driver' => 'jwt',
             'provider' => 'admins',
         ],
         'tenant-api' => [
             'driver' => 'jwt',
-            'provider' => 'tenants',
+            'provider' => 'tenant-admins',
         ],
         'user-api' => [
             'driver' => 'jwt',
             'provider' => 'users',
         ],
-
+        'vendor-api' => [
+            'driver' => 'jwt',
+            'provider' => 'vendor-admins',
+        ],
     ],
 
     /*
@@ -66,20 +64,19 @@ return [
     | system used by the application. Typically, Eloquent is utilized.
     |
     | If you have multiple user tables or models you may configure multiple
-    | providers to represent the model / table. These providers may then
-    | be assigned to any extra authentication guards you have defined.
+    | providers to represent the model / table. These providers may then be
+    | assigned to any extra authentication guards you have defined.
     |
     | Supported: "database", "eloquent"
     |
     */
 
     'providers' => [
-
         'admins' => [
             'driver' => 'eloquent',
             'model' => \Modules\Admin\App\Models\Admin::class,
         ],
-        'tenants' => [
+        'tenant-admins' => [
             'driver' => 'eloquent',
             'model' => \Modules\Tenant\App\Models\TenantAdmin::class,
         ],
@@ -87,7 +84,10 @@ return [
             'driver' => 'eloquent',
             'model' => \Modules\User\App\Models\User::class,
         ],
-
+        'vendor-admins' => [
+            'driver' => 'eloquent',
+            'model' => \Modules\VendorAdmin\App\Models\VendorAdmin::class,
+        ],
     ],
 
     /*

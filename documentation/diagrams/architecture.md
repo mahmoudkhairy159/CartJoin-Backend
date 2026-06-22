@@ -18,7 +18,7 @@ flowchart TD
     AR[admin-api.php\n/api/admin/]
     TR[tenant-api.php\n/api/tenant/]
     VR[vendor-api.php\n/api/vendor/]
-    UR[api.php\n/api/]
+    UR[api.php\n/api/user/]
     PR[public-api.php\n/api/public/]
     WR[webhooks/\npayment + shipping]
   end

@@ -7,8 +7,14 @@ use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
 {
+    /**
+     * The module name, used for module_path() resolution.
+     */
     protected string $name = 'Notification';
 
+    /**
+     * The module namespace to assume when generating URLs to actions.
+     */
     protected string $moduleNamespace = 'Modules\Notification\App\Http\Controllers';
 
     /**
@@ -23,13 +29,17 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Define the routes for the application.
+     *
+     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
+     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
      */
     public function map(): void
     {
-        $this->mapApiRoutes();
         $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
+        $this->mapVendorApiRoutes();
+        $this->mapApiRoutes();
     }
 
     /**
@@ -39,24 +49,13 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function mapWebRoutes(): void
     {
-        Route::middleware('web')->group(module_path($this->name, '/routes/web.php'));
+        Route::middleware('web')
+            ->namespace($this->moduleNamespace)
+            ->group(module_path($this->name, '/routes/web.php'));
     }
 
     /**
-     * Define the "api" routes for the application.
-     *
-     * These routes are typically stateless.
-     */
-    protected function mapApiRoutes(): void
-    {
-        Route::prefix('api/user')
-            ->middleware('api')
-            ->namespace($this->moduleNamespace.'\Api')
-            ->group(module_path($this->name, '/routes/api.php'));
-    }
-
-    /**
-     * Define the "admin-api" routes for the application.
+     * Admin API routes — prefix "api/admin", served under the admin-api guard.
      */
     protected function mapAdminApiRoutes(): void
     {
@@ -66,11 +65,36 @@ class RouteServiceProvider extends ServiceProvider
             ->group(module_path($this->name, '/routes/admin-api.php'));
     }
 
+    /**
+     * Tenant admin API routes — prefix "api/tenant", served under the tenant-api guard.
+     */
     protected function mapTenantApiRoutes(): void
     {
         Route::prefix('api/tenant')
             ->middleware('api')
             ->namespace($this->moduleNamespace.'\Tenant')
             ->group(module_path($this->name, '/routes/tenant-api.php'));
+    }
+
+    /**
+     * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     */
+    protected function mapVendorApiRoutes(): void
+    {
+        Route::prefix('api/vendor')
+            ->middleware('api')
+            ->namespace($this->moduleNamespace.'\Vendor')
+            ->group(module_path($this->name, '/routes/vendor-api.php'));
+    }
+
+    /**
+     * User API routes — prefix "api/user", served under the user-api guard.
+     */
+    protected function mapApiRoutes(): void
+    {
+        Route::prefix('api/user')
+            ->middleware('api')
+            ->namespace($this->moduleNamespace.'\Api')
+            ->group(module_path($this->name, '/routes/api.php'));
     }
 }
