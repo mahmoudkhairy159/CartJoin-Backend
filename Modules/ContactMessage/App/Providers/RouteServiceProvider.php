@@ -50,7 +50,6 @@ class RouteServiceProvider extends ServiceProvider
     protected function mapWebRoutes(): void
     {
         Route::middleware('web')
-            ->namespace($this->moduleNamespace)
             ->group(module_path($this->name, '/routes/web.php'));
     }
 
@@ -61,7 +60,6 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/admin')
             ->middleware('api')
-            ->namespace($this->moduleNamespace.'\Admin')
             ->group(module_path($this->name, '/routes/admin-api.php'));
     }
 
@@ -72,7 +70,6 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/tenant')
             ->middleware('api')
-            ->namespace($this->moduleNamespace.'\Tenant')
             ->group(module_path($this->name, '/routes/tenant-api.php'));
     }
 
@@ -83,7 +80,6 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/vendor')
             ->middleware('api')
-            ->namespace($this->moduleNamespace.'\Vendor')
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 
@@ -94,7 +90,6 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::prefix('api/user')
             ->middleware('api')
-            ->namespace($this->moduleNamespace.'\Api')
-            ->group(module_path($this->name, '/routes/api.php'));
+            ->group(module_path($this->name, '/routes/user-api.php'));
     }
 }
