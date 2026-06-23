@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class StoreTenantAdminRequest extends FormRequest
@@ -24,7 +24,7 @@ class StoreTenantAdminRequest extends FormRequest
             'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone'],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
-            'status' => ['nullable', 'in:0,1'],
+            'is_active' => ['nullable', 'in:0,1'],
             'blocked' => ['nullable', 'in:0,1'],
         ];
 

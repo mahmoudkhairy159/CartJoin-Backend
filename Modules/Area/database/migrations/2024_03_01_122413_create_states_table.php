@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-
     /**
      * Run the migrations.
      */
@@ -20,10 +19,10 @@ return new class extends Migration
             $table->decimal('latitude', 10, 7)->nullable();
             $table->foreignId('updated_by')->nullable();
             $table->foreignId('created_by')->nullable();
-            $table->tinyInteger('status')->default(1);
+            $table->tinyInteger('is_active')->default(1);
             $table->timestamps();
             $table->index('country_id');
-            $table->index('status');
+            $table->index('is_active');
         });
     }
 
@@ -36,7 +35,7 @@ return new class extends Migration
             $table->dropForeign(['created_by']);
             $table->dropForeign(['updated_by']);
             $table->dropIndex(['country_id']);
-            $table->dropIndex(['status']);
+            $table->dropIndex(['is_active']);
         });
         Schema::dropIfExists('states');
     }

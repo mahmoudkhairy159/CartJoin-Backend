@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\resources\Api\Tenant\TenantCollection;
@@ -18,13 +19,13 @@ class TenantController extends Controller
     protected $tenantService;
 
     protected $_config;
-    protected $guard;
 
+    protected $guard;
 
     /**
      * Constructor for TenantController
      *
-     * @param TenantServiceInterface $tenantService Service for handling Tenant operations
+     * @param  TenantServiceInterface  $tenantService  Service for handling Tenant operations
      */
     public function __construct(TenantServiceInterface $tenantService)
     {
@@ -34,15 +35,16 @@ class TenantController extends Controller
         $this->_config = request('_config');
         $this->tenantService = $tenantService;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
 
     }
 
     /**
      * Display a listing of Tenants
      *
-     * @return \Illuminate\Http\JsonResponse Returns paginated collection of Tenants
-     * @throws \Exception When something goes wrong retrieving the Tenants
+     * @return JsonResponse Returns paginated collection of Tenants
+     *
+     * @throws Exception When something goes wrong retrieving the Tenants
      */
     public function index()
     {
@@ -62,10 +64,11 @@ class TenantController extends Controller
     /**
      * Show details of a specific Tenant
      *
-     * @param string $id The ID of the Tenant
-     * @return \Illuminate\Http\JsonResponse Returns Tenant resource
+     * @param  string  $id  The ID of the Tenant
+     * @return JsonResponse Returns Tenant resource
+     *
      * @throws ModelNotFoundException When Tenant not found
-     * @throws \Exception When something else goes wrong
+     * @throws Exception When something else goes wrong
      */
     public function show($id)
     {
@@ -81,6 +84,7 @@ class TenantController extends Controller
                     404
                 );
             }
+
             return $this->errorResponse(
                 [$e->getMessage()],
                 __('app.something-went-wrong'),

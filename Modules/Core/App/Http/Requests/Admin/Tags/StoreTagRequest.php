@@ -2,8 +2,8 @@
 
 namespace Modules\Core\App\Http\Requests\Admin\Tags;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class StoreTagRequest extends FormRequest
@@ -15,7 +15,7 @@ class StoreTagRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:255', 'unique:tags,name'],
-            'status' => ['required', 'in:1,0']
+            'is_active' => ['required', 'in:1,0'],
         ];
     }
 
@@ -32,7 +32,7 @@ class StoreTagRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

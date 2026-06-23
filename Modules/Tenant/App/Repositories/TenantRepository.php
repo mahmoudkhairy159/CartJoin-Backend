@@ -2,6 +2,7 @@
 
 namespace Modules\Tenant\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Tenant\App\Models\Tenant;
 use Prettus\Repository\Eloquent\BaseRepository;
 
@@ -15,7 +16,7 @@ class TenantRepository extends BaseRepository
     /**
      * Get all tenants with filtering, relationships, and sorting
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
@@ -120,7 +121,7 @@ class TenantRepository extends BaseRepository
     public function toggleStatus(int $id)
     {
         $tenant = $this->model->findOrFail($id);
-        $tenant->status = $tenant->status == 1 ? 0 : 1;
+        $tenant->is_active = $tenant->is_active == 1 ? 0 : 1;
 
         return $tenant->save();
     }

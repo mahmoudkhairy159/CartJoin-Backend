@@ -436,8 +436,7 @@ INDEX(tenant_id, variant_id)
 
 #### `carts`
 ```
-id, tenant_id, user_id (nullable — guest support),
-session_id (varchar, nullable — guest identifier),
+id, tenant_id, user_id ,
 coupon_id (nullable),
 coupon_code (varchar, nullable),
 coupon_discount (decimal, default 0),
@@ -446,7 +445,6 @@ tax_total, shipping_total, grand_total,
 expires_at (timestamp),
 created_at, updated_at
 INDEX(tenant_id, user_id)
-INDEX(tenant_id, session_id)
 ```
 
 #### `cart_items`

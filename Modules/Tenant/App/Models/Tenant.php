@@ -46,7 +46,7 @@ class Tenant extends Model
     protected $fillable = [
         'code',
         'type',
-        'status',
+        'is_active',
         'email',
         'phone',
         'image',
@@ -65,7 +65,7 @@ class Tenant extends Model
 
     public function scopeActive($query)
     {
-        return $query->where('status', 1);
+        return $query->where('is_active', 1);
     }
 
     public function scopeByType($query, $type)
@@ -109,7 +109,6 @@ class Tenant extends Model
         return $this->hasMany(TenantAdmin::class, 'tenant_id');
     }
 
-
     protected static function boot()
     {
         parent::boot();
@@ -121,6 +120,4 @@ class Tenant extends Model
     {
         return $this->hasMany(TenantBranch::class, 'tenant_id');
     }
-
-
 }

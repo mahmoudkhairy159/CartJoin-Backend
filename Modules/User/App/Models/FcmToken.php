@@ -2,8 +2,8 @@
 
 namespace Modules\User\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class FcmToken extends Model
 {
@@ -30,7 +30,6 @@ class FcmToken extends Model
         'is_active' => 'boolean',
         'last_used_at' => 'datetime',
         'expires_at' => 'datetime',
-
 
     ];
 

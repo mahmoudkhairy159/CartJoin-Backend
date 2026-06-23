@@ -2,11 +2,9 @@
 
 namespace Modules\Admin\App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class StoreAdminRequest extends FormRequest
 {
@@ -16,7 +14,7 @@ class StoreAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'min:6', 'max:256',],
+            'name' => ['required', 'string', 'min:6', 'max:256'],
             'username' => ['nullable', 'string', 'min:6', 'max:256', 'unique:admins,username'],
             'email' => ['required', 'email', 'unique:admins,email'],
             'phone' => [
@@ -25,7 +23,7 @@ class StoreAdminRequest extends FormRequest
                 'unique:admins,phone',
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],
-            'status' => ['required', 'in:1,0'],
+            'is_active' => ['required', 'in:1,0'],
             'blocked' => ['required', 'in:1,0'],
             'role_id' => ['required', 'exists:roles,id'],
             'password' => [
@@ -34,7 +32,7 @@ class StoreAdminRequest extends FormRequest
                 'min:8',
                 'max:256',
                 'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'
+                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
             ],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,svg', 'max:5000'],
         ];
@@ -48,21 +46,19 @@ class StoreAdminRequest extends FormRequest
         return true;
     }
 
-
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

@@ -2,9 +2,9 @@
 
 namespace Modules\User\App\Http\Controllers\User\Auth;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\User\App\Http\Requests\User\Auth\ChangePasswordRequest;
@@ -17,6 +17,7 @@ class ChangePasswordController extends Controller
     protected $userRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(UserRepository $userRepository)
@@ -25,9 +26,8 @@ class ChangePasswordController extends Controller
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->userRepository = $userRepository;
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
-
 
     public function changePassword(ChangePasswordRequest $request)
     {
@@ -36,7 +36,7 @@ class ChangePasswordController extends Controller
 
             $validatedData = $request->validated();
 
-            if (!Hash::check($validatedData['old_password'], $user->password)) {
+            if (! Hash::check($validatedData['old_password'], $user->password)) {
                 return $this->errorResponse(
                     [],
                     __('user::app.auth.password.invalid_old_password'),

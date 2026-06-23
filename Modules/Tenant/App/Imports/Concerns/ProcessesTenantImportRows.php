@@ -97,13 +97,13 @@ trait ProcessesTenantImportRows
         }
 
         $type = $this->normalizeType($row->get('type', ''));
-        $status = $this->parseStatus($row->get('status', '1'));
+        $isActive = $this->parseStatus($row->get('status', '1'));
 
         return [
             'translations' => $translations,
             'code' => $this->trimValue($row->get('code')),
             'type' => $type,
-            'status' => (string) $status,
+            'is_active' => (string) $isActive,
             'email' => $this->normalizeEmail($row->get('email', '')),
             'phone' => $this->normalizePhone($row->get('phone')),
         ];
@@ -217,7 +217,7 @@ trait ProcessesTenantImportRows
         $rules = [
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'integer', Rule::in(TenantTypeEnum::getValues())],
-            'status' => ['required', 'string', 'in:0,1'],
+            'is_active' => ['required', 'string', 'in:0,1'],
             'phone' => [
                 'required',
                 'string',
@@ -285,7 +285,7 @@ trait ProcessesTenantImportRows
         $payload = [
             'code' => $data['code'] ?: $this->generateUniqueCode($data['translations']),
             'type' => (int) $data['type'],
-            'status' => (int) $data['status'],
+            'is_active' => (int) $data['is_active'],
             'email' => $data['email'] ?: null,
             'phone' => $data['phone'],
         ];
@@ -301,7 +301,7 @@ trait ProcessesTenantImportRows
     {
         $payload = [
             'type' => (int) $data['type'],
-            'status' => (int) $data['status'],
+            'is_active' => (int) $data['is_active'],
             'email' => $data['email'] ?: null,
             'phone' => $data['phone'],
         ];

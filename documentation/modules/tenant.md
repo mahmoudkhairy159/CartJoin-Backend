@@ -16,12 +16,12 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Tenant` | `tenants` | `code`, `type`, `status`, `email`, `phone`, `image` |
+| `Tenant` | `tenants` | `code`, `type`, `is_active`, `email`, `phone`, `image` |
 | `TenantTranslation` | `tenant_translations` | `tenant_id`, `locale`, `name`, `slug` |
-| `TenantOwner` | `tenant_owners` | `tenant_id`, `name`, `title`, `email`, `phone`, `status` |
+| `TenantOwner` | `tenant_owners` | `tenant_id`, `name`, `title`, `email`, `phone`, `is_active` |
 | `TenantRole` | `tenant_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
 | `TenantRoleTranslation` | `tenant_role_translations` | `tenant_role_id`, `locale`, `name`, `description` |
-| `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `status`, `blocked` |
+| `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `is_active`, `blocked` |
 | `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id`, `address` |
 | `TenantAdminOtp` | `tenant_admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
@@ -40,7 +40,7 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 | `id` | bigint unsigned | PK |
 | `code` | varchar | unique |
 | `type` | tinyint | default `1`; index |
-| `status` | tinyint | default `1`; index |
+| `is_active` | tinyint | default `1`; index |
 | `email` | varchar | unique; index |
 | `phone` | varchar | unique; index |
 | `image` | varchar | nullable (logo) |
@@ -51,7 +51,7 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(status, type)`, `INDEX(code)`
+Indexes: `INDEX(is_active, type)`, `INDEX(code)`
 
 ---
 
@@ -80,13 +80,13 @@ Unique: `(tenant_id, locale)`
 | `image` | varchar | nullable |
 | `phone` | varchar | nullable |
 | `email` | varchar | nullable |
-| `status` | tinyint | default `1` |
+| `is_active` | tinyint | default `1` |
 | `created_by` | bigint unsigned | nullable; index |
 | `updated_by` | bigint unsigned | nullable; index |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(status)`, `INDEX(tenant_id)`, `INDEX(tenant_id, status)`, `INDEX(created_by)`, `INDEX(updated_by)`
+Indexes: `INDEX(is_active)`, `INDEX(tenant_id)`, `INDEX(tenant_id, is_active)`, `INDEX(created_by)`, `INDEX(updated_by)`
 
 ---
 
@@ -136,7 +136,7 @@ Unique: `(tenant_role_id, locale)`
 | `image` | varchar | nullable |
 | `email_verified_at` | timestamp | nullable |
 | `phone_verified_at` | timestamp | nullable |
-| `status` | tinyint unsigned | default `1` |
+| `is_active` | tinyint unsigned | default `1` |
 | `blocked` | tinyint unsigned | default `0` |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
 | `created_by_type` | varchar | nullable (nullableMorphs) |
@@ -150,7 +150,7 @@ Unique: `(tenant_role_id, locale)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Indexes: `INDEX(email, status)`, `INDEX(phone, status)`, `INDEX(tenant_id, status)`, `INDEX(role_id)`, `INDEX(username)`, `INDEX(blocked, status)`
+Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Indexes: `INDEX(email, is_active)`, `INDEX(phone, is_active)`, `INDEX(tenant_id, is_active)`, `INDEX(role_id)`, `INDEX(username)`, `INDEX(blocked, is_active)`
 
 ---
 

@@ -2,10 +2,9 @@
 
 namespace Modules\User\App\Http\Requests\User\User;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-
 
 class UpdateUserImageRequest extends FormRequest
 {
@@ -14,7 +13,6 @@ class UpdateUserImageRequest extends FormRequest
         $rules = [
             'image' => ['required', 'image', 'mimes:jpeg,png,jpg,bmp,svg,webp', 'max:15360'],
         ];
-
 
         return $rules;
     }
@@ -30,17 +28,16 @@ class UpdateUserImageRequest extends FormRequest
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

@@ -445,7 +445,7 @@ class UserService implements UserServiceInterface
             throw new Exception('Your Account Has Been Blocked', 400);
         }
 
-        if (! $user->status && $user->phone_verified_at) {
+        if (! $user->is_active && $user->phone_verified_at) {
             $message = $user->blocked ? 'Your Account Has Been Blocked' : 'Your Account Is Inactive';
             Auth::guard($this->guard)->logout();
             throw new Exception($message, 400);

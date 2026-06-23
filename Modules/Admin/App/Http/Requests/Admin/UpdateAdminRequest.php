@@ -2,10 +2,9 @@
 
 namespace Modules\Admin\App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
-use Illuminate\Support\Facades\DB;
 
 class UpdateAdminRequest extends FormRequest
 {
@@ -15,20 +14,20 @@ class UpdateAdminRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'name' => ['required', 'string', 'min:6', 'max:256',],
+            'name' => ['required', 'string', 'min:6', 'max:256'],
             // 'username' => ['required', 'string', 'min:6', 'max:256', 'unique:admins,username,' . request()->id],
             'email' => [
                 'required',
                 'email',
-                'unique:admins,email,' . request()->id,
+                'unique:admins,email,'.request()->id,
             ],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                'unique:admins,phone,' . request()->id,
+                'unique:admins,phone,'.request()->id,
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],
-            'status' => ['required', 'in:1,0'],
+            'is_active' => ['required', 'in:1,0'],
             'blocked' => ['required', 'in:1,0'],
             'role_id' => ['required', 'exists:roles,id'],
             'password' => ['nullable', 'string', 'min:8', 'max:256', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
@@ -48,17 +47,16 @@ class UpdateAdminRequest extends FormRequest
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

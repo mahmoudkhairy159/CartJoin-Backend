@@ -16,7 +16,7 @@ class UpdateWorkingHoursRequest extends FormRequest
     {
         return [
             'working_days' => ['required', 'array'],
-            'working_days.*.day' => ['required', 'integer', 'in:' . implode(',', array_column(WeekDay::cases(), 'value'))],
+            'working_days.*.day' => ['required', 'integer', 'in:'.implode(',', array_column(WeekDay::cases(), 'value'))],
             'working_days.*.is_open' => ['required', 'in:0,1'],
             'working_days.*.slots' => ['array', 'required_if:working_days.*.is_open,true'],
             'working_days.*.slots.*.from' => ['required_with:working_days.*.slots', 'date_format:H:i'],

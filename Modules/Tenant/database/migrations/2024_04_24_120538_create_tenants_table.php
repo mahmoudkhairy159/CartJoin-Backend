@@ -11,19 +11,19 @@ return new class extends Migration
      */
     public function up(): void
     {
-      Schema::create('tenants', function (Blueprint $table) {
+        Schema::create('tenants', function (Blueprint $table) {
             $table->id();
             $table->string('code')->unique(); // Client code
             $table->tinyInteger('type')->default(1)->index();
-            $table->tinyInteger('status')->default(1)->index();
+            $table->tinyInteger('is_active')->default(1)->index();
             $table->string('email')->unique()->index();
             $table->string('phone')->unique()->index();
-            $table->string('image')->nullable(); //logo
-           // Add polymorphic audit columns
-           $table->nullableMorphs('created_by'); // creates created_by_id, created_by_type
-           $table->nullableMorphs('updated_by'); // creates updated_by_id, updated_by_type
+            $table->string('image')->nullable(); // logo
+            // Add polymorphic audit columns
+            $table->nullableMorphs('created_by'); // creates created_by_id, created_by_type
+            $table->nullableMorphs('updated_by'); // creates updated_by_id, updated_by_type
             $table->timestamps();
-            $table->index(['status', 'type']);
+            $table->index(['is_active', 'type']);
             $table->index(['code']);
         });
     }

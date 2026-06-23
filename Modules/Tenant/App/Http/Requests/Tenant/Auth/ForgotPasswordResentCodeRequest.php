@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class ForgotPasswordResentCodeRequest extends FormRequest
@@ -16,7 +16,7 @@ class ForgotPasswordResentCodeRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email']
+            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
         ];
     }
 
@@ -28,8 +28,6 @@ class ForgotPasswordResentCodeRequest extends FormRequest
         return true;
     }
 
-
-
     /**
      * Handle a failed validation attempt.
      */
@@ -38,7 +36,7 @@ class ForgotPasswordResentCodeRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

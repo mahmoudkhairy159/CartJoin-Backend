@@ -15,15 +15,15 @@ class CountryResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'phone_code' => $this->phone_code,
-            "name" => $this->name,
+            'name' => $this->name,
             // "name_en" => $this->translate('en')->name,
             'longitude' => $this->longitude,
             'latitude' => $this->latitude,
-            "status" => $this->status,
-            'updated_at'    => $this->updated_at?->toISO8601String(),
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'is_active' => $this->is_active,
+            'updated_at' => $this->updated_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
-            'translations' => $this->getTranslationsArray()
+            'translations' => $this->getTranslationsArray(),
         ];
     }
 }

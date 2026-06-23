@@ -114,7 +114,7 @@ trait ProcessesTenantAdminImportRows
             'phone' => $this->normalizePhone($row->get('phone')),
             'birth_date' => $this->parseBirthDate($row->get('birth_date')),
             'password' => $this->trimValue($row->get('password')),
-            'status' => $this->parseStatus($row->get('status', '1')),
+            'is_active' => $this->parseStatus($row->get('status', '1')),
             'blocked' => $this->parseStatus($row->get('blocked', '0')),
         ];
     }
@@ -239,7 +239,7 @@ trait ProcessesTenantAdminImportRows
             'email' => ['required', 'email:rfc,strict', 'max:255'],
             'phone' => ['required', 'string', 'regex:/^\+\d{10,15}$/'],
             'birth_date' => ['nullable', 'date', 'before:today'],
-            'status' => ['required', 'integer', 'in:0,1'],
+            'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'password' => [
                 'nullable',

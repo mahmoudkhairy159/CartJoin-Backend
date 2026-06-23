@@ -129,7 +129,7 @@ trait ProcessesUserImportRows
             'address' => $this->trimValue($row->get('address')),
             'address_latitude' => $row->get('address_latitude'),
             'address_longitude' => $row->get('address_longitude'),
-            'status' => $this->parseBoolean($row->get('status', '1')),
+            'is_active' => $this->parseBoolean($row->get('status', '1')),
             'blocked' => $this->parseBoolean($row->get('blocked', '0')),
             'password' => $this->trimValue($row->get('password')),
             'preferable_language' => $this->trimValue($row->get('preferable_language', 'en')),
@@ -311,7 +311,7 @@ trait ProcessesUserImportRows
             'address' => ['required', 'string', 'max:1000'],
             'address_latitude' => ['required', 'numeric', 'between:-90,90'],
             'address_longitude' => ['required', 'numeric', 'between:-180,180'],
-            'status' => ['required', 'integer', 'in:0,1'],
+            'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'type' => [
                 'required',

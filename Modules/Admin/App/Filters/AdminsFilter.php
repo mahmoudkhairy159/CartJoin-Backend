@@ -23,16 +23,19 @@ class AdminsFilter extends ModelFilter
     {
         return $this->where('role_id', $roleId);
     }
+
     public function roleName($roleName)
     {
         return $this->whereHas('role', function ($query) use ($roleName) {
             $query->where('name', $roleName);
         });
     }
-    public function status($status)
+
+    public function isActive($isActive)
     {
-        return $this->where('status', $status);
+        return $this->where('is_active', $isActive);
     }
+
     public function blocked($blocked)
     {
         return $this->where('blocked', $blocked);

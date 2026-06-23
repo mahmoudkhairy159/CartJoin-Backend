@@ -70,8 +70,6 @@ Users can link social accounts via `user_auth_providers`:
 
 ```
 DELETE /api/user/account
-  → Soft-delete user record (deleted_at set)
-  → Invalidate all Sanctum tokens
   → Schedule anonymization job for 30 days later:
     - null name, email replaced with hash, null phone
     - preserve orders (anonymized User name/email in order snapshot)

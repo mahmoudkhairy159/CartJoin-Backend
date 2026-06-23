@@ -21,7 +21,7 @@ class TenantOwnerResource extends JsonResource
             'image_url' => $this->image_url,
             'phone' => $this->phone,
             'email' => $this->email,
-            'status' => $this->status,
+            'is_active' => $this->is_active,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

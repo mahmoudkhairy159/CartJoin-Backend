@@ -17,10 +17,10 @@ return new class extends Migration
             $table->string('logo')->nullable();
             $table->text('description')->nullable();
             $table->string('website')->nullable();
-            $table->enum('status', ['active', 'suspended', 'inactive'])->default('active');
+            $table->unsignedTinyInteger('is_active')->default(1);
             $table->timestamps();
 
-            $table->index('status');
+            $table->index('is_active');
         });
     }
 

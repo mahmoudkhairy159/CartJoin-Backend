@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Coupon\App\Filters;
+
+use EloquentFilter\ModelFilter;
+
+class CouponFilter extends ModelFilter
+{
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('code', "%$search%")
+                ->orWhereTranslationLike('name', "%$search%")
+                ->orWhereTranslationLike('slug', "%$search%");
+        });
+    }
+
+    public function type($type): static
+    {
+        return $this->where('type', $type);
+    }
+
+    public function tenantId($id): static
+    {
+        return $this->where('tenant_id', $id);
+    }
+
+    public function isActive($value = true): static
+    {
+        return $this->where('is_active', $value);
+    }
+
+    public function active($value = true): static
+    {
+        if ($value) {
+            return $this->where(function ($q) {
+                $q->where('is_active', true)
+                    ->where(function ($q) {
+                        $q->whereNull('starts_at')->orWhere('starts_at', '<=', now());
+                    })
+                    ->where(function ($q) {
+                        $q->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+                    });
+            });
+        }
+
+        return $this->where('is_active', false);
+    }
+
+    public function firstOrderOnly($value = true): static
+    {
+        return $this->where('first_order_only', $value);
+    }
+
+    public function valueRange($range): static
+    {
+        if (is_array($range) && count($range) === 2) {
+            return $this->whereBetween('value', $range);
+        }
+
+        return $this;
+    }
+
+    public function dateRange($dates): static
+    {
+        if (is_array($dates) && count($dates) === 2) {
+            return $this->whereBetween('created_at', $dates);
+        }
+
+        return $this;
+    }
+}

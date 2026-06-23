@@ -163,7 +163,6 @@ class UserController extends Controller
         }
     }
 
-
     public function store(StoreUserRequest $request)
     {
         try {
@@ -265,10 +264,6 @@ class UserController extends Controller
         }
     }
 
-
-
-   
-
     /**
      * Update the specified resource.
      */
@@ -313,7 +308,6 @@ class UserController extends Controller
                 400
             );
         } catch (Exception $e) {
-
 
             return $this->errorResponse(
                 [],
@@ -403,7 +397,6 @@ class UserController extends Controller
                 200
             );
         } catch (Exception $e) {
-
 
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -529,11 +522,4 @@ class UserController extends Controller
             );
         }
     }
-
-
-
-
-
-
-
 }

@@ -37,9 +37,9 @@ class TenantAdminFilter extends ModelFilter
         return $this->where('blocked', $blocked);
     }
 
-    public function status($status)
+    public function isActive($value)
     {
-        return $this->where('status', $status);
+        return $this->where('is_active', $value);
     }
 
     public function deletedByUser($value = true)

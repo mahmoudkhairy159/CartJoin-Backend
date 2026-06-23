@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantAdmin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Modules\Core\App\Enums\WeekDay;
@@ -21,12 +21,12 @@ class UpdateTenantAdminRequest extends FormRequest
             'tenant_id' => ['required', 'exists:tenants,id'],
             'role_id' => ['required', 'exists:tenant_roles,id'],
             'name' => ['required', 'string', 'min:3', 'max:256'],
-           // 'username' => ['required', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->ignore($this->route('id'))],
+            // 'username' => ['required', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->ignore($this->route('id'))],
             'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->ignore($this->route('id'))],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                Rule::unique('tenant_admins', 'phone')->ignore($this->route('id'))
+                Rule::unique('tenant_admins', 'phone')->ignore($this->route('id')),
             ],
             'password' => [
                 'nullable',
@@ -36,7 +36,7 @@ class UpdateTenantAdminRequest extends FormRequest
                 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
             ],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
-            'status' => ['nullable', 'in:0,1'],
+            'is_active' => ['nullable', 'in:0,1'],
             'blocked' => ['nullable', 'in:0,1'],
             'birth_date' => ['nullable', 'date', 'before:today'],
             // 'working_days' => ['nullable', 'array'],
@@ -57,20 +57,20 @@ class UpdateTenantAdminRequest extends FormRequest
     {
         return true;
     }
+
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode'=>422
+            'statusCode' => 422,
         ], 422));
     }
 }

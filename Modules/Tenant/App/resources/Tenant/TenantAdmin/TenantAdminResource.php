@@ -27,7 +27,7 @@ class TenantAdminResource extends JsonResource
             'image_url' => $this->image_url,
             'email_verified_at' => $this->email_verified_at,
             'phone_verified_at' => $this->phone_verified_at,
-            'status' => $this->status,
+            'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'last_login_at' => $this->last_login_at,

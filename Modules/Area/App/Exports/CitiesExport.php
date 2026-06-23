@@ -46,7 +46,7 @@ class CitiesExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             'State Arabic Name',
             'Longitude',
             'Latitude',
-            'Status',
+            'Is Active',
             'Created At',
             'Updated At',
         ];
@@ -66,7 +66,7 @@ class CitiesExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             $city->state?->translate('ar')?->name ?? 'N/A',
             $city->longitude ?? 'N/A',
             $city->latitude ?? 'N/A',
-            $city->status ? 'Active' : 'Inactive',
+            $city->is_active ? 'Active' : 'Inactive',
             $this->formatDateTime($city->created_at),
             $this->formatDateTime($city->updated_at),
         ];

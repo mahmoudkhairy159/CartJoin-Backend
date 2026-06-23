@@ -224,7 +224,7 @@ Max items: 20 (ZREMRANGEBYRANK)
 TTL: 30 days
 ```
 
-For guests: use `session_id` instead of `user_id`.
+
 
 ### API
 
@@ -258,7 +258,6 @@ Phase 2: ML-based collaborative filtering (out of scope for now).
 
 Users can compare up to 4 products:
 ```
-Key: product_compare:{tenant_id}:{session_id}   (list, max 4)
 ```
 
 ### API

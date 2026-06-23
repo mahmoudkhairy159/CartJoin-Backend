@@ -17,7 +17,6 @@ class TenantOTP extends Model
     protected $casts = [
         'expires_at' => 'datetime',
 
-
     ];
 
     public function admin()

@@ -2,8 +2,8 @@
 
 namespace Modules\Tenant\App\Http\Controllers\Tenant;
 
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantAdminServiceInterface;
@@ -17,6 +17,7 @@ class TenantAdminNotificationSettingController extends Controller
     protected $tenantAdminService;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(TenantAdminServiceInterface $tenantAdminService)
@@ -25,16 +26,15 @@ class TenantAdminNotificationSettingController extends Controller
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->tenantAdminService = $tenantAdminService;
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
-
-
 
     public function get()
     {
         try {
             $tenantAdmin = auth($this->guard)->user();
             $data = $this->tenantAdminService->getTenantAdminNotificationSettings($tenantAdmin);
+
             return $this->successResponse(
                 new TenantAdminNotificationSettingResource($data),
                 __('tenant::app.tenant.notifications.settings-retrieved'),
@@ -44,8 +44,8 @@ class TenantAdminNotificationSettingController extends Controller
             return $this->errorResponse(
                 [],
                 __('app.something-went-wrong'),
-            500
-        );
+                500
+            );
         }
     }
 
@@ -55,8 +55,8 @@ class TenantAdminNotificationSettingController extends Controller
             $tenantAdmin = auth($this->guard)->user();
             $data = $request->validated();
 
-
             $updated = $this->tenantAdminService->updateTenantAdminNotificationSettings($tenantAdmin, $data);
+
             return $this->successResponse(
                 new TenantAdminNotificationSettingResource($updated),
                 __('tenant::app.tenant.notifications.settings-updated'),

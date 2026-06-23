@@ -14,14 +14,13 @@ price snapshots recorded at add-time, coupon application, shipping estimation,
 and cart expiry. Serves as the checkout entry point — the `CheckoutService`
 (in the Order module) reads the cart and validates it before creating an order.
 
-Guest carts use a `session_id` identifier and are merged into the authenticated
-cart on login.
+Only the authenticated user who can use the cart
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Cart` | `carts` | `tenant_id`, `user_id` (nullable), `session_id` (nullable), `coupon_id`, `coupon_code`, `coupon_discount`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
+| `Cart` | `carts` | `tenant_id`, `user_id` ,`coupon_id`, `coupon_code`, `coupon_discount`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
 | `CartItem` | `cart_items` | `cart_id`, `tenant_id`, `variant_id`, `quantity`, `unit_price`, `unit_discount`, `tax_amount`, `line_total` |
 
 ## Services & Contracts
@@ -108,7 +107,7 @@ POST    /api/user/cart/shipping-estimate  { address }
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, session_id)`
+Indexes: `INDEX(tenant_id, user_id)`
 
 ---
 

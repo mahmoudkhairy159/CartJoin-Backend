@@ -3,25 +3,27 @@
 namespace Modules\Area\App\Models;
 
 use App\Traits\HasActiveScope;
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Filters\CountryFilter;
 
 class Country extends Model implements TranslatableContract
 {
-    use HasFactory,
-        Translatable,
-        Filterable,
+    use Filterable,
+        HasActiveScope,
+        HasFactory,
         SoftDeletes,
-        HasActiveScope;
+        Translatable;
 
     protected $table = 'countries';
-
 
     /**
      * The attributes that can be translated.
@@ -40,7 +42,7 @@ class Country extends Model implements TranslatableContract
         'phone_code',
         'longitude',
         'latitude',
-        'status',
+        'is_active',
         'created_by',
         'updated_by',
     ];
@@ -52,30 +54,29 @@ class Country extends Model implements TranslatableContract
      */
     protected $casts = [
 
-
     ];
 
-    // Status constants
-    const STATUS_INACTIVE = 0;
-    const STATUS_ACTIVE = 1;
+    //  is_active constants
+    const IS_INACTIVE = 0;
+
+    const IS_ACTIVE = 1;
 
     /************************************* Query Scopes ***************************************************/
 
     /**
      * Scope a query to only include active countries.
      *
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @param  Builder  $query
+     * @return Builder
      */
     public function scopeActive($query)
     {
-        return $query->where('status', self::STATUS_ACTIVE);
+        return $query->where('is_active', self::IS_ACTIVE);
     }
 
     /************************************* End Query Scopes ***********************************************/
 
     /********************************** Filterable ********************************************************/
-
 
     public function modelFilter()
     {
@@ -89,7 +90,7 @@ class Country extends Model implements TranslatableContract
     /**
      * Get the states associated with the country.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @return HasMany
      */
     public function states()
     {
@@ -99,7 +100,7 @@ class Country extends Model implements TranslatableContract
     /**
      * Get the cities associated with the country.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @return HasMany
      */
     public function cities()
     {
@@ -119,7 +120,7 @@ class Country extends Model implements TranslatableContract
     /**
      * Get the admin who created the country.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function createdBy()
     {
@@ -129,14 +130,12 @@ class Country extends Model implements TranslatableContract
     /**
      * Get the admin who updated the country.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function updatedBy()
     {
         return $this->belongsTo(Admin::class, 'updated_by');
     }
-
-
 
     /********************************** End Relationships *************************************************/
 }

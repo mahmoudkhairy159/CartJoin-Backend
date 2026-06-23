@@ -52,7 +52,7 @@ class AuthService implements AuthServiceInterface
         }
 
         // Check if admin is inactive or blocked after successful authentication
-        $this->validateAdminStatus($admin);
+        $this->validateAdminIsActive($admin);
 
         return [
             'admin' => $admin,
@@ -161,13 +161,13 @@ class AuthService implements AuthServiceInterface
     }
 
     /**
-     * Validate admin status after authentication
+     * Validate admin is_active after authentication
      *
      * @throws Exception
      */
-    private function validateAdminStatus(Admin $admin): void
+    private function validateAdminIsActive(Admin $admin): void
     {
-        if (! $admin->status || $admin->blocked) {
+        if (! $admin->is_active || $admin->blocked) {
             $message = $admin->blocked
                 ? __('admin::app.auth.login.account_blocked')
                 : __('admin::app.auth.login.account_inactive');

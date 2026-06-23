@@ -24,7 +24,7 @@ return new class extends Migration
             $table->string('image')->nullable();
             $table->timestamp('email_verified_at')->nullable();
             $table->timestamp('phone_verified_at')->nullable();
-            $table->unsignedTinyInteger('status')->default(1);
+            $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('blocked')->default(0);
             $table->nullableMorphs('created_by'); // creates created_by_id, created_by_type
             $table->nullableMorphs('updated_by'); // creates updated_by_id, updated_by_type
@@ -41,12 +41,12 @@ return new class extends Migration
             $table->unique(['tenant_id', 'phone'], 'tenant_admins_tenant_phone_unique');
 
             // Performance indexes
-            $table->index(['email', 'status']);
-            $table->index(['phone', 'status']);
-            $table->index(['tenant_id', 'status']);
+            $table->index(['email', 'is_active']);
+            $table->index(['phone', 'is_active']);
+            $table->index(['tenant_id', 'is_active']);
             $table->index(['role_id']);
             $table->index(['username']);
-            $table->index(['blocked', 'status']);
+            $table->index(['blocked', 'is_active']);
         });
     }
 

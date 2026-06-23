@@ -20,7 +20,7 @@ return new class extends Migration
             $table->string('phone')->unique()->nullable();
             $table->string('password')->nullable();
             $table->tinyInteger('type')->default(UserTypeEnum::Employee)->index();
-            $table->tinyInteger('status')->default(1);
+            $table->tinyInteger('is_active')->default(1);
             $table->tinyInteger('blocked')->default(0);
             $table->text('image')->nullable();
             $table->unsignedInteger('login_attempts')->default(0);
@@ -40,7 +40,7 @@ return new class extends Migration
 
             $table->index(['email']);
             $table->index(['username']);
-            $table->index(['status', 'type']);
+            $table->index(['is_active', 'type']);
             $table->index(['login_attempts']);
             $table->index(['last_failed_login_at']);
         });

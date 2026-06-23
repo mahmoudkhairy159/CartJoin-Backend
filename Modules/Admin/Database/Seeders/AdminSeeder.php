@@ -22,7 +22,7 @@ class AdminSeeder extends Seeder
                 'email' => 'mahmoud.khairy@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201117507344',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -33,7 +33,7 @@ class AdminSeeder extends Seeder
                 'email' => 'super.admin@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201099900001',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -44,7 +44,7 @@ class AdminSeeder extends Seeder
                 'email' => 'supervisor@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201025323206',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 2,
             ]
         );
@@ -55,7 +55,7 @@ class AdminSeeder extends Seeder
                 'email' => 'y.khalil@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201117507354',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -67,7 +67,7 @@ class AdminSeeder extends Seeder
                 'email' => 'ahmed.nouby@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201019910002',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -79,7 +79,7 @@ class AdminSeeder extends Seeder
                 'email' => 'ahmed.eissa@mentmena.com',
                 'password' => '12345678',
                 'phone' => '+201025323205',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -91,7 +91,7 @@ class AdminSeeder extends Seeder
                 'email' => 'hello@d7om.dev',
                 'password' => '12345678',
                 'phone' => '+2010253232005',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );
@@ -103,7 +103,7 @@ class AdminSeeder extends Seeder
                 'email' => 'test.admin@mentmena.com',
                 'password' => 'Alouf@12345',
                 'phone' => '+201099900003',
-                'status' => 1,
+                'is_active' => 1,
                 'role_id' => 1,
             ]
         );

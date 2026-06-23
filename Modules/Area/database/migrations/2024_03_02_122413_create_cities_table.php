@@ -6,9 +6,6 @@ use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
-
-
-
     /**
      * Run the migrations.
      */
@@ -22,9 +19,9 @@ return new class extends Migration
             $table->decimal('latitude', 10, 7)->nullable();
             $table->foreignId('updated_by')->nullable();
             $table->foreignId('created_by')->nullable();
-            $table->tinyInteger('status')->default(1);
+            $table->tinyInteger('is_active')->default(1);
             $table->timestamps();
-            $table->index('status');
+            $table->index('is_active');
             $table->index('country_id');
             $table->index('state_id');
         });
@@ -38,7 +35,7 @@ return new class extends Migration
         Schema::table('countries', function (Blueprint $table) {
             $table->dropForeign(['created_by']);
             $table->dropForeign(['updated_by']);
-            $table->dropIndex(['status']);
+            $table->dropIndex(['is_active']);
             $table->dropIndex(['country_id']);
             $table->dropIndex(['state_id']);
         });

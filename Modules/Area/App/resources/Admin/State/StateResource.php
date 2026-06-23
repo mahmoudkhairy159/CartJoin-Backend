@@ -18,14 +18,14 @@ class StateResource extends JsonResource
                 return $this->country->name;
             }),
             'code' => $this->code,
-            "name" => $this->name,
-            "status" => $this->status,
+            'name' => $this->name,
+            'is_active' => $this->is_active,
             'longitude' => $this->longitude,
             'latitude' => $this->latitude,
-            'updated_at'    => $this->updated_at?->toISO8601String(),
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'updated_at' => $this->updated_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
-            'translations' => $this->getTranslationsArray()
+            'translations' => $this->getTranslationsArray(),
         ];
     }
 }

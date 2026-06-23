@@ -23,12 +23,12 @@ class CityResource extends JsonResource
             }),
             'longitude' => $this->longitude,
             'latitude' => $this->latitude,
-            "name" => $this->name,
-            "status" => $this->status,
-            'updated_at'    => $this->updated_at?->toISO8601String(),
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'name' => $this->name,
+            'is_active' => $this->is_active,
+            'updated_at' => $this->updated_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
-            'translations' => $this->getTranslationsArray()
+            'translations' => $this->getTranslationsArray(),
         ];
     }
 }

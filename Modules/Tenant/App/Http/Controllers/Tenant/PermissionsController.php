@@ -10,9 +10,10 @@ use Illuminate\Support\Facades\Auth;
 class PermissionsController extends Controller
 {
     use ApiResponseTrait;
-    protected $_config;
-    protected $guard;
 
+    protected $_config;
+
+    protected $guard;
 
     public function __construct()
     {
@@ -24,12 +25,11 @@ class PermissionsController extends Controller
         Auth::setDefaultDriver($this->guard);
 
         $this->middleware(
-            ['auth:' . $this->guard]
+            ['auth:'.$this->guard]
         );
 
         $this->_config = request('_config');
     }
-
 
     public function index()
     {

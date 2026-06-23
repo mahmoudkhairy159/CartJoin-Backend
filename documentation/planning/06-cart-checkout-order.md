@@ -6,9 +6,7 @@
 
 ### Cart Ownership
 - **Authenticated users**: one active cart per `(tenant_id, user_id)`
-- **Guests**: one active cart per `(tenant_id, session_id)`
-- On login: merge guest cart items into the authenticated cart (add quantities
-  if same variant, respect stock limits)
+
 
 ### Cart Invariants
 1. All items in a cart must belong to the same tenant.
@@ -22,15 +20,15 @@
 
 ### Cart Operations
 
-| Action | Description |
-|---|---|
-| Add item | Validate tenant, stock availability, max quantity per item; create or increment `cart_items` |
-| Update quantity | Re-validate stock; 0 = remove item |
-| Remove item | Delete `cart_item`; release any pre-reservation |
-| Apply coupon | Validate coupon eligibility; attach to cart; recalculate totals |
-| Remove coupon | Detach from cart; recalculate totals |
-| Estimate shipping | Given destination address, compute available shipping methods and rates |
-| Validate cart | Pre-checkout check: all items in stock, prices valid, coupon still valid |
+| Action            | Description                                                                                  |
+| ----------------- | -------------------------------------------------------------------------------------------- |
+| Add item          | Validate tenant, stock availability, max quantity per item; create or increment `cart_items` |
+| Update quantity   | Re-validate stock; 0 = remove item                                                           |
+| Remove item       | Delete `cart_item`; release any pre-reservation                                              |
+| Apply coupon      | Validate coupon eligibility; attach to cart; recalculate totals                              |
+| Remove coupon     | Detach from cart; recalculate totals                                                         |
+| Estimate shipping | Given destination address, compute available shipping methods and rates                      |
+| Validate cart     | Pre-checkout check: all items in stock, prices valid, coupon still valid                     |
 
 ---
 
@@ -173,14 +171,14 @@ past their `expires_at` and:
 
 ### Stock Movement Types
 
-| Type | Trigger | Effect on on_hand |
-|---|---|---|
-| `in` | Purchase order received | +qty |
-| `out` | Order fulfilled (payment confirmed) | -qty |
-| `adjustment_in` | Manual count adjustment (positive) | +qty |
-| `adjustment_out` | Manual count adjustment (negative) | -qty |
-| `return` | Refund processed, item returned to stock | +qty |
-| `transfer` | Stock moved between locations | -qty from source, +qty to dest |
+| Type             | Trigger                                  | Effect on on_hand              |
+| ---------------- | ---------------------------------------- | ------------------------------ |
+| `in`             | Purchase order received                  | +qty                           |
+| `out`            | Order fulfilled (payment confirmed)      | -qty                           |
+| `adjustment_in`  | Manual count adjustment (positive)       | +qty                           |
+| `adjustment_out` | Manual count adjustment (negative)       | -qty                           |
+| `return`         | Refund processed, item returned to stock | +qty                           |
+| `transfer`       | Stock moved between locations            | -qty from source, +qty to dest |
 
 All movements create an `inventory_movements` record for the audit log.
 
@@ -222,10 +220,8 @@ Discount calculation:
 
 ## Guest Checkout
 
-Support is optional. If enabled:
-- Guest cart uses `session_id`
-- Order captures `user_id = NULL` and stores email/phone directly
-- On registration after order: link order to new user account
+
+- Order captures `user_id = 1` and 
 - Guest cannot view order history without email + order number lookup
 
 ---

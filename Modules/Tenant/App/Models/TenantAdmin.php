@@ -47,7 +47,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'image',
         'email_verified_at',
         'phone_verified_at',
-        'status',
+        'is_active',
         'blocked',
         'created_by_id',
         'created_by_type',
@@ -76,7 +76,6 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'last_login_at' => 'datetime',
         'last_failed_login_at' => 'datetime',
         'login_attempts' => 'integer',
-
 
     ];
 

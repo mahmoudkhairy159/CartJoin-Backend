@@ -5,13 +5,17 @@ namespace Modules\Tenant\App\Services;
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantAdminServiceInterface;
+use Modules\Tenant\App\Exports\TenantAdminsExport;
 use Modules\Tenant\App\Imports\TenantAdminsImportPreview;
+use Modules\Tenant\App\Jobs\ImportTenantAdminsJob;
 use Modules\Tenant\App\Models\TenantAdmin;
 use Modules\Tenant\App\Repositories\TenantAdminRepository;
 
@@ -198,13 +202,13 @@ class TenantAdminService implements TenantAdminServiceInterface
             }
 
             // Create the export with chunking
-            $export = new \Modules\Tenant\App\Exports\TenantAdminsExport($filters, $chunkSize);
+            $export = new TenantAdminsExport($filters, $chunkSize);
 
             // Generate filename
             $fileName = 'tenant_admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
             // Return direct download
-            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (\Exception $e) {
@@ -219,7 +223,7 @@ class TenantAdminService implements TenantAdminServiceInterface
     /**
      * Dispatch import tenant admins job.
      */
-    public function importTenantAdmins(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    public function importTenantAdmins(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -231,8 +235,8 @@ class TenantAdminService implements TenantAdminServiceInterface
                 return $this->failedUploadResponse();
             }
 
-            $jobId = \Illuminate\Support\Str::uuid()->toString();
-            \Modules\Tenant\App\Jobs\ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            $jobId = Str::uuid()->toString();
+            ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
 
             return [
                 'success' => true,
@@ -252,7 +256,7 @@ class TenantAdminService implements TenantAdminServiceInterface
         }
     }
 
-    public function validateImportTenantAdmins(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    public function validateImportTenantAdmins(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -293,7 +297,7 @@ class TenantAdminService implements TenantAdminServiceInterface
         return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
     }
 
-    private function validateImportFile(\Illuminate\Http\UploadedFile $file): ?array
+    private function validateImportFile(UploadedFile $file): ?array
     {
         if (! in_array(strtolower($file->getClientOriginalExtension()), self::IMPORT_ALLOWED_EXTENSIONS)) {
             return [
@@ -314,7 +318,7 @@ class TenantAdminService implements TenantAdminServiceInterface
         return null;
     }
 
-    private function uploadImportFile(\Illuminate\Http\UploadedFile $file, string $directory): ?string
+    private function uploadImportFile(UploadedFile $file, string $directory): ?string
     {
         return $this->uploadFile($file, $directory, 'local');
     }

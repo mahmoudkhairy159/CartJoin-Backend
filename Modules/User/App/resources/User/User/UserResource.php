@@ -18,7 +18,7 @@ class UserResource extends JsonResource
             'username' => $this->username,
             'phone' => $this->phone,
             'email' => $this->email,
-            'status' => $this->status,
+            'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'must_change_password' => (bool) $this->must_change_password,
             'deleted_by_user_at' => $this->deleted_by_user_at,

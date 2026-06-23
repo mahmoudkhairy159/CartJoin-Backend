@@ -1,0 +1,62 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Coupon\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Coupon\App\Filters\CouponRedemptionFilter;
+use Modules\Order\App\Models\Order;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
+
+class CouponRedemption extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    protected $table = 'coupon_redemptions';
+
+    public const UPDATED_AT = null;
+
+    protected $fillable = [
+        'coupon_id',
+        'tenant_id',
+        'user_id',
+        'order_id',
+        'discount_amount',
+        'status',
+    ];
+
+    protected $casts = [
+        'discount_amount' => 'decimal:2',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(CouponRedemptionFilter::class);
+    }
+
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class, 'coupon_id');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id');
+    }
+}

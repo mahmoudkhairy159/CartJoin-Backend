@@ -1,0 +1,49 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Payment\App\Filters\PaymentIntentFilter;
+use Modules\Tenant\App\Models\Tenant;
+
+class PaymentIntent extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    protected $table = 'payment_intents';
+
+    protected $fillable = [
+        'tenant_id',
+        'order_id',
+        'provider',
+        'provider_intent_id',
+        'amount',
+        'currency_id',
+        'status',
+        'client_secret_reference',
+        'metadata',
+        'expires_at',
+    ];
+
+    protected $casts = [
+        'amount' => 'decimal:2',
+        'metadata' => 'array',
+        'expires_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(PaymentIntentFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+}

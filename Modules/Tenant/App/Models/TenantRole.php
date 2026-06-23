@@ -3,18 +3,19 @@
 namespace Modules\Tenant\App\Models;
 
 use Astrotomic\Translatable\Translatable;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Tenant\App\Filters\TenantRoleFilter;
 
 class TenantRole extends Model
 {
-    use HasFactory,
-        Filterable,
+    use Filterable,
+        HasFactory,
         Translatable;
 
     const PERMISSION_TYPE_ALL = 'all';
+
     const PERMISSION_TYPE_CUSTOM = 'custom';
 
     protected $table = 'tenant_roles';
@@ -24,7 +25,6 @@ class TenantRole extends Model
         return $this->provideFilter(TenantRoleFilter::class);
     }
 
-
     /**
      * Translatable attributes.
      */
@@ -32,7 +32,6 @@ class TenantRole extends Model
         'name',
         'description',
     ];
-
 
     /**
      * The attributes that are mass assignable.
@@ -43,15 +42,13 @@ class TenantRole extends Model
         'permission_type',
         'permissions',
         'created_by',
-        'updated_by'
+        'updated_by',
     ];
 
     protected $casts = [
         'permissions' => 'array',
 
-
     ];
-
 
     /**
      * Get the admins.
@@ -89,7 +86,7 @@ class TenantRole extends Model
                 $result[$moduleKey] = [
                     'name' => $module['name'],
                     'sort' => $module['sort'],
-                    'permissions' => []
+                    'permissions' => [],
                 ];
 
                 foreach ($module['permissions'] as $permission) {
@@ -97,10 +94,11 @@ class TenantRole extends Model
                     $result[$moduleKey]['permissions'][] = [
                         'key' => $permissionKey,
                         'name' => $permission['name'],
-                        'active' => true
+                        'active' => true,
                     ];
                 }
             }
+
             return $result;
         }
 
@@ -109,7 +107,7 @@ class TenantRole extends Model
             $result[$moduleKey] = [
                 'name' => $module['name'],
                 'sort' => $module['sort'],
-                'permissions' => []
+                'permissions' => [],
             ];
 
             foreach ($module['permissions'] as $permission) {
@@ -117,7 +115,7 @@ class TenantRole extends Model
                 $result[$moduleKey]['permissions'][] = [
                     'key' => $permissionKey,
                     'name' => $permission['name'],
-                    'active' => $this->isPermissionActive($permissionKey, $modelPermissions)
+                    'active' => $this->isPermissionActive($permissionKey, $modelPermissions),
                 ];
             }
         }
@@ -125,14 +123,12 @@ class TenantRole extends Model
         return $result;
     }
 
-
-
     /**
      * Check if a specific permission is active/granted for the current model.
      * Supports both string and array-based permission formats.
      *
-     * @param string $permissionKey The permission key to check
-     * @param array $modelPermissions Array of permissions assigned to the model
+     * @param  string  $permissionKey  The permission key to check
+     * @param  array  $modelPermissions  Array of permissions assigned to the model
      * @return bool True if permission is active, false otherwise
      */
     private function isPermissionActive(string $permissionKey, array $modelPermissions): bool

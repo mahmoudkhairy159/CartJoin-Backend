@@ -28,11 +28,11 @@ class UserFilter extends ModelFilter
     }
 
     /**
-     * Filter by status (active/inactive)
+     * Filter by is_active (active/inactive)
      */
-    public function status($status)
+    public function isActive($value)
     {
-        return $this->where('status', $status);
+        return $this->where('is_active', $value);
     }
 
     /**
@@ -110,8 +110,6 @@ class UserFilter extends ModelFilter
                 ->orWhereLike('address_longitude', "%$address%");
         });
     }
-
-
 
     public function deletedByUser($value = true)
     {

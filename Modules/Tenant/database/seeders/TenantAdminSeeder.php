@@ -5,9 +5,8 @@ declare(strict_types=1);
 namespace Modules\Tenant\database\seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
-use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\Hash;
 use Faker\Factory as Faker;
+use Illuminate\Database\Seeder;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Models\WorkingHourSlot;
 use Modules\Tenant\App\Models\Tenant;
@@ -245,18 +244,15 @@ class TenantAdminSeeder extends Seeder
     {
         try {
 
-
             // Always use role_id = 1 (Tenant Owner role)
             $adminData['role_id'] = 1;
-
-
 
             // Create or update tenant admin
             $tenantAdmin = TenantAdmin::updateOrCreate(
                 ['email' => $adminData['email']],
                 array_merge($adminData, [
                     'password' => $adminData['password'], // Default password
-                    'status' => true,
+                    'is_active' => true,
                     'blocked' => false,
                     'created_at' => now(),
                     'updated_at' => now(),
@@ -264,14 +260,12 @@ class TenantAdminSeeder extends Seeder
                 ])
             );
 
-
-
             // Create working hours for the admin
             $this->createWorkingHours($tenantAdmin);
 
             $this->command->info("Created/Updated tenant admin: {$tenantAdmin->name} ({$tenantAdmin->email})");
         } catch (\Exception $e) {
-            $this->command->error("Failed to create tenant admin '{$adminData['name']}': " . $e->getMessage());
+            $this->command->error("Failed to create tenant admin '{$adminData['name']}': ".$e->getMessage());
         }
     }
 

@@ -2,22 +2,23 @@
 
 namespace Modules\User\App\Http\Controllers\User\Auth;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\User\Auth\LoginRequest;
 use Modules\User\App\Traits\OtpTrait;
-use Modules\User\App\Contracts\UserServiceInterface;
 
 class LoginController extends Controller
 {
     use ApiResponseTrait, OtpTrait;
 
-
     protected $userService;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(UserServiceInterface $userService)
@@ -30,7 +31,7 @@ class LoginController extends Controller
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->userService = $userService;
-        $this->middleware('auth:' . $this->guard)->only(['refresh']);
+        $this->middleware('auth:'.$this->guard)->only(['refresh']);
     }
 
     public function login(LoginRequest $request)
@@ -50,7 +51,7 @@ class LoginController extends Controller
             if ($result['status'] == 401) {
                 return $this->errorResponse(
                     [
-                        'email' => [__('user::app.auth.validation.invalid_credentials')]
+                        'email' => [__('user::app.auth.validation.invalid_credentials')],
                     ],
                     __('user::app.auth.validation.validation_error'),
                     422
@@ -65,6 +66,7 @@ class LoginController extends Controller
                     400
                 );
             }
+
             // Handle other errors
             return $this->errorResponse(
                 $result['data'],
@@ -77,7 +79,7 @@ class LoginController extends Controller
     /**
      * Refresh a token.
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function refresh()
     {
@@ -87,6 +89,7 @@ class LoginController extends Controller
                 'token' => Auth::refresh(),
                 'expires_in_minutes' => Auth::factory()->getTTL(),
             ];
+
             return $this->successResponse(
                 $data,
                 __('user::app.auth.token.refresh_success'),

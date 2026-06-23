@@ -43,7 +43,7 @@ class StoreUserRequest extends FormRequest
             'address' => ['required', 'string', 'max:1000'],
             'address_latitude' => ['required', 'numeric', 'between:-90,90'],
             'address_longitude' => ['required', 'numeric', 'between:-180,180'],
-            'status' => ['required', 'integer', 'in:0,1'],
+            'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
@@ -71,14 +71,12 @@ class StoreUserRequest extends FormRequest
         ]);
     }
 
-   
-
     /**
      * Handle a failed validation attempt.
      *
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {

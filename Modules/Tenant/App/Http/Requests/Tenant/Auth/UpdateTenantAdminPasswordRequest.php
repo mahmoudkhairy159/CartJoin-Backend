@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class UpdateTenantAdminPasswordRequest extends FormRequest
@@ -31,6 +31,7 @@ class UpdateTenantAdminPasswordRequest extends FormRequest
             ],
         ];
     }
+
     /**
      * Determine if the user is authorized to make this request.
      */
@@ -47,7 +48,7 @@ class UpdateTenantAdminPasswordRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

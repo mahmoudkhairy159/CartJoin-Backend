@@ -6,26 +6,30 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\TenantBranch\UpdateTenantBranchRequest;
-use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchResource;
 use Modules\Tenant\App\resources\Tenant\TenantBranch\BaseTenantBranch\BaseTenantBranchCollection;
+use Modules\Tenant\App\resources\Tenant\TenantBranch\TenantBranchResource;
 
 class TenantBranchController extends Controller
 {
     use ApiResponseTrait;
 
     protected $branchService;
+
     protected $_config;
+
     protected $guard;
+
     protected $tenantID;
 
     /**
      * Constructor for TenantBranchController
      *
-     * @param TenantBranchServiceInterface $branchService Service for handling tenant branch operations
+     * @param  TenantBranchServiceInterface  $branchService  Service for handling tenant branch operations
      */
     public function __construct(TenantBranchServiceInterface $branchService)
     {
@@ -38,7 +42,7 @@ class TenantBranchController extends Controller
         $this->branchService = $branchService;
         request()->merge(['tenant_id' => $this->tenantID]);
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'getByTenantId', 'show']);
         $this->middleware(['tenantPermission:my-tenant-management.store'])->only(['store']);
         $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update']);
@@ -48,8 +52,9 @@ class TenantBranchController extends Controller
     /**
      * Display a listing of tenant branches
      *
-     * @return \Illuminate\Http\JsonResponse Returns paginated collection of tenant branches
-     * @throws \Exception When something goes wrong retrieving the branches
+     * @return JsonResponse Returns paginated collection of tenant branches
+     *
+     * @throws Exception When something goes wrong retrieving the branches
      */
     public function index()
     {
@@ -62,6 +67,7 @@ class TenantBranchController extends Controller
             $perPage = $this->perPage();
             $withCount = [];
             $data = $this->branchService->list(request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+
             return $this->successResponse(new BaseTenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -75,9 +81,10 @@ class TenantBranchController extends Controller
     /**
      * Store a newly created tenant branch
      *
-     * @param StoreTenantBranchRequest $request The validated request data
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
-     * @throws \Exception When creation fails
+     * @param  StoreTenantBranchRequest  $request  The validated request data
+     * @return JsonResponse Returns success/error message
+     *
+     * @throws Exception When creation fails
      */
     public function store(StoreTenantBranchRequest $request)
     {
@@ -111,16 +118,18 @@ class TenantBranchController extends Controller
     /**
      * Show details of a specific tenant branch
      *
-     * @param string $id The ID of the branch
-     * @return \Illuminate\Http\JsonResponse Returns branch resource
+     * @param  string  $id  The ID of the branch
+     * @return JsonResponse Returns branch resource
+     *
      * @throws ModelNotFoundException When branch not found
-     * @throws \Exception When something else goes wrong
+     * @throws Exception When something else goes wrong
      */
     public function show($id)
     {
         try {
             $with = ['createdBy', 'updatedBy'];
             $data = $this->branchService->find($id, $with);
+
             return $this->successResponse(new TenantBranchResource($data));
         } catch (Exception $e) {
             if ($e instanceof ModelNotFoundException) {
@@ -130,6 +139,7 @@ class TenantBranchController extends Controller
                     404
                 );
             }
+
             return $this->errorResponse(
                 [$e->getMessage()],
                 __('app.something-went-wrong'),
@@ -141,10 +151,11 @@ class TenantBranchController extends Controller
     /**
      * Update a specific tenant branch
      *
-     * @param UpdateTenantBranchRequest $request The validated request data
-     * @param string $id The ID of the branch to update
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
-     * @throws \Exception When update fails
+     * @param  UpdateTenantBranchRequest  $request  The validated request data
+     * @param  string  $id  The ID of the branch to update
+     * @return JsonResponse Returns success/error message
+     *
+     * @throws Exception When update fails
      */
     public function update(UpdateTenantBranchRequest $request, $id)
     {
@@ -160,6 +171,7 @@ class TenantBranchController extends Controller
                     400
                 );
             }
+
             return $this->messageResponse(
                 __('tenant::app.tenant.tenant_branches.updated-successfully'),
                 true,
@@ -177,9 +189,10 @@ class TenantBranchController extends Controller
     /**
      * Soft delete a specific tenant branch
      *
-     * @param string $id The ID of the branch to delete
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
-     * @throws \Exception When deletion fails
+     * @param  string  $id  The ID of the branch to delete
+     * @return JsonResponse Returns success/error message
+     *
+     * @throws Exception When deletion fails
      */
     public function destroy($id)
     {
@@ -208,12 +221,12 @@ class TenantBranchController extends Controller
         }
     }
 
-
     /**
      * Display a listing of tenant branches
      *
-     * @return \Illuminate\Http\JsonResponse Returns paginated collection of tenant branches
-     * @throws \Exception When something goes wrong retrieving the branches
+     * @return JsonResponse Returns paginated collection of tenant branches
+     *
+     * @throws Exception When something goes wrong retrieving the branches
      */
     public function getByTenantId($tenantId)
     {
@@ -225,6 +238,7 @@ class TenantBranchController extends Controller
             $perPage = $this->perPage();
             $withCount = [];
             $data = $this->branchService->getByTenantId($tenantId, request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+
             return $this->successResponse(new BaseTenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(

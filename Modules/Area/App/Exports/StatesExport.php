@@ -58,7 +58,7 @@ class StatesExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             $state->country_id ?? 'N/A',
             $state->country?->translate('en')?->name ?? 'N/A',
             $state->country?->translate('ar')?->name ?? 'N/A',
-            $state->status ? 'Active' : 'Inactive',
+            $state->is_active ? 'Active' : 'Inactive',
             $this->formatDateTime($state->created_at),
             $this->formatDateTime($state->updated_at),
         ];

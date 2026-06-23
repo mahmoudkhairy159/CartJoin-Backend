@@ -14,6 +14,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Modules\Tenant\App\Repositories\TenantAdminRepository;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class TenantAdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
@@ -72,7 +73,7 @@ class TenantAdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading,
             $tenantAdmin->username,
             $tenantAdmin->email,
             $tenantAdmin->phone,
-            $tenantAdmin->status ? 'Active' : 'Inactive',
+            $tenantAdmin->is_active ? 'Active' : 'Inactive',
             $tenantAdmin->blocked ? 'Yes' : 'No',
             $this->formatDate($tenantAdmin->birth_date),
             $tenantAdmin->tenant?->name ?? 'N/A',
@@ -101,7 +102,7 @@ class TenantAdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading,
             // Set background color for header; needs to match the number of headings (A to T = 20 columns)
             'A1:T1' => [
                 'fill' => [
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                    'fillType' => Fill::FILL_SOLID,
                     'startColor' => ['rgb' => 'E2E8F0'],
                 ],
             ],

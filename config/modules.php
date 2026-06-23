@@ -87,13 +87,119 @@ return [
         */
         'modules' => base_path('Modules'),
 
+        /*
+        |--------------------------------------------------------------------------
+        | Module Boot Order
+        |--------------------------------------------------------------------------
+        |
+        | Modules are booted (and migrated) in the exact order listed below.
+        | The order is a topological sort of the DATABASE-level dependency
+        | graph: a module only appears AFTER every module whose tables it
+        | references via foreign key, so that `module:migrate-fresh-ordered`
+        | never hits a "referenced table does not exist" error.
+        |
+        | NOTE on Core/Notification/Admin:
+        |   Core's `tags`, `import_jobs`, `import_row_errors`, `export_jobs`
+        |   and Notification's `admin_fcm_tokens` carry hard FKs into the
+        |   `admins`/`tenants` tables. At the DB level this makes Core depend
+        |   on Admin and Tenant, and Notification depend on Admin — which is
+        |   why Admin and Tenant are listed BEFORE Core/Notification here,
+        |   even though the service-provider layering in dependency-map.md
+        |   treats Core as base infrastructure. The migration order must
+        |   satisfy the FK constraints; service-provider boot order is a
+        |   separate concern handled by each module's provider.
+        |
+        | Modules without migrations (Address, Auth, Branch, CommerceReport,
+        | Dashboard, ImportExport, MarketplaceOperations, MediaUpload,
+        | RecommendationEngine, Search, Settings, VendorAdmin, Wallet) are
+        | interleaved at the position dictated by their service-provider deps.
+        |
+        | NOTE: `Reports` and `StoreCreditWallet` directories exist but are NOT
+        | registered nwidart modules (no module.json) and are therefore
+        | excluded from this list. Their migrations must be run separately or
+        | the directories converted into proper modules.
+        |
+        */
         'module_order' => [
-            'Admin',
-            'Area',
-            'Tenant',
-            'User',
-            'Core',
-            'Notification',
+            // ---- Layer 0: no DB dependencies ----
+            'Admin',       // admins, roles (only intra-module FKs)
+            'Area',        // countries, states, cities (no FKs)
+            'Currency',    // currencies (no FKs)
+
+            // ---- Layer 1: depend on Area/Currency ----
+            'Tenant',      // tenants -> Currency, Area; tenant_* tables
+
+            // ---- Layer 2: depend on Admin/Tenant ----
+            'Core',        // tags -> admins; import/export -> tenants
+            'Notification',// admin_fcm_tokens -> admins
+            'User',        // users -> admins, tenants
+
+            // ---- Layer 3: foundation-adjacent (no FK deps beyond Layer 1/2) ----
+            'Auth',        // no migrations
+            'Settings',    // no migrations
+            'VendorAdmin', // no migrations
+
+            // ---- Layer 4: catalog & content (depend on Tenant) ----
+            'Category',    // -> Tenant
+            'Brand',       // -> Tenant
+            'Cms',         // -> Tenant
+            'ContactMessage', // -> Tenant, Admin
+            'Faqs',        // -> Tenant
+            'Seo',         // -> Tenant
+            'Vendor',      // -> Tenant
+
+            // ---- Layer 5: product core ----
+            'Product',     // -> Tenant
+
+            // ---- Layer 6: product extensions ----
+            'ProductVariant', // -> Product, Tenant
+            'Pricing',        // -> ProductVariant, Tenant
+            'Search',         // no migrations
+            'MediaUpload',    // no migrations
+
+            // ---- Layer 7: promotions & storefront (depend on Tenant) ----
+            'Banner',      // -> Tenant
+            'FlashSale',   // -> Tenant
+            'Promotion',   // -> Tenant
+            'Storefront',  // -> Tenant
+            'Review',      // -> Tenant, User
+            'Wishlist',    // -> Tenant, User
+            'Coupon',      // -> Tenant
+
+            // ---- Layer 8: operations (depend on Tenant) ----
+            'Inventory',   // -> Tenant
+            'Shipping',    // -> Tenant
+            'Tax',         // -> Tenant, User
+            'Commission',  // -> Tenant
+            'Address',     // no migrations
+            'Branch',      // no migrations
+
+            // ---- Layer 9: cart & wallet ----
+            'Cart',              // -> Tenant, User, Currency
+            'Loyalty',           // -> Tenant, User
+            'Wallet',            // no migrations
+
+            // ---- Layer 10: order lifecycle ----
+            'Order',       // -> Tenant, User, Currency
+            'OrderReturn', // -> Tenant
+
+            // ---- Layer 11: post-order / fulfillment ----
+            'Payment',          // -> Tenant, Currency
+            'Refund',           // -> Tenant, Currency
+            'SettlementPayout', // -> Tenant, Currency
+            'ShippingProvider', // -> Tenant, Currency
+            'GiftCard',         // -> Tenant, Currency
+            'PriceList',        // -> Tenant, Currency
+            'SupportTicket',    // -> Tenant
+            'Webhook',          // -> Tenant
+            'ImportExport',     // no migrations
+
+            // ---- Layer 12: analytics & aggregates ----
+            'CommerceReport',       // no migrations
+            'Dashboard',            // no migrations
+            'AuditLog',             // no FK deps beyond base
+            'RecommendationEngine', // no migrations
+            'MarketplaceOperations',// no migrations
         ],
 
         /*

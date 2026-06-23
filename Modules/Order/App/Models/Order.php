@@ -1,0 +1,87 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Order\App\Filters\OrderFilter;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
+
+class Order extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    protected $table = 'orders';
+
+    protected $fillable = [
+        'tenant_id',
+        'user_id',
+        'order_number',
+        'status',
+        'currency_id',
+        'subtotal',
+        'discount_total',
+        'coupon_id',
+        'coupon_code',
+        'coupon_discount',
+        'tax_total',
+        'shipping_total',
+        'grand_total',
+        'payment_status',
+        'shipping_status',
+        'notes',
+        'placed_at',
+    ];
+
+    protected $casts = [
+        'subtotal' => 'decimal:2',
+        'discount_total' => 'decimal:2',
+        'coupon_discount' => 'decimal:2',
+        'tax_total' => 'decimal:2',
+        'shipping_total' => 'decimal:2',
+        'grand_total' => 'decimal:2',
+        'placed_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(OrderFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
+    }
+
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'order_id');
+    }
+
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(OrderAddress::class, 'order_id');
+    }
+
+    public function statusHistory(): HasMany
+    {
+        return $this->hasMany(OrderStatusHistory::class, 'order_id');
+    }
+
+    public function notes(): HasMany
+    {
+        return $this->hasMany(OrderNote::class, 'order_id');
+    }
+}

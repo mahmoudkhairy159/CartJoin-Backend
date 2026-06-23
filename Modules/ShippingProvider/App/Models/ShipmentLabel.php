@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Models;
+
+use App\Traits\UploadFileTrait;
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\ShippingProvider\App\Filters\ShipmentLabelFilter;
+use Modules\Tenant\App\Models\Tenant;
+
+class ShipmentLabel extends Model
+{
+    use Filterable,
+        HasFactory,
+        UploadFileTrait;
+
+    public const FILES_DIRECTORY = 'shipment-labels';
+
+    protected $table = 'shipment_labels';
+
+    protected $fillable = [
+        'tenant_id',
+        'shipment_id',
+        'provider_id',
+        'label_path',
+        'tracking_number',
+    ];
+
+    protected $appends = ['label_url'];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(ShipmentLabelFilter::class);
+    }
+
+    protected function getLabelUrlAttribute()
+    {
+        return $this->label_path ? $this->getFileUrl($this->label_path) : null;
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function provider(): BelongsTo
+    {
+        return $this->belongsTo(ShippingProvider::class, 'provider_id');
+    }
+}

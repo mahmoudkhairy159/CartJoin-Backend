@@ -2,6 +2,7 @@
 
 namespace Modules\Tenant\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Tenant\App\Models\TenantAdmin;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -16,7 +17,7 @@ class TenantAdminRepository extends BaseRepository
     /**
      * Get all tenants with filtering, relationships, and sorting
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
@@ -49,7 +50,7 @@ class TenantAdminRepository extends BaseRepository
     /**
      * Get all tenants with filtering, relationships, and sorting
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function getAllTenantAdmins(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
@@ -179,7 +180,7 @@ class TenantAdminRepository extends BaseRepository
 
     public function deactivateAdmin(int $adminId): bool
     {
-        return $this->update(['status' => 0], $adminId) !== false;
+        return $this->update(['is_active' => 0], $adminId) !== false;
     }
 
     public function updatePassword(TenantAdmin $tenantAdmin, $password)
@@ -191,9 +192,6 @@ class TenantAdminRepository extends BaseRepository
 
     /**
      * Delete tenant admin account (self-delete: sets deleted_by_user_at).
-     *
-     * @param int $id
-     * @return bool
      */
     public function deleteTenantAdminAccount(int $id): bool
     {

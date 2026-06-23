@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-      Schema::create('tenant_owners', function (Blueprint $table) {
+        Schema::create('tenant_owners', function (Blueprint $table) {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->string('name');
@@ -19,13 +19,13 @@ return new class extends Migration
             $table->string('image')->nullable();
             $table->string('phone')->nullable();
             $table->string('email')->nullable();
-            $table->tinyInteger('status')->default(1);
+            $table->tinyInteger('is_active')->default(1);
             $table->unsignedBigInteger('created_by')->nullable();
             $table->unsignedBigInteger('updated_by')->nullable();
             $table->timestamps();
-            $table->index(['status']);
+            $table->index(['is_active']);
             $table->index(['tenant_id']);
-            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'is_active']);
             $table->index(['created_by']);
             $table->index(['updated_by']);
         });

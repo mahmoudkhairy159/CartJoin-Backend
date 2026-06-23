@@ -3,8 +3,10 @@
 namespace Modules\Tenant\App\Services;
 
 use App\Traits\UploadFileTrait;
+use Maatwebsite\Excel\Excel;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Exports\TenantBranchesExport;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\Tenant\App\Repositories\TenantBranchRepository;
 
@@ -70,13 +72,13 @@ class TenantBranchService implements TenantBranchServiceInterface
             }
 
             // Create the export with chunking
-            $export = new \Modules\Tenant\App\Exports\TenantBranchesExport($filters, $chunkSize);
+            $export = new TenantBranchesExport($filters, $chunkSize);
 
             // Generate filename
             $fileName = 'tenant_admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
             // Return direct download
-            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (\Exception $e) {

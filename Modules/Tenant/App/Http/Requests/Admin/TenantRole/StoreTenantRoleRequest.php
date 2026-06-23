@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantRole;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Modules\Tenant\App\Models\TenantRole;
@@ -21,14 +21,14 @@ class StoreTenantRoleRequest extends FormRequest
         $rules = [];
 
         foreach ($supportedLocales as $locale) {
-            $rules[$locale . '.name'] = [
+            $rules[$locale.'.name'] = [
                 'required',
                 'string',
                 'max:255',
                 Rule::unique('tenant_role_translations', 'name')
-                    ->where('locale', $locale)
+                    ->where('locale', $locale),
             ];
-            $rules[$locale . '.description'] = [
+            $rules[$locale.'.description'] = [
                 'nullable',
                 'string',
                 'max:5000',
@@ -36,8 +36,8 @@ class StoreTenantRoleRequest extends FormRequest
             ];
         }
 
-        $rules['permission_type'] = ['required', 'in:' . TenantRole::PERMISSION_TYPE_ALL . ',' . TenantRole::PERMISSION_TYPE_CUSTOM];
-        $rules['permissions'] = ['array', 'required_if:permission_type,' . TenantRole::PERMISSION_TYPE_CUSTOM];
+        $rules['permission_type'] = ['required', 'in:'.TenantRole::PERMISSION_TYPE_ALL.','.TenantRole::PERMISSION_TYPE_CUSTOM];
+        $rules['permissions'] = ['array', 'required_if:permission_type,'.TenantRole::PERMISSION_TYPE_CUSTOM];
 
         return $rules;
     }
@@ -55,7 +55,7 @@ class StoreTenantRoleRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode'=>422
+            'statusCode' => 422,
         ], 422));
     }
 }

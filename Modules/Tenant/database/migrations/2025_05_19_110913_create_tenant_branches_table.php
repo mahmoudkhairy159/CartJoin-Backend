@@ -15,7 +15,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
 
-
             $table->text('address')->nullable();
 
             $table->decimal('latitude', 10, 7)->nullable();
@@ -23,8 +22,6 @@ return new class extends Migration
 
             $table->string('phone')->nullable();
             $table->string('email')->nullable();
-
-
 
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');

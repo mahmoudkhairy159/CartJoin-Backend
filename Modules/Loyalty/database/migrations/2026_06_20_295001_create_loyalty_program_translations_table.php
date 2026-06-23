@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('slug');
             $table->text('description')->nullable();
 
-            $table->unique(['loyalty_program_id', 'locale', 'slug']);
+            $table->unique(['loyalty_program_id', 'locale', 'slug'], 'loyalty_prog_trans_unique');
             $table->index('slug');
         });
     }

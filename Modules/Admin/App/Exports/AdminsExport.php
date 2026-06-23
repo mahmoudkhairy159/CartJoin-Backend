@@ -14,6 +14,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Modules\Admin\App\Repositories\AdminRepository;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class AdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
@@ -52,7 +53,7 @@ class AdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             'Phone',
             'Birth Date',
             'Role',
-            'Status',
+            'Is Active',
             'Blocked',
             'Created At',
         ];
@@ -71,7 +72,7 @@ class AdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             $admin->phone ?? 'N/A',
             $this->formatDate($admin->birth_date),
             $admin->role?->name ?? 'N/A',
-            $admin->status ? 'Active' : 'Inactive',
+            $admin->is_active ? 'Active' : 'Inactive',
             $admin->blocked ? 'Yes' : 'No',
             $this->formatDateTime($admin->created_at),
         ];
@@ -97,7 +98,7 @@ class AdminsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithH
             // Set background color for header; needs to match the number of headings
             'A1:S1' => [
                 'fill' => [
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                    'fillType' => Fill::FILL_SOLID,
                     'startColor' => ['rgb' => 'E2E8F0'],
                 ],
             ],

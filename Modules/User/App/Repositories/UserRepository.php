@@ -4,6 +4,7 @@ namespace Modules\User\App\Repositories;
 
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\User\App\Events\UserUpdated;
 use Modules\User\App\Models\User;
@@ -100,7 +101,7 @@ class UserRepository extends BaseRepository
     {
         $user = $this->model->findOrFail($id);
 
-        $user->status = $user->status === 1 ? 0 : 1;
+        $user->is_active = $user->is_active === 1 ? 0 : 1;
 
         $user->save();
 
@@ -114,12 +115,12 @@ class UserRepository extends BaseRepository
 
             $user = $this->model->findOrFail($userId);
 
-            $status = 1;
+            $isActive = 1;
 
             $user->update([
                 'verified_at' => Carbon::now(),
                 'phone_verified_at' => Carbon::now(),
-                'status' => $status,
+                'is_active' => $isActive,
             ]);
 
             $user->otps()->delete();
@@ -200,7 +201,7 @@ class UserRepository extends BaseRepository
     /**
      * Get all users with filtering, relationships, and sorting.
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
@@ -232,7 +233,7 @@ class UserRepository extends BaseRepository
     /**
      * Get all tenant users with filtering and pagination
      *
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {

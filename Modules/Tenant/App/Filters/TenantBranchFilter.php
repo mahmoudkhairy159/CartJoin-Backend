@@ -19,8 +19,6 @@ class TenantBranchFilter extends ModelFilter
         return $this->where('tenant_id', $value);
     }
 
-
-
     public function search($value)
     {
         return $this->where(function ($q) use ($value) {

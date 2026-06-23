@@ -24,7 +24,7 @@ class UpdateTenantAdminRequest extends FormRequest
             'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,'.$this->route('id')],
             'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
-            'status' => ['nullable', 'in:0,1'],
+            'is_active' => ['nullable', 'in:0,1'],
             'blocked' => ['nullable', 'in:0,1'],
             // 'working_days' => ['nullable', 'array'],
             // 'working_days.*.day' => ['required_with:working_days', 'integer', 'in:' . implode(',', array_column(WeekDay::cases(), 'value'))],

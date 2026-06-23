@@ -8,6 +8,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
@@ -119,8 +120,6 @@ class UserController extends Controller
         }
     }
 
- 
-
     public function indexTenantUsers($tenantId)
     {
         try {
@@ -191,7 +190,7 @@ class UserController extends Controller
     {
         try {
             $with = [
-                'tenant',               
+                'tenant',
             ];
             $withCount = [];
             $selected = [];
@@ -225,7 +224,7 @@ class UserController extends Controller
 
             ];
             $withCount = [
-               
+
             ];
             $selected = [];
             $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
@@ -249,9 +248,6 @@ class UserController extends Controller
         }
     }
 
-   
-
-   
     public function update(UpdateUserRequest $request, $id)
     {
         try {
@@ -464,16 +460,11 @@ class UserController extends Controller
         }
     }
 
-  
-  
-
-  
-
     /**
      * Restore user account
      *
      * @param  int  $id
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function restoreUserAccount($id)
     {

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\resources\Tenant\Tenant;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 use Modules\Core\App\resources\Tenant\WorkingHour\WorkingHourResource;
 use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 use Modules\Tenant\App\resources\Tenant\TenantOwner\TenantOwnerResource;
@@ -20,15 +21,15 @@ class TenantResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'type' => $this->type,
-            'status' => $this->status,
+            'is_active' => $this->is_active,
             'email' => $this->email,
             'phone' => $this->phone,
             'image_url' => $this->image_url,
             'name' => $this->name,
             'slug' => $this->slug,
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
-            'updated_at'    => $this->updated_at?->toISO8601String(),
+            'updated_at' => $this->updated_at?->toISO8601String(),
             'users_count' => $this->users_count,
 
             // Translations
@@ -55,7 +56,7 @@ class TenantResource extends JsonResource
                 return $this->createdBy ? [
                     'id' => $this->createdBy->id,
                     'name' => $this->createdBy->name,
-                    'type' => \Illuminate\Support\Str::snake(class_basename($this->createdBy)),
+                    'type' => Str::snake(class_basename($this->createdBy)),
                     'image_url' => $this->createdBy?->image_url,
                 ] : null;
             }),
@@ -63,7 +64,7 @@ class TenantResource extends JsonResource
                 return $this->updatedBy ? [
                     'id' => $this->updatedBy->id,
                     'name' => $this->updatedBy->name,
-                    'type' => \Illuminate\Support\Str::snake(class_basename($this->updatedBy)),
+                    'type' => Str::snake(class_basename($this->updatedBy)),
                     'image_url' => $this->updatedBy?->image_url,
                 ] : null;
             }),

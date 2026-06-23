@@ -20,7 +20,7 @@ return new class extends Migration
             $table->date('birth_date')->nullable();
             $table->string('password')->nullable();
             $table->string('image')->nullable();
-            $table->unsignedTinyInteger('status')->default(1);
+            $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('blocked')->default(0);
             $table->unsignedInteger('login_attempts')->default(0);
             $table->timestamp('last_failed_login_at')->nullable();
@@ -33,7 +33,7 @@ return new class extends Migration
 
             $table->index(['email']);
             $table->index(['username']);
-            $table->index(['status']);
+            $table->index(['is_active']);
 
         });
     }

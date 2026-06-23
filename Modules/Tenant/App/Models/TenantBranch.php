@@ -4,14 +4,14 @@ namespace Modules\Tenant\App\Models;
 
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Filters\TenantBranchFilter;
 
 class TenantBranch extends Model
 {
-    use HasFactory, Translatable, Filterable, TracksUserActionsTrait;
+    use Filterable, HasFactory, TracksUserActionsTrait, Translatable;
 
     protected $table = 'tenant_branches';
 
@@ -39,8 +39,8 @@ class TenantBranch extends Model
         'updated_by_type',
     ];
 
-
     protected $casts = [];
+
     /**
      * Tenant relationship.
      */

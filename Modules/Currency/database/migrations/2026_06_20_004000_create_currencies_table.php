@@ -37,7 +37,7 @@ return new class extends Migration
             /* =========================
              * Status
              * ========================= */
-            $table->unsignedTinyInteger('status')
+            $table->unsignedTinyInteger('is_active')
                 ->default(1)
                 ->comment('0=Inactive, 1=Active')
                 ->index();

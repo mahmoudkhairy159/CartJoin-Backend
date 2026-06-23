@@ -2,8 +2,8 @@
 
 namespace Modules\Area\App\Http\Requests\Admin\Country;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class UpdateCountryRequest extends FormRequest
@@ -16,13 +16,14 @@ class UpdateCountryRequest extends FormRequest
         $supportedLocales = core()->getSupportedLanguagesKeys();
         $rules = [];
         foreach ($supportedLocales as $locale) {
-            $rules[$locale . '.name']   = ['required', 'string', 'max:255'];
+            $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
         }
-        $rules['code'] = ['required', 'unique:countries,code,' .  $this->route('country')];
+        $rules['code'] = ['required', 'unique:countries,code,'.$this->route('country')];
         $rules['phone_code'] = ['required'];
         $rules['longitude'] = ['required', 'string'];
-        $rules['latitude'] =['required', 'string'];
-        $rules['status'] = ['required','in:0,1'];
+        $rules['latitude'] = ['required', 'string'];
+        $rules['is_active'] = ['required', 'in:0,1'];
+
         return $rules;
     }
 
@@ -33,20 +34,20 @@ class UpdateCountryRequest extends FormRequest
     {
         return true;
     }
+
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode'=>422
+            'statusCode' => 422,
         ], 422));
     }
 }

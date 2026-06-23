@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class TenantAdminVerifyResetPasswordRequest extends FormRequest
@@ -17,7 +17,7 @@ class TenantAdminVerifyResetPasswordRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'alpha_num', 'max:10'],
-            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email']
+            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
         ];
     }
 
@@ -28,6 +28,7 @@ class TenantAdminVerifyResetPasswordRequest extends FormRequest
     {
         return true;
     }
+
     /**
      * Handle a failed validation attempt.
      */
@@ -36,7 +37,7 @@ class TenantAdminVerifyResetPasswordRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

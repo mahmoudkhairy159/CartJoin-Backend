@@ -18,7 +18,7 @@ Planned extension: **user addresses** — billing and shipping address managemen
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `type`, `status`, `blocked`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `address_default_shipping`, `address_default_billing`, `created_by`, `updated_by` |
+| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `type`, `is_active`, `blocked`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `address_default_shipping`, `address_default_billing`, `created_by`, `updated_by` |
 | `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
 | `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
 | `UserNotificationSetting` | `user_notification_settings` | `user_id`, `app_updates` |
@@ -40,7 +40,7 @@ Planned extension: **user addresses** — billing and shipping address managemen
 | `pending_phone_requested_at` | timestampTz | nullable |
 | `password` | varchar | nullable |
 | `type` | tinyint | indexed |
-| `status` | tinyint | — |
+| `is_active` | tinyint | — |
 | `blocked` | tinyint | — |
 | `image` | text | nullable |
 | `login_attempts` | integer unsigned | default `0`; indexed |
@@ -60,7 +60,7 @@ Planned extension: **user addresses** — billing and shipping address managemen
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Unique: `username`, `email`, `phone`, `normalized_phone`. Indexes: `INDEX(type)`, `INDEX(status, type)`, `INDEX(login_attempts)`, `INDEX(last_failed_login_at)`, `INDEX(deleted_by_user_at)`
+Unique: `username`, `email`, `phone`, `normalized_phone`. Indexes: `INDEX(type)`, `INDEX(is_active, type)`, `INDEX(login_attempts)`, `INDEX(last_failed_login_at)`, `INDEX(deleted_by_user_at)`
 
 ---
 

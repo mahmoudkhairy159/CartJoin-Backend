@@ -32,7 +32,7 @@ class UpdateFcmTokenRequest extends FormRequest
      *
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {

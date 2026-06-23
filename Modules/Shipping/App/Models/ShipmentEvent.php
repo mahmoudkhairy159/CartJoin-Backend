@@ -1,0 +1,44 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Models\Tenant;
+
+class ShipmentEvent extends Model
+{
+    use HasFactory;
+
+    public const UPDATED_AT = null;
+
+    protected $table = 'shipment_events';
+
+    protected $fillable = [
+        'shipment_id',
+        'tenant_id',
+        'status',
+        'description',
+        'location',
+        'occurred_at',
+        'created_at',
+    ];
+
+    protected $casts = [
+        'occurred_at' => 'datetime',
+        'created_at' => 'datetime',
+    ];
+
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(Shipment::class, 'shipment_id');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+}

@@ -15,7 +15,7 @@ not depend on any other module — it is the base infrastructure layer.
 | Model | Table | Key Fields |
 |---|---|---|
 | `CoreConfig` | `core_configs` | `key`, `value`, `type`, `display_name`, `section` |
-| `Tag` | `tags` | `name`, `status`, `created_by`, `updated_by` |
+| `Tag` | `tags` | `name`, `is_active`, `created_by`, `updated_by` |
 | `Color` | `colors` | `code` |
 | `ColorTranslation` | `color_translations` | `color_id`, `locale`, `title` |
 | `WorkingHour` | `working_hours` | `workable_id`, `workable_type`, `day`, `is_open` |
@@ -58,7 +58,7 @@ not depend on any other module — it is the base infrastructure layer.
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `name` | varchar | — |
-| `status` | tinyint | default `1` |
+| `is_active` | tinyint | default `1` |
 | `updated_by` | bigint unsigned | nullable; FK → admins, set null |
 | `created_by` | bigint unsigned | nullable; FK → admins, set null |
 | `created_at` | timestamp | — |

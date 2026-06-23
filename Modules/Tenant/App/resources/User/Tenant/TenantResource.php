@@ -19,7 +19,7 @@ class TenantResource extends JsonResource
             'id' => $this->id,
             'code' => $this->code,
             'type' => $this->type,
-            'status' => $this->status,
+            'is_active' => $this->is_active,
             'email' => $this->email,
             'phone' => $this->phone,
             'image_url' => $this->image_url,

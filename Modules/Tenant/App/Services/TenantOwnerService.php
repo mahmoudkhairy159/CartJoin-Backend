@@ -5,10 +5,10 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Services;
 
 use App\Traits\UploadFileTrait;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Tenant\App\Contracts\TenantOwnerServiceInterface;
 use Modules\Tenant\App\Models\TenantOwner;
-use Illuminate\Support\Collection;
 
 class TenantOwnerService implements TenantOwnerServiceInterface
 {
@@ -16,11 +16,6 @@ class TenantOwnerService implements TenantOwnerServiceInterface
 
     /**
      * Sync tenant owners (create or update).
-     *
-     * @param int $tenantId
-     * @param array $owners
-     * @param array $deletedOwners
-     * @return Collection
      */
     public function syncTenantOwners(int $tenantId, array $owners, array $deletedOwners = []): Collection
     {
@@ -38,7 +33,7 @@ class TenantOwnerService implements TenantOwnerServiceInterface
                         'title' => $ownerData['title'] ?? null,
                         'phone' => $ownerData['phone'] ?? null,
                         'email' => $ownerData['email'] ?? null,
-                        'status' => $ownerData['status'] ?? true,
+                        'is_active' => $ownerData['status'] ?? true,
                     ]
                 );
 
@@ -57,9 +52,7 @@ class TenantOwnerService implements TenantOwnerServiceInterface
     /**
      * Handle image upload for owner.
      *
-     * @param TenantOwner $owner
-     * @param mixed $image
-     * @return void
+     * @param  mixed  $image
      */
     private function handleImage(TenantOwner $owner, $image): void
     {
@@ -83,14 +76,10 @@ class TenantOwnerService implements TenantOwnerServiceInterface
 
     /**
      * Delete owners that are not in the sync list.
-     *
-     * @param Collection $owners
-     * @param array $deletedOwners
-     * @return void
      */
     private function deleteMissingOwners(Collection $owners, array $deletedOwners): void
     {
-        if (!empty($deletedOwners)) {
+        if (! empty($deletedOwners)) {
             $ownersToDelete = TenantOwner::whereIn('id', $deletedOwners)->get();
 
             foreach ($ownersToDelete as $owner) {
@@ -104,9 +93,6 @@ class TenantOwnerService implements TenantOwnerServiceInterface
 
     /**
      * Create a single tenant owner.
-     *
-     * @param array $data
-     * @return TenantOwner
      */
     public function create(array $data): TenantOwner
     {
@@ -121,10 +107,6 @@ class TenantOwnerService implements TenantOwnerServiceInterface
 
     /**
      * Update a tenant owner.
-     *
-     * @param int $id
-     * @param array $data
-     * @return TenantOwner
      */
     public function update(int $id, array $data): TenantOwner
     {
@@ -140,9 +122,6 @@ class TenantOwnerService implements TenantOwnerServiceInterface
 
     /**
      * Delete a tenant owner.
-     *
-     * @param int $id
-     * @return bool
      */
     public function delete(int $id): bool
     {

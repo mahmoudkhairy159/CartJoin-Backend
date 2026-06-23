@@ -6,14 +6,13 @@ use EloquentFilter\ModelFilter;
 
 class StateFilter extends ModelFilter
 {
-
-
     public function search($search)
     {
         return $this->where(function ($q) use ($search) {
-            return $q->whereTranslationLike('name',  "%$search%")->orWhere('code', 'LIKE', "%$search%");
+            return $q->whereTranslationLike('name', "%$search%")->orWhere('code', 'LIKE', "%$search%");
         });
     }
+
     public function code($code)
     {
         return $this->where(function ($q) use ($code) {
@@ -27,6 +26,7 @@ class StateFilter extends ModelFilter
             return $q->whereTranslationLike('name', "%$name%");
         });
     }
+
     public function countryId($countryId)
     {
         return $this->where(function ($q) use ($countryId) {

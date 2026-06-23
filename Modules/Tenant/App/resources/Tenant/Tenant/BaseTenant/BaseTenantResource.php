@@ -14,18 +14,18 @@ class BaseTenantResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'                => $this->id,
-            'code'              => $this->code,
-            'type'              => $this->type,
-            'status'            => $this->status,
-            'email'             => $this->email,
-            'phone'             => $this->phone,
-            'image_url'             => $this->image_url,
-            'name'              => $this->name,
-            'slug'              => $this->slug,
-            'created_at'        => $this->created_at,
-            'updated_at'        => $this->updated_at,
-            'users_count'       => $this->users_count,
+            'id' => $this->id,
+            'code' => $this->code,
+            'type' => $this->type,
+            'is_active' => $this->is_active,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'image_url' => $this->image_url,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+            'users_count' => $this->users_count,
 
         ];
     }

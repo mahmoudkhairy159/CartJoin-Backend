@@ -2,11 +2,10 @@
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\TenantBranch;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Validation\Rule;
 
 class StoreTenantBranchRequest extends FormRequest
 {
@@ -21,7 +20,7 @@ class StoreTenantBranchRequest extends FormRequest
         $tenantId = request('tenant_id');
 
         foreach ($supportedLocales as $locale) {
-            $rules[$locale . '.name'] = [
+            $rules[$locale.'.name'] = [
                 'required',
                 'string',
                 'max:255',
@@ -36,7 +35,7 @@ class StoreTenantBranchRequest extends FormRequest
                     if ($exists) {
                         $fail(__('tenant::app.admin.tenant_branches.validation.name-already-exists', ['name' => $value]));
                     }
-                }
+                },
             ];
         }
 
@@ -61,17 +60,16 @@ class StoreTenantBranchRequest extends FormRequest
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

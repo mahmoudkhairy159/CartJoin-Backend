@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\VendorAdmin\App\Models;
 
 use EloquentFilter\Filterable;
@@ -9,6 +11,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\App\Models\VendorAdminOtp;
+use Modules\Vendor\App\Models\VendorRole;
+use Modules\VendorAdmin\App\Filters\VendorAdminFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class VendorAdmin extends Authenticatable implements JWTSubject
@@ -30,7 +36,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'name',
         'email',
         'password',
-        'status',
+        'is_active',
         'is_owner',
     ];
 
@@ -51,6 +57,11 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     public function setPasswordAttribute($value)
     {
         $this->attributes['password'] = Hash::make($value);
+    }
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(VendorAdminFilter::class);
     }
 
     /**
@@ -78,7 +89,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     public function vendor(): BelongsTo
     {
-        return $this->belongsTo(\Modules\Vendor\App\Models\Vendor::class, 'vendor_id');
+        return $this->belongsTo(Vendor::class, 'vendor_id');
     }
 
     /**
@@ -86,7 +97,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     public function role(): BelongsTo
     {
-        return $this->belongsTo(\Modules\Vendor\App\Models\VendorRole::class, 'role_id');
+        return $this->belongsTo(VendorRole::class, 'role_id');
     }
 
     public function permissions()
@@ -103,10 +114,10 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         if (! $this->role) {
             return false;
         }
-        if ($this->role->permission_type == \Modules\Vendor\App\Models\VendorRole::PERMISSION_TYPE_ALL) {
+        if ($this->role->permission_type == VendorRole::PERMISSION_TYPE_ALL) {
             return true;
         }
-        if ($this->role->permission_type == \Modules\Vendor\App\Models\VendorRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+        if ($this->role->permission_type == VendorRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
             return false;
         }
         if (in_array($permission, $this->role->permissions)) {
@@ -121,6 +132,6 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     public function otps(): HasMany
     {
-        return $this->hasMany(\Modules\Vendor\App\Models\VendorAdminOtp::class, 'vendor_admin_id');
+        return $this->hasMany(VendorAdminOtp::class, 'vendor_admin_id');
     }
 }

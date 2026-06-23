@@ -14,8 +14,8 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Repositories\TenantRepository;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class TenantsExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
@@ -71,7 +71,7 @@ class TenantsExport implements FromQuery, ShouldAutoSize, WithChunkReading, With
             $tenant->name,
             $tenant->slug,
             $tenant->type ? TenantTypeEnum::from($tenant->type)->label() : 'N/A',
-            $tenant->status ? 'Active' : 'Inactive',
+            $tenant->is_active ? 'Active' : 'Inactive',
             $tenant->email,
             $tenant->phone,
             $tenant->image_url,
@@ -101,7 +101,7 @@ class TenantsExport implements FromQuery, ShouldAutoSize, WithChunkReading, With
             // Set background color for header; needs to match the number of headings (A to N = 14 columns)
             'A1:N1' => [
                 'fill' => [
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                    'fillType' => Fill::FILL_SOLID,
                     'startColor' => ['rgb' => 'E2E8F0'],
                 ],
             ],

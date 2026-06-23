@@ -7,6 +7,7 @@ use App\Traits\ApiResponseTrait;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Tenant\App\Http\Requests\Tenant\Auth\TenantAdminLoginRequest;
@@ -52,7 +53,7 @@ class AuthController extends Controller
     }
 
     /**
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function create(TenantAdminLoginRequest $request)
     {
@@ -128,7 +129,7 @@ class AuthController extends Controller
             ]);
 
             // Check if Tenant User is inactive or blocked
-            if (! $tenantAdmin->status || $tenantAdmin->blocked) {
+            if (! $tenantAdmin->is_active || $tenantAdmin->blocked) {
                 $message = $tenantAdmin->blocked ? __('tenant::app.tenant.auth.account-blocked') : __('tenant::app.tenant.auth.account-inactive');
                 auth()->guard($this->guard)->logout();
 
@@ -266,7 +267,7 @@ class AuthController extends Controller
     /**
      * Refresh a token.
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function refresh()
     {
@@ -345,7 +346,7 @@ class AuthController extends Controller
     /**
      * Delete tenant admin account
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function deleteAccount()
     {

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\Tenant;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
@@ -26,7 +26,7 @@ class UpdateTenantRequest extends FormRequest
 
         $rules = array_merge($rules, [
             'type' => ['required', 'integer', Rule::in(TenantTypeEnum::getValues())],
-            'status' => ['required', 'in:0,1'],
+            'is_active' => ['required', 'in:0,1'],
             'email' => ['nullable', 'email', 'max:255', Rule::unique('tenants', 'email')->ignore($this->route('id'))],
             'phone' => [
                 'required',
@@ -51,13 +51,12 @@ class UpdateTenantRequest extends FormRequest
     {
         return ['required', 'string', 'max:255'];
     }
+
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
-     * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator): void
     {

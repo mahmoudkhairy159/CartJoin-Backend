@@ -15,10 +15,9 @@ class CountryRepository extends BaseRepository
         'countries.id',
         'code',
         'phone_code',
-        'status',
+        'is_active',
         'created_at',
         'updated_at',
-        'deleted_at',
     ];
 
     public function model()

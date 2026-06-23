@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug');
 
-            $table->unique(['navigation_menu_id', 'locale', 'slug']);
+            $table->unique(['navigation_menu_id', 'locale', 'slug'], 'nav_menu_trans_unique');
             $table->index('slug');
         });
     }

@@ -2,8 +2,8 @@
 
 namespace Modules\Area\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 
 class StateTranslation extends Model
 {
@@ -17,5 +17,4 @@ class StateTranslation extends Model
     protected $table = 'state_translations';
 
     public $timestamps = false;
-
 }

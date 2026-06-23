@@ -2,8 +2,8 @@
 
 namespace Modules\Tenant\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class TenantAdminNotificationSetting extends Model
@@ -19,10 +19,9 @@ class TenantAdminNotificationSetting extends Model
     ];
 
     protected $casts = [];
+
     /**
      * Get the tenant admin that owns the TenantAdminNotificationSetting
-     *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
      */
     public function tenantAdmin(): BelongsTo
     {

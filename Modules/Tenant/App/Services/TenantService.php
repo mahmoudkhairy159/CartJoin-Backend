@@ -10,9 +10,12 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
+use Modules\Tenant\App\Exports\TenantsExport;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
+use Modules\Tenant\App\Jobs\ImportTenantsJob;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Repositories\TenantRepository;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenantService implements TenantServiceInterface
 {
@@ -97,7 +100,7 @@ class TenantService implements TenantServiceInterface
     /**
      * Export tenants directly and return file download
      *
-     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse|array
+     * @return BinaryFileResponse|array
      */
     public function exportTenants(array $filters = [], int $chunkSize = 1000)
     {
@@ -112,11 +115,11 @@ class TenantService implements TenantServiceInterface
                 ];
             }
 
-            $export = new \Modules\Tenant\App\Exports\TenantsExport($filters, $chunkSize);
+            $export = new TenantsExport($filters, $chunkSize);
 
             $fileName = 'tenants_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (\Exception $e) {
@@ -131,7 +134,7 @@ class TenantService implements TenantServiceInterface
     /**
      * Dispatch import tenants job.
      */
-    public function importTenants(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function importTenants(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -143,8 +146,8 @@ class TenantService implements TenantServiceInterface
                 return $this->failedUploadResponse();
             }
 
-            $jobId = \Illuminate\Support\Str::uuid()->toString();
-            \Modules\Tenant\App\Jobs\ImportTenantsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            $jobId = Str::uuid()->toString();
+            ImportTenantsJob::dispatch($filePath, $chunkSize, $jobId, $override);
 
             return [
                 'success' => true,

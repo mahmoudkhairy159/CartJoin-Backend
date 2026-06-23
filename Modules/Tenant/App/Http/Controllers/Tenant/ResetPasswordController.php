@@ -20,6 +20,7 @@ class ResetPasswordController extends Controller
     protected $tenantAdminRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(TenantAdminRepository $tenantAdminRepository)
@@ -34,11 +35,10 @@ class ResetPasswordController extends Controller
     {
         try {
 
-
             $credentials = $request->only('email', 'password', 'password_confirmation', 'code');
             $otpCode = $request->code;
             $admin = $this->tenantAdminRepository->where('email', $credentials['email'])->first();
-            if (!$admin) {
+            if (! $admin) {
                 return $this->errorResponse(
                     [],
                     __('tenant::app.tenant.auth.forgotPassword.admin_not_found'),
@@ -46,7 +46,7 @@ class ResetPasswordController extends Controller
                 );
             }
             $isValidOtp = $this->isValidOtpCode($admin, $otpCode);
-            if (!$isValidOtp) {
+            if (! $isValidOtp) {
 
                 return $this->errorResponse(
                     [],
@@ -60,10 +60,10 @@ class ResetPasswordController extends Controller
                 'remember_token' => Str::random(60),
             ])->save();
 
-
             if ($status) {
 
                 $this->deleteAllOtps($admin->id);
+
                 return $this->successResponse(
                     [],
                     __('tenant::app.tenant.auth.resetPassword.reset-successfully'),
@@ -85,7 +85,6 @@ class ResetPasswordController extends Controller
         }
     }
 
-
     public function verify(TenantAdminVerifyResetPasswordRequest $request)
     {
         try {
@@ -94,7 +93,7 @@ class ResetPasswordController extends Controller
             $admin = $this->tenantAdminRepository->where('email', $data['email'])->first();
             $isValidOtp = $this->isValidOtpCode($admin, $data['code']);
 
-            if (!$isValidOtp) {
+            if (! $isValidOtp) {
                 return $this->errorResponse(
                     [],
                     __('tenant::app.tenant.auth.otp.invalid_otp'),

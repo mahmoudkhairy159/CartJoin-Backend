@@ -3,23 +3,26 @@
 namespace Modules\Area\App\Models;
 
 use App\Traits\HasActiveScope;
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
-use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Filters\CityFilter;
 use Modules\User\App\Models\User;
 
 class City extends Model implements TranslatableContract
 {
-    use HasFactory,
-        Filterable,
-        Translatable,
+    use Filterable,
+        HasActiveScope,
+        HasFactory,
         SoftDeletes,
-        HasActiveScope;
+        Translatable;
 
     protected $table = 'cities';
 
@@ -38,35 +41,34 @@ class City extends Model implements TranslatableContract
     protected $fillable = [
         'longitude',
         'latitude',
-        'status',
+        'is_active',
         'created_by',
         'updated_by',
         'country_id',
         'state_id',
     ];
 
+    // is_active constants
+    const IS_INACTIVE = 0;
 
-    // Status constants
-    const STATUS_INACTIVE = 0;
-    const STATUS_ACTIVE = 1;
+    const IS_ACTIVE = 1;
 
     /************************************* Query Scopes ***************************************************/
 
     /**
      * Scope a query to only include active cities.
      *
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @param  Builder  $query
+     * @return Builder
      */
     public function scopeActive($query)
     {
-        return $query->where('status', self::STATUS_ACTIVE);
+        return $query->where('is_active', self::IS_ACTIVE);
     }
 
     /************************************* End Query Scopes ***********************************************/
 
     /********************************** Filterable ********************************************************/
-
 
     public function modelFilter()
     {
@@ -80,7 +82,7 @@ class City extends Model implements TranslatableContract
     /**
      * Get the country that the city belongs to.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function country()
     {
@@ -90,7 +92,7 @@ class City extends Model implements TranslatableContract
     /**
      * Get the state that the city belongs to.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function state()
     {
@@ -100,7 +102,7 @@ class City extends Model implements TranslatableContract
     /**
      * Get the admin who created the city.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function createdBy()
     {
@@ -110,7 +112,7 @@ class City extends Model implements TranslatableContract
     /**
      * Get the admin who updated the city.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function updatedBy()
     {
@@ -120,7 +122,7 @@ class City extends Model implements TranslatableContract
     /**
      * Get the users associated with the city.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @return HasMany
      */
     public function users()
     {

@@ -96,8 +96,8 @@ trait ProcessesAdminImportRows
             'phone' => $this->normalizePhone($row->get('phone')),
             'birth_date' => $this->parseBirthDate($row->get('birth_date')),
             'password' => $this->trimValue($row->get('password')),
-            'status' => $this->parseStatus($row->get('status', '1')),
-            'blocked' => $this->parseStatus($row->get('blocked', '0')),
+            'is_active' => $this->parseIsActive($row->get('is_active', '1')),
+            'blocked' => $this->parseIsActive($row->get('blocked', '0')),
             'role_id' => $this->parseRoleId($row->get('role_id')),
         ];
     }
@@ -174,7 +174,7 @@ trait ProcessesAdminImportRows
         return $value;
     }
 
-    private function parseStatus(mixed $value): int
+    private function parseIsActive(mixed $value): int
     {
         $value = strtolower(trim((string) $value));
 
@@ -205,7 +205,7 @@ trait ProcessesAdminImportRows
             'email' => ['required', 'email', 'max:255'],
             'phone' => ['required', 'string', 'regex:/^\+\d{10,15}$/'],
             'birth_date' => ['nullable', 'date', 'before:today'],
-            'status' => ['required', 'integer', 'in:0,1'],
+            'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'role_id' => ['required', 'integer', 'exists:roles,id'],
             'password' => ['nullable', 'string', 'min:8', 'max:256'],

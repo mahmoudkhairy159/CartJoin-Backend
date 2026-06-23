@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantAdmin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class StoreTenantAdminRequest extends FormRequest
@@ -35,7 +35,7 @@ class StoreTenantAdminRequest extends FormRequest
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
-            'status' => ['nullable', 'in:0,1'],
+            'is_active' => ['nullable', 'in:0,1'],
             'blocked' => ['nullable', 'in:0,1'],
             // 'working_days' => ['required', 'array'],
             // 'working_days.*.day' => ['required', 'integer', 'in:' . implode(',', array_column(WeekDay::cases(), 'value'))],
@@ -57,10 +57,8 @@ class StoreTenantAdminRequest extends FormRequest
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
-     * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator): void
     {

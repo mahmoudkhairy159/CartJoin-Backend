@@ -7,6 +7,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
@@ -49,9 +50,9 @@ class TenantBranchController extends Controller
     /**
      * Display a listing of tenant branches
      *
-     * @return \Illuminate\Http\JsonResponse Returns paginated collection of tenant branches
+     * @return JsonResponse Returns paginated collection of tenant branches
      *
-     * @throws \Exception When something goes wrong retrieving the branches
+     * @throws Exception When something goes wrong retrieving the branches
      */
     public function index()
     {
@@ -101,9 +102,9 @@ class TenantBranchController extends Controller
     /**
      * Display a listing of tenant branches
      *
-     * @return \Illuminate\Http\JsonResponse Returns paginated collection of tenant branches
+     * @return JsonResponse Returns paginated collection of tenant branches
      *
-     * @throws \Exception When something goes wrong retrieving the branches
+     * @throws Exception When something goes wrong retrieving the branches
      */
     public function getByTenantId($tenantId)
     {
@@ -130,9 +131,9 @@ class TenantBranchController extends Controller
      * Store a newly created tenant branch
      *
      * @param  StoreTenantBranchRequest  $request  The validated request data
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
+     * @return JsonResponse Returns success/error message
      *
-     * @throws \Exception When creation fails
+     * @throws Exception When creation fails
      */
     public function store(StoreTenantBranchRequest $request)
     {
@@ -166,10 +167,10 @@ class TenantBranchController extends Controller
      * Show details of a specific tenant branch
      *
      * @param  string  $id  The ID of the branch
-     * @return \Illuminate\Http\JsonResponse Returns branch resource
+     * @return JsonResponse Returns branch resource
      *
      * @throws ModelNotFoundException When branch not found
-     * @throws \Exception When something else goes wrong
+     * @throws Exception When something else goes wrong
      */
     public function show($id)
     {
@@ -207,9 +208,9 @@ class TenantBranchController extends Controller
      *
      * @param  UpdateTenantBranchRequest  $request  The validated request data
      * @param  string  $id  The ID of the branch to update
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
+     * @return JsonResponse Returns success/error message
      *
-     * @throws \Exception When update fails
+     * @throws Exception When update fails
      */
     public function update(UpdateTenantBranchRequest $request, $id)
     {
@@ -244,9 +245,9 @@ class TenantBranchController extends Controller
      * Soft delete a specific tenant branch
      *
      * @param  string  $id  The ID of the branch to delete
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
+     * @return JsonResponse Returns success/error message
      *
-     * @throws \Exception When deletion fails
+     * @throws Exception When deletion fails
      */
     public function destroy($id)
     {

@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cms\App\Models;
+
+use App\Traits\HasActiveScope;
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Cms\App\Filters\NavigationMenuItemFilter;
+
+class NavigationMenuItem extends Model
+{
+    use Filterable,
+        HasActiveScope,
+        HasFactory;
+
+    protected $table = 'navigation_menu_items';
+
+    protected $fillable = [
+        'navigation_menu_id',
+        'parent_id',
+        'label',
+        'url',
+        'entity_type',
+        'entity_id',
+        'sort_order',
+        'target',
+        'is_active',
+    ];
+
+    protected $casts = [
+        'sort_order' => 'integer',
+        'is_active' => 'boolean',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(NavigationMenuItemFilter::class);
+    }
+
+    public function navigationMenu(): BelongsTo
+    {
+        return $this->belongsTo(NavigationMenu::class, 'navigation_menu_id');
+    }
+
+    public function parent(): BelongsTo
+    {
+        return $this->belongsTo(NavigationMenuItem::class, 'parent_id');
+    }
+}

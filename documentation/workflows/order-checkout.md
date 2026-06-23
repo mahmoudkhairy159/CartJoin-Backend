@@ -108,13 +108,7 @@ Example: ACME-202601-00001
 Sequence is atomic per tenant using a DB-level auto-increment or a
 `SELECT MAX(order_number) FOR UPDATE` pattern within a transaction.
 
-## Guest Checkout
 
-Supported when `tenant_settings.allow_guest_checkout = true`:
-- Cart uses `session_id` instead of `user_id`
-- Order captures `user_id = NULL`; `guest_email` and `guest_phone` stored directly on order
-- Order lookup for guests: email + order number (no auth required)
-- On registration after order: retrospective link of guest orders to new account
 
 ## Post-Order Events
 

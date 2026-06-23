@@ -5,13 +5,13 @@ namespace Modules\User\App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserImageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserLanguageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserRequest;
-use Modules\User\App\resources\Api\User\UserCollection;
 use Modules\User\App\resources\Api\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
@@ -52,7 +52,7 @@ class UserController extends Controller
             $selected = [];
             $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
             $this->userService->updateUserLastLoginAt($user);
-            if (! $user->status) {
+            if (! $user->is_active) {
                 return $this->errorResponse(
                     [],
                     __('user::app.auth.inactive-account-message'),
@@ -214,13 +214,10 @@ class UserController extends Controller
         }
     }
 
-   
-
-
     /**
      * Delete user account
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function deleteAccount()
     {

@@ -14,6 +14,7 @@ use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Modules\User\App\Repositories\UserRepository;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class UsersExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
@@ -85,7 +86,7 @@ class UsersExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHe
             $user->username,
             $user->email ?? 'N/A',
             $user->phone ?? 'N/A',
-            $user->status ? 'Active' : 'Inactive',
+            $user->is_active ? 'Active' : 'Inactive',
             $user->blocked ? 'Yes' : 'No',
             $user->last_login_at ? $this->formatDateTime($user->last_login_at) : 'Never',
             $user->verified_at ? $this->formatDateTime($user->verified_at) : 'Not Verified',
@@ -117,7 +118,7 @@ class UsersExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHe
             // Set background color for header
             'A1:Q1' => [
                 'fill' => [
-                    'fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+                    'fillType' => Fill::FILL_SOLID,
                     'startColor' => ['rgb' => 'E2E8F0'],
                 ],
             ],

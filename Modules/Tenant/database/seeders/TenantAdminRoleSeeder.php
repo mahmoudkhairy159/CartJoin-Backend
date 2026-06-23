@@ -41,26 +41,25 @@ class TenantAdminRoleSeeder extends Seeder
             ],
         ];
 
-            foreach ($roles as $roleData) {
-                // Temporarily disable global scopes for seeding
-                $role = TenantRole::withoutGlobalScopes()->firstOrCreate([
-                    'permission_type' => $roleData['permission_type'],
-                ], [
-                    'permission_type' => $roleData['permission_type'],
-                    'permissions' => $roleData['permissions'] ? json_encode($roleData['permissions']) : null,
-                ]);
+        foreach ($roles as $roleData) {
+            // Temporarily disable global scopes for seeding
+            $role = TenantRole::withoutGlobalScopes()->firstOrCreate([
+                'permission_type' => $roleData['permission_type'],
+            ], [
+                'permission_type' => $roleData['permission_type'],
+                'permissions' => $roleData['permissions'] ? json_encode($roleData['permissions']) : null,
+            ]);
 
-                // Create English translation
-                $role->translateOrNew('en')->name = $roleData['name_en'];
-                $role->translateOrNew('en')->description = $roleData['description_en'];
+            // Create English translation
+            $role->translateOrNew('en')->name = $roleData['name_en'];
+            $role->translateOrNew('en')->description = $roleData['description_en'];
 
-                // Create Arabic translation
-                $role->translateOrNew('ar')->name = $roleData['name_ar'];
-                $role->translateOrNew('ar')->description = $roleData['description_ar'];
+            // Create Arabic translation
+            $role->translateOrNew('ar')->name = $roleData['name_ar'];
+            $role->translateOrNew('ar')->description = $roleData['description_ar'];
 
-                $role->save();
-            }
-
+            $role->save();
+        }
 
         $this->seedStatistics('TenantAdminRoleSeeder', [
             'Role templates seeded' => count($roles),

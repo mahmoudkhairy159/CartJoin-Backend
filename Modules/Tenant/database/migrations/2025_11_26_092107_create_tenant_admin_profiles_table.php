@@ -11,7 +11,7 @@ return new class extends Migration
      */
     public function up(): void
     {
-           Schema::create('tenant_admin_profiles', function (Blueprint $table) {
+        Schema::create('tenant_admin_profiles', function (Blueprint $table) {
             $table->id();
             $table->foreignId('admin_id')->constrained('tenant_admins')->cascadeOnDelete();
             $table->string('preferred_locale', 5)->default('ar');

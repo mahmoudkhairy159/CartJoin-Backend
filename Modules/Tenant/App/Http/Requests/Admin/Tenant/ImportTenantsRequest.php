@@ -7,6 +7,7 @@ namespace Modules\Tenant\App\Http\Requests\Admin\Tenant;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
 class ImportTenantsRequest extends FormRequest
@@ -62,7 +63,7 @@ class ImportTenantsRequest extends FormRequest
         return filter_var($this->input('override', true), FILTER_VALIDATE_BOOLEAN);
     }
 
-    public function getFile(): \Illuminate\Http\UploadedFile
+    public function getFile(): UploadedFile
     {
         return $this->file('file');
     }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
@@ -52,10 +53,10 @@ class TenantController extends Controller
      * Show details of a specific tenant
      *
      * @param  string  $id  The ID of the tenant
-     * @return \Illuminate\Http\JsonResponse Returns tenant resource
+     * @return JsonResponse Returns tenant resource
      *
      * @throws ModelNotFoundException When tenant not found
-     * @throws \Exception When something else goes wrong
+     * @throws Exception When something else goes wrong
      */
     public function show()
     {
@@ -85,9 +86,9 @@ class TenantController extends Controller
      * Update a specific tenant
      *
      * @param  UpdateTenantRequest  $request  The validated request data
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
+     * @return JsonResponse Returns success/error message
      *
-     * @throws \Exception When update fails
+     * @throws Exception When update fails
      */
     public function update(UpdateTenantRequest $request)
     {
@@ -121,9 +122,9 @@ class TenantController extends Controller
      * Update the working hours of a tenant
      *
      * @param  UpdateWorkingHoursRequest  $request  The validated request data
-     * @return \Illuminate\Http\JsonResponse Returns success/error message
+     * @return JsonResponse Returns success/error message
      *
-     * @throws \Exception When update fails
+     * @throws Exception When update fails
      */
     public function updateWorkingHours(UpdateWorkingHoursRequest $request)
     {
@@ -139,7 +140,7 @@ class TenantController extends Controller
                 true,
                 200
             );
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('app.something-went-wrong'), 500);
         }
     }
@@ -155,12 +156,12 @@ class TenantController extends Controller
                 true,
                 200
             );
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('app.something-went-wrong'), 500);
         }
     }
 
-       private function tenantRelationships(): array
+    private function tenantRelationships(): array
     {
         return [
             'owners',

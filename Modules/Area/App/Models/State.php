@@ -3,25 +3,28 @@
 namespace Modules\Area\App\Models;
 
 use App\Traits\HasActiveScope;
-use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasManyThrough;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Filters\StateFilter;
 
 class State extends Model implements TranslatableContract
 {
-    use HasFactory,
-        Filterable,
-        Translatable,
+    use Filterable,
+        HasActiveScope,
+        HasFactory,
         SoftDeletes,
-        HasActiveScope;
+        Translatable;
 
     protected $table = 'states';
-
 
     /**
      * The attributes that can be translated.
@@ -39,7 +42,7 @@ class State extends Model implements TranslatableContract
         'code',
         'longitude',
         'latitude',
-        'status',
+        'is_active',
         'created_by',
         'updated_by',
         'country_id',
@@ -47,27 +50,27 @@ class State extends Model implements TranslatableContract
 
     protected $casts = [];
 
-    // Status constants
-    const STATUS_INACTIVE = 0;
-    const STATUS_ACTIVE = 1;
+    //  is_active constants
+    const IS_INACTIVE = 0;
+
+    const IS_ACTIVE = 1;
 
     /************************************* Query Scopes ***************************************************/
 
     /**
      * Scope a query to only include active states.
      *
-     * @param \Illuminate\Database\Eloquent\Builder $query
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @param  Builder  $query
+     * @return Builder
      */
     public function scopeActive($query)
     {
-        return $query->where('status', self::STATUS_ACTIVE);
+        return $query->where('is_active', self::IS_ACTIVE);
     }
 
     /************************************* End Query Scopes ***********************************************/
 
     /********************************** Filterable ********************************************************/
-
 
     public function modelFilter()
     {
@@ -81,7 +84,7 @@ class State extends Model implements TranslatableContract
     /**
      * Get the cities associated with the state.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @return HasMany
      */
     public function cities()
     {
@@ -91,7 +94,7 @@ class State extends Model implements TranslatableContract
     /**
      * Get the country associated with the state.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function country()
     {
@@ -101,7 +104,7 @@ class State extends Model implements TranslatableContract
     /**
      * Get the admin who created the state.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function createdBy()
     {
@@ -111,7 +114,7 @@ class State extends Model implements TranslatableContract
     /**
      * Get the admin who updated the state.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function updatedBy()
     {
@@ -121,7 +124,7 @@ class State extends Model implements TranslatableContract
     /**
      * Get the users associated with the state through cities.
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasManyThrough
+     * @return HasManyThrough
      */
     // public function users()
     // {
@@ -134,10 +137,6 @@ class State extends Model implements TranslatableContract
     //         'id'             // Local key on cities table
     //     );
     // }
-
-
-
-
 
     /********************************** End Relationships *************************************************/
 }

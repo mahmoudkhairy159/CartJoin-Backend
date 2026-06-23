@@ -1,4 +1,5 @@
 <?php
+
 declare(strict_types=1);
 
 namespace Modules\Tenant\App\Filters;
@@ -18,16 +19,13 @@ class TenantFilter extends ModelFilter
         });
     }
 
-
-    public function status($status)
+    public function isActive($value)
     {
-        return $this->where('status', $status);
+        return $this->where('is_active', $value);
     }
 
     public function type($type)
     {
         return $this->where('type', $type);
     }
-
-
 }

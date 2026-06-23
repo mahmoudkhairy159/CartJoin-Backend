@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Vendor\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Filters\TenantVendorFilter;
+
+class TenantVendor extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    protected $table = 'tenant_vendors';
+
+    protected $fillable = [
+        'tenant_id',
+        'vendor_id',
+        'status',
+        'commission_percentage',
+        'approved_by_id',
+        'approved_at',
+        'notes',
+    ];
+
+    protected $casts = [
+        'commission_percentage' => 'decimal:2',
+        'approved_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(TenantVendorFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
+    }
+}

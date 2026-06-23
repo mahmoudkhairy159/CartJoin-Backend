@@ -71,7 +71,7 @@ flowchart TD
   Strategy4 -->|yes| S4[Extract from /tenant/{code}/]
   Strategy4 -->|no| FAIL[404 — tenant not resolved]
 
-  S1 & S2 & S3 & S4 --> Validate{Tenant\nstatus = active?}
+  S1 & S2 & S3 & S4 --> Validate{Tenant\nis_active = 1?}
   Validate -->|no| Suspended[503 — tenant suspended]
   Validate -->|yes| SetContext[tenancy initialize Tenant\nBelongsToTenant active]
 ```

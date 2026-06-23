@@ -2,9 +2,8 @@
 
 namespace Modules\User\App\Http\Requests\User\User;
 
-
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class UpdateUserNotificationSettingsRequest extends FormRequest
@@ -14,7 +13,6 @@ class UpdateUserNotificationSettingsRequest extends FormRequest
         $rules = [
             'app_updates' => ['required', 'in:1,0'],
         ];
-
 
         return $rules;
     }
@@ -30,17 +28,16 @@ class UpdateUserNotificationSettingsRequest extends FormRequest
     /**
      * Handle a failed validation attempt.
      *
-     * @param  \Illuminate\Contracts\Validation\Validator  $validator
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

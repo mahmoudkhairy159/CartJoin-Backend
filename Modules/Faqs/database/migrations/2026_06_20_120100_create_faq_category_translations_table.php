@@ -18,7 +18,7 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug');
 
-            $table->unique(['faq_category_id', 'locale', 'slug']);
+            $table->unique(['faq_category_id', 'locale', 'slug'], 'faq_cat_trans_unique');
             $table->index('slug');
         });
     }

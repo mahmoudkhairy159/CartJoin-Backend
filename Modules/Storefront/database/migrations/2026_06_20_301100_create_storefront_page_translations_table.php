@@ -21,7 +21,7 @@ return new class extends Migration
             $table->string('meta_title')->nullable();
             $table->text('meta_description')->nullable();
 
-            $table->unique(['storefront_page_id', 'locale']);
+            $table->unique(['storefront_page_id', 'locale'], 'storefront_page_trans_unique');
         });
     }
 

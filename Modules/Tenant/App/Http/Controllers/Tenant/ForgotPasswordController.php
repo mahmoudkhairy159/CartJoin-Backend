@@ -25,10 +25,10 @@ class ForgotPasswordController extends Controller
      * @param  Request  $request
      * @return JsonResponse
      */
-
-
     protected $_config;
+
     protected $guard;
+
     protected $tenantAdminRepository;
 
     public function __construct(TenantAdminRepository $tenantAdminRepository)
@@ -46,7 +46,7 @@ class ForgotPasswordController extends Controller
             $credentials = $request->validated();
             $tenantAdmin = $this->tenantAdminRepository->where('email', $credentials['email'])->first();
 
-            if (!$tenantAdmin) {
+            if (! $tenantAdmin) {
                 return $this->errorResponse(
                     [],
                     __('tenant::app.tenant.auth.forgotPassword.tenantAdmin_not_found'),
@@ -55,6 +55,7 @@ class ForgotPasswordController extends Controller
             }
 
             $this->checkAndSendOtpCode($tenantAdmin);
+
             return $this->successResponse(
                 [],
                 __('tenant::app.tenant.auth.forgotPassword.otp_code_email_sent_successfully'),
@@ -76,7 +77,7 @@ class ForgotPasswordController extends Controller
             $credentials = $request->validated();
             $tenantAdmin = $this->tenantAdminRepository->where('email', $credentials['email'])->first();
 
-            if (!$tenantAdmin) {
+            if (! $tenantAdmin) {
                 return $this->errorResponse(
                     [],
                     __('tenant::app.tenant.auth.forgotPassword.tenantAdmin_not_found'),
@@ -84,10 +85,9 @@ class ForgotPasswordController extends Controller
                 );
             }
 
-
             $isrResented = $this->resendOtpCode($tenantAdmin);
 
-            if (!$isrResented) {
+            if (! $isrResented) {
 
                 return $this->errorResponse(
                     [],
@@ -95,6 +95,7 @@ class ForgotPasswordController extends Controller
                     400
                 );
             }
+
             return $this->successResponse(
                 [],
                 __('tenant::app.tenant.auth.otp.otp_code_resend_successfully'),

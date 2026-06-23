@@ -1,0 +1,109 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Coupon\App\Models;
+
+use App\Traits\HasActiveScope;
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Astrotomic\Translatable\Translatable;
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Category\App\Models\Category;
+use Modules\Coupon\App\Filters\CouponFilter;
+use Modules\Product\App\Models\Product;
+use Modules\Tenant\App\Models\Tenant;
+
+class Coupon extends Model implements TranslatableContract
+{
+    use Filterable,
+        HasActiveScope,
+        HasFactory,
+        Translatable;
+
+    protected $table = 'coupons';
+
+    public $translatedAttributes = [
+        'name',
+        'slug',
+        'description',
+    ];
+
+    protected $fillable = [
+        'tenant_id',
+        'code',
+        'type',
+        'value',
+        'min_order_amount',
+        'max_discount_amount',
+        'usage_limit_global',
+        'usage_limit_per_user',
+        'used_count',
+        'is_active',
+        'starts_at',
+        'ends_at',
+        'first_order_only',
+        'created_by_id',
+        'created_by_type',
+    ];
+
+    protected $casts = [
+        'value' => 'decimal:2',
+        'min_order_amount' => 'decimal:2',
+        'max_discount_amount' => 'decimal:2',
+        'is_active' => 'boolean',
+        'first_order_only' => 'boolean',
+        'starts_at' => 'datetime',
+        'ends_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(CouponFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function createdBy(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function translations(): HasMany
+    {
+        return $this->hasMany(CouponTranslation::class, 'coupon_id');
+    }
+
+    public function products(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Product::class,
+            'coupon_products',
+            'coupon_id',
+            'product_id'
+        );
+    }
+
+    public function categories(): BelongsToMany
+    {
+        return $this->belongsToMany(
+            Category::class,
+            'coupon_categories',
+            'coupon_id',
+            'category_id'
+        );
+    }
+
+    public function redemptions(): HasMany
+    {
+        return $this->hasMany(CouponRedemption::class, 'coupon_id');
+    }
+}

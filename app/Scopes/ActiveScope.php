@@ -19,6 +19,6 @@ class ActiveScope implements Scope
             return; // Don't apply the scope for admin requests
         }
 
-        $builder->where('status', 1);
+        $builder->where('is_active', 1);
     }
 }

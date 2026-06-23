@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Repositories;
 
 use App\Traits\UploadFileTrait;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
@@ -107,9 +108,9 @@ class AdminRepository extends BaseRepository
     /**
      * Get filtered admins with pagination
      */
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): \Illuminate\Database\Eloquent\Builder
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder
     {
-        //$query = $this->model->where('id', '!=', Auth::id())->filter($filters);
+        // $query = $this->model->where('id', '!=', Auth::id())->filter($filters);
         $query = $this->model->filter($filters);
         $this->applyQueryOptions($query, $with, $selected, $withCount);
         $this->applySorting($query, $sortBy, $sortDirection);
@@ -208,7 +209,7 @@ class AdminRepository extends BaseRepository
 
     public function deactivateAdmin(int $adminId): bool
     {
-        return $this->update(['status' => 0], $adminId) !== false;
+        return $this->update(['is_active' => 0], $adminId) !== false;
     }
 
     public function setFcmToken(array $data)

@@ -114,7 +114,7 @@ class TenantSeeder extends Seeder
                 'email' => $tenantData['email'],
                 'phone' => $tenantData['phone'],
                 'image' => null,
-                'status' => true,
+                'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -134,7 +134,7 @@ class TenantSeeder extends Seeder
                     'title' => $ownerData['title'],
                     'email' => $ownerData['email'],
                     'phone' => $ownerData['phone'],
-                    'status' => true,
+                    'is_active' => true,
                     'image' => null,
                     'created_at' => now(),
                     'updated_at' => now(),

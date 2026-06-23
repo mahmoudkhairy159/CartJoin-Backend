@@ -86,7 +86,7 @@ class UserSeeder extends Seeder
                 'phone' => $normalizedPhone ?? $userData['phone'],
                 'normalized_phone' => $normalizedPhone,
                 'password' => '12345678',
-                'status' => 1,
+                'is_active' => 1,
                 'blocked' => 0,
                 'verified_at' => now(),
                 'phone_verified_at' => now(),

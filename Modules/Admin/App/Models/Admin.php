@@ -72,7 +72,7 @@ class Admin extends Authenticatable implements JWTSubject
         'password',
         'image',
         'role_id',
-        'status',
+        'is_active',
         'blocked',
         'created_by',
         'updated_by',
@@ -107,7 +107,7 @@ class Admin extends Authenticatable implements JWTSubject
      */
     public function role()
     {
-        return $this->belongsTo(\Modules\Admin\App\Models\Role::class, 'role_id');
+        return $this->belongsTo(Role::class, 'role_id');
     }
 
     public function permissions()
@@ -124,10 +124,10 @@ class Admin extends Authenticatable implements JWTSubject
         if (! $this->role) {
             return false;
         }
-        if ($this->role->permission_type == \Modules\Admin\App\Models\Role::PERMISSION_TYPE_ALL) {
+        if ($this->role->permission_type == Role::PERMISSION_TYPE_ALL) {
             return true;
         }
-        if ($this->role->permission_type == \Modules\Admin\App\Models\Role::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+        if ($this->role->permission_type == Role::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
             return false;
         }
         if (in_array($permission, $this->role->permissions)) {
@@ -139,7 +139,7 @@ class Admin extends Authenticatable implements JWTSubject
 
     public function otps()
     {
-        return $this->hasMany(\Modules\Admin\App\Models\AdminOTP::class, 'admin_id');
+        return $this->hasMany(AdminOTP::class, 'admin_id');
     }
 
     /****************************  Notification  *************************************************/
@@ -152,6 +152,4 @@ class Admin extends Authenticatable implements JWTSubject
     {
         return $this->hasMany(AdminFcmToken::class, 'admin_id');
     }
-
-
 }

@@ -7,6 +7,7 @@ namespace Modules\User\App\Http\Requests\Admin\User;
 use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 
 class ImportUsersRequest extends FormRequest
@@ -49,7 +50,7 @@ class ImportUsersRequest extends FormRequest
      *
      * @return void
      *
-     * @throws \Illuminate\Http\Exceptions\HttpResponseException
+     * @throws HttpResponseException
      */
     protected function failedValidation(Validator $validator)
     {
@@ -87,7 +88,7 @@ class ImportUsersRequest extends FormRequest
     /**
      * Get validated file.
      */
-    public function getFile(): \Illuminate\Http\UploadedFile
+    public function getFile(): UploadedFile
     {
         return $this->file('file');
     }

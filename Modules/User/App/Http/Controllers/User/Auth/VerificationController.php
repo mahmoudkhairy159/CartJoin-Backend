@@ -5,6 +5,7 @@ namespace Modules\User\App\Http\Controllers\User\Auth;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
@@ -49,7 +50,7 @@ class VerificationController extends Controller
                     400
                 );
             }
-            $purpose = $user->status ? OtpPurpose::PhoneVerification->value : OtpPurpose::RegisterVerification->value;
+            $purpose = $user->is_active ? OtpPurpose::PhoneVerification->value : OtpPurpose::RegisterVerification->value;
             $isrResented = $this->resendPurposeOtp($user, $purpose);
 
             if (! $isrResented) {
@@ -79,7 +80,7 @@ class VerificationController extends Controller
     /**
      * Mark the authenticated user's email address as verified.
      *
-     * @throws \Illuminate\Auth\Access\AuthorizationException
+     * @throws AuthorizationException
      */
     public function verify(Request $request)
     {

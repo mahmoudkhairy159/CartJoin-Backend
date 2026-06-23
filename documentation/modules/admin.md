@@ -15,7 +15,7 @@ role and permission management, and cross-tenant moderation and configuration.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Admin` | `admins` | `name`, `username`, `email`, `phone`, `birth_date`, `password`, `image`, `status`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `role_id`, `created_by`, `updated_by` |
+| `Admin` | `admins` | `name`, `username`, `email`, `phone`, `birth_date`, `password`, `image`, `is_active`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `role_id`, `created_by`, `updated_by` |
 | `Role` | `roles` | `permission_type`, `permissions` (json), `created_by`, `updated_by` |
 | `RoleTranslation` | `role_translations` | `role_id`, `locale`, `name`, `description` |
 | `AdminOTP` | `admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
@@ -34,7 +34,7 @@ role and permission management, and cross-tenant moderation and configuration.
 | `birth_date` | date | nullable |
 | `password` | varchar | nullable |
 | `image` | varchar | nullable |
-| `status` | tinyint unsigned | default `1`; indexed |
+| `is_active` | tinyint unsigned | default `1`; indexed |
 | `blocked` | tinyint unsigned | default `0` |
 | `login_attempts` | integer unsigned | default `0` |
 | `last_failed_login_at` | timestamp | nullable |

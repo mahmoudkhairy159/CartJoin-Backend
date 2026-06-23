@@ -32,12 +32,6 @@ class User extends Authenticatable implements JWTSubject
         return $this->image ? $this->getFileUrl($this->image) : null;
     }
 
-
-
-
-
-
-
     /**
      * The attributes that are mass assignable.
      */
@@ -52,7 +46,7 @@ class User extends Authenticatable implements JWTSubject
         'password',
         'must_change_password',
         'type',
-        'status',
+        'is_active',
         'blocked',
         'image',
         'preferable_language',
@@ -149,14 +143,13 @@ class User extends Authenticatable implements JWTSubject
 
     public function authProviders()
     {
-        return $this->hasMany(\Modules\User\App\Models\UserAuthProvider::class);
+        return $this->hasMany(UserAuthProvider::class);
     }
 
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
     }
-
 
     public function createdBy()
     {
@@ -167,12 +160,4 @@ class User extends Authenticatable implements JWTSubject
     {
         return $this->belongsTo(Admin::class, 'updated_by');
     }
-
-
-
-
-
-
-
-
 }

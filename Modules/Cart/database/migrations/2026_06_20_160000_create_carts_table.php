@@ -14,6 +14,7 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
+            // A cart always belongs to an authenticated user (no guest/session carts).
             $table->unsignedBigInteger('user_id');
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
 
@@ -36,7 +37,6 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['tenant_id', 'user_id']);
-            $table->index(['tenant_id', 'session_id']);
         });
     }
 

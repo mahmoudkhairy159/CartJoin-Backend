@@ -49,7 +49,7 @@ class AdminsController extends Controller
     public function index()
     {
         try {
-            $filters = request()->only(['search', 'status', 'roleId', 'roleName', 'blocked']);
+            $filters = request()->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
             $with = ['role'];
             $selected = [];
             $withCount = [];
@@ -65,7 +65,7 @@ class AdminsController extends Controller
     public function listDropdown()
     {
         try {
-            $filters = request()->only(['search', 'status', 'roleId', 'roleName', 'blocked']);
+            $filters = request()->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
             $with = [];
             $selected = ['id', 'name', 'image'];
             $withCount = [];

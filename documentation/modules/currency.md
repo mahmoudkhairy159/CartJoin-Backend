@@ -21,7 +21,7 @@ etc.) each store a direct `currency_id` FK for referential integrity.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Currency` | `currencies` | `code` (ISO 4217, unique), `symbol`, `exchange_rate` (relative to USD), `status` (0=Inactive, 1=Active), `created_by`, `updated_by` |
+| `Currency` | `currencies` | `code` (ISO 4217, unique), `symbol`, `exchange_rate` (relative to USD), `is_active` (0=Inactive, 1=Active), `created_by`, `updated_by` |
 | `CurrencyTranslation` | `currency_translations` | `currency_id`, `locale`, `name` |
 
 ## Migrations
@@ -43,7 +43,7 @@ etc.) each store a direct `currency_id` FK for referential integrity.
 | `exchange_rate` | decimal(15,6) | default `1.000000` (relative to USD) |
 | `created_by` | bigint unsigned | nullable; index |
 | `updated_by` | bigint unsigned | nullable; index |
-| `status` | tinyint unsigned | default `1` (0=Inactive, 1=Active); index |
+| `is_active` | tinyint unsigned | default `1` (0=Inactive, 1=Active); index |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -97,5 +97,5 @@ POST    /api/admin/currencies/{currency}/deactivate
 - `exchange_rate` is relative to USD (USD = 1.000000).
 - Only active currencies may be selected by tenants or used in new financial records.
 - Deactivating a currency does not alter existing records; it only prevents new usage.
-- Currency records are never deleted — soft-deactivate via `status = 0` instead.
+- Currency records are never deleted — soft-deactivate via `is_active = 0` instead.
 - `onDelete('restrict')` on all non-nullable FK columns prevents accidental deletion of a currency still referenced in active records.

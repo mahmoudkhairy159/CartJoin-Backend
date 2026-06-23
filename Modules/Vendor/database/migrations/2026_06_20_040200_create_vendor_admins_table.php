@@ -15,11 +15,11 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('password');
-            $table->enum('status', ['active', 'inactive', 'suspended'])->default('active');
+            $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('is_owner')->default(0);
             $table->timestamps();
 
-            $table->index(['vendor_id', 'status']);
+            $table->index(['vendor_id', 'is_active']);
             $table->index(['role_id']);
 
             $table->foreign('vendor_id')->references('id')->on('vendors')->onDelete('cascade');

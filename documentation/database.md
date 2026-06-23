@@ -114,7 +114,8 @@ table and field definitions.
 
 ```sql
 INDEX(tenant_id)
-INDEX(tenant_id, status)         -- tables with status column
+INDEX(tenant_id, is_active)      -- tables with is_active column
+INDEX(tenant_id, status)         -- tables with enum status column
 INDEX(tenant_id, created_at)     -- time-series queries
 INDEX(tenant_id, user_id)        -- user-owned records
 UNIQUE(tenant_id, slug)          -- slug columns

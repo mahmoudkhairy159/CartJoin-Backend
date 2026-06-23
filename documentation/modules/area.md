@@ -52,7 +52,7 @@ GET|PUT|DELETE   /api/admin/area/cities/{city}
 | `latitude` | decimal(10,7) | — |
 | `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
 | `created_by` | bigint unsigned | nullable; soft ref (no FK) |
-| `status` | tinyint | default `1`; indexed |
+| `is_active` | tinyint | default `1`; indexed |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -82,7 +82,7 @@ Unique: `(country_id, locale)`
 | `latitude` | decimal(10,7) | nullable |
 | `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
 | `created_by` | bigint unsigned | nullable; soft ref (no FK) |
-| `status` | tinyint | default `1`; indexed |
+| `is_active` | tinyint | default `1`; indexed |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -112,7 +112,7 @@ Unique: `(state_id, locale)`
 | `latitude` | decimal(10,7) | nullable |
 | `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
 | `created_by` | bigint unsigned | nullable; soft ref (no FK) |
-| `status` | tinyint | default `1`; indexed |
+| `is_active` | tinyint | default `1`; indexed |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 

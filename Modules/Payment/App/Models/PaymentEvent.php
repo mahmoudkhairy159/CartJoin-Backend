@@ -1,0 +1,51 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Payment\App\Filters\PaymentEventFilter;
+use Modules\Tenant\App\Models\Tenant;
+
+class PaymentEvent extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    public const UPDATED_AT = null;
+
+    protected $table = 'payment_events';
+
+    protected $fillable = [
+        'tenant_id',
+        'provider',
+        'event_type',
+        'provider_event_id',
+        'payload',
+        'processed',
+        'processed_at',
+        'idempotency_key',
+        'created_at',
+    ];
+
+    protected $casts = [
+        'payload' => 'array',
+        'processed' => 'boolean',
+        'processed_at' => 'datetime',
+        'created_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(PaymentEventFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+}

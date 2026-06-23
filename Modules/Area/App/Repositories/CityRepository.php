@@ -20,10 +20,9 @@ class CityRepository extends BaseRepository
         'country_id',
         'longitude',
         'latitude',
-        'status',
+        'is_active',
         'created_at',
         'updated_at',
-        'deleted_at',
     ];
 
     public function model()

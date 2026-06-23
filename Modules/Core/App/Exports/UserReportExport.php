@@ -6,24 +6,19 @@ namespace Modules\Core\App\Exports;
 
 use App\Traits\FormatsExportDateTimeTrait;
 use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithColumnFormatting;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
 use Maatwebsite\Excel\Concerns\WithStyles;
 use Modules\User\App\Repositories\UserRepository;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class UserReportExport implements
-    FromQuery,
-    WithMapping,
-    WithHeadings,
-    WithColumnFormatting,
-    ShouldAutoSize,
-    WithStyles
+class UserReportExport implements FromQuery, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
 {
     use FormatsExportDateTimeTrait;
+
     public function query()
     {
         $repository = app(UserRepository::class);
@@ -54,7 +49,7 @@ class UserReportExport implements
             $row->id,
             $row->name,
             $row->email,
-            $row->status ? 'active' : 'inactive',
+            $row->is_active ? 'active' : 'inactive',
             $row->blocked ? 'Yes' : 'No',
             $this->formatDateTime($row->created_at),
             $this->formatDateTime($row->updated_at),

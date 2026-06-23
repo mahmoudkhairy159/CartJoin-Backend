@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Contracts\Validation\Validator;
+use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Http\Exceptions\HttpResponseException;
 
 class AuthUpdateTenantAdminRequest extends FormRequest
@@ -17,9 +17,9 @@ class AuthUpdateTenantAdminRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'min:3', 'max:256'],
-            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username,' . auth('tenant-api')->id()],
-            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email,' . auth('tenant-api')->id()],
-            'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,' . auth('tenant-api')->id()],
+            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username,'.auth('tenant-api')->id()],
+            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email,'.auth('tenant-api')->id()],
+            'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,'.auth('tenant-api')->id()],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
             'birth_date' => ['nullable', 'date'],
         ];
@@ -41,7 +41,7 @@ class AuthUpdateTenantAdminRequest extends FormRequest
         throw new HttpResponseException(response()->json([
             'errors' => $validator->errors(),
             'message' => 'Validation Error',
-            'statusCode' => 422
+            'statusCode' => 422,
         ], 422));
     }
 }

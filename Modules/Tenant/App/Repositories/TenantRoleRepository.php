@@ -11,6 +11,7 @@ class TenantRoleRepository extends BaseRepository
     {
         return TenantRole::class;
     }
+
     public function getAll(
         array $filters = [],
         array $with = [],
@@ -21,19 +22,19 @@ class TenantRoleRepository extends BaseRepository
     ) {
         $query = $this->model->filter($filters);
 
-        if (!empty($with)) {
+        if (! empty($with)) {
             $query = $query->with($with);
         }
 
-        if (!empty($selected)) {
+        if (! empty($selected)) {
             $query = $query->select($selected);
         }
 
-        if (!empty($sortBy)) {
+        if (! empty($sortBy)) {
             $query = $query->orderBy($sortBy, $sortDirection);
         }
 
-        if (!empty($withCount)) {
+        if (! empty($withCount)) {
             $query = $query->withCount($withCount);
         }
 
