@@ -3,7 +3,7 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Cart`
-**Guard**: `auth:user-api` (User); guest carts use session
+**Guard**: `auth:user-api` (User) — only authenticated users can have a cart
 **Route file**: `user-api.php`
 **Priority**: P1 — core shopping module; depends on Coupon and Shipping for estimates
 
@@ -14,7 +14,8 @@ price snapshots recorded at add-time, coupon application, shipping estimation,
 and cart expiry. Serves as the checkout entry point — the `CheckoutService`
 (in the Order module) reads the cart and validates it before creating an order.
 
-Only the authenticated user who can use the cart
+**Only authenticated users can have a cart.** There is no guest/session cart
+support — `carts.user_id` is NOT NULL and there is no `session_id` column.
 
 ## Models
 
@@ -31,8 +32,6 @@ Only the authenticated user who can use the cart
 
 ### Key Service Methods
 - `getOrCreate(int $userId, int $tenantId): Cart` — upsert active cart
-- `getGuestCart(string $sessionId, int $tenantId): Cart`
-- `mergeGuestCart(Cart $guestCart, Cart $authCart): Cart` — called on login
 - `addItem(Cart $cart, int $variantId, int $qty): CartItem`
 - `updateItem(CartItem $item, int $qty): CartItem` — qty = 0 removes the item
 - `removeItem(CartItem $item): bool`
@@ -70,12 +69,11 @@ POST    /api/user/cart/shipping-estimate  { address }
 
 ## Business Rules
 
+- Only authenticated users can have a cart — no guest/session carts
 - All items in a cart belong to the same tenant — no cross-tenant mixing
 - Cart items reference `product_variants`, never parent products
 - `unit_price` snapshot at add-time; recalculated server-side at checkout
-- Cart expiry: 24 hours for guests, 7 days for authenticated (configurable)
-- On login: guest cart merged into authenticated cart; quantities summed for
-  duplicate variants (up to available stock)
+- Cart expiry: 7 days for authenticated users (configurable)
 - A cart cannot be checked out if any item has quantity > available stock
 
 ## Scheduled Jobs
@@ -83,7 +81,6 @@ POST    /api/user/cart/shipping-estimate  { address }
 | Job | Schedule | Purpose |
 |---|---|---|
 | `ExpireCartsJob` | Every 15 minutes | Mark expired carts, release inventory reservations |
-| `PurgeExpiredGuestCartsJob` | Daily 02:00 | Hard-delete old guest carts |
 
 ## Database Tables
 

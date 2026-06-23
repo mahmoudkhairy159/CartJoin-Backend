@@ -14,9 +14,10 @@
 3. Price snapshots are recorded at add-time (`unit_price` in `cart_items`)
    but are **re-validated** at checkout — never trust stored snapshots for
    final payment calculation.
-4. Carts expire after a configurable TTL (default 24 hours for guest,
-   7 days for authenticated). A scheduled job purges expired carts and
-   releases inventory reservations.
+4. Carts expire after a configurable TTL (default 7 days for authenticated
+   users). A scheduled job purges expired carts and releases inventory
+   reservations. Only authenticated users can have a cart — there is no
+   guest/session cart support.
 
 ### Cart Operations
 

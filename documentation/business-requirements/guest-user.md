@@ -29,11 +29,11 @@ Authentication guard: none.
 
 - Browse categories, brands, products, vendor storefront summaries, reviews, CMS pages, FAQs, and banners.
 - Search and filter public catalog.
-- Add items to guest cart and estimate shipping where allowed.
+- Estimate shipping where allowed (no cart until authenticated).
 - Apply coupon for validation preview where tenant permits.
-- Complete guest checkout if enabled.
+- Complete guest checkout if enabled (cart created at checkout for the guest order).
 - Submit contact messages or pre-sale inquiries.
-- Register or log in and merge guest cart into User cart.
+- Register or log in to create a cart and begin shopping.
 
 ## 4. Managed Modules
 
@@ -49,13 +49,13 @@ Product, Product Variant, Category, Brand, Pricing, Cart, Coupon validation prev
 
 Expected outcome: guest sees only public tenant-visible information.
 
-### Guest Cart
-1. Guest adds variant to cart.
-2. System validates tenant, product visibility, price, stock, and variant status.
-3. Cart is stored as tenant-scoped anonymous cart.
-4. Guest may register/login and merge cart.
+### Cart (authenticated only)
+1. Guest registers or logs in.
+2. Authenticated user adds variant to cart.
+3. System validates tenant, product visibility, price, stock, and variant status.
+4. Cart is stored scoped to the authenticated user and active tenant.
 
-Expected outcome: cart remains isolated to the active tenant.
+Expected outcome: cart remains isolated to the active tenant and owned by the authenticated user.
 
 ### Guest Checkout
 1. Guest chooses checkout.
@@ -78,7 +78,7 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 ## 7. Business Rules
 
 - Guest cannot access authenticated User, tenant, vendor, or admin data.
-- Guest cart cannot contain items from multiple tenants.
+- Carts require authentication — guests cannot create or hold a cart.
 - Guest checkout is allowed only when tenant setting permits.
 - Guest cannot view private prices, wholesale price lists, wallet, loyalty, support history, or order history.
 - Guest order lookup must require secure token, email verification, or equivalent proof.
@@ -90,7 +90,7 @@ Guest users do not have a persistent dashboard. Public storefront should provide
 |---|---|---|---|
 | Public catalog | View/search/filter | Yes | Active tenant |
 | Public CMS/FAQ/banner | View | Yes | Active tenant |
-| Guest cart | Create/update/delete | Yes | Active tenant anonymous cart |
+| Cart | — | No | Requires authentication |
 | Coupon | Preview/apply to cart | Conditional | Active tenant rules |
 | Checkout | Place order | Conditional | Tenant guest checkout enabled |
 | Contact message | Create | Yes | Active tenant |

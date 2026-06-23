@@ -58,8 +58,8 @@
 - A cart can contain products from one tenant only. Mixed-tenant carts are forbidden.
 - Cart items reference `product_variants`, never parent products.
 - Price snapshots are recorded at add-time but must always be re-validated server-side at checkout.
-- Cart expiry: 24 hours for guests, 7 days for authenticated Users (configurable).
-- On login, guest cart items are merged into the authenticated cart.
+- Cart expiry: 7 days for authenticated Users (configurable).
+- Only authenticated Users can have a cart — there is no guest/session cart support (`carts.user_id` is NOT NULL, no `session_id` column).
 
 ## Coupon Rules
 

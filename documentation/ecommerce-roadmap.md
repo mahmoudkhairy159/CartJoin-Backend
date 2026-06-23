@@ -88,7 +88,7 @@ or vendor-admin dual scoping.
 - Users can add/update/remove cart items with real-time totals
 - Users can apply and remove coupon codes with server-side validation
 - Shipping estimation from cart before checkout
-- Guest carts with merge on login
+- Authenticated-user carts only (no guest/session carts)
 - Cart expiry with inventory reservation cleanup
 - Tenant admins can create automatic promotions (buy X get Y, spend-and-save, free gift) that apply without a coupon code
 

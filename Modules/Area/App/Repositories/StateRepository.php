@@ -57,7 +57,7 @@ class StateRepository extends BaseRepository
     public function getCachedActiveStatesByCountryId($country_id)
     {
         return Cache::remember(CacheKeysType::statesCacheKey($country_id), now()->addDays(5), function () use ($country_id) {
-            return $this->getActiveStatesByCountryId($country_id);
+            return $this->getStatesByCountryId($country_id);
         });
     }
 
@@ -81,29 +81,6 @@ class StateRepository extends BaseRepository
         );
     }
 
-    public function getActiveStatesByCountryId($country_id)
-    {
-        return $this->model
-            ->select($this->retrievedData)
-            ->where('country_id', $country_id)
-            ->active()
-            ->filter(request()->all())
-            ->orderBy('created_at', 'asc');
-    }
-
-    public function restore(int $id)
-    {
-        try {
-            DB::beginTransaction();
-            $model = $this->model->withTrashed()->findOrFail($id);
-            $restored = $model->restore();
-            DB::commit();
-
-            return $model;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
-    }
+  
+  
 }

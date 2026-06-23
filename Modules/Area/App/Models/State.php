@@ -12,7 +12,6 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
-use Illuminate\Database\Eloquent\SoftDeletes;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Filters\StateFilter;
 
@@ -21,7 +20,6 @@ class State extends Model implements TranslatableContract
     use Filterable,
         HasActiveScope,
         HasFactory,
-        SoftDeletes,
         Translatable;
 
     protected $table = 'states';

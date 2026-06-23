@@ -16,10 +16,7 @@ flowchart TD
   H --> I[Verify email + password for this tenant]
   I --> G
   G --> J[User is authenticated]
-  J --> K{Guest cart exists?}
-  K -->|yes| L[Merge guest cart into authenticated cart]
-  K -->|no| M[Begin shopping]
-  L --> M
+  J --> M[Begin shopping — cart created for authenticated user]
 ```
 
 ## User Profile
@@ -56,7 +53,7 @@ Browse catalog (public API — no auth)
   ↓
 Add to wishlist (auth required)
   ↓
-Add to cart (auth or guest)
+Add to cart (auth required)
   ↓
 Apply coupon (server-side validation)
   ↓
@@ -84,7 +81,7 @@ All User records include both `tenant_id` and `user_id`:
 | `users` | ✓ | self |
 | `user_addresses` | ✓ | ✓ |
 | `wishlists` | ✓ | ✓ |
-| `carts` | ✓ | ✓ (nullable for guests) |
+| `carts` | ✓ | ✗ (authenticated users only) |
 | `orders` | ✓ | ✓ (nullable for guests) |
 | `coupon_redemptions` | ✓ | ✓ |
 | `contact_messages` | ✓ | ✓ (nullable) |

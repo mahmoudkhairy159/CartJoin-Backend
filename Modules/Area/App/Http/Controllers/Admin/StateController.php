@@ -43,7 +43,7 @@ class StateController extends Controller
         $this->middleware(['permission:states.show'])->only(['index', 'show', 'getByCountryId']);
         $this->middleware(['permission:states.create'])->only(['store']);
         $this->middleware(['permission:states.update'])->only(['update']);
-        $this->middleware(['permission:states.destroy'])->only(['destroy', 'forceDelete', 'restore', 'getOnlyTrashed']);
+        $this->middleware(['permission:states.destroy'])->only(['destroy']);
         $this->middleware(['permission:states.export'])->only(['exportStates']);
     }
 
@@ -284,80 +284,7 @@ class StateController extends Controller
         }
     }
 
-    /***********Trashed model SoftDeletes**************/
-    public function getOnlyTrashed()
-    {
-        try {
-            $data = $this->stateRepository->getOnlyTrashed()->paginate();
-
-            return $this->successResponse(new StateCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function forceDelete($id)
-    {
-        try {
-            $deleted = $this->stateRepository->forceDelete($id);
-            if ($deleted) {
-                return $this->messageResponse(
-                    __('area::app.states.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.states.deleted-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function restore($id)
-    {
-        try {
-            $restored = $this->stateRepository->restore($id);
-            if ($restored) {
-                $this->clearStatesCache();
-                $this->clearStatesByCountyIdCache($restored->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.states.restored-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.states.restored-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /***********Trashed model SoftDeletes**************/
+   
     private function clearStatesCache()
     {
         $this->deleteCache(CacheKeysType::CITIES_CACHE);

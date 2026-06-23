@@ -130,7 +130,7 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | CMS | ✓ | locale and publish status |
 | ContactMessage | ✓ | `user_id` (nullable) |
 | Wishlist | ✓ | `user_id` |
-| Cart | ✓ | `user_id` (nullable for guests) |
+| Cart | ✓ | `user_id` (authenticated users only — NOT NULL, no guest carts) |
 | CartItem | ✓ | via `cart_id` |
 | Coupon | ✓ | — |
 | Order | ✓ | `user_id` (nullable for guest checkout) |

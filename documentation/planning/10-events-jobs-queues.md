@@ -106,7 +106,6 @@ Workers: `php artisan queue:work --queue=critical,default,exports,imports,mainte
 | `EndExpiredFlashSalesJob` | Every minute | End flash sales at `ends_at` |
 | `RetryFailedPaymentWebhooksJob` | Every 5 minutes | Retry `payment_events` not yet processed |
 | `GenerateCommerceReportSnapshotsJob` | Daily at 01:00 | Pre-compute daily/monthly report snapshots |
-| `PurgeExpiredGuestCartsJob` | Daily at 02:00 | Hard-delete old guest carts |
 | `ProcessPendingExportsJob` | Every 5 minutes | Process queued export requests |
 | `CleanOldNotificationsJob` | Weekly | Purge read notifications older than 90 days |
 

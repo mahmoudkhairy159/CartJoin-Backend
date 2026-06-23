@@ -258,7 +258,7 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 - Applied coupon code reference
 - Cart total, subtotal, discount, shipping estimate
 - Cart expiry (configurable TTL)
-- Guest cart support with merge on login (optional)
+- Authenticated-user carts only (no guest/session carts)
 
 ### Coupon (new)
 - Coupon codes scoped to tenant

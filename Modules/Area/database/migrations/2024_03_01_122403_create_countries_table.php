@@ -17,8 +17,9 @@ return new class extends Migration
             $table->string('phone_code')->nullable();
             $table->decimal('longitude', 10, 7);
             $table->decimal('latitude', 10, 7);
-            $table->foreignId('updated_by')->nullable();
-            $table->foreignId('created_by')->nullable();
+            // Soft cross-module references to admins — no FK (Area boots before Admin).
+            $table->unsignedBigInteger('updated_by')->nullable();
+            $table->unsignedBigInteger('created_by')->nullable();
             $table->tinyInteger('is_active')->default(1);
             $table->timestamps();
             $table->index('is_active');
@@ -30,11 +31,6 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('countries', function (Blueprint $table) {
-            $table->dropForeign(['created_by']);
-            $table->dropForeign(['updated_by']);
-            $table->dropIndex(['is_active']);
-        });
         Schema::dropIfExists('countries');
     }
 };

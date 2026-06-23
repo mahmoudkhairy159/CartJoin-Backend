@@ -25,19 +25,16 @@ class CountrySeeder extends Seeder
             ->chunk($batchSize)
             ->each(function ($chunk) {
                 foreach ($chunk as $country) {
-                    Country::create([
-                        'code' => $country['iso2'],
-                        'phone_code' => $country['phone_code'],
-                        'longitude' => $country['longitude'],
-                        'latitude' => $country['latitude'],
-                        'ar' => [
-                            'name' => $country['translations']['ar'] ?? $country['name']
-                        ],
-                        'en' => [
-                            'name' => $country['translations']['en'] ?? $country['name']
-                        ],
-
-                    ]);
+                    Country::updateOrCreate(
+                        ['code' => $country['iso2']],
+                        [
+                            'phone_code' => $country['phone_code'],
+                            'longitude'  => $country['longitude'],
+                            'latitude'   => $country['latitude'],
+                            'ar'         => ['name' => $country['translations']['ar'] ?? $country['name']],
+                            'en'         => ['name' => $country['translations']['en'] ?? $country['name']],
+                        ]
+                    );
                 }
             });
 

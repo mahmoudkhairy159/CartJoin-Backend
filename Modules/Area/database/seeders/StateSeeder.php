@@ -34,18 +34,16 @@ class StateSeeder extends Seeder
                     ->toArray();
 
                 foreach ($chunk as $state) {
-                    State::create([
-                        'code' => $state['state_code'],
-                        'longitude' => $state['longitude'],
-                        'latitude' => $state['latitude'],
-                        'country_id' => $countryMap[$state['country_code']] ?? null,
-                        'ar' => [
-                            'name' => $state['name_ar']
-                        ],
-                        'en' => [
-                            'name' => $state['name']
-                        ],
-                    ]);
+                    $countryId = $countryMap[$state['country_code']] ?? null;
+                    State::updateOrCreate(
+                        ['country_id' => $countryId, 'code' => $state['state_code']],
+                        [
+                            'longitude' => $state['longitude'],
+                            'latitude'  => $state['latitude'],
+                            'ar'        => ['name' => $state['name_ar']],
+                            'en'        => ['name' => $state['name']],
+                        ]
+                    );
                 }
             });
 

@@ -20,7 +20,7 @@ Authentication guard: `auth:user-api`.
 |---|---|
 | Profile | Self-owned customer profile in active tenant |
 | Addresses | Self-owned addresses in active tenant |
-| Wishlist/cart | Self-owned or active guest-to-customer merged cart in active tenant |
+| Wishlist/cart | Self-owned cart and wishlist in active tenant (authenticated users only) |
 | Orders | Self-owned orders in active tenant |
 | Payments/refunds/wallet | Self-owned financial records in active tenant |
 | Reviews/support tickets | Self-created records in active tenant |
@@ -102,7 +102,7 @@ Quick actions:
 - Customer can review only products they purchased when verified-review policy applies.
 - Customer can request returns/refunds only for eligible own order items.
 - Customer wallet and loyalty balances are tenant-scoped.
-- Guest cart merge must preserve tenant isolation.
+- Carts are authenticated-user only (no guest carts); cart data is tenant-scoped.
 
 ## 8. Permissions Matrix
 

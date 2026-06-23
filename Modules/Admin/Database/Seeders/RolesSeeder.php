@@ -15,32 +15,21 @@ class RolesSeeder extends Seeder
      */
     public function run(): void
     {
-        Role::create([
-            'en' => [
-                'name' => 'Super Admin',
-                'description' => 'Administrator role',
-            ],
-            'ar' => [
-                'name' => 'مدير عام',
-                'description' => 'دور المسؤول',
-            ],
-            'permission_type' => 'all',
-            '' => 1,
-        ]);
+        Role::firstOrCreate(
+            ['permission_type' => 'all'],
+            [
+                'en' => ['name' => 'Super Admin', 'description' => 'Administrator role'],
+                'ar' => ['name' => 'مدير عام', 'description' => 'دور المسؤول'],
+            ]
+        );
 
-
-
-        Role::create([
-            'en' => [
-                'name' => 'Supervisor',
-                'description' => 'Supervisor role',
-            ],
-            'ar' => [
-                'name' => 'مشرف',
-                'description' => 'دور المشرف',
-            ],
-            'permission_type' => 'all',
-        ]);
+        Role::firstOrCreate(
+            ['permission_type' => 'all'],
+            [
+                'en' => ['name' => 'Supervisor', 'description' => 'Supervisor role'],
+                'ar' => ['name' => 'مشرف', 'description' => 'دور المشرف'],
+            ]
+        );
 
         $this->seedStatistics('RolesSeeder', [
             'Rows in roles' => Role::count(),

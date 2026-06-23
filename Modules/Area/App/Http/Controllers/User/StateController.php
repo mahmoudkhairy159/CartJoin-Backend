@@ -17,7 +17,7 @@ class StateController extends Controller
     protected $stateRepository;
 
     protected $_config;
-    protected $guard;
+    protected $guard;   
 
     public function __construct(StateRepository $stateRepository)
     {
@@ -35,7 +35,7 @@ class StateController extends Controller
     {
         try {
             // $data = $this->stateRepository->getCachedActiveStatesByCountryId($country_id);
-            $data = $this->stateRepository->getActiveStatesByCountryId($country_id)->get();
+            $data = $this->stateRepository->getStatesByCountryId($country_id)->get();
             return $this->successResponse(StateResource::collection($data));
         } catch (Exception $e) {
             return $this->errorResponse(

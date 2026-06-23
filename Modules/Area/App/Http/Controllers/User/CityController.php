@@ -37,7 +37,7 @@ class CityController extends Controller
         try {
           
 
-            $data = $this->cityRepository->getActiveCitiesByCountryId($country_id)->paginate();
+            $data = $this->cityRepository->getCitiesByCountryId($country_id)->paginate();
             return $this->successResponse(new CityCollection($data));
 
         } catch (Exception $e) {
@@ -51,7 +51,7 @@ class CityController extends Controller
     public function getByStateId($state_id)
     {
         try {
-            $data = $this->cityRepository->getActiveCitiesByStateId($state_id)->paginate();
+            $data = $this->cityRepository->getCitiesByStateId($state_id)->paginate();
             return $this->successResponse(new CityCollection($data));
 
         } catch (Exception $e) {
