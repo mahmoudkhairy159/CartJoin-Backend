@@ -1,0 +1,29 @@
+{
+    "name": "nwidart/basemodule",
+    "description": "Shared base classes for all modules",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {}
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\BaseModule\\": "",
+            "Modules\\BaseModule\\App\\": "App/",
+            "Modules\\BaseModule\\Database\\Factories\\": "database/factories/",
+            "Modules\\BaseModule\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\BaseModule\\Tests\\": "tests/"
+        }
+    }
+}

@@ -1,0 +1,11 @@
+{
+    "name": "BaseModule",
+    "alias": "basemodule",
+    "description": "",
+    "keywords": [],
+    "priority": 0,
+    "providers": [
+        "Modules\\BaseModule\\App\\Providers\\BaseModuleServiceProvider"
+    ],
+    "files": []
+}

@@ -52,5 +52,6 @@
     "Wishlist": true,
     "Branch": true,
     "Cms": true,
-    "Currency": true
+    "Currency": true,
+    "BaseModule": true
 }
