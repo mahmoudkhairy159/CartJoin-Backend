@@ -1,0 +1,154 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Auth\App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
+use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
+use Modules\Tenant\App\Http\Requests\Tenant\Auth\TenantAdminLoginRequest;
+use Modules\Tenant\App\Http\Requests\Tenant\Auth\UpdateTenantAdminPasswordRequest;
+use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminFcmTokenRequest;
+use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
+use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+
+class AuthController extends Controller
+{
+    use ApiResponseTrait;
+
+    protected string $guard = 'tenant-api';
+
+    public function __construct(
+        protected AuthServiceInterface $authService
+    ) {
+        Auth::setDefaultDriver($this->guard);
+        $this->middleware('auth:' . $this->guard)->except('create');
+    }
+
+    public function create(TenantAdminLoginRequest $request): JsonResponse
+    {
+        try {
+            $loginData = $this->authService->login($request->only(['identity', 'password']));
+
+            return $this->successResponse($loginData, __('auth::app.tenant.login.success'), 201);
+        } catch (Exception $e) {
+            return match ($e->getCode()) {
+                400     => $this->errorResponse([], __('auth::app.tenant.login.account-blocked'), 400),
+                401     => $this->errorResponse([], __('auth::app.tenant.login.invalid-credentials'), 401),
+                403     => $this->errorResponse([], __('auth::app.tenant.login.account-inactive'), 403),
+                429     => $this->errorResponse([], __('auth::app.tenant.login.account-temporarily-blocked'), 429),
+                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
+            };
+        }
+    }
+
+    public function get(): JsonResponse
+    {
+        try {
+            $tenantAdmin = $this->authService->getAuthenticatedTenantAdmin()->load(['role']);
+
+            return $this->successResponse(new TenantAdminResource($tenantAdmin));
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function update(UpdateTenantAdminRequest $request): JsonResponse
+    {
+        try {
+            $updated = $this->authService->updateProfile($request->validated());
+
+            return $this->successResponse(
+                new TenantAdminResource($updated->load(['role', 'tenant', 'workingDays', 'dayOff'])),
+                __('auth::app.tenant.profile.updated')
+            );
+        } catch (Exception $e) {
+            return $e->getCode() === 401
+                ? $this->errorResponse([], __('auth::app.tenant.password.old-password-incorrect'), 401)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function updatePassword(UpdateTenantAdminPasswordRequest $request): JsonResponse
+    {
+        try {
+            $this->authService->updatePassword(
+                $this->authService->getAuthenticatedTenantAdmin(),
+                $request->all()
+            );
+
+            return $this->successResponse([], __('auth::app.tenant.password.updated'));
+        } catch (Exception $e) {
+            return $e->getCode() === 401
+                ? $this->errorResponse([], __('auth::app.tenant.password.old-password-incorrect'), 401)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function destroy(): JsonResponse
+    {
+        try {
+            $this->authService->logout();
+
+            return $this->messageResponse(__('auth::app.tenant.logout.success'), true);
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function refresh(): JsonResponse
+    {
+        try {
+            return $this->successResponse(
+                $this->authService->refreshToken(),
+                __('auth::app.tenant.token.refreshed'),
+                201
+            );
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function setFcmToken(UpdateTenantAdminFcmTokenRequest $request): JsonResponse
+    {
+        try {
+            $updated = $this->authService->setFcmToken($request->validated());
+
+            return $updated
+                ? $this->messageResponse(__('auth::app.tenant.fcm-token.updated-successfully'), true, 201)
+                : $this->messageResponse(__('auth::app.tenant.fcm-token.updated-failed'), false, 400);
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function getTestToken(): JsonResponse
+    {
+        try {
+            return $this->successResponse(
+                $this->authService->getTestToken(),
+                __('auth::app.tenant.token.test-generated')
+            );
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function deleteAccount(): JsonResponse
+    {
+        try {
+            $id      = auth()->guard($this->guard)->id();
+            $deleted = $this->authService->deleteAccount($id);
+
+            return $deleted
+                ? $this->messageResponse(__('auth::app.tenant.account.delete-successfully'), true)
+                : $this->messageResponse(__('auth::app.tenant.account.delete-failed'), false, 400);
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+}

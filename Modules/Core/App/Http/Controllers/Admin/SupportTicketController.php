@@ -62,7 +62,7 @@ class SupportTicketController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -80,7 +80,7 @@ class SupportTicketController extends Controller
             if (! $ticket) {
                 return $this->errorResponse(
                     [],
-                    __('core::app.support-tickets.support-ticket').' '.__('app.not-found'),
+                    __('core::app.support-tickets.support-ticket').' '.__('basemodule::app.not-found'),
                     404
                 );
             }
@@ -93,7 +93,7 @@ class SupportTicketController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -110,7 +110,7 @@ class SupportTicketController extends Controller
             if (! $ticket) {
                 return $this->errorResponse(
                     [],
-                    __('core::app.support-tickets.support-ticket').' '.__('app.not-found'),
+                    __('core::app.support-tickets.support-ticket').' '.__('basemodule::app.not-found'),
                     404
                 );
             }
@@ -141,7 +141,7 @@ class SupportTicketController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

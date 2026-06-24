@@ -1,0 +1,177 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Auth\App\Services\Tenant;
+
+use App\Traits\UploadFileTrait;
+use Carbon\Carbon;
+use Exception;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
+use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\Tenant\App\Repositories\TenantAdminRepository;
+use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+
+class AuthService implements AuthServiceInterface
+{
+    use UploadFileTrait;
+
+    public function __construct(
+        private readonly TenantAdminRepository $tenantAdminRepository,
+        private readonly string $guard = 'tenant-api'
+    ) {}
+
+    /** @throws Exception */
+    public function login(array $credentials): array
+    {
+        $tenantAdmin = $this->tenantAdminRepository->findByIdentity($credentials['identity']);
+
+        if ($tenantAdmin) {
+            $this->validateTenantAdminForLogin($tenantAdmin);
+        }
+
+        $authCredentials = [
+            'email'    => $tenantAdmin ? $tenantAdmin->email : $credentials['identity'],
+            'password' => $credentials['password'],
+        ];
+
+        if (! $jwtToken = auth()->guard($this->guard)->attempt($authCredentials)) {
+            if ($tenantAdmin) {
+                $tenantAdmin->increment('login_attempts');
+                $tenantAdmin->last_failed_login_at = now();
+
+                if ($tenantAdmin->login_attempts >= 5) {
+                    $tenantAdmin->blocked = 1;
+                }
+
+                $tenantAdmin->save();
+            }
+
+            throw new Exception(__('auth::app.tenant.login.invalid-credentials'), 401);
+        }
+
+        $tenantAdmin->update(['login_attempts' => 0, 'last_failed_login_at' => null]);
+
+        if ($tenantAdmin->blocked) {
+            auth()->guard($this->guard)->logout();
+            throw new Exception(__('auth::app.tenant.login.account-blocked'), 400);
+        }
+
+        if (! $tenantAdmin->is_active) {
+            auth()->guard($this->guard)->logout();
+            throw new Exception(__('auth::app.tenant.login.account-inactive'), 403);
+        }
+
+        return [
+            'user'               => new TenantAdminResource(
+                $tenantAdmin->load(['role', 'tenant', 'workingDays', 'dayOff'])
+            ),
+            'token'              => $jwtToken,
+            'expires_in_minutes' => Auth::factory()->getTTL(),
+        ];
+    }
+
+    public function getAuthenticatedTenantAdmin(): TenantAdmin
+    {
+        return auth($this->guard)->user();
+    }
+
+    /** @throws Exception */
+    public function updateProfile(array $data): TenantAdmin
+    {
+        $tenantAdmin = $this->getAuthenticatedTenantAdmin();
+
+        if (! isset($data['password']) || ! $data['password']) {
+            unset($data['password']);
+        }
+
+        if (isset($data['blocked']) && $data['blocked'] == 0) {
+            $data['login_attempts'] = 0;
+        }
+
+        if (request()->hasFile('image')) {
+            if ($tenantAdmin->image) {
+                $this->deleteFile($tenantAdmin->image);
+            }
+            $data['image'] = $this->uploadFile(
+                request()->file('image'),
+                TenantAdmin::FILES_DIRECTORY
+            );
+        }
+
+        return $this->tenantAdminRepository->update($data, $tenantAdmin->id);
+    }
+
+    /** @throws Exception */
+    public function updatePassword(TenantAdmin $admin, array $data): bool
+    {
+        if (isset($data['old_password']) && ! Hash::check($data['old_password'], $admin->password)) {
+            throw new Exception(__('auth::app.tenant.password.old-password-incorrect'), 401);
+        }
+
+        return (bool) $this->tenantAdminRepository->updatePassword($admin, $data['password']);
+    }
+
+    public function logout(): void
+    {
+        auth()->guard($this->guard)->logout();
+    }
+
+    public function refreshToken(): array
+    {
+        return [
+            'token'              => auth($this->guard)->refresh(),
+            'expires_in_minutes' => Auth::factory()->getTTL(),
+        ];
+    }
+
+    public function setFcmToken(array $data): mixed
+    {
+        return $this->tenantAdminRepository->setTenantAdminFcmToken($data);
+    }
+
+    public function deleteAccount(int $id): bool
+    {
+        $deleted = $this->tenantAdminRepository->deleteTenantAdminAccount($id);
+
+        if ($deleted) {
+            auth()->guard($this->guard)->logout();
+        }
+
+        return (bool) $deleted;
+    }
+
+    public function getTestToken(): array
+    {
+        $tenantAdmin = $this->tenantAdminRepository->first();
+
+        return [
+            'token'       => auth($this->guard)->fromUser($tenantAdmin),
+            'tenantAdmin' => new TenantAdminResource($tenantAdmin),
+        ];
+    }
+
+    /** @throws Exception */
+    private function validateTenantAdminForLogin(TenantAdmin $tenantAdmin): void
+    {
+        if ($tenantAdmin->blocked) {
+            throw new Exception(__('auth::app.tenant.login.account-blocked'), 400);
+        }
+
+        if ($tenantAdmin->deleted_by_user_at) {
+            throw new Exception(__('auth::app.tenant.account.delete-message'), 400);
+        }
+
+        $lastFailedLogin = Carbon::parse($tenantAdmin->last_failed_login_at);
+
+        if (
+            $tenantAdmin->login_attempts >= 3 &&
+            ! $tenantAdmin->blocked &&
+            $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
+        ) {
+            throw new Exception(__('auth::app.tenant.login.account-temporarily-blocked'), 429);
+        }
+    }
+}

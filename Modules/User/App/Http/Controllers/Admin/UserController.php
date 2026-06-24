@@ -162,7 +162,7 @@ class UserController extends BaseController
             if (! $data) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -191,7 +191,7 @@ class UserController extends BaseController
             if (! $user) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -220,7 +220,7 @@ class UserController extends BaseController
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -278,7 +278,7 @@ class UserController extends BaseController
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -359,7 +359,7 @@ class UserController extends BaseController
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }

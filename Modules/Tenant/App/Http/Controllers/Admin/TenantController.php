@@ -151,7 +151,7 @@ class TenantController extends BaseController
             if (! $data) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -161,7 +161,7 @@ class TenantController extends BaseController
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -212,7 +212,7 @@ class TenantController extends BaseController
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -234,7 +234,7 @@ class TenantController extends BaseController
             $data = $request->validated();
             $updated = $this->tenantService->updateWorkingHours($id, $data);
             if (! $updated) {
-                return $this->errorResponse([], __('app.not-found'), 404);
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
             return $this->messageResponse(

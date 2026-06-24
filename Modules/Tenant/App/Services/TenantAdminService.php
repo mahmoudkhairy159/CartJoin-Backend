@@ -375,7 +375,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
 
         if (! $tenantAdmin) {
-            throw new \Exception(__('app.not_found'));
+            throw new \Exception(__('basemodule::app.not-found'));
         }
 
         return (bool) $this->tenantAdminRepository->update(['is_active' => ! $tenantAdmin->is_active], $id);
@@ -406,7 +406,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $record = $this->find($id, $with, $selected, $withCount);
 
         if (! $record) {
-            throw new \Exception(__('app.not_found'));
+            throw new \Exception(__('basemodule::app.not-found'));
         }
 
         return $record;
@@ -417,7 +417,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $updated = $this->update($id, $data);
 
         if (! $updated) {
-            throw new \Exception(__('app.update_failed'));
+            throw new \Exception(__('basemodule::app.update-failed'));
         }
 
         return (bool) $updated;
@@ -428,7 +428,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $deleted = $this->delete($id);
 
         if (! $deleted) {
-            throw new \Exception(__('app.delete_failed'));
+            throw new \Exception(__('basemodule::app.delete-failed'));
         }
 
         return (bool) $deleted;

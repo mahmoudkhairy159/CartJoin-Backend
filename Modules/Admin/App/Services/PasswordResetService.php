@@ -32,7 +32,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('app.not-found'), 404);
+            throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
         $this->checkAndSendResetPasswordOtpCode($admin);
@@ -50,12 +50,12 @@ class PasswordResetService implements PasswordResetServiceInterface
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('app.not-found'), 404);
+            throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
         // Check if there's already a valid OTP
         if ($this->adminOtpRepository->getByAdminId($admin->id)) {
-            throw new Exception(__('admin::app.auth.otp.cannot_resend_otp_code'), 400);
+            throw new Exception(__('admin::app.auth.otp.cant_resend_otp_code'), 400);
         }
 
         // Generate and send new OTP
@@ -94,7 +94,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('app.not-found'), 404);
+            throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
         $isValidOtp = $this->isValidOtpCode($admin, $otpCode);
@@ -127,7 +127,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('app.not-found'), 404);
+            throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
         $isValidOtp = $this->isValidOtpCode($admin, $otpCode);

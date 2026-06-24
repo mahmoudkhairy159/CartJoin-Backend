@@ -54,7 +54,7 @@ class ColorController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -74,7 +74,7 @@ class ColorController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -105,7 +105,7 @@ class ColorController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -138,14 +138,14 @@ class ColorController extends Controller
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -178,14 +178,14 @@ class ColorController extends Controller
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

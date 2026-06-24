@@ -44,7 +44,7 @@ class CountryController extends Controller
             //$data =  $this->countryRepository->getAllActive();
             if (!$data) {
                 return $this->messageResponse(
-                    __("app.data_not_found'"),
+                    __('basemodule::app.not-found'),
                     false,
                     404
                 );
@@ -55,7 +55,7 @@ class CountryController extends Controller
 
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -75,7 +75,7 @@ class CountryController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

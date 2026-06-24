@@ -1,25 +1,21 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'admins' => [
         'admins' => 'المسؤولون',
-        'admin' => 'مسؤول',
         'show' => 'عرض المسؤولين',
         'create' => 'إنشاء مسؤول',
         'update' => 'تحديث مسؤول',
-        'delete' => 'حذف مسؤول',
         'destroy' => 'حذف مسؤول',
         'export' => 'تصدير المسؤولين',
         'created-successfully' => 'تم إنشاء المسؤول بنجاح',
         'updated-successfully' => 'تم تحديث المسؤول بنجاح',
         'deleted-successfully' => 'تم حذف المسؤول بنجاح',
-        'created-failed' => 'فشل إنشاء المسؤول',
-        'create-failed' => 'فشل إنشاء المسؤول. يرجى التحقق من البيانات والمحاولة مرة أخرى.',
-        'updated-failed' => 'فشل تحديث المسؤول',
-        'update-failed' => 'فشل تحديث المسؤول. يرجى التحقق من البيانات والمحاولة مرة أخرى.',
-        'deleted-failed' => 'فشل حذف المسؤول',
         'deactivated-successfully' => 'تم تعطيل المسؤول بنجاح',
         'deactivated-failed' => 'فشل تعطيل المسؤول',
+        'is-active-updated-successfully' => 'تم تحديث حالة نشاط المسؤول بنجاح',
         'not-found' => 'لم يتم العثور على المسؤول',
     ],
     'import' => [
@@ -33,26 +29,14 @@ return [
         'preview_completed' => 'اكتملت معاينة الاستيراد. لم يتم حفظ أي بيانات.',
     ],
     'export' => [
-        'job_dispatched' => 'تم إرسال مهمة التصدير بنجاح. سيتم إعلامك عند اكتمالها.',
         'no_admins_found' => 'لم يتم العثور على أي مسؤولين يطابقون المعايير المحددة.',
         'failed_to_start' => 'فشل في بدء عملية التصدير.',
-        'exporting' => 'جارٍ تصدير البيانات...',
-        'completed' => 'تم تصدير البيانات بنجاح.',
-        'summary' => [
-            'total' => 'إجمالي العناصر:',
-            'success' => 'تم التصدير بنجاح:',
-            'failed' => 'فشل التصدير:',
-            'errors' => 'الأخطاء:',
-        ],
-        'download_template' => 'تحميل قالب التصدير',
     ],
     'roles' => [
         'roles' => 'الأدوار',
-        'role' => 'دور',
         'show' => 'عرض الأدوار',
         'create' => 'إنشاء دور',
         'update' => 'تحديث دور',
-        'delete' => 'حذف دور',
         'destroy' => 'حذف دور',
         'created-successfully' => 'تم إنشاء الدور بنجاح',
         'updated-successfully' => 'تم تحديث الدور بنجاح',
@@ -60,62 +44,5 @@ return [
         'created-failed' => 'فشل في إنشاء الدور',
         'updated-failed' => 'فشل في تحديث الدور',
         'deleted-failed' => 'فشل في حذف الدور',
-    ],
-    'auth' => [
-        'login' => [
-            'success' => 'تم تسجيل الدخول بنجاح.',
-            'failed' => 'بيانات الدخول غير صحيحة.',
-            'validation_error' => 'البيانات المُدخلة غير صالحة.',
-            'invalid_username_or_email' => 'اسم المستخدم/البريد الإلكتروني المحدد غير صالح.',
-            'invalid_identity_or_password' => 'هوية أو كلمة مرور غير صحيحة',
-            'account_blocked' => 'تم حظر حسابك',
-            'account_inactive' => 'حسابك غير نشط',
-            'temporarily_blocked' => 'تم حظر حسابك مؤقتًا بسبب محاولات تسجيل دخول خاطئة متعددة. الرجاء المحاولة لاحقًا بعد 5 دقائق.',
-            'too_many_attempts' => 'عدد كبير من محاولات تسجيل الدخول. يرجى المحاولة مرة أخرى لاحقًا.',
-        ],
-        'logout' => [
-            'success' => 'تم تسجيل الخروج بنجاح.',
-            'failed' => 'تعذر تسجيل الخروج. يرجى المحاولة مرة أخرى.',
-        ],
-        'profile' => [
-            'retrieved_successfully' => 'تم استرجاع بيانات المسؤول بنجاح.',
-            'updated_successfully' => 'تم تحديث البيانات بنجاح',
-            'update_failed' => 'تعذر تحديث البيانات الشخصية. يرجى المحاولة مرة أخرى.',
-        ],
-        'token' => [
-            'refresh_success' => 'تم تحديث الرمز بنجاح.',
-            'refresh_failed' => 'تعذر تحديث الرمز. يرجى المحاولة مرة أخرى.',
-        ],
-        'otp' => [
-            'already_sent_otp_code' => 'تم إرسال رمز التحقق إلى بريدك الإلكتروني بالفعل',
-            'greeting_message' => 'مرحباً! هذا هو رمز التحقق الخاص بك.',
-            'your_otp_code_is' => 'رمز التحقق الخاص بك هو : :otp',
-            'otp_code_valid_for_x_minutes' => 'رمز التحقق صالح لمدة :minutes دقيقة.',
-            'otp_email_subject' => 'رمز التحقق (OTP)',
-            'invalid_otp' => 'رمز التحقق غير صحيح',
-            'valid_otp' => 'رمز التحقق صحيح',
-            'cant_resend_otp_code' => 'لا يمكنك إعادة إرسال رمز التحقق حتى مرور 5 دقائق.',
-            'otp_code_resend_successfully' => 'تم إعادة إرسال رمز التحقق بنجاح',
-            'security_notice_title' => 'تنبيه أمني',
-            'ignore_message' => 'إذا لم تطلب رمز التحقق هذا، يرجى تجاهل هذه الرسالة.',
-            'footer_message' => 'تم إرسال هذا البريد الإلكتروني من :website. يرجى عدم الرد عليه.',
-        ],
-        'forgotPassword' => [
-            'admin_not_found' => 'لم يتم العثور على مسؤول بهذا البريد الإلكتروني.',
-            'otp_code_email_sent_successfully' => 'تم إرسال رمز التحقق لإعادة تعيين كلمة المرور بنجاح',
-        ],
-        'resetPassword' => [
-            'reset-successfully' => 'تم إعادة تعيين كلمة المرور بنجاح',
-            'reset-failed' => 'تعذر إعادة تعيين كلمة المرور. يرجى المحاولة لاحقاً.',
-        ],
-        'reset_password_otp' => [
-            'subject' => 'إعادة تعيين كلمة المرور - رمز التحقق',
-            'greeting_message' => 'مرحباً! لقد طلبت إعادة تعيين كلمة المرور الخاصة بك.',
-            'your_otp_code_is' => 'رمز التحقق الخاص بك هو: :otp',
-            'otp_code_valid_for_x_minutes' => 'رمز التحقق هذا صالح لمدة :minutes دقيقة.',
-            'security_notice_title' => 'تنبيه أمني',
-            'ignore_message' => 'إذا لم تطلب إعادة تعيين كلمة المرور، يرجى تجاهل هذه الرسالة.',
-            'footer_message' => 'تم إرسال هذا البريد الإلكتروني من :website. يرجى عدم الرد عليه.',
-        ],
     ],
 ];

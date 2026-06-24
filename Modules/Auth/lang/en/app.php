@@ -1,0 +1,173 @@
+<?php
+
+declare(strict_types=1);
+
+/*
+|--------------------------------------------------------------------------
+| Auth Module — English translations
+|--------------------------------------------------------------------------
+| Keys are organised by guard: admin, tenant, user, vendor.
+| All Auth controllers/services reference auth::app.{guard}.{section}.{key}.
+*/
+
+return [
+
+    // -------------------------------------------------------------------------
+    // Admin guard
+    // -------------------------------------------------------------------------
+    'admin' => [
+        'login' => [
+            'success'                      => 'Logged in successfully.',
+            'failed'                       => 'The provided credentials are incorrect.',
+            'validation_error'             => 'The given data was invalid.',
+            'invalid_identity_or_password' => 'Invalid identity or password.',
+            'account_blocked'              => 'Your account has been blocked.',
+            'account_inactive'             => 'Your account is inactive.',
+            'temporarily_blocked'          => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            'too_many_attempts'            => 'Too many login attempts. Please try again later.',
+        ],
+        'logout' => [
+            'success' => 'Logged out successfully.',
+        ],
+        'profile' => [
+            'retrieved_successfully' => 'Admin profile retrieved successfully.',
+            'updated_successfully'   => 'Profile updated successfully.',
+        ],
+        'token' => [
+            'refresh_success' => 'Token refreshed successfully.',
+        ],
+        'otp' => [
+            'already_sent_otp_code'       => 'An OTP code has already been sent to your email.',
+            'otp_code_resend_successfully' => 'OTP code resent successfully.',
+            'cant_resend_otp_code'         => 'You cannot resend the OTP code until 5 minutes have passed.',
+            'invalid_otp'                  => 'Invalid OTP code.',
+            'valid_otp'                    => 'OTP code is valid.',
+        ],
+        'forgotPassword' => [
+            'not_found'                        => 'No admin account found with this email address.',
+            'otp_code_email_sent_successfully'  => 'Password reset OTP sent successfully.',
+        ],
+        'resetPassword' => [
+            'reset-successfully' => 'Password reset successfully.',
+            'reset-failed'       => 'Unable to reset password. Please try again later.',
+        ],
+        'fcm-token' => [
+            'updated-successfully'  => 'FCM token updated successfully.',
+            'updated-failed'        => 'Unable to update FCM token. Please try again.',
+            'retrieved-successfully' => 'FCM token retrieved successfully.',
+        ],
+    ],
+
+    // -------------------------------------------------------------------------
+    // Tenant guard
+    // -------------------------------------------------------------------------
+    'tenant' => [
+        'login' => [
+            'success'                    => 'Logged in successfully.',
+            'invalid-credentials'        => 'Invalid email or password.',
+            'account-blocked'            => 'Your account has been blocked.',
+            'account-inactive'           => 'Your account is inactive.',
+            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+        ],
+        'profile' => [
+            'updated' => 'Profile updated successfully.',
+        ],
+        'password' => [
+            'old-password-incorrect' => 'The old password you entered is incorrect.',
+            'updated'                => 'Password updated successfully.',
+        ],
+        'logout' => [
+            'success' => 'Logged out successfully.',
+        ],
+        'token' => [
+            'refreshed'      => 'Token refreshed successfully.',
+            'test-generated' => 'Test token generated successfully.',
+        ],
+        'fcm-token' => [
+            'updated-successfully' => 'FCM token updated successfully.',
+            'updated-failed'       => 'Unable to update FCM token. Please try again.',
+        ],
+        'account' => [
+            'delete-successfully' => 'Account deleted successfully.',
+            'delete-failed'       => 'Failed to delete account.',
+            'delete-message'      => 'Your account is marked for deletion. To restore it, please contact support.',
+        ],
+        'otp' => [
+            'otp_code_resend_successfully' => 'OTP code resent successfully.',
+            'cant_resend_otp_code'         => 'You cannot resend the OTP code yet. Please wait a few minutes.',
+            'invalid_otp'                  => 'Invalid OTP code.',
+            'valid_otp'                    => 'OTP code is valid.',
+        ],
+        'forgotPassword' => [
+            'not_found'                        => 'No tenant admin account found with this email address.',
+            'admin_not_found'                  => 'No admin account found with this email address.',
+            'otp_code_email_sent_successfully'  => 'Password reset OTP sent successfully.',
+        ],
+        'resetPassword' => [
+            'reset-successfully' => 'Password reset successfully.',
+            'reset-failed'       => 'Unable to reset password. Please try again later.',
+        ],
+    ],
+
+    // -------------------------------------------------------------------------
+    // User guard
+    // -------------------------------------------------------------------------
+    'user' => [
+        'login' => [
+            'success'              => 'Logged in successfully.',
+            'invalid_credentials'  => 'The provided credentials are incorrect.',
+            'validation_error'     => 'The given data was invalid.',
+            'account_blocked'      => 'Your account has been blocked due to security concerns. Please contact support.',
+            'account_inactive'     => 'Your account is currently inactive. Please contact support for assistance.',
+            'deleted_account'      => 'Your account is marked for deletion. To restore it, please contact support.',
+        ],
+        'logout' => [
+            'success' => 'Logged out successfully.',
+        ],
+        'token' => [
+            'refresh_success' => 'Token refreshed successfully.',
+            'refresh_failed'  => 'Unable to refresh token. Please try again.',
+        ],
+        'fcm-token' => [
+            'updated-successfully' => 'FCM token updated successfully.',
+        ],
+        'account' => [
+            'delete-successfully' => 'Account deleted successfully.',
+            'delete-failed'       => 'Failed to delete account.',
+            'deleted-message'     => 'Your account is marked for deletion. To restore it, please contact support.',
+        ],
+        'password' => [
+            'updated_successfully'  => 'Password updated successfully.',
+            'invalid_old_password'  => 'The old password you entered is incorrect.',
+        ],
+        'verification' => [
+            'disabled'    => 'Email verification is currently disabled.',
+            'invalid_otp' => 'Invalid OTP code.',
+        ],
+        'otp' => [
+            'sent_successfully' => 'OTP code sent successfully.',
+            'cant_send'         => 'Unable to send OTP code. Please try again.',
+            'invalid_otp'       => 'Invalid OTP code.',
+            'valid_otp'         => 'OTP code is valid.',
+        ],
+        'social' => [
+            'invalid_token' => 'The provided social login token is invalid or has expired.',
+        ],
+        'resetPassword' => [
+            'not_found'          => 'No account found with the provided identity.',
+            'reset-successfully' => 'Password reset successfully.',
+            'reset-failed'       => 'Unable to reset password. Please try again later.',
+        ],
+    ],
+
+    // -------------------------------------------------------------------------
+    // Vendor guard (stubs — implement when Vendor module is ready)
+    // -------------------------------------------------------------------------
+    'vendor' => [
+        'not-implemented' => 'Vendor authentication is not yet available.',
+        'auth' => [
+            'logout-success'  => 'Logged out successfully.',
+            'token-refreshed' => 'Token refreshed successfully.',
+        ],
+    ],
+];

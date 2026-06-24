@@ -66,7 +66,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -99,7 +99,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -117,7 +117,7 @@ class TenantAdminController extends Controller
             if (! $data) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -126,7 +126,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -171,14 +171,14 @@ class TenantAdminController extends Controller
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -217,14 +217,14 @@ class TenantAdminController extends Controller
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -246,7 +246,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -269,7 +269,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -292,7 +292,7 @@ class TenantAdminController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -330,7 +330,7 @@ class TenantAdminController extends Controller
 
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

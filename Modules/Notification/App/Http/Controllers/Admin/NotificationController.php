@@ -93,7 +93,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -119,7 +119,7 @@ class NotificationController extends Controller
             if (! $notification) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -128,7 +128,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -184,7 +184,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -214,7 +214,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -245,7 +245,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -274,7 +274,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -299,7 +299,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -349,7 +349,7 @@ class NotificationController extends Controller
                         'user_id' => $validated['user_id'],
                         'user_type' => $userClass,
                     ],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -433,7 +433,7 @@ class NotificationController extends Controller
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                 ],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -529,7 +529,7 @@ class NotificationController extends Controller
                             'user_id' => $userId,
                             'user_type' => NotificationUserType::label($validated['user_type']) ?? null,
                         ],
-                        __('app.not-found'),
+                        __('basemodule::app.not-found'),
                         404
                     );
                 }
@@ -558,7 +558,7 @@ class NotificationController extends Controller
                     'file' => $e->getFile(),
                     'line' => $e->getLine(),
                 ],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -576,7 +576,7 @@ class NotificationController extends Controller
             if (! $notification) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -595,7 +595,7 @@ class NotificationController extends Controller
         } catch (\Exception $e) {
             return $this->errorResponse(
                 [],
-                $e->getMessage() ?: __('app.something-went-wrong'),
+                $e->getMessage() ?: __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -610,7 +610,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -637,7 +637,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -655,7 +655,7 @@ class NotificationController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

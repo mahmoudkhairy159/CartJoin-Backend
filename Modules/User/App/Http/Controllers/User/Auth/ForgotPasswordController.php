@@ -69,7 +69,7 @@ class ForgotPasswordController extends Controller
             // return  $this->messageResponse( $e->getMessage());
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -114,7 +114,7 @@ class ForgotPasswordController extends Controller
             // return  $this->messageResponse( $e->getMessage());
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

@@ -117,7 +117,7 @@ class RolesController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -222,7 +222,7 @@ class RolesController extends Controller
     {
         return $this->errorResponse(
             [$exception->getMessage() ?? ''],
-            __('app.something-went-wrong'),
+            __('basemodule::app.something-went-wrong'),
             500
         );
     }

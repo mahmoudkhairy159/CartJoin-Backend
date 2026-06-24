@@ -1,22 +1,16 @@
 <?php
 
-return [
-    'validation-error-message'   => 'Validation Error, Please check your input',
-    'something-went-wrong'       => 'Something went wrong',
-    'not-found'                  => 'Not found',
-    'unauthorized'               => 'Unauthorized',
-    'unauthenticated'            => 'Unauthenticated',
-    'forbidden'                  => 'Forbidden',
-    'created-successfully'       => 'Created successfully',
-    'updated-successfully'       => 'Updated successfully',
-    'deleted-successfully'       => 'Deleted successfully',
-    'retrieved-successfully'     => 'Retrieved successfully',
-    'imported-successfully'      => 'Imported successfully',
-    'exported-successfully'      => 'Exported successfully',
-    'restored-successfully'      => 'Restored successfully',
-    'force-deleted-successfully' => 'Permanently deleted successfully',
-    'reordered-successfully'     => 'Reordered successfully',
-    'status-updated-successfully' => 'Status updated successfully',
-    'activated-successfully'     => 'Activated successfully',
-    'deactivated-successfully'   => 'Deactivated successfully',
-];
+declare(strict_types=1);
+
+/**
+ * Legacy fallback lang file.
+ *
+ * The canonical, single source of truth for shared application messages now
+ * lives in Modules/BaseModule/lang/en/app.php and is referenced across the
+ * codebase via the `basemodule::app.*` translation namespace.
+ *
+ * This file is kept only to remain backwards-compatible with any legacy
+ * `__('app.*')` calls. It simply re-exports the BaseModule definitions so
+ * there is exactly ONE place to maintain shared strings.
+ */
+return require module_path('BaseModule').'/lang/en/app.php';

@@ -1,78 +1,22 @@
 <?php
 
+declare(strict_types=1);
+
 return [
-
-
 
     'admin' => [
         'tenants' => [
             'tenants' => 'المستأجرون',
-            'state' => 'المستأجر',
             'show' => 'عرض المستأجرين',
             'create' => 'إنشاء مستأجر',
             'update' => 'تحديث مستأجر',
-            'delete' => 'حذف مستأجر',
             'destroy' => 'إتلاف مستأجر',
             'export' => 'تصدير المستأجرين',
             'created-successfully' => 'تم إنشاء المستأجر بنجاح',
             'updated-successfully' => 'تم تحديث المستأجر بنجاح',
             'deleted-successfully' => 'تم حذف المستأجر بنجاح',
-            'restored-successfully' => 'تم استعادة المستأجر بنجاح',
-            'reordered-successfully' => 'تم إعادة ترتيب المستأجرين بنجاح',
-            'force-deleted-successfully' => 'تم حذف المستأجر نهائياً بنجاح',
-            'created-failed' => 'فشل في إنشاء المستأجر',
-            'updated-failed' => 'فشل في تحديث المستأجر',
-            'deleted-failed' => 'فشل في حذف المستأجر',
-            'restored-failed' => 'فشل في استعادة المستأجر',
-            'working_hours' => [
-                'show' => 'عرض ساعات العمل',
-            ],
-            'owners' => [
-                'show' => 'عرض الملاك',
-            ],
-
-        ],
-        'import' => [
-            'file' => 'ملف الاستيراد',
-            'chunk_size' => 'حجم الدفعة',
-            'invalid_file_type' => 'يُسمح فقط بملفات Excel و CSV.',
-            'file_too_large' => 'يجب ألا يتجاوز حجم الملف 10 ميجابايت.',
-            'failed_to_upload' => 'فشل في تخزين الملف المرفوع.',
-            'job_dispatched' => 'تم إرسال مهمة الاستيراد بنجاح.',
-            'failed_to_start' => 'فشل في بدء عملية الاستيراد.',
-        ],
-        'export' => [
-            'job_dispatched' => 'تم إرسال مهمة التصدير بنجاح. سيتم إشعارك عند اكتمالها.',
-            'no_tenants_found' => 'لم يتم العثور على أي مستأجرين يطابقون المعايير المحددة.',
-            'no_tenant_admins_found' => 'لم يتم العثور على أي مدراء مستأجرين يطابقون المعايير المحددة.',
-            'no_tenant_branches_found' => 'لم يتم العثور على أي فروع مستأجرين تطابق المعايير المحددة.',
-            'failed_to_start' => 'فشل في بدء عملية التصدير.',
-            'exporting' => 'جاري تصدير البيانات...',
-            'completed' => 'تم تصدير البيانات بنجاح.',
-            'summary' => [
-                'total' => 'إجمالي العناصر:',
-                'success' => 'تم التصدير بنجاح:',
-                'failed' => 'فشل في التصدير:',
-                'errors' => 'الأخطاء:',
-            ],
-            'download_template' => 'تنزيل قالب التصدير',
-        ],
-        'tenant_branches' => [
-            'tenant_branches' => 'فروع المستأجر',
-            'show' => 'عرض فروع المستأجر',
-            'create' => 'إنشاء فرع للمستأجر',
-            'update' => 'تحديث فرع المستأجر',
-            'delete' => 'حذف فرع المستأجر',
-            'destroy' => 'إتلاف فرع المستأجر',
-            'validation' => [
-                'name-already-exists' => "اسم الفرع ':name' موجود بالفعل لهذا المستأجر.",
-            ],
-            'created-successfully' => 'تم إنشاء فرع المستأجر بنجاح',
-            'updated-successfully' => 'تم تحديث فرع المستأجر بنجاح',
-            'deleted-successfully' => 'تم حذف فرع المستأجر بنجاح',
-            'created-failed' => 'فشل في إنشاء فرع المستأجر',
-            'updated-failed' => 'فشل في تحديث فرع المستأجر',
-            'deleted-failed' => 'فشل في حذف فرع المستأجر',
+            'is-active-updated-successfully' => 'تم تحديث حالة نشاط المستأجر بنجاح',
+            'is-active-updated-failed' => 'فشل في تحديث حالة نشاط المستأجر',
         ],
 
         'tenant_roles' => [
@@ -83,13 +27,8 @@ return [
             'destroy' => 'حذف دور المستأجر',
         ],
 
+        // رسائل CRUD المستخدمة من قبل TenantRoleController (مفاتيح kebab-case)
         'tenant-roles' => [
-            'tenant-roles' => 'أدوار المستأجر',
-            'roles' => 'أدوار المستأجر',
-            'show' => 'عرض الأدوار',
-            'create' => 'إنشاء دور للمستأجر',
-            'update' => 'تحديث دور المستأجر',
-            'destroy' => 'حذف دور المستأجر',
             'created-successfully' => 'تم إنشاء دور المستأجر بنجاح',
             'updated-successfully' => 'تم تحديث دور المستأجر بنجاح',
             'deleted-successfully' => 'تم حذف دور المستأجر بنجاح',
@@ -98,30 +37,8 @@ return [
             'deleted-failed' => 'فشل في حذف دور المستأجر',
         ],
 
-
         'tenant_admins' => [
             'tenant_admins' => 'مدراء المستأجرين',
-            'tenant_admin' => 'مدير المستأجر',
-            'show' => 'عرض مدراء المستأجرين',
-            'create' => 'إنشاء مدير مستأجر',
-            'update' => 'تحديث مدير مستأجر',
-            'delete' => 'حذف مدير مستأجر',
-            'destroy' => 'حذف مدير مستأجر',
-            'export' => 'تصدير مدراء المستأجرين',
-            'created-successfully' => 'تم إنشاء مدير المستأجر بنجاح',
-            'updated-successfully' => 'تم تحديث مدير المستأجر بنجاح',
-            'deleted-successfully' => 'تم حذف مدير المستأجر بنجاح',
-            'restored-successfully' => 'تم استعادة مدير المستأجر بنجاح',
-            'created-failed' => 'فشل في إنشاء مدير المستأجر',
-            'updated-failed' => 'فشل في تحديث مدير المستأجر',
-            'deleted-failed' => 'فشل في حذف مدير المستأجر',
-            'restored-failed' => 'فشل في استعادة مدير المستأجر',
-        ],
-
-        // Added section for tenant-admins as per config/acl.php
-        'tenant-admins' => [
-            'tenant_admins' => 'مدراء المستأجرين',
-            'tenant_admin' => 'مدير المستأجر',
             'show' => 'عرض مدراء المستأجرين',
             'create' => 'إنشاء مدير مستأجر',
             'update' => 'تحديث مدير مستأجر',
@@ -137,6 +54,17 @@ return [
             'restored-failed' => 'فشل في استعادة مدير المستأجر',
         ],
 
+        'tenant_branches' => [
+            'created-successfully' => 'تم إنشاء فرع المستأجر بنجاح',
+            'updated-successfully' => 'تم تحديث فرع المستأجر بنجاح',
+            'deleted-successfully' => 'تم حذف فرع المستأجر بنجاح',
+            'created-failed' => 'فشل في إنشاء فرع المستأجر',
+            'updated-failed' => 'فشل في تحديث فرع المستأجر',
+            'deleted-failed' => 'فشل في حذف فرع المستأجر',
+            'validation' => [
+                'name-already-exists' => "اسم الفرع ':name' موجود بالفعل لهذا المستأجر.",
+            ],
+        ],
     ],
 
     'tenant' => [
@@ -145,18 +73,15 @@ return [
             'show' => 'عرض المعلومات',
             'store' => 'إنشاء فرع',
             'update' => 'تحديث المعلومات',
-            'destroy' => 'حذف فرع',
-            'update_working_hours' => 'تحديث ساعات العمل',
             'update-working-hours' => 'تحديث ساعات العمل',
-            'update_owners' => 'تحديث الملاك',
             'update-owners' => 'تحديث الملاك',
+            'destroy' => 'حذف فرع',
         ],
         'roles' => [
             'roles' => 'أدوار موظفي المستأجر',
             'show' => 'عرض الأدوار',
         ],
         'tenant-roles' => [
-            'tenant-roles' => 'أدوار موظفي المستأجر',
             'show' => 'عرض الأدوار',
         ],
 
@@ -167,95 +92,38 @@ return [
             'update' => 'تحديث موظف',
             'destroy' => 'حذف موظف',
             'export' => 'تصدير الموظفين',
+        ],
+
+        'notifications' => [
+            'settings-retrieved' => 'تم استرجاع إعدادات الإشعارات بنجاح',
+            'settings-updated' => 'تم تحديث إعدادات الإشعارات بنجاح',
+        ],
+
+        'tenants' => [
+            'updated-successfully' => 'تم تحديث المستأجر بنجاح',
+            'updated-failed' => 'فشل في تحديث المستأجر',
+        ],
+
+        'tenant_branches' => [
+            'created-successfully' => 'تم إنشاء فرع المستأجر بنجاح',
+            'updated-successfully' => 'تم تحديث فرع المستأجر بنجاح',
+            'deleted-successfully' => 'تم حذف فرع المستأجر بنجاح',
+            'created-failed' => 'فشل في إنشاء فرع المستأجر',
+            'updated-failed' => 'فشل في تحديث فرع المستأجر',
+            'deleted-failed' => 'فشل في حذف فرع المستأجر',
+        ],
+
+        'tenant_users' => [
             'created-successfully' => 'تم إنشاء الموظف بنجاح',
             'updated-successfully' => 'تم تحديث الموظف بنجاح',
             'deleted-successfully' => 'تم حذف الموظف بنجاح',
             'created-failed' => 'فشل في إنشاء الموظف',
             'updated-failed' => 'فشل في تحديث الموظف',
             'deleted-failed' => 'فشل في حذف الموظف',
-            'fcm-token-updated-successfully' => 'تم تحديث رمز FCM بنجاح',
-            'fcm-token-updated-failed' => 'فشل تحديث رموز FCM',
-
+            'deactivated-successfully' => 'تم تعطيل الموظف بنجاح',
+            'deactivated-failed' => 'فشل في تعطيل الموظف',
+            'not-found' => 'الموظف غير موجود.',
         ],
-
-        'delete-account-successfully' => 'تم حذف الحساب بنجاح.',
-        'delete-account-message' => 'تم تحديد حسابك للحذف، إذا كنت ترغب في استعادة حسابك، يرجى الاتصال بالدعم.',
-        'delete-account-failed' => 'فشل في حذف الحساب.',
-        'auth' => [
-            'account-blocked' => 'تم حظر حسابك',
-            'account-temporarily-blocked' => 'تم حظر حسابك مؤقتاً بسبب تعدد محاولات الدخول الفاشلة. الرجاء المحاولة بعد 5 دقائق.',
-            'invalid-credentials' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة',
-            'account-inactive' => 'حسابك غير نشط',
-            'login-successful' => 'تم تسجيل الدخول بنجاح.',
-            'old-password-incorrect' => 'كلمة المرور القديمة غير صحيحة',
-            'profile-updated' => 'تم تحديث البيانات بنجاح',
-            'logout-successful' => 'تم تسجيل الخروج بنجاح.',
-            'token-refreshed' => 'تم تحديث الرمز بنجاح',
-            'password-updated' => 'تم تحديث كلمة المرور بنجاح',
-            'test-token-generated' => 'تم إنشاء رمز اختبار بنجاح',
-
-            'otp' => [
-                'greeting_message' => 'مرحباً! هذا هو رمز التحقق الخاص بك.',
-                'your_otp_code_is' => 'رمز التحقق الخاص بك هو: :otp',
-                'otp_code_valid_for_x_minutes' => 'رمز التحقق هذا صالح لمدة :minutes دقيقة.',
-                'otp_email_subject' => 'رمز التحقق (OTP)',
-                'security_notice_title' => 'تنبيه أمني',
-                'ignore_message' => 'إذا لم تطلب رمز التحقق هذا، يرجى تجاهل هذه الرسالة.',
-                'footer_message' => 'تم إرسال هذا البريد الإلكتروني من :website. يرجى عدم الرد عليه.',
-                'invalid_otp' => 'رمز التحقق غير صحيح',
-                'valid_otp' => 'رمز التحقق صحيح',
-                'cant_resend_otp_code' => 'لا يمكن إعادة إرسال رمز التحقق',
-                'otp_code_resend_successfully' => 'تم إعادة إرسال رمز التحقق بنجاح',
-                'already_sent_otp_code' => 'تم إرسال رمز التحقق إلى بريدك الإلكتروني سابقاً',
-
-            ],
-            'forgotPassword' => [
-                'admin_not_found' => 'لم يتم العثور على مشرف بهذا البريد الإلكتروني.',
-                'tenantAdmin_not_found' => 'لم يتم العثور على مدير مستأجر بهذا البريد الإلكتروني.',
-                'otp_code_email_sent_successfully' => 'تم إرسال رمز التحقق لإعادة تعيين كلمة المرور بنجاح',
-            ],
-            'resetPassword' => [
-                'reset-successfully' => 'تم إعادة تعيين كلمة المرور بنجاح',
-                'reset-failed' => 'تعذر إعادة تعيين كلمة المرور. يرجى المحاولة لاحقاً.',
-            ],
-        ],
-        'tenants' => [
-            'tenants' => 'المستأجرون',
-            'show' => 'عرض المستأجرين',
-            'create' => 'إنشاء مستأجر',
-            'update' => 'تحديث مستأجر',
-            'delete' => 'حذف مستأجر',
-            'created-successfully' => 'تم إنشاء المستأجر بنجاح',
-            'updated-successfully' => 'تم تحديث المستأجر بنجاح',
-            'deleted-successfully' => 'تم حذف المستأجر بنجاح',
-            'created-failed' => 'فشل في إنشاء المستأجر',
-            'updated-failed' => 'فشل في تحديث المستأجر',
-            'deleted-failed' => 'فشل في حذف المستأجر',
-        ],
-        'notifications' => [
-            'settings-retrieved' => 'تم استرجاع إعدادات الإشعارات بنجاح',
-            'settings-updated' => 'تم تحديث إعدادات الإشعارات بنجاح',
-        ],
-
-        'tenant_users' => [
-            'updated-successfully' => 'تم تحديث الموظف بنجاح',
-            'fcm-token-updated-successfully' => 'تم تحديث رمز FCM بنجاح',
-            'fcm-token-updated-failed' => 'فشل تحديث رمز FCM',
-        ],
-    ],
-
-    'tenant_users' => [
-        'created-successfully' => 'تم إنشاء الموظف بنجاح',
-        'updated-successfully' => 'تم تحديث الموظف بنجاح',
-        'deleted-successfully' => 'تم حذف الموظف بنجاح',
-        'created-failed' => 'فشل في إنشاء الموظف',
-        'updated-failed' => 'فشل في تحديث الموظف',
-        'deleted-failed' => 'فشل في حذف الموظف',
-        'deactivated-successfully' => 'تم تعطيل الموظف بنجاح',
-        'deactivated-failed' => 'فشل في تعطيل الموظف',
-        'not-found' => 'الموظف غير موجود.',
-        'fcm-token-updated-successfully' => 'تم تحديث رمز FCM بنجاح',
-        'fcm-token-updated-failed' => 'فشل تحديث رمز FCM',
     ],
 
     'import' => [
@@ -263,10 +131,17 @@ return [
         'chunk_size' => 'حجم الدفعة',
         'invalid_file_type' => 'يُسمح فقط بملفات Excel و CSV.',
         'file_too_large' => 'يجب ألا يتجاوز حجم الملف 10 ميجابايت.',
-        'failed_to_upload' => 'فشل تخزين ملف الاستيراد.',
+        'failed_to_upload' => 'فشل في تخزين الملف المرفوع.',
         'job_dispatched' => 'تم إرسال مهمة الاستيراد بنجاح.',
-        'failed_to_start' => 'فشل بدء عملية الاستيراد.',
+        'failed_to_start' => 'فشل في بدء عملية الاستيراد.',
         'preview_completed' => 'اكتملت معاينة الاستيراد. لم يتم حفظ أي بيانات.',
+    ],
+
+    'export' => [
+        'no_tenants_found' => 'لم يتم العثور على أي مستأجرين يطابقون المعايير المحددة.',
+        'no_tenant_admins_found' => 'لم يتم العثور على أي مدراء مستأجرين يطابقون المعايير المحددة.',
+        'no_tenant_branches_found' => 'لم يتم العثور على أي فروع مستأجرين تطابق المعايير المحددة.',
+        'failed_to_start' => 'فشل في بدء عملية التصدير.',
     ],
 
 ];

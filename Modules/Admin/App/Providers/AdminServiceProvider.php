@@ -50,11 +50,6 @@ class AdminServiceProvider extends ServiceProvider
         );
 
         $this->app->bind(
-            \Modules\Admin\App\Contracts\AuthServiceInterface::class,
-            \Modules\Admin\App\Services\AuthService::class
-        );
-
-        $this->app->bind(
             \Modules\Admin\App\Contracts\RoleServiceInterface::class,
             \Modules\Admin\App\Services\RoleService::class
         );
@@ -62,11 +57,6 @@ class AdminServiceProvider extends ServiceProvider
         $this->app->bind(
             \Modules\Admin\App\Contracts\PermissionServiceInterface::class,
             \Modules\Admin\App\Services\PermissionService::class
-        );
-
-        $this->app->bind(
-            \Modules\Admin\App\Contracts\PasswordResetServiceInterface::class,
-            \Modules\Admin\App\Services\PasswordResetService::class
         );
 
 

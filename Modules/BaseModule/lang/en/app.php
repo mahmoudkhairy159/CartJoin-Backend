@@ -25,6 +25,9 @@ return [
     'restored-successfully'      => 'Restored successfully',
     'force-deleted-successfully' => 'Permanently deleted successfully',
     'reordered-successfully'     => 'Reordered successfully',
+    'create-failed'              => 'Failed to create',
+    'update-failed'              => 'Failed to update',
+    'delete-failed'              => 'Failed to delete',
 
     /*
     |--------------------------------------------------------------------------
@@ -47,13 +50,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Authentication
+    |--------------------------------------------------------------------------
+    */
+    'login-successfully'             => 'Logged in successfully',
+    'logout-successfully'            => 'Logged out successfully',
+    'password-reset-successfully'    => 'Password reset successfully',
+    'password-changed-successfully'  => 'Password changed successfully',
+    'otp-sent-successfully'          => 'OTP code sent successfully',
+    'otp-verified-successfully'      => 'OTP code verified successfully',
+    'invalid-otp'                    => 'Invalid OTP code',
+    'expired-otp'                    => 'OTP code has expired',
+    'token-refreshed-successfully'   => 'Token refreshed successfully',
+
+    /*
+    |--------------------------------------------------------------------------
     | Common Error Messages
     |--------------------------------------------------------------------------
     */
-    'something-went-wrong' => 'Something went wrong',
-    'not-found'            => 'Not found',
-    'unauthorized'         => 'Unauthorized',
-    'unauthenticated'      => 'Unauthenticated',
-    'forbidden'            => 'Forbidden',
+    'something-went-wrong'  => 'Something went wrong',
+    'not-found'             => 'Not found',
+    'route-not-found'       => 'Route not found',
+    'unauthorized'          => 'Unauthorized',
+    'unauthenticated'       => 'Unauthenticated',
+    'forbidden'             => 'Forbidden',
+    'too-many-requests'     => 'Too many requests',
 
 ];

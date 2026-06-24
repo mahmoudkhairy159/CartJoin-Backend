@@ -35,7 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => __('app.unauthenticated'),
+                    'message' => __('basemodule::app.unauthenticated'),
                     'statusCode' => 401,
                 ], 401);
             }
@@ -48,7 +48,7 @@ return Application::configure(basePath: dirname(__DIR__))
             // Fallback for when no login route exists
             return response()->json([
                 'success' => false,
-                'message' => __('app.unauthenticated'),
+                'message' => __('basemodule::app.unauthenticated'),
                 'statusCode' => 401,
             ], 401);
         });
@@ -58,14 +58,14 @@ return Application::configure(basePath: dirname(__DIR__))
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Route not found',
+                    'message' => __('basemodule::app.route-not-found'),
                     'statusCode' => 404,
                 ], 404);
             }
 
             return response()->json([
                 'success' => false,
-                'message' => 'Route not found',
+                'message' => __('basemodule::app.route-not-found'),
                 'statusCode' => 404,
             ], 404);
         });

@@ -58,7 +58,7 @@ class RoleService implements RoleServiceInterface
         $role = $this->roleRepository->getOneById($id, $with, $selected, $withCount);
 
         if (! $role) {
-            throw new Exception(__('app.not-found'), 404);
+            throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
         return $role;

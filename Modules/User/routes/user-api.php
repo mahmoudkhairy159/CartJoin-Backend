@@ -1,14 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\User\App\Http\Controllers\User\Auth\ChangePasswordController;
-use Modules\User\App\Http\Controllers\User\Auth\ForgotPasswordController;
-use Modules\User\App\Http\Controllers\User\Auth\LoginController;
-use Modules\User\App\Http\Controllers\User\Auth\LogoutController;
 use Modules\User\App\Http\Controllers\User\Auth\PhoneChangeController;
-use Modules\User\App\Http\Controllers\User\Auth\ResetPasswordController;
-use Modules\User\App\Http\Controllers\User\Auth\SocialAuthController;
-use Modules\User\App\Http\Controllers\User\Auth\VerificationController;
 use Modules\User\App\Http\Controllers\User\UserController;
 use Modules\User\App\Http\Controllers\User\UserNotificationSettingController;
 
@@ -50,41 +43,6 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     });
     // users routes
 
-    // auth routes
-
-    Route::name('users.auth.')->prefix('auth/')->group(function () {
-
-        Route::controller(LoginController::class)->group(function () {
-            Route::post('/login', 'login')->name('login');
-            Route::post('/token/refresh', 'refresh')->name('refresh-token');
-        });
-        Route::delete('/logout', [LogoutController::class, 'logout'])->name('logout');
-
-        Route::controller(VerificationController::class)->prefix('verification')->group(function () {
-            Route::post('/verify', 'verify')->name('verification.verify');
-            Route::post('/resend', 'resend')->name('verification.resend');
-        });
-
-        Route::controller(ForgotPasswordController::class)->prefix('forgot-password')->group(function () {
-            Route::post('/', 'forgot')->name('forgot');
-            Route::post('/resend-code', 'resend')->name('resend-code');
-        });
-
-        Route::controller(ResetPasswordController::class)->prefix('reset-password')->name('reset-password.')->group(function () {
-            Route::post('/', 'reset')->name('reset');
-            Route::post('/verify-code', 'verify')->name('verify-code');
-        });
-        // Route::post('/reset-password', [ResetPasswordController::class, 'reset'])->name('reset');
-        Route::post('/change-password', [ChangePasswordController::class, 'changePassword'])->name('change-password');
-        // Enhanced social login routes
-
-        // Social login/register via provider token (mobile/web clients)
-        Route::post('/social-login', [SocialAuthController::class, 'socialLogin'])->name('social-login');
-
-        // Optional: Socialite web-based OAuth flow (for browser clients)
-        Route::get('/social/{provider}/redirect', [SocialAuthController::class, 'redirect'])->name('social.redirect');
-        Route::get('/social/{provider}/callback', [SocialAuthController::class, 'callback'])->name('social.callback');
-    });
-    // auth routes
+    // Auth routes are now served by Modules/Auth (user-api.php)
 
 });

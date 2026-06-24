@@ -103,7 +103,7 @@ class AuthController extends Controller
             // Handle other unexpected errors
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -127,7 +127,7 @@ class AuthController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -152,7 +152,7 @@ class AuthController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -176,7 +176,7 @@ class AuthController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -200,7 +200,7 @@ class AuthController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -227,7 +227,7 @@ class AuthController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -240,7 +240,7 @@ class AuthController extends Controller
 
             return $this->successResponse($fcmTokens, __('admin::app.auth.fcm-token.retrieved-successfully'), 200);
         } catch (Exception $e) {
-            return $this->errorResponse([], __('app.something-went-wrong'), 500);
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }   
     }
 }

@@ -2,10 +2,7 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Admin\App\Http\Controllers\AdminController;
-use Modules\Admin\App\Http\Controllers\AuthController;
-use Modules\Admin\App\Http\Controllers\ForgotPasswordController;
 use Modules\Admin\App\Http\Controllers\PermissionsController;
-use Modules\Admin\App\Http\Controllers\ResetPasswordController;
 use Modules\Admin\App\Http\Controllers\RolesController;
 
 /*
@@ -20,30 +17,7 @@ use Modules\Admin\App\Http\Controllers\RolesController;
 */
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
-    // Auth routes
-    Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {
-        Route::post('/login', 'create')->name('login');
-        Route::post('/logout', 'destroy')->name('logout');
-        Route::post('/refresh-token', 'refresh')->name('refresh-token');
-        Route::post('/update-info', 'update')->name('update-info');
-        Route::get('/get-info', 'get')->name('get-info');
-    });
-    // Auth routes
-    // forgot Password
-
-    Route::controller(ForgotPasswordController::class)->group(function () {
-        Route::post('/forgot-password', 'forgot')->name('forgot-password');
-        Route::post('/resend-otp-code', 'resendCode')->name('forgot-password.resend-otp-code');
-    });
-    // forgot Password
-
-    // Reset Password
-
-    Route::controller(ResetPasswordController::class)->group(function () {
-        Route::post('/reset-password', 'reset')->name('reset');
-        Route::post('/verify-otp-code', 'verify')->name('verify');
-    });
-    // Reset Password
+    // Auth routes are now served by Modules/Auth (admin-api.php)
 
     // Permissions routes
     Route::controller(PermissionsController::class)->name('permissions.')->prefix('/permissions')->group(function () {
@@ -77,12 +51,5 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::post('/import/validate', 'validateImportAdmins')->name('import.validate');
     });
     // Admins routes
-
-    // FCM token routes
-    Route::controller(AuthController::class)->name('auth.')->prefix('/me')->group(function () {
-        Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
-        Route::get('/get-fcm-token', 'getFcmToken')->name('getFcmToken');
-    });
-    // FCM token routes
 
 });

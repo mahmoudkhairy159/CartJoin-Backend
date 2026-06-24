@@ -43,7 +43,7 @@ class TenantAdminNotificationSettingController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -65,7 +65,7 @@ class TenantAdminNotificationSettingController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

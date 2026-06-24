@@ -50,7 +50,7 @@ class ContactMessageController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage(), $e->getCode()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -86,7 +86,7 @@ class ContactMessageController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -106,7 +106,7 @@ class ContactMessageController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage(), $e->getCode()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -134,14 +134,14 @@ class ContactMessageController extends Controller
             }
 
             return $this->messageResponse(
-                __("core::app.contacts-messages.deleted-successfully"),
+                __("core::app.contact-messages.deleted-successfully"),
                 true,
                 200
             );
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

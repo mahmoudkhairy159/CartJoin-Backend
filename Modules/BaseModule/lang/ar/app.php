@@ -25,6 +25,9 @@ return [
     'restored-successfully'      => 'تم الاستعادة بنجاح',
     'force-deleted-successfully' => 'تم الحذف النهائي بنجاح',
     'reordered-successfully'     => 'تم إعادة الترتيب بنجاح',
+    'create-failed'              => 'فشل في الإنشاء',
+    'update-failed'              => 'فشل في التحديث',
+    'delete-failed'              => 'فشل في الحذف',
 
     /*
     |--------------------------------------------------------------------------
@@ -47,13 +50,30 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Authentication
+    |--------------------------------------------------------------------------
+    */
+    'login-successfully'             => 'تم تسجيل الدخول بنجاح',
+    'logout-successfully'            => 'تم تسجيل الخروج بنجاح',
+    'password-reset-successfully'    => 'تم إعادة تعيين كلمة المرور بنجاح',
+    'password-changed-successfully'  => 'تم تغيير كلمة المرور بنجاح',
+    'otp-sent-successfully'          => 'تم إرسال رمز التحقق بنجاح',
+    'otp-verified-successfully'      => 'تم التحقق من رمز التحقق بنجاح',
+    'invalid-otp'                    => 'رمز التحقق غير صالح',
+    'expired-otp'                    => 'انتهت صلاحية رمز التحقق',
+    'token-refreshed-successfully'   => 'تم تحديث الرمز بنجاح',
+
+    /*
+    |--------------------------------------------------------------------------
     | Common Error Messages
     |--------------------------------------------------------------------------
     */
-    'something-went-wrong' => 'حدث خطأ ما',
-    'not-found'            => 'غير موجود',
-    'unauthorized'         => 'غير مصرح لك',
-    'unauthenticated'      => 'غير مصرح لك بالدخول',
-    'forbidden'            => 'ممنوع',
+    'something-went-wrong'  => 'حدث خطأ ما',
+    'not-found'             => 'غير موجود',
+    'route-not-found'       => 'المسار غير موجود',
+    'unauthorized'          => 'غير مصرح لك',
+    'unauthenticated'       => 'غير مصرح لك بالدخول',
+    'forbidden'             => 'ممنوع',
+    'too-many-requests'     => 'طلبات كثيرة جدا',
 
 ];

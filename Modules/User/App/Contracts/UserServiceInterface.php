@@ -1,11 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Contracts;
 
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Models\User;
 
+/**
+ * User management contract — CRUD, profile, notifications, account lifecycle.
+ *
+ * Authentication concerns (login, logout, password reset, OTP) have been
+ * extracted to Modules\Auth\App\Contracts\User\AuthServiceInterface and
+ * Modules\Auth\App\Contracts\User\PasswordResetServiceInterface.
+ */
 interface UserServiceInterface extends BaseServiceInterface
 {
     // Entity-specific list variants
@@ -36,15 +44,7 @@ interface UserServiceInterface extends BaseServiceInterface
 
     public function updateUserLastLoginAt($user);
 
-    // Auth
-    public function login(array $credentials): array;
-
-    public function resetPassword(ResetPasswordRequest $request);
-
-    public function verifyOtp(array $data);
-
-    public function socialLoginOrRegister(string $provider, string $providerToken, array $deviceData = []);
-
+    // Password helpers (called by auth layer)
     public function updatePassword(User $user, $password);
 
     public function findByEmail(string $email);

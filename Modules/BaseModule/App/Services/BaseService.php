@@ -42,7 +42,7 @@ abstract class BaseService implements BaseServiceInterface
         $record = $this->getRepository()->createOne($data);
 
         if (! $record) {
-            throw new \Exception(__('app.create_failed'));
+            throw new \Exception(__('basemodule::app.create-failed'));
         }
 
         return $record;
@@ -53,7 +53,7 @@ abstract class BaseService implements BaseServiceInterface
         $record = $this->getRepository()->getOneById($id, $with, $selected, $withCount);
 
         if (! $record) {
-            throw new \Exception(__('app.not_found'));
+            throw new \Exception(__('basemodule::app.not-found'));
         }
 
         return $record;
@@ -64,7 +64,7 @@ abstract class BaseService implements BaseServiceInterface
         $updated = $this->getRepository()->updateOne($data, $id);
 
         if (! $updated) {
-            throw new \Exception(__('app.update_failed'));
+            throw new \Exception(__('basemodule::app.update-failed'));
         }
 
         return (bool) $updated;
@@ -75,7 +75,7 @@ abstract class BaseService implements BaseServiceInterface
         $deleted = $this->getRepository()->deleteOne($id);
 
         if (! $deleted) {
-            throw new \Exception(__('app.delete_failed'));
+            throw new \Exception(__('basemodule::app.delete-failed'));
         }
 
         return (bool) $deleted;

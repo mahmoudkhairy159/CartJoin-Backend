@@ -72,22 +72,22 @@ abstract class BaseController extends Controller
 
     protected function createdMessage(): string
     {
-        return __('app.created-successfully');
+        return __('basemodule::app.created-successfully');
     }
 
     protected function updatedMessage(): string
     {
-        return __('app.updated-successfully');
+        return __('basemodule::app.updated-successfully');
     }
 
     protected function deletedMessage(): string
     {
-        return __('app.deleted-successfully');
+        return __('basemodule::app.deleted-successfully');
     }
 
     protected function notFoundMessage(): string
     {
-        return __('app.not-found');
+        return __('basemodule::app.not-found');
     }
 
     // ---------------------------------------------------------------------
@@ -245,7 +245,7 @@ abstract class BaseController extends Controller
     {
         return $this->errorResponse(
             [$e->getMessage() ?? ''],
-            __('app.something-went-wrong'),
+            __('basemodule::app.something-went-wrong'),
             500,
         );
     }

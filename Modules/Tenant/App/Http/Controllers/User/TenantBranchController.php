@@ -58,7 +58,7 @@ class TenantBranchController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -82,8 +82,8 @@ class TenantBranchController extends Controller
             $data = $this->branchService->find($id, $with, $selected, $withCount);
             if (! $data) {
                 return $this->errorResponse(
-                    [__('app.not-found')],
-                    __('app.not-found'),
+                    [__('basemodule::app.not-found')],
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -93,14 +93,14 @@ class TenantBranchController extends Controller
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -128,7 +128,7 @@ class TenantBranchController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

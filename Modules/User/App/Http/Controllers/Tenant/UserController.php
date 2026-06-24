@@ -82,7 +82,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -113,7 +113,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -126,7 +126,7 @@ class UserController extends Controller
             if ((int) $tenantId !== (int) $authTenantId) {
                 return $this->errorResponse(
                     [],
-                    __('app.unauthorized'),
+                    __('basemodule::app.unauthorized'),
                     403
                 );
             }
@@ -157,7 +157,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -186,7 +186,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -209,7 +209,7 @@ class UserController extends Controller
             if (! $data) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -217,7 +217,7 @@ class UserController extends Controller
             if ($data->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
-                    __('app.unauthorized'),
+                    __('basemodule::app.unauthorized'),
                     403
                 );
             }
@@ -226,7 +226,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -247,7 +247,7 @@ class UserController extends Controller
             if (! $user) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -258,7 +258,7 @@ class UserController extends Controller
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -276,7 +276,7 @@ class UserController extends Controller
             if (! $user) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -285,7 +285,7 @@ class UserController extends Controller
             if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
-                    __('app.unauthorized'),
+                    __('basemodule::app.unauthorized'),
                     403
                 );
             }
@@ -311,7 +311,7 @@ class UserController extends Controller
 
             return $this->errorResponse(
                 [],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -329,7 +329,7 @@ class UserController extends Controller
             if (! $user) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -338,7 +338,7 @@ class UserController extends Controller
             if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
-                    __('app.unauthorized'),
+                    __('basemodule::app.unauthorized'),
                     403
                 );
             }
@@ -361,7 +361,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -379,7 +379,7 @@ class UserController extends Controller
             if (! $user) {
                 return $this->errorResponse(
                     [],
-                    __('app.not-found'),
+                    __('basemodule::app.not-found'),
                     404
                 );
             }
@@ -388,7 +388,7 @@ class UserController extends Controller
             if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
-                    __('app.unauthorized'),
+                    __('basemodule::app.unauthorized'),
                     403
                 );
             }
@@ -412,7 +412,7 @@ class UserController extends Controller
 
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -456,7 +456,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -493,7 +493,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }
@@ -529,7 +529,7 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

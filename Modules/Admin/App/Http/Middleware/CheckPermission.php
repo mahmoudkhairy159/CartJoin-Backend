@@ -18,7 +18,7 @@ class CheckPermission
         foreach ($permissions as $permission) {
             if (!$admin->hasPermission($permission)) {
                 throw new HttpResponseException(response()->json([
-                    'message' => __('app.unauthorized'),
+                    'message' => __('basemodule::app.unauthorized'),
                     'success' => false,
                     'statusCode' => 403
                 ], 401));

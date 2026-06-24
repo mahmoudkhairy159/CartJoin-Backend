@@ -58,7 +58,7 @@ class DashboardController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage(), $e->getCode()],
-                __('app.something-went-wrong'),
+                __('basemodule::app.something-went-wrong'),
                 500
             );
         }

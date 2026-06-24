@@ -1,10 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Tenant\App\Http\Controllers\Tenant\AuthController;
-use Modules\Tenant\App\Http\Controllers\Tenant\ForgotPasswordController;
 use Modules\Tenant\App\Http\Controllers\Tenant\PermissionsController;
-use Modules\Tenant\App\Http\Controllers\Tenant\ResetPasswordController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminNotificationSettingController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantBranchController;
@@ -23,38 +20,12 @@ use Modules\Tenant\App\Http\Controllers\Tenant\TenantRoleController;
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
-    // Auth routes
-    Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {
-        Route::post('/login', 'create')->name('login');
-        Route::post('/logout', 'destroy')->name('logout');
-        Route::post('/refresh-token', 'refresh')->name('refresh-token');
-        Route::post('/update-info', 'update')->name('update-info');
-        Route::get('/get-info', 'get')->name('get-info');
-        Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
-        Route::get('/get-test-token', 'getTestToken')->name('getTestToken');
-        Route::delete('/account', 'deleteAccount')->name('delete-account');
-    });
-    Route::post('/change-password', [AuthController::class, 'updatePassword'])->name('change-password');
-    // Auth routes
+    // Auth routes are now served by Modules/Auth (tenant-api.php)
 
     Route::controller(TenantAdminNotificationSettingController::class)->name('notificationSettings.')->prefix('tenant-admins/notification-settings')->group(function () {
         Route::get('/', 'get')->name('get');
         Route::post('/update', 'update')->name('update');
     });
-
-    // Forgot Password
-    Route::controller(ForgotPasswordController::class)->group(function () {
-        Route::post('/forgot-password', 'forgot')->name('forgot-password');
-        Route::post('/resend-otp-code', 'resendCode')->name('forgot-password.resend-otp-code');
-    });
-    // Forgot Password
-
-    // Reset Password
-    Route::controller(ResetPasswordController::class)->group(function () {
-        Route::post('/reset-password', 'reset')->name('reset');
-        Route::post('/verify-otp-code', 'verify')->name('verify');
-    });
-    // Reset Password
 
     // Tenants routes
     Route::controller(TenantController::class)->name('tenants.')->prefix('/me')->group(function () {

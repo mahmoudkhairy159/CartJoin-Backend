@@ -294,7 +294,7 @@ class TenantService extends BaseService implements TenantServiceInterface
         $record = $this->create($data);
 
         if (! $record) {
-            throw new \Exception(__('app.create_failed'));
+            throw new \Exception(__('basemodule::app.create-failed'));
         }
 
         return $record;
@@ -305,7 +305,7 @@ class TenantService extends BaseService implements TenantServiceInterface
         $record = $this->find($id, $with, $selected, $withCount);
 
         if (! $record) {
-            throw new \Exception(__('app.not_found'));
+            throw new \Exception(__('basemodule::app.not-found'));
         }
 
         return $record;
@@ -316,7 +316,7 @@ class TenantService extends BaseService implements TenantServiceInterface
         $updated = $this->update($id, $data);
 
         if (! $updated) {
-            throw new \Exception(__('app.update_failed'));
+            throw new \Exception(__('basemodule::app.update-failed'));
         }
 
         return (bool) $updated;
@@ -327,7 +327,7 @@ class TenantService extends BaseService implements TenantServiceInterface
         $deleted = $this->delete($id);
 
         if (! $deleted) {
-            throw new \Exception(__('app.delete_failed'));
+            throw new \Exception(__('basemodule::app.delete-failed'));
         }
 
         return (bool) $deleted;
