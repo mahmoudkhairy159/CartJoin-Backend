@@ -1,22 +1,16 @@
 <?php
 
-return [
-    'validation-error-message'   => 'خطأ في التحقق من الصحة، يرجى التحقق من المدخلات',
-    'something-went-wrong'       => 'حدث خطأ ما',
-    'not-found'                  => 'غير موجود',
-    'unauthorized'               => 'غير مصرح لك',
-    'unauthenticated'            => 'غير مصرح لك بالدخول',
-    'forbidden'                  => 'ممنوع',
-    'created-successfully'       => 'تم الإنشاء بنجاح',
-    'updated-successfully'       => 'تم التحديث بنجاح',
-    'deleted-successfully'       => 'تم الحذف بنجاح',
-    'retrieved-successfully'     => 'تم الاسترداد بنجاح',
-    'imported-successfully'      => 'تم الاستيراد بنجاح',
-    'exported-successfully'      => 'تم التصدير بنجاح',
-    'restored-successfully'      => 'تم الاستعادة بنجاح',
-    'force-deleted-successfully' => 'تم الحذف النهائي بنجاح',
-    'reordered-successfully'     => 'تم إعادة الترتيب بنجاح',
-    'status-updated-successfully' => 'تم تحديث الحالة بنجاح',
-    'activated-successfully'     => 'تم التفعيل بنجاح',
-    'deactivated-successfully'   => 'تم إلغاء التفعيل بنجاح',
-];
+declare(strict_types=1);
+
+/**
+ * ملف اللغة الاحتياطي القديم.
+ *
+ * المصدر الموحد والرسمي لجميع رسائل التطبيق المشتركة موجود الآن في
+ * Modules/BaseModule/lang/ar/app.php ويُشار إليه عبر نطاق الترجمة
+ * `basemodule::app.*`.
+ *
+ * يُحتفظ بهذا الملف فقط لضمان التوافق مع أي استدعاءات قديمة باستخدام
+ * `__('app.*')`. فهو يعيد تصدير تعريفات BaseModule بحيث تبقى هناك نقطة
+ * واحدة فقط لصيانة النصوص المشتركة.
+ */
+return require module_path('BaseModule').'/lang/ar/app.php';

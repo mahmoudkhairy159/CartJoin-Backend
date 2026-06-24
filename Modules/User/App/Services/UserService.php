@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Services;
 
 use App\Support\ImportPreviewResponse;
@@ -512,7 +514,7 @@ class UserService extends BaseService implements UserServiceInterface
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
-                'message' => __('app.something-went-wrong'),
+                'message' => __('basemodule::app.something-went-wrong'),
                 'status' => 500,
             ];
         }
@@ -567,7 +569,7 @@ class UserService extends BaseService implements UserServiceInterface
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
-                'message' => __('app.something-went-wrong'),
+                'message' => __('basemodule::app.something-went-wrong'),
                 'status' => 500,
             ];
         }
@@ -713,7 +715,7 @@ class UserService extends BaseService implements UserServiceInterface
             return [
                 'success' => false,
                 'data' => [$e->getMessage()],
-                'message' => __('app.something-went-wrong'),
+                'message' => __('basemodule::app.something-went-wrong'),
                 'status' => 500,
             ];
         }
@@ -969,7 +971,7 @@ class UserService extends BaseService implements UserServiceInterface
         $record = $this->create($data);
 
         if (! $record) {
-            throw new Exception(__('app.create_failed'));
+            throw new Exception(__('basemodule::app.create-failed'));
         }
 
         return $record;
