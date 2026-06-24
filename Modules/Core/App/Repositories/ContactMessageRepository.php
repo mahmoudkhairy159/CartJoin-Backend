@@ -12,7 +12,6 @@ class ContactMessageRepository extends BaseRepository
         return ContactMessage::class;
     }
 
-
     public function createNewContactMessage($data)
     {
         $data['status'] = ContactMessage::STATUS_OPEN;

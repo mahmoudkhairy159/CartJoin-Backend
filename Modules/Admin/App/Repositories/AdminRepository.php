@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
 use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 class AdminRepository extends CustomBaseRepository
 {

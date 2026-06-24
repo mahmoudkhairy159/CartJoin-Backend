@@ -2,7 +2,7 @@
 
 namespace Modules\Tenant\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Tenant\App\Models\Tenant;
 
 class TenantRepository extends CustomBaseRepository
@@ -47,11 +47,11 @@ class TenantRepository extends CustomBaseRepository
         return $query->count();
     }
 
-    public function toggleStatus(int $id)
+    public function toggleIsActive(int $id): bool
     {
         $tenant = $this->model->findOrFail($id);
         $tenant->is_active = $tenant->is_active == 1 ? 0 : 1;
 
-        return $tenant->save();
+        return (bool) $tenant->save();
     }
 }

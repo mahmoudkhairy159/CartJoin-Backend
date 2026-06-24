@@ -2,11 +2,11 @@
 
 namespace Modules\User\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\User\App\Events\UserUpdated;
 use Modules\User\App\Models\User;
 
@@ -41,16 +41,6 @@ class UserRepository extends CustomBaseRepository
         $updatedItem->update(['preferable_language' => $data['language']]);
 
         return $updatedItem;
-    }
-
-    public function deleteOne(int $id)
-    {
-        $model = $this->model->findOrFail($id);
-        if ($model->image) {
-            $this->deleteFile($model->image);
-        }
-
-        return $model->delete();
     }
 
     public function setFcmToken(array $data)

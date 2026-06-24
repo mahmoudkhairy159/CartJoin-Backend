@@ -4,15 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
 use Modules\Admin\App\Models\Role;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 class RoleRepository extends CustomBaseRepository
 {
     /**
      * Specify Model class name
-     *
-     * @return string
      */
     public function model(): string
     {
@@ -21,9 +19,6 @@ class RoleRepository extends CustomBaseRepository
 
     /**
      * Find role by name
-     *
-     * @param string $name
-     * @return Role|null
      */
     public function findByName(string $name): ?Role
     {

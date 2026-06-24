@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace App\Contracts;
+namespace Modules\BaseModule\App\Contracts;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 
 interface BaseServiceInterface
 {
     /**
      * Get all records with filters
-     *
-     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator
      */
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator;
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator;
 
     /**
      * Create a new record
@@ -43,17 +43,15 @@ interface BaseServiceInterface
      */
     public function deleteOne(int $id): bool;
 
-
-
     public function export(array $filters = [], int $chunkSize = 1000);
 
     /**
      * Dispatch import job.
      */
-    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array;
+    public function import(UploadedFile $file, int $chunkSize = 500): array;
 
     /**
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array;
+    public function validateImport(UploadedFile $file, int $chunkSize = 500): array;
 }

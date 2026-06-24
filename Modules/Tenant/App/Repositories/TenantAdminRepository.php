@@ -2,9 +2,9 @@
 
 namespace Modules\Tenant\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Tenant\App\Models\TenantAdmin;
 
 class TenantAdminRepository extends CustomBaseRepository

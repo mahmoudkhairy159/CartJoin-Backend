@@ -240,5 +240,4 @@ class CoreConfigRepository extends BaseRepository
             'cancellation_policy' => $configs[$cancellation_policy_key]['value'] ?? '',
         ];
     }
-
 }

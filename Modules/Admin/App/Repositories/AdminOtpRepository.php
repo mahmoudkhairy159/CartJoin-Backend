@@ -4,16 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
+use Carbon\Carbon;
 use Modules\Admin\App\Models\AdminOTP;
 use Prettus\Repository\Eloquent\BaseRepository;
-use Carbon\Carbon;
 
 class AdminOtpRepository extends BaseRepository
 {
     /**
      * Specify Model class name
-     *
-     * @return string
      */
     public function model(): string
     {
@@ -22,11 +20,6 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Store OTP for admin
-     *
-     * @param int $adminId
-     * @param string $otp
-     * @param Carbon $expiresAt
-     * @return AdminOTP
      */
     public function storeOtp(int $adminId, string $otp, Carbon $expiresAt): AdminOTP
     {
@@ -39,25 +32,21 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Get latest OTP by admin ID
-     *
-     * @param int $adminId
-     * @return AdminOTP|null
      */
     public function getByAdminId(int $adminId): ?AdminOTP
     {
         $this->deleteExpired();
+
         return $this->model::where('admin_id', $adminId)->latest()->first();
     }
 
     /**
      * Check if admin has valid OTP
-     *
-     * @param int $adminId
-     * @return bool
      */
     public function checkOtpCodeExpirationByAdminId(int $adminId): bool
     {
         $this->deleteExpired();
+
         return $this->model::where('admin_id', $adminId)
             ->where('expires_at', '>', now())
             ->exists();
@@ -65,8 +54,6 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Delete expired OTPs
-     *
-     * @return void
      */
     public function deleteExpired(): void
     {
@@ -75,9 +62,6 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Delete all OTPs for admin
-     *
-     * @param int $adminId
-     * @return void
      */
     public function deleteAllByAdminId(int $adminId): void
     {
@@ -86,9 +70,6 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Get valid OTP for admin
-     *
-     * @param int $adminId
-     * @return AdminOTP|null
      */
     public function getValidOtp(int $adminId): ?AdminOTP
     {
@@ -100,14 +81,11 @@ class AdminOtpRepository extends BaseRepository
 
     /**
      * Validate OTP code for admin
-     *
-     * @param int $adminId
-     * @param string $otpCode
-     * @return bool
      */
     public function validateOtpCode(int $adminId, string $otpCode): bool
     {
         $this->deleteExpired();
+
         return $this->model::where('admin_id', $adminId)
             ->where('otp', $otpCode)
             ->where('expires_at', '>', now())

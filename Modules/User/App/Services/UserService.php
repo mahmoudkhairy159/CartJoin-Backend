@@ -9,15 +9,16 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\User\App\Contracts\OtpServiceInterface;
-use App\Services\BaseService;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Enums\OtpPurpose;
 use Modules\User\App\Exports\UsersExport;
@@ -106,8 +107,6 @@ class UserService extends BaseService implements UserServiceInterface
 
     /**
      * Delete user
-     *
-     * @return bool
      */
     public function deleteOne(int $id): bool
     {
@@ -162,9 +161,9 @@ class UserService extends BaseService implements UserServiceInterface
      *
      * @return User
      */
-    public function toggleUserStatus(int $id)
+    public function toggleIsActive(int $id)
     {
-        return $this->userRepository->toggleUserStatus($id);
+        return $this->userRepository->toggleIsActive($id);
     }
 
     /**
@@ -757,7 +756,7 @@ class UserService extends BaseService implements UserServiceInterface
      *
      * @return BinaryFileResponse|array
      */
-    public function exportUsers(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
             // Get estimated count for the export
@@ -793,7 +792,7 @@ class UserService extends BaseService implements UserServiceInterface
     /**
      * Dispatch import users job
      */
-    public function importUsers(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
         try {
             // Validate file type
@@ -852,7 +851,7 @@ class UserService extends BaseService implements UserServiceInterface
         }
     }
 
-    public function validateImportUsers(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
         try {
             $allowedExtensions = ['xlsx', 'xls', 'csv'];
@@ -960,17 +959,23 @@ class UserService extends BaseService implements UserServiceInterface
 
     // BaseServiceInterface delegates
 
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
     {
         return $this->getAllUsers($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
     }
 
-    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    public function createOne(array $data): Model
     {
-        return $this->create($data);
+        $record = $this->create($data);
+
+        if (! $record) {
+            throw new Exception(__('app.create_failed'));
+        }
+
+        return $record;
     }
 
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
     {
         return $this->findUser($id, $with, $selected, $withCount);
     }
@@ -978,20 +983,5 @@ class UserService extends BaseService implements UserServiceInterface
     public function updateOne(array $data, int $id): bool
     {
         return (bool) $this->update($data, $id);
-    }
-
-    public function export(array $filters = [], int $chunkSize = 1000)
-    {
-        return $this->exportUsers($filters, $chunkSize);
-    }
-
-    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->importUsers($file, $chunkSize);
-    }
-
-    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->validateImportUsers($file, $chunkSize);
     }
 }

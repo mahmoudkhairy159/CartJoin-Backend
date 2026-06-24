@@ -8,8 +8,6 @@ interface PermissionServiceInterface
 {
     /**
      * Get all permissions from ACL
-     *
-     * @return array
      */
     public function getAllPermissions(): array;
 }

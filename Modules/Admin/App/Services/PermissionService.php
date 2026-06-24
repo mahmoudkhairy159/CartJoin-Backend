@@ -11,13 +11,10 @@ class PermissionService implements PermissionServiceInterface
 {
     public function __construct(
         private readonly PermissionRepository $permissionRepository
-    ) {
-    }
+    ) {}
 
     /**
      * Get all permissions from ACL
-     *
-     * @return array
      */
     public function getAllPermissions(): array
     {

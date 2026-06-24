@@ -46,4 +46,4 @@ interface AuthServiceInterface
      * Get FCM token for admin
      */
     public function getFcmToken(): array;
-    }
+}

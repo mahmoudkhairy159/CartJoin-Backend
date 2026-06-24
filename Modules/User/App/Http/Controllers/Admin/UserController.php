@@ -1,15 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Admin\User\StoreUserRequest;
@@ -18,11 +19,10 @@ use Modules\User\App\resources\Admin\User\UserCollection;
 use Modules\User\App\resources\Admin\User\UserDropdownCollection;
 use Modules\User\App\resources\Admin\User\UserDropdownResource;
 use Modules\User\App\resources\Admin\User\UserResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class UserController extends Controller
+class UserController extends BaseController
 {
-    use ApiResponseTrait;
-
     protected $_config;
 
     protected $guard;
@@ -39,9 +39,66 @@ class UserController extends Controller
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
         $this->middleware(['permission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
-        $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleStatus', 'restoreUserAccount']);
+        $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleIsActive', 'restoreUserAccount']);
         $this->middleware(['permission:users.destroy'])->only(['destroy']);
         $this->middleware(['permission:users.export'])->only(['exportUsers']);
+    }
+
+    protected function getService(): UserServiceInterface
+    {
+        return $this->userService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return UserResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return UserCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only([
+            'search',
+            'status',
+            'blocked',
+            'tenantId',
+            'verified',
+            'createdBetween',
+            'createdBy',
+            'updatedBy',
+            'deletedBy',
+            'type',
+            'address',
+        ]);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['tenant'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['tenant'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('user::app.users.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('user::app.users.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('user::app.users.deleted-successfully');
     }
 
     public function listDropdown()
@@ -50,74 +107,25 @@ class UserController extends Controller
             $with = [];
             $withCount = [];
             $selected = ['id', 'name', 'image'];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-                'type',
-                'address',
-            ]);
-            $data = $this->userService->getAllUsers($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
+            $filters = $this->indexFilters(request());
+            $data = $this->userService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new UserDropdownCollection($data));
             }
 
             return $this->successResponse(UserDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**Introduction
-    Issues
-    Changelog
-    FAQ
-
+    /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $with = [
-                'tenant',
-            ];
-            $withCount = [];
-            $selected = [];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-                'type',
-                'address',
-            ]);
-            $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getAllUsers($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new UserCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleIndex($request);
     }
 
     public function indexTenantUsers($tenantId)
@@ -129,72 +137,28 @@ class UserController extends Controller
             ];
             $withCount = [];
             $selected = [];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-                'type',
-                'address',
-            ]);
+            $filters = $this->indexFilters(request());
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllTenantUsers($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new UserCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function store(StoreUserRequest $request)
+    public function store(StoreUserRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $created = $this->userService->create($data);
-
-            if ($created) {
-                return $this->messageResponse(
-                    __('user::app.users.created-successfully'),
-                    true,
-                    201
-                );
-            }
-
-            return $this->messageResponse(
-                __('user::app.users.created-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
     /**
      * Show the specified resource.
      */
-    public function show($id)
+    public function show($id): JsonResponse
     {
         try {
-            $with = [
-                'tenant',
-            ];
-            $withCount = [];
-            $selected = [];
-            $data = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
+            $data = $this->userService->findOneById($id, $this->showWith(), [], withCount: []);
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -204,12 +168,8 @@ class UserController extends Controller
             }
 
             return $this->successResponse(new UserResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
@@ -227,7 +187,7 @@ class UserController extends Controller
 
             ];
             $selected = [];
-            $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
+            $user = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
             if (! $user) {
                 return $this->errorResponse(
                     [],
@@ -238,45 +198,25 @@ class UserController extends Controller
             $data = new UserResource($user);
 
             return $this->successResponse($data);
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
 
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function update(UpdateUserRequest $request, $id)
+    public function update(UpdateUserRequest $request, $id): JsonResponse
     {
         try {
-            $user = $this->userService->find($id);
-            if (! $user) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
+            $this->userService->findOneById($id);
 
-            $data = $request->validated();
-            $updated = $this->userService->update($data, $id);
-
-            if ($updated) {
-                return $this->messageResponse(
-                    __('user::app.users.updated-successfully'),
-                    true,
-                    200
-                );
-            }
+            $this->userService->updateOne($request->validated(), $id);
 
             return $this->messageResponse(
-                __('user::app.users.updated-failed'),
-                false,
-                400
+                __('user::app.users.updated-successfully'),
+                true,
+                200
             );
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
@@ -285,44 +225,41 @@ class UserController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function toggleStatus($id)
+    public function toggleIsActive($id)
     {
         try {
-            $data = $this->userService->toggleUserStatus($id);
+            $isActive = $this->userService->toggleIsActive($id);
 
-            return $this->successResponse(new UserResource($data), 'User Updated Successfully');
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
+            if (! $isActive) {
+                return $this->messageResponse(
+                    __('user::app.users.is-active-updated-failed'),
+                    false,
+                    400
+                );
+            }
+
+            return $this->messageResponse(
+                __('user::app.users.is-active-updated-successfully'),
+                true,
+                200
             );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy($id)
+    public function destroy($id): JsonResponse
     {
         try {
-            $user = $this->userService->find($id);
-            if (! $user) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-            $deleted = $this->userService->delete($id);
+            $this->userService->findOneById($id);
+            $deleted = $this->userService->deleteOne($id);
 
             if (! $deleted) {
                 return $this->messageResponse(
@@ -337,7 +274,7 @@ class UserController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
@@ -346,117 +283,53 @@ class UserController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Export users to Excel file and download directly.
      */
-    public function exportUsers()
+    public function exportUsers(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $result = $this->userService->exportUsers(
-                request()->all(),
-                1000
-            );
-
-            // If result is an array, it means there was an error
-            if (is_array($result)) {
-                if (! $result['success']) {
-                    return $this->errorResponse(
-                        $result['errors'] ?? [],
-                        $result['message'],
-                        400
-                    );
-                }
-
-                return $this->successResponse(
-                    $result['data'],
-                    $result['message']
-                );
-            }
-
-            // If result is not an array, it's the file download response
-            return $result;
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleExport(1000);
     }
 
     /**
      * Import users from Excel file.
      */
-    public function importUsers(ImportUsersRequest $request)
+    public function importUsers(ImportUsersRequest $request): JsonResponse
     {
         try {
-            $result = $this->userService->importUsers(
+            $result = $this->userService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Validate user import without persisting (dry-run).
      */
-    public function validateImportUsers(ImportUsersRequest $request)
+    public function validateImportUsers(ImportUsersRequest $request): JsonResponse
     {
         try {
-            $result = $this->userService->validateImportUsers(
+            $result = $this->userService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -464,9 +337,8 @@ class UserController extends Controller
      * Restore user account
      *
      * @param  int  $id
-     * @return JsonResponse
      */
-    public function restoreUserAccount($id)
+    public function restoreUserAccount($id): JsonResponse
     {
         try {
             $restored = $this->userService->restoreUserAccount($id);
@@ -483,7 +355,7 @@ class UserController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
@@ -492,11 +364,7 @@ class UserController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 }

@@ -2,7 +2,7 @@
 
 namespace Modules\Tenant\App\Contracts;
 
-use App\Contracts\BaseServiceInterface;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface TenantAdminServiceInterface extends BaseServiceInterface
 {

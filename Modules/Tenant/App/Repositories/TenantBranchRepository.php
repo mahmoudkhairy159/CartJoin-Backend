@@ -2,7 +2,7 @@
 
 namespace Modules\Tenant\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Tenant\App\Models\TenantBranch;
 
 class TenantBranchRepository extends CustomBaseRepository

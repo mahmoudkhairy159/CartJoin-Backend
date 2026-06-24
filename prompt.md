@@ -1,227 +1,540 @@
-# Module Directory Structure Standardization Prompt
-
-Standardize the internal directory structure and routing layout of **ALL modules** under `Modules/` to match `Modules/Admin` — the canonical reference module for this multitenant marketplace.
-
----
+# Migrate All Base Files into `Modules/BaseModule`
 
 ## Context
 
-This is a Laravel 12 modular monolith (`nwidart/laravel-modules`) with 4 JWT guards in `config/auth.php`:
-
-| Guard        | URL prefix     |
-|--------------|----------------|
-| `admin-api`  | `/api/admin/`  |
-| `tenant-api` | `/api/tenant/` |
-| `vendor-api` | `/api/vendor/` |
-| `user-api`   | `/api/user/`   |
-
-**Read before starting:**
-
-- `AGENTS.md`
-- `documentation/diagrams/architecture.md`
-
----
-
-## Reference Module: `Modules/Admin`
-
-Use Admin as the template for routes and providers. Use `Modules/Core` as the secondary reference for controller subfolder organization (Admin/Tenant/Api).
-
----
-
-## 1. Top-Level Module Layout
-
-Every module must have (create missing folders with `.gitkeep` where empty):
+This is a **Laravel 12 / PHP 8.2+ modular monolith** using `nwidart/laravel-modules`. All modules live
+under `Modules/{ModuleName}/` and follow the structure:
 
 ```
 Modules/{Module}/
 ├── App/
-│   ├── Contracts/
-│   ├── Exports/              (if module has exports)
-│   ├── Filters/
-│   ├── Http/
-│   │   ├── Controllers/
-│   │   │   ├── Admin/        ← platform admin surface
-│   │   │   ├── Tenant/       ← tenant admin surface
-│   │   │   ├── Vendor/       ← vendor admin surface
-│   │   │   └── User/          ← user surface
-│   │   ├── Middleware/
-│   │   └── Requests/
-│   │       ├── Admin/{Resource}/
-│   │       ├── Tenant/{Resource}/
-│   │       ├── Vendor/{Resource}/
-│   │       └── User/{Resource}/
-│   ├── Imports/              (if applicable)
-│   ├── Jobs/                 (if applicable)
-│   ├── Listeners/            (if applicable)
-│   ├── Models/
-│   ├── Notifications/        (if applicable)
-│   ├── Observers/            (if applicable)
-│   ├── Providers/
-│   │   ├── {Module}ServiceProvider.php
-│   │   ├── RouteServiceProvider.php
-│   │   └── EventServiceProvider.php (if events exist)
-│   ├── Repositories/
-│   ├── resources/            ← lowercase (Admin module convention)
-│   │   ├── Admin/{Resource}/
-│   │   ├── Tenant/{Resource}/
-│   │   ├── Vendor/{Resource}/
-│   │   └── User/{Resource}/
-│   ├── Scopes/               (if applicable)
+│   ├── Http/Controllers/
+│   ├── Contracts/          ← interfaces
 │   ├── Services/
-│   └── Traits/               (if applicable)
-├── config/
-├── Database/
-│   ├── migrations/
-│   └── Seeders/
-├── lang/
-│   └── en/                  
-│   └── ar/                  
-├── resources/                ← Blade/views/assets (module-level)
+│   ├── Repositories/
+│   ├── Exports/
+│   └── Providers/
+├── database/
 ├── routes/
-│   ├── web.php
-│   ├── admin-api.php
-│   ├── tenant-api.php
-│   ├── vendor-api.php
-│   └── user-api.php               ← user-api surface 
-├── module.json
-├── composer.json             (if module already has one)
 └── tests/
-    ├── Feature/
-    └── Unit/
+```
+
+Currently, four shared base files live under `app/` with `App\*` namespaces:
+
+| Current path | Current namespace |
+|---|---|
+| `app/Http/Controllers/BaseController.php` | `App\Http\Controllers` |
+| `app/Contracts/BaseServiceInterface.php` | `App\Contracts` |
+| `app/Services/BaseService.php` | `App\Services` |
+| `app/Repositories/CustomBaseRepository.php` | `App\Repositories` |
+
+A `BaseModule` already exists at `Modules/BaseModule/` with providers and scaffolding but no base
+class files yet. The `BaseModule/composer.json` currently has the **wrong** PSR-4 mapping.
+
+**Goal:** Move (and improve) all base files into `Modules/BaseModule/App/` matching the same
+sub-directory pattern that every other module follows. Update all consumers across the codebase.
+Also create `BaseExportFile` as a new base for all export classes.
+
+---
+
+## Step 1 — Fix `Modules/BaseModule/composer.json`
+
+The current mapping `"Modules\\BaseModule\\": "App/"` is wrong. Replace with the same pattern every
+other module uses (`Modules/Admin/composer.json` is the reference):
+
+```json
+{
+    "name": "nwidart/basemodule",
+    "description": "Shared base classes for all modules",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {}
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\BaseModule\\": "",
+            "Modules\\BaseModule\\App\\": "App/",
+            "Modules\\BaseModule\\Database\\Factories\\": "database/factories/",
+            "Modules\\BaseModule\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\BaseModule\\Tests\\": "tests/"
+        }
+    }
+}
+```
+
+After editing, run: `composer dump-autoload`
+
+---
+
+## Step 2 — Target directory structure inside `Modules/BaseModule/`
+
+Create these directories (they do not exist yet):
+
+```
+Modules/BaseModule/
+└── App/
+    ├── Http/
+    │   └── Controllers/
+    │       └── BaseController.php        ← move from app/Http/Controllers/BaseController.php
+    ├── Contracts/
+    │   └── BaseServiceInterface.php      ← move from app/Contracts/BaseServiceInterface.php
+    ├── Services/
+    │   └── BaseService.php               ← move from app/Services/BaseService.php
+    ├── Repositories/
+    │   └── CustomBaseRepository.php      ← move + improve from app/Repositories/CustomBaseRepository.php
+    └── Exports/
+        └── BaseExportFile.php            ← NEW file
+```
+
+`Modules/BaseModule/App/Http/Controllers/` already has a `BaseModuleController.php` stub — leave it
+as-is; our `BaseController.php` is a separate file in the same directory.
+
+---
+
+## Step 3 — File-by-file specifications
+
+### 3a. `Modules/BaseModule/App/Contracts/BaseServiceInterface.php`
+
+**Move** `app/Contracts/BaseServiceInterface.php` here. Change only the namespace declaration:
+
+```
+namespace App\Contracts;                           ← remove
+namespace Modules\BaseModule\App\Contracts;        ← replace with
+```
+
+No other changes. Interface body stays identical.
+
+---
+
+### 3b. `Modules/BaseModule/App/Services/BaseService.php`
+
+**Move** `app/Services/BaseService.php` here. Update:
+
+```
+namespace App\Services;                            ← remove
+namespace Modules\BaseModule\App\Services;         ← replace with
+
+use App\Contracts\BaseServiceInterface;            ← remove
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;   ← replace with
+
+use App\Repositories\CustomBaseRepository;         ← remove
+use Modules\BaseModule\App\Repositories\CustomBaseRepository; ← replace with
+```
+
+No logic changes.
+
+---
+
+### 3c. `Modules/BaseModule/App/Http/Controllers/BaseController.php`
+
+**Move** `app/Http/Controllers/BaseController.php` here. Update:
+
+```
+namespace App\Http\Controllers;                               ← remove
+namespace Modules\BaseModule\App\Http\Controllers;            ← replace with
+
+use App\Contracts\BaseServiceInterface;                       ← remove
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;    ← replace with
+```
+
+Keep `use App\Http\Controllers\Controller;` — that stays as-is (it is Laravel's base controller in
+`app/Http/Controllers/Controller.php`, not one of the files being moved).
+Keep `use App\Traits\ApiResponseTrait;` — stays as-is.
+
+No logic changes.
+
+---
+
+### 3d. `Modules/BaseModule/App/Repositories/CustomBaseRepository.php`
+
+**Move** `app/Repositories/CustomBaseRepository.php` here **AND** apply all the file-handling
+improvements listed below.
+
+#### Namespace update
+
+```
+namespace App\Repositories;                        ← remove
+namespace Modules\BaseModule\App\Repositories;     ← replace with
+```
+
+Keep `use App\Traits\UploadFileTrait;` as-is.
+
+#### Bug fix + multi-file support
+
+The current `createOne()` has a **critical bug**: it calls `$this->model->create($data)` first, then
+attempts to upload the image — but the image path is never saved to the database. Fix this and add
+multi-file support via an override hook.
+
+##### Add `fileFields()` hook
+
+```php
+/**
+ * Map of [ requestInputName => modelAttributeName ] for file uploads.
+ * Override in subclasses to handle additional file fields.
+ *
+ * Examples:
+ *   ['image' => 'image']                         — single image
+ *   ['image' => 'image', 'cover' => 'cover_image'] — two files
+ *   ['avatar' => 'avatar', 'document' => 'doc_path'] — different names
+ */
+protected function fileFields(): array
+{
+    return ['image' => 'image'];
+}
+```
+
+##### Rewrite `createOne()`
+
+Upload all files declared in `fileFields()` **before** calling `$this->model->create()`:
+
+```php
+public function createOne(array $data)
+{
+    try {
+        DB::beginTransaction();
+        foreach ($this->fileFields() as $inputKey => $attributeKey) {
+            if (request()->hasFile($inputKey)) {
+                $data[$attributeKey] = $this->uploadFile(
+                    request()->file($inputKey),
+                    $this->model->getFilesDirectory()
+                );
+            }
+        }
+        $created = $this->model->create($data);
+        DB::commit();
+        return $created;
+    } catch (\Throwable $th) {
+        DB::rollBack();
+        return false;
+    }
+}
+```
+
+##### Rewrite `updateOne()`
+
+Delete the old file for each field before uploading the replacement:
+
+```php
+public function updateOne(array $data, $id)
+{
+    try {
+        DB::beginTransaction();
+        $model = $this->model->findOrFail($id);
+        foreach ($this->fileFields() as $inputKey => $attributeKey) {
+            if (request()->hasFile($inputKey)) {
+                if ($model->{$attributeKey}) {
+                    $this->deleteFile($model->{$attributeKey});
+                }
+                $data[$attributeKey] = $this->uploadFile(
+                    request()->file($inputKey),
+                    $this->model->getFilesDirectory()
+                );
+            }
+        }
+        $updated = $model->update($data);
+        DB::commit();
+        return $updated;
+    } catch (\Throwable $th) {
+        DB::rollBack();
+        return false;
+    }
+}
+```
+
+##### Rewrite `deleteOne()`
+
+Iterate all **attribute names** (values of `fileFields()`) to clean up every file, not just `image`:
+
+```php
+public function deleteOne($id)
+{
+    try {
+        DB::beginTransaction();
+        $model = $this->model->findOrFail($id);
+        foreach (array_values($this->fileFields()) as $attributeKey) {
+            if ($model->{$attributeKey}) {
+                $this->deleteFile($model->{$attributeKey});
+            }
+        }
+        $deleted = $model->delete();
+        DB::commit();
+        return $deleted;
+    } catch (\Throwable $th) {
+        DB::rollBack();
+        return false;
+    }
+}
+```
+
+##### Add `uploadMultipleFiles()` helper
+
+```php
+/**
+ * Upload multiple files from an array-type request input.
+ * Returns an array of stored paths.
+ */
+protected function uploadMultipleFiles(string $inputKey, string $directory): array
+{
+    $paths = [];
+    if (request()->hasFile($inputKey)) {
+        foreach ((array) request()->file($inputKey) as $file) {
+            $paths[] = $this->uploadFile($file, $directory);
+        }
+    }
+    return $paths;
+}
 ```
 
 ---
 
-## 2. RouteServiceProvider.php
+### 3e. `Modules/BaseModule/App/Exports/BaseExportFile.php` — NEW FILE
 
-Copy the exact pattern from `Modules/Admin/App/Providers/RouteServiceProvider.php`, changing only:
-
-- `$name = '{Module}'`
-- `$moduleNamespace = 'Modules\{Module}\App\Http\Controllers'`
-
-It must register all 5 surfaces:
-
-| Method                | Route file       | Prefix       | Controller namespace      |
-|-----------------------|------------------|--------------|---------------------------|
-| `mapWebRoutes()`      | `web.php`        | —            | `$moduleNamespace`        |
-| `mapAdminApiRoutes()` | `admin-api.php`  | `api/admin`  | `$moduleNamespace\Admin`  |
-| `mapTenantApiRoutes()`| `tenant-api.php` | `api/tenant` | `$moduleNamespace\Tenant` |
-| `mapVendorApiRoutes()`| `vendor-api.php` | `api/vendor` | `$moduleNamespace\Vendor` |
-| `mapApiRoutes()`      | `user-api.php`        | `api/user`   | `$moduleNamespace\Api`    |
-
----
-note rename all route files from api.php to user-api.php and adjust the RouteServiceProvider for each module
-## 3. Route Files
-
-Each module must have all 5 route files.
-
-### Populated routes
-
-Follow Admin's style in `Modules/Admin/routes/admin-api.php`:
-
-- Header comment block
-- `Route::prefix('v1')->name('{surface}-api.')->group(function () { ... });`
-- Use explicit FQCN imports: `use Modules\{Module}\App\Http\Controllers\{Surface}\{Controller};`
-- Use `Route::controller(...)` groups (Admin convention)
-
-### Empty surfaces
-
-Stub only (like Admin's empty `tenant-api.php`, `vendor-api.php`, `api.php`):
+Create this abstract class. All 9 existing export files will extend it.
 
 ```php
 <?php
 
+declare(strict_types=1);
+
+namespace Modules\BaseModule\App\Exports;
+
+use App\Traits\FormatsExportDateTimeTrait;
+use Illuminate\Database\Eloquent\Builder;
+use Maatwebsite\Excel\Concerns\Exportable;
+use Maatwebsite\Excel\Concerns\FromQuery;
+use Maatwebsite\Excel\Concerns\ShouldAutoSize;
+use Maatwebsite\Excel\Concerns\WithChunkReading;
+use Maatwebsite\Excel\Concerns\WithHeadings;
+use Maatwebsite\Excel\Concerns\WithMapping;
+use Maatwebsite\Excel\Concerns\WithStyles;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+
+abstract class BaseExportFile implements
+    FromQuery,
+    ShouldAutoSize,
+    WithChunkReading,
+    WithHeadings,
+    WithMapping,
+    WithStyles
+{
+    use Exportable, FormatsExportDateTimeTrait;
+
+    public function __construct(
+        protected array $filters = [],
+        protected int $chunkSize = 1000,
+    ) {}
+
+    abstract public function query(): Builder;
+    abstract public function headings(): array;
+
+    /** @param mixed $row */
+    abstract public function map($row): array;
+
+    public function chunkSize(): int
+    {
+        return $this->chunkSize;
+    }
+
+    public function styles(Worksheet $sheet): array
+    {
+        $lastColumn = $this->getLastColumnLetter();
+
+        return [
+            1 => ['font' => ['bold' => true]],
+            "A1:{$lastColumn}1" => [
+                'fill' => [
+                    'fillType' => Fill::FILL_SOLID,
+                    'startColor' => ['rgb' => 'E2E8F0'],
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Derive the last column letter from the heading count so subclasses
+     * do not need to hardcode ranges like 'A1:S1' or 'A1:Q1'.
+     */
+    protected function getLastColumnLetter(): string
+    {
+        return Coordinate::stringFromColumnIndex(count($this->headings()));
+    }
+}
 ```
 
-### Route name prefixes
+---
 
-| File             | Route name prefix |
-|------------------|-------------------|
-| `admin-api.php`  | `admin-api.`      |
-| `tenant-api.php` | `tenant-api.`     |
-| `vendor-api.php` | `vendor-api.`     |
-| `user-api.php` instead of `api.php`       | `user-api.`       |
+## Step 4 — Delete old `app/` files
+
+After all consumers are updated, **delete** these four files:
+
+- `app/Http/Controllers/BaseController.php`
+- `app/Contracts/BaseServiceInterface.php`
+- `app/Services/BaseService.php`
+- `app/Repositories/CustomBaseRepository.php`
+
+Do NOT delete anything else under `app/` (traits, other controllers, helpers, etc.).
 
 ---
 
-## 4. Controller / Request / Resource Placement
+## Step 5 — Update all consumer files
 
-For modules that already have code (e.g. `Core`, `Area`, `Tenant`, `User`):
+Every file that currently imports from the old `App\*` namespaces must be updated.
+The full list (from `git grep`) is:
 
-1. Move flat `App/Http/Controllers/*Controller.php` into the correct `{Admin|Tenant|Vendor|Api}/` subfolder.
-2. Update PHP namespaces accordingly.
-3. Move Form Requests into matching `Http/Requests/{Surface}/{Resource}/` folders.
-4. Move API resources into `App/resources/{Surface}/{Resource}/` (lowercase `resources`).
+### Contracts (`BaseServiceInterface`)
 
-**Admin module exception:** Admin's own controllers are still flat in `Http/Controllers/` but loaded via| `user-api.php` instead of `api.php`  with full FQCN. Either:
+| File | Change |
+|---|---|
+| `Modules/Admin/App/Contracts/AdminServiceInterface.php` | `use App\Contracts\BaseServiceInterface` → `use Modules\BaseModule\App\Contracts\BaseServiceInterface` |
+| `Modules/User/App/Contracts/UserServiceInterface.php` | same swap |
+| `Modules/Tenant/App/Contracts/TenantServiceInterface.php` | same swap |
+| `Modules/Tenant/App/Contracts/TenantAdminServiceInterface.php` | same swap |
 
-- **(Preferred)** move them to `Http/Controllers/Admin/` and update namespaces + route imports, OR
-- leave Admin module controllers flat but ensure all **other** modules use subfolders.
+### Services (`BaseService`)
+
+| File | Change |
+|---|---|
+| `Modules/Admin/App/Services/AdminService.php` | `use App\Services\BaseService` → `use Modules\BaseModule\App\Services\BaseService` |
+| `Modules/User/App/Services/UserService.php` | same swap |
+| `Modules/Tenant/App/Services/TenantService.php` | same swap |
+| `Modules/Tenant/App/Services/TenantAdminService.php` | same swap |
+
+### Repositories (`CustomBaseRepository`)
+
+| File | Change |
+|---|---|
+| `Modules/Admin/App/Repositories/AdminRepository.php` | `use App\Repositories\CustomBaseRepository` → `use Modules\BaseModule\App\Repositories\CustomBaseRepository` |
+| `Modules/Admin/App/Repositories/RoleRepository.php` | same swap |
+| `Modules/User/App/Repositories/UserRepository.php` | same swap |
+| `Modules/Tenant/App/Repositories/TenantRepository.php` | same swap |
+| `Modules/Tenant/App/Repositories/TenantAdminRepository.php` | same swap |
+| `Modules/Tenant/App/Repositories/TenantBranchRepository.php` | same swap |
+| `Modules/Tenant/App/Repositories/TenantRoleRepository.php` | same swap |
+| `Modules/Core/App/Repositories/ColorRepository.php` | same swap |
+| `Modules/Core/App/Repositories/SupportTicketRepository.php` | same swap |
+| `Modules/Core/App/Repositories/TagRepository.php` | same swap |
+
+### Controllers (`BaseController`)
+
+All module controllers that currently extend `App\Http\Controllers\Controller` **and** contain a
+duplicated `internalServerErrorResponse` private method should be updated to extend
+`Modules\BaseModule\App\Http\Controllers\BaseController` instead. See note below.
 
 ---
 
-## 5. Migrate Legacy Routes
+## Step 6 — Update existing Export files to extend `BaseExportFile`
 
-Many stub modules still have old | `user-api.php` instead of `api.php`  content like:
+Update these 8 files (the 9th — `ContactMessageReportExport` — has `WithColumnFormatting` and keeps
+its own `implements` list, but can still extend `BaseExportFile` and override `styles()`):
+
+**For each file**, replace:
 
 ```php
-use Modules\Product\Http\Controllers\ProductController; // WRONG namespace
-Route::middleware(['auth:sanctum'])->...
+// BEFORE
+class XxxExport implements FromQuery, ShouldAutoSize, WithChunkReading, WithHeadings, WithMapping, WithStyles
+{
+    use Exportable, FormatsExportDateTimeTrait;
+
+    public function __construct(
+        protected array $filters = [],
+        protected int $chunkSize = 1000
+    ) {}
+    ...
+    public function chunkSize(): int { return $this->chunkSize; }
+    public function styles(Worksheet $sheet): array { ... } // generic header styling
+}
 ```
 
-For each module with existing routes:
+```php
+// AFTER
+use Modules\BaseModule\App\Exports\BaseExportFile;
 
-1. Identify which guard/surface each route belongs to.
-2. Move route definitions to the correct file (`admin-api.php`, `tenant-api.php`, `vendor-api.php`, or| `user-api.php` instead of `api.php` ).
-3. Fix controller imports to `Modules\{Module}\App\Http\Controllers\{Surface}\...`
-4. Replace `auth:sanctum` with the correct guard: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, or `auth:user-api`.
-5. Leave| `user-api.php` instead of `api.php`  as an empty stub after migration if no user-api routes exist.
+class XxxExport extends BaseExportFile
+{
+    // Remove: constructor, chunkSize(), styles(), use Exportable, use FormatsExportDateTimeTrait
+    // Keep only: query(), headings(), map()
+    // Keep styles() ONLY if it adds something beyond the default (e.g. WithColumnFormatting)
+}
+```
 
-Do **NOT** use a single shared| `user-api.php` instead of `api.php`  for admin routes anymore.
+**Files to simplify:**
 
----
+| File | Keep `styles()`? |
+|---|---|
+| `Modules/Admin/App/Exports/AdminsExport.php` | No — remove, use base default |
+| `Modules/User/App/Exports/UsersExport.php` | No — remove, use base default |
+| `Modules/Tenant/App/Exports/TenantsExport.php` | No |
+| `Modules/Tenant/App/Exports/TenantBranchesExport.php` | No |
+| `Modules/Tenant/App/Exports/TenantAdminsExport.php` | No |
+| `Modules/Area/App/Exports/CitiesExport.php` | No |
+| `Modules/Area/App/Exports/StatesExport.php` | No |
+| `Modules/Core/App/Exports/UserReportExport.php` | No |
+| `Modules/Core/App/Exports/ContactMessageReportExport.php` | **Yes** — overrides with `WithColumnFormatting` |
 
-## Scope: All Modules
+For `ContactMessageReportExport`, also add `WithColumnFormatting` to the class but it can still
+extend `BaseExportFile` to inherit constructor, chunkSize, Exportable, and FormatsExportDateTimeTrait:
 
-Process every directory under `Modules/` (~54–56 modules). Discover dynamically; do not hardcode the count.
-
-Include at minimum:
-
-Address, Admin, Area, AuditLog, Auth, Banner, Branch, Brand, Cart, Category, Cms, CommerceReport, Commission, ContactMessage, Core, Coupon, Currency, Dashboard, Faqs, FlashSale, GiftCard, ImportExport, Inventory, Loyalty, MarketplaceOperations, MediaUpload, Notification, Order, OrderReturn, Payment, PriceList, Pricing, Product, ProductVariant, Promotion, RecommendationEngine, Refund, Review, Search, Seo, Settings, SettlementPayout, Shipping, ShippingProvider, Storefront, SupportTicket, Tax, Tenant, User, Vendor, VendorAdmin, Wallet, Webhook, Wishlist
-
----
-
-## Rules (Do Not Violate)
-
-- **Do NOT** add business logic, new endpoints, or implement CRUD — structure + routing migration only.
-- **Do NOT** change database migrations or model behavior.
-- **Do NOT** commit unless explicitly asked.
-- Preserve existing route URLs/paths where routes already work; only reorganize files/namespaces.
-- Use `declare(strict_types=1);` in any new PHP files you create.
-- Run `./vendor/bin/pint` on changed PHP files when done.
-- Run `php artisan route:list --columns=method,uri,name,action` to verify no broken routes.
-- Run `php artisan test` if quick smoke tests exist; report failures.
-
----
-
-## Deliverables
-
-1. **Checklist table:** Module | RouteServiceProvider ✓ | 5 route files ✓ | Controller subdirs ✓ | Legacy routes migrated ✓
-2. **List** of modules that intentionally have empty surfaces (no routes for that actor yet).
-3. **List** of any breaking namespace/import fixes that need follow-up feature work.
-4. **Summary** of files changed per module (grouped logically).
+```php
+class ContactMessageReportExport extends BaseExportFile implements WithColumnFormatting
+{
+    public function columnFormats(): array { ... } // keep as-is
+    public function styles(Worksheet $sheet): array { ... } // keep override
+}
+```
 
 ---
 
-## Suggested Execution Order
+## Step 7 — Migrate `BaseModuleServiceProvider.php`
 
-1. Audit all modules — diff against Admin reference.
-2. Update/create `RouteServiceProvider.php` where not already matching Admin.
-3. Create missing route stub files.
-4. Scaffold missing `App/` subdirectories with `.gitkeep`.
-5. Migrate existing controllers/requests/resources/routes into correct surface folders.
-6. Fix broken imports and namespaces.
-7. Pint + `route:list` verification.
-8. Report completion checklist.
+`BaseModuleServiceProvider` does **not** need to bind any interfaces (these are abstract classes, not
+concrete implementations). It should however register no routes (the module has no endpoints). Leave
+the service provider as-is — no changes needed.
 
-**Start with a full audit, then process modules in batches of 10, reporting progress after each batch.**
+---
+
+## Implementation Order
+
+1. Fix `Modules/BaseModule/composer.json`, run `composer dump-autoload`
+2. Create `Modules/BaseModule/App/Contracts/BaseServiceInterface.php`
+3. Create `Modules/BaseModule/App/Services/BaseService.php`
+4. Create `Modules/BaseModule/App/Http/Controllers/BaseController.php`
+5. Create `Modules/BaseModule/App/Repositories/CustomBaseRepository.php` (with file-handling fixes)
+6. Create `Modules/BaseModule/App/Exports/BaseExportFile.php`
+7. Update all Contracts consumers (Step 5, Contracts table)
+8. Update all Services consumers (Step 5, Services table)
+9. Update all Repositories consumers (Step 5, Repositories table)
+10. Update all Export files (Step 6)
+11. Delete old `app/` base files (Step 4)
+12. Run `composer dump-autoload` again
+13. Run `php artisan test` — all tests must pass
+14. Run `./vendor/bin/pint` — enforce code style
+
+---
+
+## Constraints
+
+- `declare(strict_types=1)` in every new/modified file
+- Keep `use App\Traits\UploadFileTrait` and `use App\Traits\ApiResponseTrait` as-is — those traits
+  stay in `app/Traits/` and are NOT moved
+- Keep `use App\Http\Controllers\Controller` in `BaseController.php` — Laravel's base controller
+  stays in `app/Http/Controllers/Controller.php`
+- Do NOT rename any routes, route files, or public method names on controllers
+- Do NOT touch `app/Traits/`, `app/Helpers/`, `app/Providers/`, or any non-base file under `app/`
+- The `BaseModule` has no routes, no models, no migrations — those directories stay empty
+- After deletion of old `app/` files, no file in the project should import from
+  `App\Contracts\BaseServiceInterface`, `App\Services\BaseService`, `App\Repositories\CustomBaseRepository`,
+  or `App\Http\Controllers\BaseController`

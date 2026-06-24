@@ -1,14 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
@@ -19,63 +20,92 @@ use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownResource;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class TenantController extends Controller
+class TenantController extends BaseController
 {
-    use ApiResponseTrait;
-
-    protected $tenantService;
+    protected $guard;
 
     protected $_config;
-
-    protected $guard;
 
     /**
      * Constructor for TenantController
      *
      * @param  TenantServiceInterface  $tenantService  Service for handling tenant operations
      */
-    public function __construct(TenantServiceInterface $tenantService)
+    public function __construct(protected TenantServiceInterface $tenantService)
     {
         $this->guard = 'admin-api';
         request()->merge(['token' => 'true']);
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        $this->tenantService = $tenantService;
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'show']);
         $this->middleware(['permission:tenants.create'])->only(['store', 'importTenants', 'validateImportTenants']);
-        $this->middleware(['permission:tenants.update'])->only(['update', 'show', 'updateWorkingHours', 'updateOwners', 'toggleStatus']);
+        $this->middleware(['permission:tenants.update'])->only(['update', 'show', 'updateWorkingHours', 'updateOwners', 'toggleIsActive']);
         $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
         $this->middleware(['permission:tenants.export'])->only(['exportTenants']);
+    }
+
+    protected function getService(): TenantServiceInterface
+    {
+        return $this->tenantService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return TenantResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return BaseTenantCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'type', 'status']);
+    }
+
+    protected function indexWithCount(): array
+    {
+        return ['users'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'code', 'image', 'type', 'status', 'created_at'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['users'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('tenant::app.admin.tenants.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('tenant::app.admin.tenants.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('tenant::app.admin.tenants.deleted-successfully');
     }
 
     /**
      * Display a listing of tenants
      *
      * @return JsonResponse Returns paginated collection of tenants
-     *
-     * @throws Exception When something goes wrong retrieving the tenants
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $with = [];
-            $withCount = ['users'];
-            $selected = ['id', 'code', 'image', 'type', 'status', 'created_at'];
-            $filters = $this->tenantListFilters();
-            $perPage = $this->perPage();
-            $data = $this->tenantService->list($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new BaseTenantCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleIndex($request);
     }
 
     public function listDropdown()
@@ -84,20 +114,16 @@ class TenantController extends Controller
             $with = [];
             $withCount = [];
             $selected = ['id', 'code', 'image'];
-            $filters = $this->tenantListFilters();
-            $data = $this->tenantService->list($filters, $with, $selected, withCount: $withCount, perPage: $this->perPage());
+            $filters = $this->indexFilters(request());
+            $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $this->perPage());
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new BaseTenantDropdownCollection($data));
             }
 
             return $this->successResponse(BaseTenantDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -106,35 +132,10 @@ class TenantController extends Controller
      *
      * @param  StoreTenantRequest  $request  The validated request data
      * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When creation fails
      */
-    public function store(StoreTenantRequest $request)
+    public function store(StoreTenantRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $created = $this->tenantService->create($data);
-
-            if (! $created) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenants.created-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenant::app.admin.tenants.created-successfully'),
-                true,
-                201
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
     /**
@@ -142,23 +143,11 @@ class TenantController extends Controller
      *
      * @param  string  $id  The ID of the tenant
      * @return JsonResponse Returns tenant resource
-     *
-     * @throws ModelNotFoundException When tenant not found
-     * @throws Exception When something else goes wrong
      */
-    public function show($id)
+    public function show($id): JsonResponse
     {
         try {
-            $with = [
-            /* 'owners',
-                'workingDays',
-                'dayOff',
-                'createdBy',
-                'updatedBy',
-            */];
-            $withCount = ['users'];
-            $selected = [];
-            $data = $this->tenantService->find((int) $id, $with, $selected, withCount: $withCount);
+            $data = $this->tenantService->findOneById((int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -168,7 +157,7 @@ class TenantController extends Controller
             }
 
             return $this->successResponse(new TenantResource($data));
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
@@ -177,11 +166,7 @@ class TenantController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -191,43 +176,19 @@ class TenantController extends Controller
      * @param  UpdateTenantRequest  $request  The validated request data
      * @param  string  $id  The ID of the tenant to update
      * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When update fails
      */
-    public function update(UpdateTenantRequest $request, $id)
+    public function update(UpdateTenantRequest $request, $id): JsonResponse
     {
         try {
-            $data = $request->validated();
-
-            $updated = $this->tenantService->update($id, $data);
-
-            if (! $updated) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenants.updated-failed'),
-                    false,
-                    400
-                );
-            }
+            $this->tenantService->updateOne($request->validated(), $id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
@@ -236,28 +197,18 @@ class TenantController extends Controller
      *
      * @param  string  $id  The ID of the tenant to delete
      * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When deletion fails
      */
-    public function destroy($id)
+    public function destroy($id): JsonResponse
     {
         try {
-            $deleted = $this->tenantService->delete($id);
-
-            if (! $deleted) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenants.deleted-failed'),
-                    false,
-                    400
-                );
-            }
+            $this->tenantService->deleteOne($id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.deleted-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [],
@@ -266,11 +217,7 @@ class TenantController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -280,10 +227,8 @@ class TenantController extends Controller
      * @param  UpdateWorkingHoursRequest  $request  The validated request data
      * @param  string  $id  The ID of the tenant to update
      * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When update fails
      */
-    public function updateWorkingHours(UpdateWorkingHoursRequest $request, $id)
+    public function updateWorkingHours(UpdateWorkingHoursRequest $request, $id): JsonResponse
     {
         try {
             $data = $request->validated();
@@ -297,146 +242,95 @@ class TenantController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('app.something-went-wrong'), 500);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function updateOwners(UpdateTenantOwnerRequest $request, $id)
+    public function updateOwners(UpdateTenantOwnerRequest $request, $id): JsonResponse
     {
         try {
             $data = $request->validated();
-            $updated = $this->tenantService->updateOwners($id, $data);
+            $this->tenantService->updateOwners($id, $data);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('app.something-went-wrong'), 500);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Import tenants from Excel/CSV file.
      */
-    public function importTenants(ImportTenantsRequest $request)
+    public function importTenants(ImportTenantsRequest $request): JsonResponse
     {
         try {
-            $result = $this->tenantService->importTenants(
+            $result = $this->tenantService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $request->getOverride()
             );
 
             return $this->handleImportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Validate tenant import without persisting (dry-run).
      */
-    public function validateImportTenants(ImportTenantsRequest $request)
+    public function validateImportTenants(ImportTenantsRequest $request): JsonResponse
     {
         try {
-            $result = $this->tenantService->validateImportTenants(
+            $result = $this->tenantService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $request->getOverride()
             );
 
             return $this->handleImportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Export tenants to Excel file and download directly.
      */
-    public function exportTenants()
+    public function exportTenants(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $result = $this->tenantService->exportTenants(
-                request()->all(),
-                1000
-            );
-
-            return $this->handleExportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleExport(1000);
     }
 
-    public function toggleStatus($id)
+    public function toggleIsActive($id): JsonResponse
     {
         try {
-            $updated = $this->tenantService->toggleStatus($id);
-            if (! $updated) {
+            $isActive = $this->tenantService->toggleIsActive($id);
+            if (! $isActive) {
                 return $this->messageResponse(
-                    __('tenant::app.admin.tenants.updated-failed'),
+                    __('tenant::app.admin.tenants.is-active-updated-failed'),
                     false,
                     400
                 );
             }
 
             return $this->messageResponse(
-                __('tenant::app.admin.tenants.updated-successfully'),
+                __('tenant::app.admin.tenants.is-active-updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('app.something-went-wrong'), 500);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
-    }
-
-    private function tenantListFilters(): array
-    {
-        return request()->only(['search', 'type', 'status']);
     }
 
     private function perPage(): int
     {
         return (int) request()->get('per_page', config('app.pagination.per_page'));
-    }
-
-    private function handleImportResult(array $result)
-    {
-        if (! $result['success']) {
-            return $this->errorResponse(
-                $result['errors'] ?? [],
-                $result['message'],
-                400
-            );
-        }
-
-        return $this->successResponse(
-            $result['data'],
-            $result['message']
-        );
-    }
-
-    private function handleExportResult($result)
-    {
-        if (! is_array($result)) {
-            return $result;
-        }
-
-        return $this->handleImportResult($result);
     }
 }

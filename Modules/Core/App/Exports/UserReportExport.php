@@ -4,21 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Exports;
 
-use App\Traits\FormatsExportDateTimeTrait;
-use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-use Maatwebsite\Excel\Concerns\WithHeadings;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithStyles;
+use Modules\BaseModule\App\Exports\BaseExportFile;
 use Modules\User\App\Repositories\UserRepository;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class UserReportExport implements FromQuery, ShouldAutoSize, WithColumnFormatting, WithHeadings, WithMapping, WithStyles
+class UserReportExport extends BaseExportFile implements WithColumnFormatting
 {
-    use FormatsExportDateTimeTrait;
-
     public function query()
     {
         $repository = app(UserRepository::class);
@@ -67,7 +60,10 @@ class UserReportExport implements FromQuery, ShouldAutoSize, WithColumnFormattin
         ];
     }
 
-    public function styles(Worksheet $sheet)
+    /**
+     * Override base styles: report uses a plain bold header (no fill).
+     */
+    public function styles(Worksheet $sheet): array
     {
         return [
             1 => ['font' => ['bold' => true]],

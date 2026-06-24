@@ -50,7 +50,7 @@ class UserController extends Controller
             ];
             $withCount = [];
             $selected = [];
-            $user = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
+            $user = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
             $this->userService->updateUserLastLoginAt($user);
             if (! $user->is_active) {
                 return $this->errorResponse(
@@ -198,7 +198,8 @@ class UserController extends Controller
         try {
             $user = auth($this->guard)->user();
             $data = array_filter($request->validated());
-            $updatedUser = $this->userService->update($data, $user->id);
+            $this->userService->updateOne($data, $user->id);
+            $updatedUser = $this->userService->findOneById($user->id);
 
             return $this->successResponse(
                 new UserResource($updatedUser),

@@ -237,7 +237,7 @@ class TenantAdminController extends Controller
     public function exportTenantAdmins()
     {
         try {
-            $result = $this->tenantAdminService->exportTenantAdmins(
+            $result = $this->tenantAdminService->export(
                 request()->all(),
                 1000
             );
@@ -258,7 +258,7 @@ class TenantAdminController extends Controller
     public function importTenantAdmins(ImportTenantAdminsRequest $request)
     {
         try {
-            $result = $this->tenantAdminService->importTenantAdmins(
+            $result = $this->tenantAdminService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $this->tenantID,
@@ -281,7 +281,7 @@ class TenantAdminController extends Controller
     public function validateImportTenantAdmins(ImportTenantAdminsRequest $request)
     {
         try {
-            $result = $this->tenantAdminService->validateImportTenantAdmins(
+            $result = $this->tenantAdminService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $this->tenantID,

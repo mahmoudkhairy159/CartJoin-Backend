@@ -2,8 +2,7 @@
 
 namespace Modules\Tenant\App\Contracts;
 
-use App\Contracts\BaseServiceInterface;
-use Illuminate\Http\UploadedFile;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface TenantServiceInterface extends BaseServiceInterface
 {

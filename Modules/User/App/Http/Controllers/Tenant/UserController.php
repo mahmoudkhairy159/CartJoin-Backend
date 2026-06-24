@@ -36,11 +36,11 @@ class UserController extends Controller
         $this->userService = $userService;
 
         // Apply auth middleware per route
-        $this->middleware('auth:'.$this->guard);
+        $this->middleware('auth:' . $this->guard);
 
         $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
         $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
-        $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleStatus']);
+        $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['tenantPermission:users.destroy'])->only(['destroy']);
         $this->middleware(['tenantPermission:users.export'])->only(['exportUsers']);
     }
@@ -66,7 +66,7 @@ class UserController extends Controller
             ]);
             $filters['tenantId'] = $tenantId;
 
-            $data = $this->userService->getAllUsers(
+            $data = $this->userService->getAll(
                 $filters,
                 $with,
                 $selected,
@@ -168,7 +168,7 @@ class UserController extends Controller
         try {
             $data = $request->validated();
             $data['tenant_id'] = auth($this->guard)->user()->tenant_id;
-            $created = $this->userService->create($data);
+            $created = $this->userService->createOne($data);
 
             if ($created) {
                 return $this->messageResponse(
@@ -205,7 +205,7 @@ class UserController extends Controller
             $withCount = [];
             $selected = [];
             $tenantId = auth($this->guard)->user()->tenant_id;
-            $data = $this->userService->findUser($id, $with, $selected, withCount: $withCount);
+            $data = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -243,7 +243,7 @@ class UserController extends Controller
             ];
             $withCount = [];
             $selected = [];
-            $user = $this->userService->findUser($id, $with, $selected, $withCount);
+            $user = $this->userService->findOneById($id, $with, $selected, $withCount);
             if (! $user) {
                 return $this->errorResponse(
                     [],
@@ -271,7 +271,7 @@ class UserController extends Controller
     {
         try {
             $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->find($id);
+            $user = $this->userService->findOneById($id);
 
             if (! $user) {
                 return $this->errorResponse(
@@ -292,7 +292,7 @@ class UserController extends Controller
 
             $data = $request->validated();
 
-            $updated = $this->userService->update($data, $id);
+            $updated = $this->userService->updateOne($data, $id);
 
             if ($updated) {
                 return $this->messageResponse(
@@ -320,11 +320,11 @@ class UserController extends Controller
     /**
      * Toggle user status.
      */
-    public function toggleStatus($id)
+    public function toggleIsActive($id)
     {
         try {
             $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->find($id);
+            $user = $this->userService->findOneById($id);
 
             if (! $user) {
                 return $this->errorResponse(
@@ -343,9 +343,21 @@ class UserController extends Controller
                 );
             }
 
-            $data = $this->userService->toggleUserStatus($id);
+            $isActive = $this->userService->toggleIsActive($id);
 
-            return $this->successResponse(new UserResource($data), 'User Updated Successfully');
+            if (! $isActive) {
+                return $this->messageResponse(
+                    __('user::app.users.is-active-updated-failed'),
+                    false,
+                    400
+                );
+            }
+
+            return $this->messageResponse(
+                __('user::app.users.is-active-updated-successfully'),
+                true,
+                200
+            );
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -362,7 +374,7 @@ class UserController extends Controller
     {
         try {
             $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->find($id);
+            $user = $this->userService->findOneById($id);
 
             if (! $user) {
                 return $this->errorResponse(
@@ -381,7 +393,7 @@ class UserController extends Controller
                 );
             }
 
-            $deleted = $this->userService->delete($id);
+            $deleted = $this->userService->deleteOne($id);
 
             if (! $deleted) {
                 return $this->messageResponse(
@@ -418,7 +430,7 @@ class UserController extends Controller
             // Force filter by tenant_id
             $filters['tenantId'] = $tenantId;
 
-            $result = $this->userService->exportUsers(
+            $result = $this->userService->export(
                 $filters,
                 1000
             );
@@ -459,7 +471,7 @@ class UserController extends Controller
             $tenantId = auth($this->guard)->user()->tenant_id;
 
             // Pass tenant_id to the import service
-            $result = $this->userService->importUsers(
+            $result = $this->userService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $tenantId,
@@ -495,7 +507,7 @@ class UserController extends Controller
         try {
             $tenantId = auth($this->guard)->user()->tenant_id;
 
-            $result = $this->userService->validateImportUsers(
+            $result = $this->userService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $tenantId,

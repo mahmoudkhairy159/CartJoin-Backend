@@ -5,14 +5,15 @@ namespace Modules\Tenant\App\Services;
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
-use App\Services\BaseService;
 use Modules\Tenant\App\Contracts\TenantAdminServiceInterface;
 use Modules\Tenant\App\Exports\TenantAdminsExport;
 use Modules\Tenant\App\Imports\TenantAdminsImportPreview;
@@ -188,7 +189,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->updateTenantAdminNotificationSettings($tenantAdmin, $data);
     }
 
-    public function exportTenantAdmins(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
             // Get estimated count for the export
@@ -224,7 +225,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     /**
      * Dispatch import tenant admins job.
      */
-    public function importTenantAdmins(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -257,7 +258,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    public function validateImportTenantAdmins(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -369,6 +370,17 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->deactivateAdmin($id);
     }
 
+    public function toggleIsActive(int $id): bool
+    {
+        $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
+
+        if (! $tenantAdmin) {
+            throw new \Exception(__('app.not_found'));
+        }
+
+        return (bool) $this->tenantAdminRepository->update(['is_active' => ! $tenantAdmin->is_active], $id);
+    }
+
     /**
      * Restore tenant admin account.
      */
@@ -379,43 +391,46 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     // BaseServiceInterface delegates
 
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
     {
         return $this->list($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
     }
 
-    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    public function createOne(array $data): Model
     {
         return $this->create($data);
     }
 
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
     {
-        return $this->find($id, $with, $selected, $withCount);
+        $record = $this->find($id, $with, $selected, $withCount);
+
+        if (! $record) {
+            throw new \Exception(__('app.not_found'));
+        }
+
+        return $record;
     }
 
     public function updateOne(array $data, int $id): bool
     {
-        return (bool) $this->update($id, $data);
+        $updated = $this->update($id, $data);
+
+        if (! $updated) {
+            throw new \Exception(__('app.update_failed'));
+        }
+
+        return (bool) $updated;
     }
 
     public function deleteOne(int $id): bool
     {
-        return $this->delete($id);
-    }
+        $deleted = $this->delete($id);
 
-    public function export(array $filters = [], int $chunkSize = 1000)
-    {
-        return $this->exportTenantAdmins($filters, $chunkSize);
-    }
+        if (! $deleted) {
+            throw new \Exception(__('app.delete_failed'));
+        }
 
-    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->importTenantAdmins($file, $chunkSize);
-    }
-
-    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->validateImportTenantAdmins($file, $chunkSize);
+        return (bool) $deleted;
     }
 }

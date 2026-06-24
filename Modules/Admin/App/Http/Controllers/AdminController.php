@@ -4,10 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Http\Controllers;
 
-use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
-use App\Traits\ApiResponseTrait;
-use Exception;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
@@ -16,15 +15,11 @@ use Modules\Admin\App\Http\Requests\Admin\UpdateAdminRequest;
 use Modules\Admin\App\resources\Admin\AdminCollection;
 use Modules\Admin\App\resources\Admin\AdminDropdownCollection;
 use Modules\Admin\App\resources\Admin\AdminResource;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class AdminController extends Controller
+class AdminController extends BaseController
 {
-    use ApiResponseTrait;
-
-    protected string $guard;
-
-    protected array $_config;
-
     public function __construct(
         protected AdminServiceInterface $adminService
     ) {
@@ -43,36 +38,79 @@ class AdminController extends Controller
 
     }
 
+    protected string $guard;
+
+    protected array $_config;
+
+    protected function getService(): AdminServiceInterface
+    {
+        return $this->adminService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return AdminResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return AdminCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['role'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['role'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('admin::app.admins.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('admin::app.admins.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('admin::app.admins.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('admin::app.admins.not-found');
+    }
+
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $filters = request()->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
-            $with = ['role'];
-            $selected = [];
-            $withCount = [];
-            $perPage = request()->get('per_page', 10);
-            $data = $this->adminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new AdminCollection($data));
-        } catch (Exception $e) {
-            return $this->internalServerErrorResponse($e);
-        }
+        return $this->handleIndex($request);
     }
 
     public function listDropdown()
     {
         try {
-            $filters = request()->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
+            $filters = request()->only(['search', 'isActive', 'roleId', 'roleName', 'blocked']);
             $with = [];
             $selected = ['id', 'name', 'image'];
             $withCount = [];
             $data = $this->adminService->getAll($filters, $with, $selected, perPage: AdminDropdown::perPageFromRequestDefault(10), withCount: $withCount);
 
             return $this->successResponse(new AdminDropdownCollection($data));
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
     }
@@ -80,100 +118,33 @@ class AdminController extends Controller
     /**
      * Store a newly created resource in storage.
      */
-    public function store(StoreAdminRequest $request)
+    public function store(StoreAdminRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-
-            $created = $this->adminService->createOne($data);
-
-            if ($created) {
-                return $this->messageResponse(
-                    __('admin::app.admins.created-successfully'),
-                    true,
-                    201
-                );
-            }
-
-            return $this->messageResponse(
-                __('admin::app.admins.created-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->internalServerErrorResponse($e);
-        }
+        return $this->handleStore($request);
     }
 
     /**
      * Show the specified resource.
      */
-    public function show(int $id)
+    public function show(int $id): JsonResponse
     {
-        try {
-            $with = ['role'];
-            $selected = [];
-            $withCount = [];
-            $data = $this->adminService->findOneById($id, $with, $selected, $withCount);
-
-            return $this->successResponse(new AdminResource($data));
-        } catch (Exception $e) {
-            return $this->handleAdminActionException($e);
-        }
+        return $this->handleShow($id);
     }
 
     /**
      * Update the specified resource in storage.
      */
-    public function update(UpdateAdminRequest $request, int $id)
+    public function update(UpdateAdminRequest $request, int $id): JsonResponse
     {
-        try {
-            $data = $request->validated();
-
-            $updated = $this->adminService->updateOne($data, $id);
-
-            if ($updated) {
-                return $this->messageResponse(
-                    __('admin::app.admins.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('admin::app.admins.updated-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->handleAdminActionException($e);
-        }
+        return $this->handleUpdate($request, $id);
     }
 
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy(int $id)
+    public function destroy(int $id): JsonResponse
     {
-        try {
-            $deleted = $this->adminService->deleteOne($id);
-
-            if ($deleted) {
-                return $this->messageResponse(
-                    __('admin::app.admins.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('admin::app.admins.deleted-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->handleAdminActionException($e);
-        }
+        return $this->handleDestroy($id);
     }
 
     /**
@@ -197,15 +168,15 @@ class AdminController extends Controller
                 false,
                 400
             );
-        } catch (Exception $e) {
-            return $this->handleAdminActionException($e);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     /**
      * Import admins from Excel/CSV file.
      */
-    public function importAdmins(ImportAdminsRequest $request)
+    public function importAdmins(ImportAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->adminService->import(
@@ -214,31 +185,16 @@ class AdminController extends Controller
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Validate admin import without persisting (dry-run).
      */
-    public function validateImportAdmins(ImportAdminsRequest $request)
+    public function validateImportAdmins(ImportAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->adminService->validateImport(
@@ -247,85 +203,17 @@ class AdminController extends Controller
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Export admins to Excel file and download directly.
      */
-    public function exportAdmins()
+    public function exportAdmins(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $result = $this->adminService->export(
-                request()->all(),
-                1000
-            );
-
-            // If result is an array, it means there was an error
-            if (is_array($result)) {
-                if (! $result['success']) {
-                    return $this->errorResponse(
-                        $result['errors'] ?? [],
-                        $result['message'],
-                        400
-                    );
-                }
-
-                return $this->successResponse(
-                    $result['data'],
-                    $result['message']
-                );
-            }
-
-            // If result is not an array, it's the file download response
-            return $result;
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function handleAdminActionException(Exception $exception)
-    {
-        if ($exception->getMessage() === 'Admin not found') {
-            return $this->errorResponse(
-                [],
-                __('admin::app.admins.not-found'),
-                404
-            );
-        }
-
-        return $this->internalServerErrorResponse($exception);
-    }
-
-    private function internalServerErrorResponse(Exception $exception)
-    {
-        return $this->errorResponse(
-            [$exception->getMessage() ?? ''],
-            __('app.something-went-wrong'),
-            500
-        );
+        return $this->handleExport(1000);
     }
 }

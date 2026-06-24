@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Contracts;
 
-use App\Contracts\BaseServiceInterface;
 use Modules\Admin\App\Models\Admin;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface AdminServiceInterface extends BaseServiceInterface
 {

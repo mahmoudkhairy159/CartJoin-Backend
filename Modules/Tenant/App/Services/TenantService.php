@@ -4,12 +4,14 @@ namespace Modules\Tenant\App\Services;
 
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
-use App\Services\BaseService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
@@ -103,7 +105,7 @@ class TenantService extends BaseService implements TenantServiceInterface
      *
      * @return BinaryFileResponse|array
      */
-    public function exportTenants(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
             $estimatedCount = $this->tenantRepository->getTenantsCountForExport($filters);
@@ -135,7 +137,7 @@ class TenantService extends BaseService implements TenantServiceInterface
     /**
      * Dispatch import tenants job.
      */
-    public function importTenants(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -168,7 +170,7 @@ class TenantService extends BaseService implements TenantServiceInterface
         }
     }
 
-    public function validateImportTenants(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
     {
         try {
             if ($validationError = $this->validateImportFile($file)) {
@@ -275,50 +277,59 @@ class TenantService extends BaseService implements TenantServiceInterface
         return $code;
     }
 
-    public function toggleStatus(int $id)
+    public function toggleIsActive(int $id): bool
     {
-        return $this->tenantRepository->toggleStatus($id);
+        return $this->tenantRepository->toggleIsActive($id);
     }
 
     // BaseServiceInterface delegates
 
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
     {
         return $this->list($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
     }
 
-    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    public function createOne(array $data): Model
     {
-        return $this->create($data);
+        $record = $this->create($data);
+
+        if (! $record) {
+            throw new \Exception(__('app.create_failed'));
+        }
+
+        return $record;
     }
 
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
     {
-        return $this->find($id, $with, $selected, $withCount);
+        $record = $this->find($id, $with, $selected, $withCount);
+
+        if (! $record) {
+            throw new \Exception(__('app.not_found'));
+        }
+
+        return $record;
     }
 
     public function updateOne(array $data, int $id): bool
     {
-        return (bool) $this->update($id, $data);
+        $updated = $this->update($id, $data);
+
+        if (! $updated) {
+            throw new \Exception(__('app.update_failed'));
+        }
+
+        return (bool) $updated;
     }
 
     public function deleteOne(int $id): bool
     {
-        return (bool) $this->delete($id);
-    }
+        $deleted = $this->delete($id);
 
-    public function export(array $filters = [], int $chunkSize = 1000)
-    {
-        return $this->exportTenants($filters, $chunkSize);
-    }
+        if (! $deleted) {
+            throw new \Exception(__('app.delete_failed'));
+        }
 
-    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->importTenants($file, $chunkSize);
-    }
-
-    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
-    {
-        return $this->validateImportTenants($file, $chunkSize);
+        return (bool) $deleted;
     }
 }

@@ -21,7 +21,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::post('/import/validate', 'validateImportTenants')->name('import.validate');
         Route::put('/update-working-hours/{id}', 'updateWorkingHours')->name('updateWorkingHours');
         Route::put('/update-owners/{id}', 'updateOwners')->name('updateOwners');
-        Route::put('/{id}/toggle-status', 'toggleStatus')->name('toggleStatus');
+        Route::put('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
         Route::get('/{id}', 'show')->name('show');
     });
     // Tenants routes

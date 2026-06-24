@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Services;
 
+use Carbon\Carbon;
 use Exception;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
-use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Contracts\PasswordResetServiceInterface;
+use Modules\Admin\App\Notifications\SendAdminOtpNotification;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Admin\App\Traits\AdminOtpTrait;
@@ -20,21 +20,18 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function __construct(
         private readonly AdminRepository $adminRepository,
         private readonly AdminOtpRepository $adminOtpRepository
-    ) {
-    }
+    ) {}
 
     /**
      * Send forgot password OTP
      *
-     * @param string $email
-     * @return bool
      * @throws Exception
      */
     public function sendForgotPasswordOtp(string $email): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (!$admin) {
+        if (! $admin) {
             throw new Exception(__('app.not-found'), 404);
         }
 
@@ -46,15 +43,13 @@ class PasswordResetService implements PasswordResetServiceInterface
     /**
      * Resend OTP code
      *
-     * @param string $email
-     * @return bool
      * @throws Exception
      */
     public function resendOtpCode(string $email): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (!$admin) {
+        if (! $admin) {
             throw new Exception(__('app.not-found'), 404);
         }
 
@@ -68,16 +63,13 @@ class PasswordResetService implements PasswordResetServiceInterface
         $expiryDateTime = $this->generateOtpExpiryDateTime();
 
         $this->adminOtpRepository->storeOtp($admin->id, $otpCode, $expiryDateTime);
-        $admin->notify(new \Modules\Admin\App\Notifications\SendAdminOtpNotification($otpCode));
+        $admin->notify(new SendAdminOtpNotification($otpCode));
 
         return true;
     }
 
     /**
      * Generate OTP code
-     *
-     * @param int $length
-     * @return string
      */
     private function generateOtp(int $length = 6): string
     {
@@ -86,11 +78,8 @@ class PasswordResetService implements PasswordResetServiceInterface
 
     /**
      * Generate OTP expiry datetime
-     *
-     * @param int $minutes
-     * @return \Carbon\Carbon
      */
-    private function generateOtpExpiryDateTime(int $minutes = 5): \Carbon\Carbon
+    private function generateOtpExpiryDateTime(int $minutes = 5): Carbon
     {
         return now()->addMinutes($minutes);
     }
@@ -98,23 +87,19 @@ class PasswordResetService implements PasswordResetServiceInterface
     /**
      * Reset password with OTP verification
      *
-     * @param string $email
-     * @param string $password
-     * @param string $otpCode
-     * @return bool
      * @throws Exception
      */
     public function resetPassword(string $email, string $password, string $otpCode): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (!$admin) {
+        if (! $admin) {
             throw new Exception(__('app.not-found'), 404);
         }
 
         $isValidOtp = $this->isValidOtpCode($admin, $otpCode);
 
-        if (!$isValidOtp) {
+        if (! $isValidOtp) {
             throw new Exception(__('admin::app.auth.otp.invalid_otp'), 400);
         }
         $status = $this->adminRepository->updatePassword(
@@ -125,6 +110,7 @@ class PasswordResetService implements PasswordResetServiceInterface
 
         if ($status) {
             $this->deleteAllOtps($admin->id);
+
             return true;
         }
 
@@ -134,22 +120,19 @@ class PasswordResetService implements PasswordResetServiceInterface
     /**
      * Verify OTP code
      *
-     * @param string $email
-     * @param string $otpCode
-     * @return bool
      * @throws Exception
      */
     public function verifyOtpCode(string $email, string $otpCode): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (!$admin) {
+        if (! $admin) {
             throw new Exception(__('app.not-found'), 404);
         }
 
         $isValidOtp = $this->isValidOtpCode($admin, $otpCode);
 
-        if (!$isValidOtp) {
+        if (! $isValidOtp) {
             throw new Exception(__('admin::app.auth.otp.invalid_otp'), 400);
         }
 

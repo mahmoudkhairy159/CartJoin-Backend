@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace App\Services;
+namespace Modules\BaseModule\App\Services;
 
-use App\Contracts\BaseServiceInterface;
-use App\Repositories\CustomBaseRepository;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 abstract class BaseService implements BaseServiceInterface
 {

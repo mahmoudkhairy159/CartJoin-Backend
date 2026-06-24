@@ -4,26 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Exports;
 
-use App\Traits\FormatsExportDateTimeTrait;
-use Maatwebsite\Excel\Concerns\FromQuery;
-use Maatwebsite\Excel\Concerns\WithMapping;
-use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithColumnFormatting;
-use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
-use Maatwebsite\Excel\Concerns\ShouldAutoSize;
-use Maatwebsite\Excel\Concerns\WithStyles;
+use Modules\BaseModule\App\Exports\BaseExportFile;
 use Modules\Core\App\Repositories\ContactMessageRepository;
+use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
-class ContactMessageReportExport implements
-    FromQuery,
-    WithMapping,
-    WithHeadings,
-    WithColumnFormatting,
-    ShouldAutoSize,
-    WithStyles
+class ContactMessageReportExport extends BaseExportFile implements WithColumnFormatting
 {
-    use FormatsExportDateTimeTrait;
     public function query()
     {
         $repository = app(ContactMessageRepository::class);
@@ -74,7 +62,10 @@ class ContactMessageReportExport implements
         ];
     }
 
-    public function styles(Worksheet $sheet)
+    /**
+     * Override base styles: report uses a plain bold header (no fill).
+     */
+    public function styles(Worksheet $sheet): array
     {
         return [
             1 => ['font' => ['bold' => true]],

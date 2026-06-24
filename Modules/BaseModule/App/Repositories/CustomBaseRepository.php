@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Repositories;
+namespace Modules\BaseModule\App\Repositories;
 
 use App\Traits\UploadFileTrait;
 use Illuminate\Database\Eloquent\Builder;
@@ -14,6 +14,20 @@ abstract class CustomBaseRepository extends BaseRepository
     use UploadFileTrait;
 
     abstract public function model(): string;
+
+    /**
+     * Map of [ requestInputName => modelAttributeName ] for file uploads.
+     * Override in subclasses to handle additional file fields.
+     *
+     * Examples:
+     *   ['image' => 'image']                             — single image
+     *   ['image' => 'image', 'cover' => 'cover_image']   — two files
+     *   ['avatar' => 'avatar', 'document' => 'doc_path'] — different names
+     */
+    protected function fileFields(): array
+    {
+        return ['image' => 'image'];
+    }
 
     /**
      * Get all records with filtering, relationships, and sorting.
@@ -47,16 +61,23 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Create a new record wrapped in a transaction.
+     * Resolves all file uploads declared in fileFields() BEFORE create so
+     * the stored paths are persisted to the database.
      * Returns the created model, or false on failure.
      */
     public function createOne(array $data)
     {
         try {
             DB::beginTransaction();
-            $created = $this->model->create($data);
-            if (request()->hasFile('image')) {
-                $data['image'] = $this->uploadFile(request()->file('image'), $this->model->getFilesDirectory());
+            foreach ($this->fileFields() as $inputKey => $attributeKey) {
+                if (request()->hasFile($inputKey)) {
+                    $data[$attributeKey] = $this->uploadFile(
+                        request()->file($inputKey),
+                        $this->model->getFilesDirectory()
+                    );
+                }
             }
+            $created = $this->model->create($data);
             DB::commit();
 
             return $created;
@@ -69,6 +90,8 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Update a record by ID wrapped in a transaction.
+     * For each file field: if a new file was uploaded, delete the old one
+     * (if it exists) and store the replacement before updating.
      * Returns bool, or false on failure.
      */
     public function updateOne(array $data, $id)
@@ -76,11 +99,16 @@ abstract class CustomBaseRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $model = $this->model->findOrFail($id);
-            if (request()->hasFile('image')) {
-                if ($model->image) {
-                    $this->deleteFile($model->image);
+            foreach ($this->fileFields() as $inputKey => $attributeKey) {
+                if (request()->hasFile($inputKey)) {
+                    if ($model->{$attributeKey}) {
+                        $this->deleteFile($model->{$attributeKey});
+                    }
+                    $data[$attributeKey] = $this->uploadFile(
+                        request()->file($inputKey),
+                        $this->model->getFilesDirectory()
+                    );
                 }
-                $data['image'] = $this->uploadFile(request()->file('image'), $this->model->getFilesDirectory());
             }
             $updated = $model->update($data);
             DB::commit();
@@ -95,6 +123,8 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Delete a record by ID wrapped in a transaction.
+     * Iterates all attribute names declared in fileFields() (the map values)
+     * to clean up every associated file, not just the default 'image'.
      * Returns bool, or false on failure.
      */
     public function deleteOne($id)
@@ -102,8 +132,10 @@ abstract class CustomBaseRepository extends BaseRepository
         try {
             DB::beginTransaction();
             $model = $this->model->findOrFail($id);
-            if ($model->image) {
-                $this->deleteFile($model->image);
+            foreach (array_values($this->fileFields()) as $attributeKey) {
+                if ($model->{$attributeKey}) {
+                    $this->deleteFile($model->{$attributeKey});
+                }
             }
             $deleted = $model->delete();
             DB::commit();
@@ -114,6 +146,22 @@ abstract class CustomBaseRepository extends BaseRepository
 
             return false;
         }
+    }
+
+    /**
+     * Upload multiple files from an array-type request input.
+     * Returns an array of stored paths.
+     */
+    protected function uploadMultipleFiles(string $inputKey, string $directory): array
+    {
+        $paths = [];
+        if (request()->hasFile($inputKey)) {
+            foreach ((array) request()->file($inputKey) as $file) {
+                $paths[] = $this->uploadFile($file, $directory);
+            }
+        }
+
+        return $paths;
     }
 
     /**

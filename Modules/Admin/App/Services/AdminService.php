@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Services;
 
-use App\Repositories\CustomBaseRepository;
-use App\Services\BaseService;
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Exports\AdminsExport;
 use Modules\Admin\App\Imports\AdminsImportPreview;
+use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
 
 class AdminService extends BaseService implements AdminServiceInterface
 {
@@ -101,13 +104,13 @@ class AdminService extends BaseService implements AdminServiceInterface
                 ];
             }
 
-            $export = new \Modules\Admin\App\Exports\AdminsExport($filters, $chunkSize);
+            $export = new AdminsExport($filters, $chunkSize);
             $fileName = 'admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-            return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('admin::app.export.failed_to_start'),
@@ -125,8 +128,8 @@ class AdminService extends BaseService implements AdminServiceInterface
             }
 
             $filePath = $uploadResult['file_path'];
-            $jobId = \Illuminate\Support\Str::uuid()->toString();
-            \Modules\Admin\App\Jobs\ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            $jobId = Str::uuid()->toString();
+            ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
 
             return [
                 'success' => true,
@@ -137,7 +140,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                     'file_size' => $this->formatBytes($file->getSize()),
                 ],
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('admin::app.import.failed_to_start'),
@@ -168,7 +171,7 @@ class AdminService extends BaseService implements AdminServiceInterface
             } finally {
                 Storage::disk('local')->delete($filePath);
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('admin::app.import.failed_to_start'),

@@ -2,7 +2,7 @@
 
 namespace Modules\Core\App\Repositories;
 
-use App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Models\SupportTicket;
 
 class SupportTicketRepository extends CustomBaseRepository
