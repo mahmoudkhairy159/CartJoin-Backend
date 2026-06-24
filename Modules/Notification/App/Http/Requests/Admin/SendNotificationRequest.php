@@ -1,19 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Http\Requests\Admin;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Enums\NotificationUserType;
 
-class SendNotificationRequest extends FormRequest
+class SendNotificationRequest extends BaseFormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     public function rules(): array
     {
         return [

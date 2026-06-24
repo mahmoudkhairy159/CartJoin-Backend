@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantRole;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Tenant\App\Models\TenantRole;
 
-class UpdateTenantRoleRequest extends FormRequest
+class UpdateTenantRoleRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -41,29 +39,5 @@ class UpdateTenantRoleRequest extends FormRequest
         $rules['permissions'] = ['array', 'required_if:permission_type,'.TenantRole::PERMISSION_TYPE_CUSTOM];
 
         return $rules;
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Handle a failed validation attempt.
-     *
-     * @return void
-     *
-     * @throws HttpResponseException
-     */
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

@@ -1,14 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Admin\App\Http\Requests\Role;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
 use Modules\Admin\App\Models\Role;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class StoreRoleRequest extends FormRequest
+class StoreRoleRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -38,22 +38,5 @@ class StoreRoleRequest extends FormRequest
         $rules['permissions'] = ['array', 'required_if:permission_type,'.Role::PERMISSION_TYPE_CUSTOM];
 
         return $rules;
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

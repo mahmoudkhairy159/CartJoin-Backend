@@ -4,20 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Http\Requests\PresignedUpload;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Services\PresignedUpload\ModelRegistry;
 
-abstract class BaseGeneratePresignedUploadRequest extends FormRequest
+abstract class BaseGeneratePresignedUploadRequest extends BaseFormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     public function rules(): array
     {
         $supportedModels = ModelRegistry::getSupportedModels();
@@ -61,14 +54,5 @@ abstract class BaseGeneratePresignedUploadRequest extends FormRequest
                 Rule::in($allowedMimeTypes),
             ],
         ];
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

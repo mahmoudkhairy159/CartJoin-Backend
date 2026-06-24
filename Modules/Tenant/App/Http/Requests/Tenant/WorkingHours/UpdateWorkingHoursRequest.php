@@ -1,18 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Http\Requests\Tenant\WorkingHours;
 
-use Illuminate\Foundation\Http\FormRequest;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Core\App\Enums\WeekDay;
 
-class UpdateWorkingHoursRequest extends FormRequest
+class UpdateWorkingHoursRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
      *
      * @return array<string, mixed>
      */
-    public function rules()
+    public function rules(): array
     {
         return [
             'working_days' => ['required', 'array'],
@@ -22,15 +24,5 @@ class UpdateWorkingHoursRequest extends FormRequest
             'working_days.*.slots.*.from' => ['required_with:working_days.*.slots', 'date_format:H:i'],
             'working_days.*.slots.*.to' => ['required_with:working_days.*.slots', 'date_format:H:i'],
         ];
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     *
-     * @return bool
-     */
-    public function authorize()
-    {
-        return true;
     }
 }

@@ -1,12 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\Http\Requests\Admin\Tags;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class StoreTagRequest extends FormRequest
+class StoreTagRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -17,22 +17,5 @@ class StoreTagRequest extends FormRequest
             'name' => ['required', 'string', 'max:255', 'unique:tags,name'],
             'is_active' => ['required', 'in:1,0'],
         ];
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

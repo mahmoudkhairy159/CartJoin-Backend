@@ -1,17 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Http\Requests\User;
 
-use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class NotificationIndexRequest extends FormRequest
+class NotificationIndexRequest extends BaseFormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     protected function prepareForValidation(): void
     {
         if ($this->has('read')) {
@@ -43,5 +40,3 @@ class NotificationIndexRequest extends FormRequest
         ];
     }
 }
-
-

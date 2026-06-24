@@ -4,22 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Admin\User;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class ImportUsersRequest extends FormRequest
+class ImportUsersRequest extends BaseFormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     /**
      * Get the validation rules that apply to the request.
      */
@@ -43,22 +33,6 @@ class ImportUsersRequest extends FormRequest
                 Rule::in(['true', 'false', '1', '0', 1, 0]),
             ],
         ];
-    }
-
-    /**
-     * Handle a failed validation attempt.
-     *
-     * @return void
-     *
-     * @throws HttpResponseException
-     */
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 
     /**

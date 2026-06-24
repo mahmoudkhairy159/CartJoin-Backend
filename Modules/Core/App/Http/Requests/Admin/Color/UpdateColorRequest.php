@@ -1,19 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\Http\Requests\Admin\Color;
 
-use Illuminate\Foundation\Http\FormRequest;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class UpdateColorRequest extends FormRequest
+class UpdateColorRequest extends BaseFormRequest
 {
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     /**
      * Get the validation rules that apply to the request.
      *

@@ -1,15 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Http\Requests\Admin\User;
 
 use App\Support\PhoneNormalizer;
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\User\App\Enums\UserTypeEnum;
 
-class StoreUserRequest extends FormRequest
+class StoreUserRequest extends BaseFormRequest
 {
     protected function prepareForValidation(): void
     {
@@ -51,14 +51,6 @@ class StoreUserRequest extends FormRequest
         ];
     }
 
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     protected function passedValidation(): void
     {
         $normalizedPhone = PhoneNormalizer::normalizePhone((string) $this->input('phone'));
@@ -69,21 +61,5 @@ class StoreUserRequest extends FormRequest
             'phone_verified_at' => now(),
             'must_change_password' => true,
         ]);
-    }
-
-    /**
-     * Handle a failed validation attempt.
-     *
-     * @return void
-     *
-     * @throws HttpResponseException
-     */
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

@@ -4,18 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Http\Requests\Admin;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Validation\Rule;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class ImportAdminsRequest extends FormRequest
+class ImportAdminsRequest extends BaseFormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     public function rules(): array
     {
         return [
@@ -33,15 +26,6 @@ class ImportAdminsRequest extends FormRequest
             ],
             'override' => ['nullable', Rule::in(['true', 'false', '1', '0', 1, 0])],
         ];
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 
     public function attributes(): array

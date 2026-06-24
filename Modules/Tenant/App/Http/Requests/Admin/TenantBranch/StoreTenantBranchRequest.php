@@ -1,13 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantBranch;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class StoreTenantBranchRequest extends FormRequest
+class StoreTenantBranchRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -47,29 +47,5 @@ class StoreTenantBranchRequest extends FormRequest
         $rules['email'] = ['nullable', 'email', 'max:255'];
 
         return $rules;
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Handle a failed validation attempt.
-     *
-     * @return void
-     *
-     * @throws HttpResponseException
-     */
-    protected function failedValidation(Validator $validator)
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }

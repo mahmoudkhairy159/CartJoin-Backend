@@ -1,16 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Notification\App\Http\Requests\User;
 
-use Illuminate\Foundation\Http\FormRequest;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class TopicUnsubscriptionRequest extends FormRequest
+class TopicUnsubscriptionRequest extends BaseFormRequest
 {
-    public function authorize(): bool
-    {
-        return true;
-    }
-
     protected function prepareForValidation(): void
     {
         if ($this->has('topic_key')) {
@@ -25,5 +22,3 @@ class TopicUnsubscriptionRequest extends FormRequest
         ];
     }
 }
-
-

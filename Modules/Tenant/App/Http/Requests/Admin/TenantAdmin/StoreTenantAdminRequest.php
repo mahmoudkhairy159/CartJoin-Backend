@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Admin\TenantAdmin;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class StoreTenantAdminRequest extends FormRequest
+class StoreTenantAdminRequest extends BaseFormRequest
 {
     /**
      * Get the validation rules that apply to the request.
@@ -44,28 +42,5 @@ class StoreTenantAdminRequest extends FormRequest
             // 'working_days.*.slots.*.from' => ['required_with:working_days.*.slots', 'date_format:H:i'],
             // 'working_days.*.slots.*.to' => ['required_with:working_days.*.slots', 'date_format:H:i', 'after:working_days.*.slots.*.from'],
         ];
-    }
-
-    /**
-     * Determine if the user is authorized to make this request.
-     */
-    public function authorize(): bool
-    {
-        return true;
-    }
-
-    /**
-     * Handle a failed validation attempt.
-     *
-     *
-     * @throws HttpResponseException
-     */
-    protected function failedValidation(Validator $validator): void
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => 'Validation Error',
-            'statusCode' => 422,
-        ], 422));
     }
 }
