@@ -2,6 +2,7 @@
 
 namespace Modules\User\App\Contracts;
 
+use App\Contracts\BaseServiceInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -10,7 +11,7 @@ use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Models\User;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-interface UserServiceInterface
+interface UserServiceInterface extends BaseServiceInterface
 {
     /**
      * Get all users with filtering and pagination
@@ -59,7 +60,7 @@ interface UserServiceInterface
      *
      * @return bool
      */
-    public function deleteOne(int $id);
+    public function deleteOne(int $id): bool;
 
     /**
      * Delete user account (self-delete: sets deleted_by_user_at).

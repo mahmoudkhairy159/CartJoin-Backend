@@ -9,6 +9,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Core\App\Services\WorkingHoursService;
+use App\Services\BaseService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
@@ -17,7 +18,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Repositories\TenantRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class TenantService implements TenantServiceInterface
+class TenantService extends BaseService implements TenantServiceInterface
 {
     use UploadFileTrait;
 
@@ -277,5 +278,47 @@ class TenantService implements TenantServiceInterface
     public function toggleStatus(int $id)
     {
         return $this->tenantRepository->toggleStatus($id);
+    }
+
+    // BaseServiceInterface delegates
+
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        return $this->list($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+    }
+
+    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->create($data);
+    }
+
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->find($id, $with, $selected, $withCount);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        return (bool) $this->update($id, $data);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        return (bool) $this->delete($id);
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000)
+    {
+        return $this->exportTenants($filters, $chunkSize);
+    }
+
+    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->importTenants($file, $chunkSize);
+    }
+
+    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->validateImportTenants($file, $chunkSize);
     }
 }

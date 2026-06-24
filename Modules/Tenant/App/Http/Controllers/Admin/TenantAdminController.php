@@ -57,7 +57,7 @@ class TenantAdminController extends Controller
             $selected = $this->tenantAdminListSelectedColumns();
             $filters = $this->tenantAdminListFilters();
             $perPage = $this->perPage();
-            $data = $this->tenantAdminService->list($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+            $data = $this->tenantAdminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantAdminCollection($data));
         } catch (Exception $e) {
@@ -76,7 +76,7 @@ class TenantAdminController extends Controller
             $withCount = [];
             $selected = ['id', 'name', 'image'];
             $filters = $this->tenantAdminListFilters();
-            $data = $this->tenantAdminService->list($filters, $with, $selected, withCount: $withCount, perPage: $this->perPage());
+            $data = $this->tenantAdminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $this->perPage());
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new TenantAdminDropdownCollection($data));
@@ -122,7 +122,7 @@ class TenantAdminController extends Controller
     {
         try {
             $data = $request->validated();
-            $created = $this->tenantAdminService->create($data);
+            $created = $this->tenantAdminService->createOne($data);
 
             if ($created) {
                 return $this->messageResponse(
@@ -159,7 +159,7 @@ class TenantAdminController extends Controller
             */];
             $withCount = [];
             $selected = [];
-            $data = $this->tenantAdminService->find($id, $with, $selected, withCount: $withCount);
+            $data = $this->tenantAdminService->findOneById($id, $with, $selected, withCount: $withCount);
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -184,7 +184,7 @@ class TenantAdminController extends Controller
     public function update(UpdateTenantAdminRequest $request, $id)
     {
         try {
-            $tenantAdmin = $this->tenantAdminService->find($id);
+            $tenantAdmin = $this->tenantAdminService->findOneById($id);
             if (! $tenantAdmin) {
                 return $this->errorResponse(
                     [],
@@ -201,7 +201,7 @@ class TenantAdminController extends Controller
             if ($data['blocked'] == 0) {
                 $data['login_attempts'] = 0;
             }
-            $updated = $this->tenantAdminService->update($id, $data);
+            $updated = $this->tenantAdminService->updateOne($data, $id);
 
             if ($updated) {
                 return $this->messageResponse(
@@ -239,7 +239,7 @@ class TenantAdminController extends Controller
     public function destroy($id)
     {
         try {
-            $tenantAdmin = $this->tenantAdminService->find($id);
+            $tenantAdmin = $this->tenantAdminService->findOneById($id);
             if (! $tenantAdmin) {
                 return $this->errorResponse(
                     [],
@@ -247,7 +247,7 @@ class TenantAdminController extends Controller
                     404
                 );
             }
-            $deleted = $this->tenantAdminService->delete($id);
+            $deleted = $this->tenantAdminService->deleteOne($id);
 
             if ($deleted) {
                 return $this->messageResponse(
@@ -286,7 +286,7 @@ class TenantAdminController extends Controller
     public function importTenantAdmins(ImportTenantAdminsRequest $request)
     {
         try {
-            $result = $this->tenantAdminService->importTenantAdmins(
+            $result = $this->tenantAdminService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
@@ -309,7 +309,7 @@ class TenantAdminController extends Controller
     public function validateImportTenantAdmins(ImportTenantAdminsRequest $request)
     {
         try {
-            $result = $this->tenantAdminService->validateImportTenantAdmins(
+            $result = $this->tenantAdminService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
@@ -332,7 +332,7 @@ class TenantAdminController extends Controller
     public function exportTenantAdmins()
     {
         try {
-            $result = $this->tenantAdminService->exportTenantAdmins(
+            $result = $this->tenantAdminService->export(
                 request()->all(),
                 1000
             );

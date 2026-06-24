@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Core\App\Services\WorkingHoursService;
+use App\Services\BaseService;
 use Modules\Tenant\App\Contracts\TenantAdminServiceInterface;
 use Modules\Tenant\App\Exports\TenantAdminsExport;
 use Modules\Tenant\App\Imports\TenantAdminsImportPreview;
@@ -19,7 +20,7 @@ use Modules\Tenant\App\Jobs\ImportTenantAdminsJob;
 use Modules\Tenant\App\Models\TenantAdmin;
 use Modules\Tenant\App\Repositories\TenantAdminRepository;
 
-class TenantAdminService implements TenantAdminServiceInterface
+class TenantAdminService extends BaseService implements TenantAdminServiceInterface
 {
     use UploadFileTrait;
 
@@ -374,5 +375,47 @@ class TenantAdminService implements TenantAdminServiceInterface
     public function restoreTenantAdminAccount(int $id)
     {
         return $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+    }
+
+    // BaseServiceInterface delegates
+
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        return $this->list($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+    }
+
+    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->create($data);
+    }
+
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->find($id, $with, $selected, $withCount);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        return (bool) $this->update($id, $data);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        return $this->delete($id);
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000)
+    {
+        return $this->exportTenantAdmins($filters, $chunkSize);
+    }
+
+    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->importTenantAdmins($file, $chunkSize);
+    }
+
+    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->validateImportTenantAdmins($file, $chunkSize);
     }
 }

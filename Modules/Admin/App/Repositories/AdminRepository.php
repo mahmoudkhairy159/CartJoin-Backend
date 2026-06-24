@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Repositories;
 
+use App\Repositories\CustomBaseRepository;
 use App\Traits\UploadFileTrait;
-use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class AdminRepository extends BaseRepository
+class AdminRepository extends CustomBaseRepository
 {
     use UploadFileTrait;
 
@@ -103,32 +102,6 @@ class AdminRepository extends BaseRepository
         }
 
         return $this->update($data, $adminId) !== false;
-    }
-
-    /**
-     * Get filtered admins with pagination
-     */
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Builder
-    {
-        // $query = $this->model->where('id', '!=', Auth::id())->filter($filters);
-        $query = $this->model->filter($filters);
-        $this->applyQueryOptions($query, $with, $selected, $withCount);
-        $this->applySorting($query, $sortBy, $sortDirection);
-
-        return $query;
-    }
-
-    /**
-     * Get one admin by ID with relationships and field selection
-     *
-     * @return Admin|null
-     */
-    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = [])
-    {
-        $query = $this->model->where('id', $id);
-        $this->applyQueryOptions($query, $with, $selected, $withCount);
-
-        return $query->first();
     }
 
     public function createOne(array $data)
@@ -227,31 +200,5 @@ class AdminRepository extends BaseRepository
         $admin = $this->model->findOrFail(Auth::id());
 
         return $admin->fcmTokens()->pluck('token')->toArray() ?? '';
-    }
-
-    private function applyQueryOptions($query, array $with, array $selected, array $withCount): void
-    {
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-    }
-
-    private function applySorting($query, ?string $sortBy, string $sortDirection): void
-    {
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-
-            return;
-        }
-
-        $query->orderBy('created_at', $sortDirection);
     }
 }

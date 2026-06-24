@@ -2,12 +2,12 @@
 
 namespace Modules\Core\App\Repositories;
 
+use App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Models\Tag;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class TagRepository extends BaseRepository
+class TagRepository extends CustomBaseRepository
 {
-    public function model()
+    public function model(): string
     {
         return Tag::class;
     }

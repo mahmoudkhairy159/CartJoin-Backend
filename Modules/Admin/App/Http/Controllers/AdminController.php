@@ -17,7 +17,7 @@ use Modules\Admin\App\resources\Admin\AdminCollection;
 use Modules\Admin\App\resources\Admin\AdminDropdownCollection;
 use Modules\Admin\App\resources\Admin\AdminResource;
 
-class AdminsController extends Controller
+class AdminController extends Controller
 {
     use ApiResponseTrait;
 
@@ -54,7 +54,7 @@ class AdminsController extends Controller
             $selected = [];
             $withCount = [];
             $perPage = request()->get('per_page', 10);
-            $data = $this->adminService->getAllAdmins($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+            $data = $this->adminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new AdminCollection($data));
         } catch (Exception $e) {
@@ -69,7 +69,7 @@ class AdminsController extends Controller
             $with = [];
             $selected = ['id', 'name', 'image'];
             $withCount = [];
-            $data = $this->adminService->getAllAdmins($filters, $with, $selected, perPage: AdminDropdown::perPageFromRequestDefault(10), withCount: $withCount);
+            $data = $this->adminService->getAll($filters, $with, $selected, perPage: AdminDropdown::perPageFromRequestDefault(10), withCount: $withCount);
 
             return $this->successResponse(new AdminDropdownCollection($data));
         } catch (Exception $e) {
@@ -85,7 +85,7 @@ class AdminsController extends Controller
         try {
             $data = $request->validated();
 
-            $created = $this->adminService->createAdmin($data);
+            $created = $this->adminService->createOne($data);
 
             if ($created) {
                 return $this->messageResponse(
@@ -114,7 +114,7 @@ class AdminsController extends Controller
             $with = ['role'];
             $selected = [];
             $withCount = [];
-            $data = $this->adminService->findAdmin($id, $with, $selected, $withCount);
+            $data = $this->adminService->findOneById($id, $with, $selected, $withCount);
 
             return $this->successResponse(new AdminResource($data));
         } catch (Exception $e) {
@@ -130,7 +130,7 @@ class AdminsController extends Controller
         try {
             $data = $request->validated();
 
-            $updated = $this->adminService->updateAdmin($data, $id);
+            $updated = $this->adminService->updateOne($data, $id);
 
             if ($updated) {
                 return $this->messageResponse(
@@ -156,7 +156,7 @@ class AdminsController extends Controller
     public function destroy(int $id)
     {
         try {
-            $deleted = $this->adminService->deleteAdmin($id);
+            $deleted = $this->adminService->deleteOne($id);
 
             if ($deleted) {
                 return $this->messageResponse(
@@ -182,11 +182,11 @@ class AdminsController extends Controller
     public function deactivateAdmin(int $id)
     {
         try {
-            $deleted = $this->adminService->deactivateAdmin($id);
+            $isActive = $this->adminService->toggleIsActive($id);
 
-            if ($deleted) {
+            if ($isActive) {
                 return $this->messageResponse(
-                    __('admin::app.admins.deactivated-successfully'),
+                    __('admin::app.admins.is-active-updated-successfully'),
                     true,
                     200
                 );
@@ -208,7 +208,7 @@ class AdminsController extends Controller
     public function importAdmins(ImportAdminsRequest $request)
     {
         try {
-            $result = $this->adminService->importAdmins(
+            $result = $this->adminService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $request->getOverride()
@@ -241,7 +241,7 @@ class AdminsController extends Controller
     public function validateImportAdmins(ImportAdminsRequest $request)
     {
         try {
-            $result = $this->adminService->validateImportAdmins(
+            $result = $this->adminService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
                 $request->getOverride()
@@ -274,7 +274,7 @@ class AdminsController extends Controller
     public function exportAdmins()
     {
         try {
-            $result = $this->adminService->exportAdmins(
+            $result = $this->adminService->export(
                 request()->all(),
                 1000
             );

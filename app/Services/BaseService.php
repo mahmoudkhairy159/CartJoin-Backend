@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services;
+
+use App\Contracts\BaseServiceInterface;
+use App\Repositories\CustomBaseRepository;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+
+abstract class BaseService implements BaseServiceInterface
+{
+    /**
+     * Return the repository used by the default CRUD implementations.
+     * Override this in subclasses, or override the individual CRUD methods directly.
+     */
+    protected function getRepository(): CustomBaseRepository
+    {
+        throw new \BadMethodCallException(
+            sprintf('%s must implement getRepository() or override all CRUD methods directly.', static::class)
+        );
+    }
+
+    public function getAll(
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        $perPage = 15,
+        array $withCount = []
+    ): LengthAwarePaginator {
+        return $this->getRepository()
+            ->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
+            ->paginate($perPage);
+    }
+
+    public function createOne(array $data): Model
+    {
+        $record = $this->getRepository()->createOne($data);
+
+        if (! $record) {
+            throw new \Exception(__('app.create_failed'));
+        }
+
+        return $record;
+    }
+
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
+    {
+        $record = $this->getRepository()->getOneById($id, $with, $selected, $withCount);
+
+        if (! $record) {
+            throw new \Exception(__('app.not_found'));
+        }
+
+        return $record;
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        $updated = $this->getRepository()->updateOne($data, $id);
+
+        if (! $updated) {
+            throw new \Exception(__('app.update_failed'));
+        }
+
+        return (bool) $updated;
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        $deleted = $this->getRepository()->deleteOne($id);
+
+        if (! $deleted) {
+            throw new \Exception(__('app.delete_failed'));
+        }
+
+        return (bool) $deleted;
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000)
+    {
+        throw new \BadMethodCallException(
+            sprintf('%s must implement export().', static::class)
+        );
+    }
+
+    public function import(UploadedFile $file, int $chunkSize = 500): array
+    {
+        throw new \BadMethodCallException(
+            sprintf('%s must implement import().', static::class)
+        );
+    }
+
+    public function validateImport(UploadedFile $file, int $chunkSize = 500): array
+    {
+        throw new \BadMethodCallException(
+            sprintf('%s must implement validateImport().', static::class)
+        );
+    }
+}

@@ -1,7 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Admin\App\Http\Controllers\AdminsController;
+use Modules\Admin\App\Http\Controllers\AdminController;
 use Modules\Admin\App\Http\Controllers\AuthController;
 use Modules\Admin\App\Http\Controllers\ForgotPasswordController;
 use Modules\Admin\App\Http\Controllers\PermissionsController;
@@ -64,7 +64,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // Roles routes
 
     // Admins routes
-    Route::controller(AdminsController::class)->name('admins.')->prefix('/admins')->group(function () {
+    Route::controller(AdminController::class)->name('admins.')->prefix('/admins')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/{id}', 'show')->name('show');

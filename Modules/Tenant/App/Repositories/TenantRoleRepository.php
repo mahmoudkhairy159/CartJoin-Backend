@@ -2,12 +2,12 @@
 
 namespace Modules\Tenant\App\Repositories;
 
+use App\Repositories\CustomBaseRepository;
 use Modules\Tenant\App\Models\TenantRole;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class TenantRoleRepository extends BaseRepository
+class TenantRoleRepository extends CustomBaseRepository
 {
-    public function model()
+    public function model(): string
     {
         return TenantRole::class;
     }

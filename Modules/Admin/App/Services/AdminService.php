@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Services;
 
+use App\Repositories\CustomBaseRepository;
+use App\Services\BaseService;
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -15,7 +17,7 @@ use Modules\Admin\App\Imports\AdminsImportPreview;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
 
-class AdminService implements AdminServiceInterface
+class AdminService extends BaseService implements AdminServiceInterface
 {
     use UploadFileTrait;
 
@@ -27,124 +29,50 @@ class AdminService implements AdminServiceInterface
         private readonly AdminRepository $adminRepository
     ) {}
 
-    /**
-     * Get all admins with filters
-     */
-    public function getAllAdmins(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    protected function getRepository(): CustomBaseRepository
     {
-        return $this->adminRepository->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
+        return $this->adminRepository;
     }
 
-    /**
-     * Create a new admin
-     *
-     * @throws Exception
-     */
-    public function createAdmin(array $data): Admin
+    // ── Auth-specific methods ──
+
+    public function toggleIsActive(int $adminId): bool
     {
-        $admin = $this->adminRepository->createOne($data);
-
-        if (! $admin) {
-            throw new Exception(__('admin::app.admins.create-failed'));
-        }
-
-        return $admin;
+        return $this->adminRepository->toggleIsActive($adminId);
     }
 
-    /**
-     * Find admin by ID
-     *
-     * @throws Exception
-     */
-    public function findAdmin(int $id, array $with = [], array $selected = [], array $withCount = []): Admin
-    {
-        $admin = $this->adminRepository->getOneById($id, $with, $selected, $withCount);
-
-        if (! $admin) {
-            throw new Exception(__('admin::app.admins.not-found'));
-        }
-
-        return $admin;
-    }
-
-    /**
-     * Update admin
-     *
-     * @throws Exception
-     */
-    public function updateAdmin(array $data, int $id): bool
-    {
-        $updated = $this->adminRepository->updateOne($data, $id);
-        if (! $updated) {
-            throw new Exception(__('admin::app.admins.update-failed'));
-        }
-
-        return $updated;
-    }
-
-    /**
-     * Delete admin
-     *
-     * @throws Exception
-     */
-    public function deleteAdmin(int $id): bool
-    {
-        $deleted = $this->adminRepository->deleteOne($id);
-        if (! $deleted) {
-            throw new Exception(__('admin::app.admins.delete-failed'));
-        }
-
-        return $deleted;
-    }
-
-    /**
-     * Find admin by email
-     */
     public function findByEmail(string $email): ?Admin
     {
         return $this->adminRepository->findByEmail($email);
     }
 
-    /**
-     * Update admin login attempts
-     */
+    public function findByIdentity(string $identity): ?Admin
+    {
+        return $this->adminRepository->findByIdentity($identity);
+    }
+
     public function updateLoginAttempts(int $adminId, int $attempts, ?string $lastFailedAt = null): bool
     {
         return $this->adminRepository->updateLoginAttempts($adminId, $attempts, $lastFailedAt);
     }
 
-    /**
-     * Reset admin login attempts
-     */
     public function resetLoginAttempts(int $adminId): bool
     {
         return $this->adminRepository->resetLoginAttempts($adminId);
     }
 
-    /**
-     * Block admin account
-     */
     public function blockAdmin(int $adminId): bool
     {
         return $this->adminRepository->blockAdmin($adminId);
     }
 
-    /**
-     * Update admin password
-     */
     public function updatePassword(int $adminId, string $password, ?string $rememberToken = null): bool
     {
         return $this->adminRepository->updatePassword($adminId, $password, $rememberToken);
     }
 
-    /**
-     * Update authenticated admin profile
-     *
-     * @throws Exception
-     */
     public function updateProfile(array $data, int $adminId): Admin
     {
-        // Reset login attempts if unblocked
         if (isset($data['blocked']) && $data['blocked'] == 0) {
             $data['login_attempts'] = 0;
         }
@@ -158,15 +86,11 @@ class AdminService implements AdminServiceInterface
         return $this->adminRepository->find($adminId);
     }
 
-    /**
-     * Export admins directly and return file download
-     *
-     * @return \Symfony\Component\HttpFoundation\BinaryFileResponse|array
-     */
-    public function exportAdmins(array $filters = [], int $chunkSize = 1000)
+    // ── Export / Import (BaseServiceInterface overrides) ──
+
+    public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
-            // Get estimated count for the export
             $estimatedCount = $this->adminRepository->getAdminsCountForExport($filters);
 
             if ($estimatedCount === 0) {
@@ -177,17 +101,12 @@ class AdminService implements AdminServiceInterface
                 ];
             }
 
-            // Create the export with chunking
             $export = new \Modules\Admin\App\Exports\AdminsExport($filters, $chunkSize);
-
-            // Generate filename
             $fileName = 'admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-            // Return direct download
             return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
-
         } catch (\Exception $e) {
             return [
                 'success' => false,
@@ -197,10 +116,7 @@ class AdminService implements AdminServiceInterface
         }
     }
 
-    /**
-     * Dispatch import admins job.
-     */
-    public function importAdmins(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -209,7 +125,6 @@ class AdminService implements AdminServiceInterface
             }
 
             $filePath = $uploadResult['file_path'];
-
             $jobId = \Illuminate\Support\Str::uuid()->toString();
             \Modules\Admin\App\Jobs\ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
 
@@ -231,7 +146,7 @@ class AdminService implements AdminServiceInterface
         }
     }
 
-    public function validateImportAdmins(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -261,6 +176,8 @@ class AdminService implements AdminServiceInterface
             ];
         }
     }
+
+    // ── Private helpers ──
 
     private function formatBytes(int $bytes): string
     {
@@ -302,13 +219,5 @@ class AdminService implements AdminServiceInterface
             'success' => true,
             'file_path' => $filePath,
         ];
-    }
-
-    /**
-     * Deactivate admin
-     */
-    public function deactivateAdmin(int $adminId): bool
-    {
-        return $this->adminRepository->deactivateAdmin($adminId);
     }
 }

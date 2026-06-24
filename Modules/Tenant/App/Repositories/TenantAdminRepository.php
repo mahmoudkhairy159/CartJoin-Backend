@@ -2,53 +2,20 @@
 
 namespace Modules\Tenant\App\Repositories;
 
+use App\Repositories\CustomBaseRepository;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\Tenant\App\Models\TenantAdmin;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class TenantAdminRepository extends BaseRepository
+class TenantAdminRepository extends CustomBaseRepository
 {
-    public function model()
+    public function model(): string
     {
         return TenantAdmin::class;
     }
 
     /**
-     * Get all tenants with filtering, relationships, and sorting
-     *
-     * @return Builder
-     */
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
-    {
-        $query = $this->model->filter($filters);
-
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
-
-        return $query;
-    }
-
-    /**
-     * Get all tenants with filtering, relationships, and sorting
+     * Get all tenant admins for a specific tenant with filtering, relationships, and sorting
      *
      * @return Builder
      */
@@ -78,43 +45,6 @@ class TenantAdminRepository extends BaseRepository
         }
 
         return $query;
-    }
-
-    /**
-     * Get one tenant by ID with relationships and field selection
-     *
-     * @return TenantAdmin|null
-     */
-    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = [])
-    {
-        $query = $this->model->where('id', $id);
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        return $query->first();
-    }
-
-    public function createOne(array $data)
-    {
-        return $this->model->create($data);
-    }
-
-    public function updateOne(array $data, $id)
-    {
-        $model = $this->model->findOrFail($id);
-
-        return $model->update($data);
     }
 
     public function deleteOne($id)

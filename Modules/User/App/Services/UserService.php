@@ -17,6 +17,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\User\App\Contracts\OtpServiceInterface;
+use App\Services\BaseService;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Enums\OtpPurpose;
 use Modules\User\App\Exports\UsersExport;
@@ -30,7 +31,7 @@ use Modules\User\App\resources\Api\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class UserService implements UserServiceInterface
+class UserService extends BaseService implements UserServiceInterface
 {
     use UploadFileTrait;
 
@@ -108,7 +109,7 @@ class UserService implements UserServiceInterface
      *
      * @return bool
      */
-    public function deleteOne(int $id)
+    public function deleteOne(int $id): bool
     {
         return $this->userRepository->deleteOne($id);
     }
@@ -955,5 +956,42 @@ class UserService implements UserServiceInterface
     public function restoreUserAccount(int $id)
     {
         return $this->userRepository->restoreUserAccount($id);
+    }
+
+    // BaseServiceInterface delegates
+
+    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): \Illuminate\Contracts\Pagination\LengthAwarePaginator
+    {
+        return $this->getAllUsers($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+    }
+
+    public function createOne(array $data): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->create($data);
+    }
+
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model
+    {
+        return $this->findUser($id, $with, $selected, $withCount);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        return (bool) $this->update($data, $id);
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000)
+    {
+        return $this->exportUsers($filters, $chunkSize);
+    }
+
+    public function import(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->importUsers($file, $chunkSize);
+    }
+
+    public function validateImport(\Illuminate\Http\UploadedFile $file, int $chunkSize = 500): array
+    {
+        return $this->validateImportUsers($file, $chunkSize);
     }
 }

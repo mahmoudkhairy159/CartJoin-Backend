@@ -2,19 +2,19 @@
 
 namespace Modules\User\App\Repositories;
 
+use App\Repositories\CustomBaseRepository;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\User\App\Events\UserUpdated;
 use Modules\User\App\Models\User;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class UserRepository extends BaseRepository
+class UserRepository extends CustomBaseRepository
 {
     use UploadFileTrait;
 
-    public function model()
+    public function model(): string
     {
         return User::class;
     }
@@ -199,38 +199,6 @@ class UserRepository extends BaseRepository
     }
 
     /**
-     * Get all users with filtering, relationships, and sorting.
-     *
-     * @return Builder
-     */
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
-    {
-        $query = $this->model->filter($filters);
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
-
-        return $query;
-    }
-
-    /**
      * Get all tenant users with filtering and pagination
      *
      * @return Builder
@@ -260,31 +228,6 @@ class UserRepository extends BaseRepository
         }
 
         return $query;
-    }
-
-    /**
-     * Get one user by ID with relationships and field selection
-     *
-     * @return User|null
-     */
-    public function getOneById($id, array $with = [], array $selected = [], array $withCount = [])
-    {
-        $query = $this->model->where('id', $id);
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        return $query->first();
     }
 
     /**
