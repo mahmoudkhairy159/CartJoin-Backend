@@ -1,0 +1,8 @@
+# Use this workspace to collaborate
+workspace:
+  id: 7f9a262f-2c31-411f-afa4-7fd60b0dcd97
+
+localResources:
+  specs:
+    - ../vendor/google/grpc-gcp/src/grpc_gcp.proto
+    - ../vendor/google/gax/src/Testing/mocks.proto
