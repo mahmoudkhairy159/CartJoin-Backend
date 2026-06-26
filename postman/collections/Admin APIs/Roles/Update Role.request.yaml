@@ -1,0 +1,28 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/roles/:id"
+method: PUT
+headers:
+  Accept: application/json
+  Content-Type: application/json
+pathVariables:
+  id: ""
+body:
+  type: json
+  content: |-
+    {
+      "en": {
+        "name": "Manager Updated",
+        "description": "Updated manager role"
+      },
+      "ar": {
+        "name": "Manager Updated AR",
+        "description": "Updated manager role AR"
+      },
+      "permission_type": "custom",
+      "permissions": [
+        "admins.show",
+        "admins.create",
+        "roles.show"
+      ]
+    }
+order: 6000

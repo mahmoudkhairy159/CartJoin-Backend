@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/roles/:id"
+method: DELETE
+headers:
+  Accept: application/json
+pathVariables:
+  id: ""
+order: 7000

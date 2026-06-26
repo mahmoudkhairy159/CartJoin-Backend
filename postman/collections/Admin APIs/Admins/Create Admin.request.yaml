@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/admins"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "name": "John Admin",
+      "username": "johnadmin",
+      "email": "john@example.com",
+      "phone": "+201234567890",
+      "birth_date": "1990-01-01",
+      "is_active": 1,
+      "blocked": 0,
+      "role_id": 1,
+      "password": "Password1!",
+      "password_confirmation": "Password1!"
+    }
+order: 4000

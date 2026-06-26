@@ -1,0 +1,8 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/roles/:id"
+method: GET
+headers:
+  Accept: application/json
+pathVariables:
+  id: ""
+order: 4000

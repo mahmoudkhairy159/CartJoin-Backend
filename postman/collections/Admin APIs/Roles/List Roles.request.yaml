@@ -1,0 +1,10 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/roles?search=&per_page=10&page=1"
+method: GET
+headers:
+  Accept: application/json
+queryParams:
+  search: ""
+  per_page: "10"
+  page: "1"
+order: 1000

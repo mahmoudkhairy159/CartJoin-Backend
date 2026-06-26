@@ -1,8 +1,9 @@
-# Use this workspace to collaborate
 workspace:
   id: 7f9a262f-2c31-411f-afa4-7fd60b0dcd97
-
 localResources:
   specs:
     - ../vendor/google/grpc-gcp/src/grpc_gcp.proto
     - ../vendor/google/gax/src/Testing/mocks.proto
+cloudResources:
+  collections:
+    ../postman/collections/Admin APIs: 31990953-bf651b65-f17f-4239-88c1-5cee625f57a2

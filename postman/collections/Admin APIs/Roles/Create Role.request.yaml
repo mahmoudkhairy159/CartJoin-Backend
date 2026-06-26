@@ -1,0 +1,25 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/roles"
+method: POST
+headers:
+  Accept: application/json
+  Content-Type: application/json
+body:
+  type: json
+  content: |-
+    {
+      "en": {
+        "name": "Manager",
+        "description": "Manager role with custom permissions"
+      },
+      "ar": {
+        "name": "Manager AR",
+        "description": "Manager role description AR"
+      },
+      "permission_type": "custom",
+      "permissions": [
+        "admins.show",
+        "roles.show"
+      ]
+    }
+order: 5000

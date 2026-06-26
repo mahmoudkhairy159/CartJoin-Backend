@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/admins/import/validate"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content: []
+order: 10000

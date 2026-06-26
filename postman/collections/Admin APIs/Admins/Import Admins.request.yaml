@@ -1,0 +1,9 @@
+$kind: http-request
+url: "{{baseUrl}}/api/admin/v1/admins/import"
+method: POST
+headers:
+  Accept: application/json
+body:
+  type: formdata
+  content: []
+order: 9000
