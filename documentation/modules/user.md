@@ -16,8 +16,8 @@ Provides the user account base: profile management, notification preferences, FC
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `pending_phone_requested_at`, `password`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `created_by_id`/`created_by_type` (morph), `updated_by_id`/`updated_by_type` (morph) |
-| `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_shipping`, `is_default_billing` |
+| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `pending_phone_requested_at`, `password`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `default_shipping_address_id`, `default_billing_address_id`, `created_by_id`/`created_by_type` (morph), `updated_by_id`/`updated_by_type` (morph) |
+| `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code` |
 | `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
 | `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
 | `FcmToken` | `fcm_tokens` | `user_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
@@ -82,18 +82,20 @@ Provides the user account base: profile management, notification preferences, FC
 | `phone_verified_at` | timestampTz | nullable |
 | `deleted_by_user_at` | timestamp | nullable; indexed — soft self-delete |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `default_shipping_address_id` | bigint unsigned | nullable; soft ref → user_addresses.id; indexed — the user's default shipping address |
+| `default_billing_address_id` | bigint unsigned | nullable; soft ref → user_addresses.id; indexed — the user's default billing address |
 | `created_by_id` / `created_by_type` | morph | nullable — audit: which admin created |
 | `updated_by_id` / `updated_by_type` | morph | nullable — audit: which admin last updated |
 | `created_at` / `updated_at` | timestamp | — |
 
 **Unique**: `username`, `email`, `phone`, `normalized_phone`
-**Indexes**: `email`, `username`, `is_active`, `tenant_id`, `(is_active, tenant_id)`, `login_attempts`, `last_failed_login_at`, `deleted_by_user_at`, `(created_by_id, created_by_type)`, `(updated_by_id, updated_by_type)`
+**Indexes**: `email`, `username`, `is_active`, `tenant_id`, `(is_active, tenant_id)`, `login_attempts`, `last_failed_login_at`, `deleted_by_user_at`, `default_shipping_address_id`, `default_billing_address_id`, `(created_by_id, created_by_type)`, `(updated_by_id, updated_by_type)`
 
 ---
 
 ### `user_addresses`
 
-Normalized address store. A user may have multiple addresses; `is_default_shipping` and `is_default_billing` flags replace the removed pointer columns that were previously on `users`.
+Normalized address store. A user may have multiple addresses. Defaults are not stored on this table — each row is plain address data; the default shipping/billing selection lives as pointer columns on `users` (`default_shipping_address_id` / `default_billing_address_id`).
 
 | Column | Type | Notes |
 |---|---|---|
@@ -110,11 +112,9 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `state_id` | bigint unsigned | nullable; soft ref; indexed |
 | `country_id` | bigint unsigned | nullable; soft ref; indexed |
 | `postal_code` | varchar | nullable |
-| `is_default_shipping` | unsignedTinyInteger | default `0`; indexed with user_id |
-| `is_default_billing` | unsignedTinyInteger | default `0`; indexed with user_id |
 | `created_at` / `updated_at` | timestamp | — |
 
-**Indexes**: `(tenant_id, user_id)`, `city_id`, `state_id`, `country_id`, `(user_id, is_default_shipping)`, `(user_id, is_default_billing)`
+**Indexes**: `(tenant_id, user_id)`, `city_id`, `state_id`, `country_id`
 
 ---
 
@@ -274,7 +274,7 @@ POST             /api/tenant/v1/users/import/validate
 
 ## Design Decisions
 
-- **Address normalization**: User addresses live entirely in `user_addresses`. The `users` table holds no address columns. Default shipping/billing is signalled by `unsignedTinyInteger` flags (0/1) on the address row, enforced via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` which unset all other rows for the same user first. Address classification (`type`) is a `tinyInteger` column cast to the `UserAddressType` enum.
+- **Address normalization**: User addresses live entirely in `user_addresses`; the `users` table itself holds no address *data* columns — only two pointer columns, `default_shipping_address_id` and `default_billing_address_id`, that reference `user_addresses.id`. Defaults are therefore single pointers on the user rather than per-row flags: making an address the default simply overwrites that one column, so the "exactly one default shipping and one default billing address per user" invariant is **structural** (one column cannot point at two rows). Selection is performed via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which update the pointer on the owning user. The pointers are soft references (nullable `unsignedBigInteger`, indexed, no FK constraint) to match the existing soft-ref convention for `city_id`/`state_id`/`country_id` and to avoid a circular FK between `users` and `user_addresses`. Address classification (`type`) is a `tinyInteger` column cast to the `UserAddressType` enum.
 - **Phone normalization**: Phones are stored in E.164 format in both `phone` and `normalized_phone`. The latter is used for unique-lookup; `phone` is the display value. `UserObserver` normalizes `phone` on `creating`/`updating` and writes `normalized_phone` alongside it. Pending phone **change** (request → OTP → confirm) is owned by the **Auth** module (`OtpService` + `OtpPurpose::PhoneChange`); the User module exposes no phone-change methods of its own.
 - **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Platform admins can restore it via `POST /api/admin/v1/users/{id}/restore-account`.
 - **Audit trail**: `created_by` / `updated_by` are **polymorphic** (`nullableMorphs(...)` → `created_by_id` + `created_by_type`, and `updated_by_id` + `updated_by_type`) because the actor may be a platform admin, a tenant admin, or a system process. The `User` model exposes them as `createdBy()` / `updatedBy()` `morphTo()` relations. `UserFilter` exposes them through the `createdBy` / `updatedBy` query params, which map onto the `*_id` columns.

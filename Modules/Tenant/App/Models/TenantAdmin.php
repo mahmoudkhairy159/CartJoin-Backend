@@ -49,6 +49,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'phone_verified_at',
         'is_active',
         'blocked',
+        'is_owner',
         'created_by_id',
         'created_by_type',
         'updated_by_id',
@@ -76,7 +77,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'last_login_at' => 'datetime',
         'last_failed_login_at' => 'datetime',
         'login_attempts' => 'integer',
-
+        'is_owner' => 'boolean',
     ];
 
     public function setPasswordAttribute($value)

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Tenant\database\seeders;
+namespace Modules\Tenant\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Faker\Factory as Faker;

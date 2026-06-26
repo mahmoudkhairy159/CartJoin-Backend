@@ -47,13 +47,16 @@ DELETE /api/user/v1/addresses/{address}       → remove
 
 Address fields (actual `user_addresses` columns): `type` (`UserAddressType`
 enum: HOME/WORK/OTHER), `label`, `phone`, `address` (single line), `latitude`,
-`longitude`, `city_id`, `state_id`, `country_id`, `postal_code`,
-`is_default_billing`, `is_default_shipping`.
+`longitude`, `city_id`, `state_id`, `country_id`, `postal_code`.
 
-Exactly one address per User can have `is_default_billing = 1` and one with
-`is_default_shipping = 1`. This is enforced by
-`UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which clear
-the flag on every other address row for the same user before setting it.
+Defaults are not per-row flags on `user_addresses`. Each user carries two
+pointer columns on `users` — `default_shipping_address_id` and
+`default_billing_address_id` — that reference `user_addresses.id`. Because each
+default is a single column, a user can point at exactly one shipping and one
+billing address, so the "one default each" invariant is structural and requires
+no clear-others step. Selecting a default is done via
+`UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which update
+the relevant pointer on the owning user.
 
 ## User Commerce Journey
 

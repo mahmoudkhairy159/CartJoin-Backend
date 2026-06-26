@@ -113,8 +113,6 @@ city_id (FK cities),
 state_id (FK states),
 country_id (FK countries),
 postal_code,
-is_default_billing (unsignedTinyInteger, default 0),
-is_default_shipping (unsignedTinyInteger, default 0),
 created_at, updated_at
 INDEX(tenant_id, user_id)
 ```

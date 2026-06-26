@@ -14,7 +14,7 @@ use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
-use Modules\Tenant\App\Http\Requests\Admin\TenantOwner\UpdateTenantOwnerRequest;
+use Modules\Tenant\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Admin\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownCollection;
@@ -190,7 +190,7 @@ class TenantController extends BaseController
     public function update(UpdateTenantRequest $request, $id): JsonResponse
     {
         try {
-            $this->tenantService->updateOne($request->validated(), $id);
+            $this->tenantService->updateOne($request->validated(), (int) $id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.updated-successfully'),
@@ -211,7 +211,7 @@ class TenantController extends BaseController
     public function destroy($id): JsonResponse
     {
         try {
-            $this->tenantService->deleteOne($id);
+            $this->tenantService->deleteOne((int) $id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.deleted-successfully'),

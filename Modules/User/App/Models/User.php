@@ -6,9 +6,8 @@ use App\Traits\HasActiveScope;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
@@ -60,6 +59,10 @@ class User extends Authenticatable implements JWTSubject
         'phone_verified_at',
         'deleted_by_user_at',
         'tenant_id',
+        // Default address pointers — nullable, soft references to
+        // user_addresses.id (no FK constraint; see the users migration).
+        'default_shipping_address_id',
+        'default_billing_address_id',
         // Audit morphs — the migration defines nullableMorphs('created_by')
         // and nullableMorphs('updated_by'), producing created_by_id/_type and
         // updated_by_id/_type columns. Mass-assign both halves explicitly.
@@ -135,14 +138,14 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(UserAddress::class);
     }
 
-    public function defaultShippingAddress(): HasOne
+    public function defaultShippingAddress(): BelongsTo
     {
-        return $this->hasOne(UserAddress::class)->where('is_default_shipping', 1);
+        return $this->belongsTo(UserAddress::class, 'default_shipping_address_id');
     }
 
-    public function defaultBillingAddress(): HasOne
+    public function defaultBillingAddress(): BelongsTo
     {
-        return $this->hasOne(UserAddress::class)->where('is_default_billing', 1);
+        return $this->belongsTo(UserAddress::class, 'default_billing_address_id');
     }
 
     public function otps()
@@ -158,23 +161,5 @@ class User extends Authenticatable implements JWTSubject
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
-    }
-
-    /**
-     * Polymorphic audit relation: the admin/tenant-admin that created this user.
-     * Backed by the nullableMorphs('created_by') columns (created_by_id + created_by_type).
-     */
-    public function createdBy(): MorphTo
-    {
-        return $this->morphTo();
-    }
-
-    /**
-     * Polymorphic audit relation: the admin/tenant-admin that last updated this user.
-     * Backed by the nullableMorphs('updated_by') columns (updated_by_id + updated_by_type).
-     */
-    public function updatedBy(): MorphTo
-    {
-        return $this->morphTo();
     }
 }

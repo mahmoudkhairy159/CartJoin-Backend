@@ -93,7 +93,7 @@ class Tenant extends Model
 
     public function owners(): HasMany
     {
-        return $this->hasMany(TenantOwner::class, 'tenant_id');
+        return $this->hasMany(TenantAdmin::class, 'tenant_id')->where('is_owner', true);
     }
 
     public function users(): HasMany
@@ -109,12 +109,7 @@ class Tenant extends Model
         return $this->hasMany(TenantAdmin::class, 'tenant_id');
     }
 
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::bootTracksUserActions();
-    }
+ 
 
     public function tenantBranches(): HasMany
     {

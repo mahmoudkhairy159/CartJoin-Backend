@@ -54,10 +54,5 @@ class TenantBranch extends Model
         return $this->provideFilter(TenantBranchFilter::class);
     }
 
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::bootTracksUserActions();
-    }
+ 
 }

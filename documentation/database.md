@@ -17,7 +17,7 @@ table and field definitions.
 
 ### Tenant tables
 `tenants`, `tenant_translations`, `tenant_admins`, `tenant_branches`,
-`tenant_owners`, `tenant_roles`, `tenant_role_translations`, `tenant_role_admin`,
+`tenant_roles`, `tenant_role_translations`, `tenant_role_admin`,
 `tenant_notification_settings`, `tenant_o_t_ps`, `working_hours`, `working_hour_slots`
 
 **Planned extension:** `tenant_settings` — commerce config per tenant

@@ -28,7 +28,7 @@ return new class extends Migration
             $table->tinyInteger('must_change_password')->default(0);
 
             // Profile
-            $table->text('image')->nullable();
+            $table->string('image')->nullable();
 
             // Preferences
             $table->enum('preferable_language', LocaleEnum::getValues())->default(LocaleEnum::default()->value);
@@ -48,6 +48,15 @@ return new class extends Migration
             // Tenant
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
 
+            // Default addresses
+            // Soft references (no FK constraint) to user_addresses.id, matching the
+            // existing soft-ref convention used for city_id/state_id/country_id. A
+            // constrained FK would create a circular dependency because the users
+            // table is created before user_addresses. Uniqueness of the default per
+            // user is structural: a single column can only point at one address.
+            $table->unsignedBigInteger('default_shipping_address_id')->nullable();
+            $table->unsignedBigInteger('default_billing_address_id')->nullable();
+
             $table->timestamps();
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');
@@ -64,6 +73,8 @@ return new class extends Migration
             $table->index('deleted_by_user_at');
             $table->index(['created_by_id', 'created_by_type']);
             $table->index(['updated_by_id', 'updated_by_type']);
+            $table->index('default_shipping_address_id');
+            $table->index('default_billing_address_id');
         });
     }
 

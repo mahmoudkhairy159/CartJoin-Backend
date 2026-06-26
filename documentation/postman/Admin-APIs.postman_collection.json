@@ -6,7 +6,13 @@
   },
   "auth": {
     "type": "bearer",
-    "bearer": [{"key": "token", "value": "{{adminToken}}", "type": "string"}]
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -16,95 +22,340 @@
           "name": "Login",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/auth/login", "host": ["{{adminUrl}}"], "path": ["v1", "auth", "login"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/auth/login",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
           }
         },
         {
           "name": "Logout",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/auth/logout", "host": ["{{adminUrl}}"], "path": ["v1", "auth", "logout"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/auth/logout",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "logout"
+              ]
+            }
           }
         },
         {
           "name": "Refresh Token",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/auth/refresh-token", "host": ["{{adminUrl}}"], "path": ["v1", "auth", "refresh-token"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/auth/refresh-token",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "refresh-token"
+              ]
+            }
           }
         },
         {
           "name": "Get Info",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/auth/get-info", "host": ["{{adminUrl}}"], "path": ["v1", "auth", "get-info"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/auth/get-info",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "get-info"
+              ]
+            }
           }
         },
         {
           "name": "Update Info",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/auth/update-info", "host": ["{{adminUrl}}"], "path": ["v1", "auth", "update-info"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/auth/update-info",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "update-info"
+              ]
+            }
           }
         },
         {
           "name": "Update FCM Token",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"fcmToken\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/me/update-fcm-token", "host": ["{{adminUrl}}"], "path": ["v1", "me", "update-fcm-token"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"fcmToken\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/me/update-fcm-token",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "update-fcm-token"
+              ]
+            }
           }
         },
         {
           "name": "Get FCM Token",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/me/get-fcm-token", "host": ["{{adminUrl}}"], "path": ["v1", "me", "get-fcm-token"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/me/get-fcm-token",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "get-fcm-token"
+              ]
+            }
           }
         },
         {
           "name": "Forgot Password",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"email\": \"{{adminEmail}}\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/forgot-password", "host": ["{{adminUrl}}"], "path": ["v1", "forgot-password"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{adminEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/forgot-password",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "forgot-password"
+              ]
+            }
           }
         },
         {
           "name": "Resend OTP Code",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"email\": \"{{adminEmail}}\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/resend-otp-code", "host": ["{{adminUrl}}"], "path": ["v1", "resend-otp-code"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{adminEmail}}\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/resend-otp-code",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "resend-otp-code"
+              ]
+            }
           }
         },
         {
           "name": "Verify OTP Code",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/verify-otp-code", "host": ["{{adminUrl}}"], "path": ["v1", "verify-otp-code"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/verify-otp-code",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "verify-otp-code"
+              ]
+            }
           }
         },
         {
           "name": "Reset Password",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\", \"password\": \"\", \"password_confirmation\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/reset-password", "host": ["{{adminUrl}}"], "path": ["v1", "reset-password"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\", \"password\": \"\", \"password_confirmation\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/reset-password",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reset-password"
+              ]
+            }
           }
         }
       ]
@@ -116,8 +367,22 @@
           "name": "List Permissions",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/permissions", "host": ["{{adminUrl}}"], "path": ["v1", "permissions"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/permissions",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "permissions"
+              ]
+            }
           }
         }
       ]
@@ -129,58 +394,210 @@
           "name": "List Roles",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/roles?search=", "host": ["{{adminUrl}}"], "path": ["v1", "roles"], "query": [{"key": "search", "value": "", "disabled": true}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles?search=",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
           }
         },
         {
           "name": "Roles Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/roles/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "roles", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "All Roles (no pagination)",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/roles/list", "host": ["{{adminUrl}}"], "path": ["v1", "roles", "list"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles/list",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles",
+                "list"
+              ]
+            }
           }
         },
         {
           "name": "Get Role",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Role",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"permissions\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/roles", "host": ["{{adminUrl}}"], "path": ["v1", "roles"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles"
+              ]
+            }
           }
         },
         {
           "name": "Update Role",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"permissions\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Role",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         }
       ]
@@ -192,84 +609,327 @@
           "name": "List Admins",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins?search=&isActive=&roleId=&roleName=&blocked=", "host": ["{{adminUrl}}"], "path": ["v1", "admins"], "query": [{"key": "search", "value": "", "disabled": true}, {"key": "isActive", "value": "", "disabled": true}, {"key": "roleId", "value": "", "disabled": true}, {"key": "roleName", "value": "", "disabled": true}, {"key": "blocked", "value": "", "disabled": true}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins?search=&isActive=&roleId=&roleName=&blocked=",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "roleName",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "blocked",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
           }
         },
         {
           "name": "Admins Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "admins", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "Get Admin",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Admin",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"password_confirmation\": \"\", \"roleId\": null}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/admins", "host": ["{{adminUrl}}"], "path": ["v1", "admins"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"password_confirmation\": \"\", \"roleId\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins"
+              ]
+            }
           }
         },
         {
           "name": "Update Admin",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Admin",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Deactivate Admin",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins/:id/deactivate", "host": ["{{adminUrl}}"], "path": ["v1", "admins", ":id", "deactivate"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id/deactivate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id",
+                "deactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Export Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/admins/export", "host": ["{{adminUrl}}"], "path": ["v1", "admins", "export"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "export"
+              ]
+            }
           }
         },
         {
           "name": "Import Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file", "description": "Excel/CSV file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/admins/import", "host": ["{{adminUrl}}"], "path": ["v1", "admins", "import"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "description": "Excel/CSV file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "import"
+              ]
+            }
           }
         },
         {
           "name": "Validate Import Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file", "description": "Excel/CSV file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/admins/import/validate", "host": ["{{adminUrl}}"], "path": ["v1", "admins", "import", "validate"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "description": "Excel/CSV file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "import",
+                "validate"
+              ]
+            }
           }
         }
       ]
@@ -281,108 +941,400 @@
           "name": "List Users",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users?search=&isActive=", "host": ["{{adminUrl}}"], "path": ["v1", "users"], "query": [{"key": "search", "value": "", "disabled": true}, {"key": "isActive", "value": "", "disabled": true}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users?search=&isActive=",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
           }
         },
         {
           "name": "Users Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "users", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "Tenant Users",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/tenant/:tenantId", "host": ["{{adminUrl}}"], "path": ["v1", "users", "tenant", ":tenantId"], "variable": [{"key": "tenantId", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/tenant/:tenantId",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "tenant",
+                ":tenantId"
+              ],
+              "variable": [
+                {
+                  "key": "tenantId",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Get User",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/:id", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "User Profile",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/:id/profile", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id", "profile"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id/profile",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id",
+                "profile"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Toggle User Active",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/:id/toggle-is-active", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id", "toggle-is-active"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create User",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\", \"phone\": \"\", \"password\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/users", "host": ["{{adminUrl}}"], "path": ["v1", "users"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\", \"phone\": \"\", \"password\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/users",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users"
+              ]
+            }
           }
         },
         {
           "name": "Update User",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/users/:id", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete User",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/:id", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Restore User Account",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/:id/restore-account", "host": ["{{adminUrl}}"], "path": ["v1", "users", ":id", "restore-account"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id/restore-account",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id",
+                "restore-account"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Export Users",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/users/export", "host": ["{{adminUrl}}"], "path": ["v1", "users", "export"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "export"
+              ]
+            }
           }
         },
         {
           "name": "Import Users",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/users/import", "host": ["{{adminUrl}}"], "path": ["v1", "users", "import"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "import"
+              ]
+            }
           }
         },
         {
           "name": "Validate Import Users",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/users/import/validate", "host": ["{{adminUrl}}"], "path": ["v1", "users", "import", "validate"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "import",
+                "validate"
+              ]
+            }
           }
         }
       ]
@@ -394,102 +1346,397 @@
           "name": "List Tenants",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants?search=&isActive=", "host": ["{{adminUrl}}"], "path": ["v1", "tenants"], "query": [{"key": "search", "value": "", "disabled": true}, {"key": "isActive", "value": "", "disabled": true}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants?search=&isActive=",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
           }
         },
         {
           "name": "Tenants Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "Get Tenant",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Tenant",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"slug\": \"\", \"email\": \"\", \"phone\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenants", "host": ["{{adminUrl}}"], "path": ["v1", "tenants"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"slug\": \"\", \"email\": \"\", \"phone\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants"
+              ]
+            }
           }
         },
         {
           "name": "Update Tenant",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenants/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Tenant",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Toggle Tenant Active",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants/:id/toggle-is-active", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", ":id", "toggle-is-active"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Update Working Hours",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"workingHours\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenants/update-working-hours/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "update-working-hours", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"workingHours\": []}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/update-working-hours/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "update-working-hours",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Update Owners",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"owners\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenants/update-owners/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "update-owners", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"owner_ids\": [\n    1,\n    2\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/update-owners/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "update-owners",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Set which TenantAdmins are owners by providing their IDs. Resets all current owners for the tenant, then marks the specified admins as owners (is_owner = true)."
           }
         },
         {
           "name": "Export Tenants",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenants/export", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "export"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "export"
+              ]
+            }
           }
         },
         {
           "name": "Import Tenants",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/tenants/import", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "import"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "import"
+              ]
+            }
           }
         },
         {
           "name": "Validate Import Tenants",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/tenants/import/validate", "host": ["{{adminUrl}}"], "path": ["v1", "tenants", "import", "validate"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "import",
+                "validate"
+              ]
+            }
           }
         }
       ]
@@ -501,100 +1748,370 @@
           "name": "List Tenant Admins",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins?search=&isActive=", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins"], "query": [{"key": "search", "value": "", "disabled": true}, {"key": "isActive", "value": "", "disabled": true}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins?search=&isActive=",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
           }
         },
         {
           "name": "Tenant Admins Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "Tenant's Admins",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/tenant/:tenantId", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", "tenant", ":tenantId"], "variable": [{"key": "tenantId", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/tenant/:tenantId",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "tenant",
+                ":tenantId"
+              ],
+              "variable": [
+                {
+                  "key": "tenantId",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Get Tenant Admin",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Tenant Admin",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"tenantId\": null, \"roleId\": null}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"tenantId\": null, \"roleId\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins"
+              ]
+            }
           }
         },
         {
           "name": "Update Tenant Admin",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Tenant Admin",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Deactivate Tenant Admin",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/:id/deactivate", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", ":id", "deactivate"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/:id/deactivate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                ":id",
+                "deactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Restore Tenant Admin Account",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/:id/restore-account", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", ":id", "restore-account"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/:id/restore-account",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                ":id",
+                "restore-account"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Export Tenant Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/export", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", "export"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "export"
+              ]
+            }
           }
         },
         {
           "name": "Import Tenant Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/import", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", "import"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "import"
+              ]
+            }
           }
         },
         {
           "name": "Validate Import Tenant Admins",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "body": {"mode": "formdata", "formdata": [{"key": "file", "type": "file"}]},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-admins/import/validate", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-admins", "import", "validate"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "import",
+                "validate"
+              ]
+            }
           }
         }
       ]
@@ -606,8 +2123,22 @@
           "name": "List Tenant Permissions",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-permissions", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-permissions"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-permissions",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-permissions"
+              ]
+            }
           }
         }
       ]
@@ -619,50 +2150,180 @@
           "name": "List Tenant Roles",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles"
+              ]
+            }
           }
         },
         {
           "name": "All Tenant Roles (no pagination)",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles/all", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles", "all"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles/all",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles",
+                "all"
+              ]
+            }
           }
         },
         {
           "name": "Get Tenant Role",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Tenant Role",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"permissions\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles"
+              ]
+            }
           }
         },
         {
           "name": "Update Tenant Role",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"permissions\": []}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Tenant Role",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-roles/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-roles", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         }
       ]
@@ -674,66 +2335,233 @@
           "name": "List Tenant Branches",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches"
+              ]
+            }
           }
         },
         {
           "name": "Tenant Branches Dropdown",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/list-dropdown", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", "list-dropdown"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "list-dropdown"
+              ]
+            }
           }
         },
         {
           "name": "Branches by Tenant",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/tenant/:tenantId", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", "tenant", ":tenantId"], "variable": [{"key": "tenantId", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/tenant/:tenantId",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "tenant",
+                ":tenantId"
+              ],
+              "variable": [
+                {
+                  "key": "tenantId",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Get Branch",
           "request": {
             "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Create Branch",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"tenantId\": null}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\", \"tenantId\": null}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches"
+              ]
+            }
           }
         },
         {
           "name": "Update Branch",
           "request": {
             "method": "PUT",
-            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
-            "body": {"mode": "raw", "raw": "{\"name\": \"\"}", "options": {"raw": {"language": "json"}}},
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\": \"\"}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Delete Branch",
           "request": {
             "method": "DELETE",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/:id", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", ":id"], "variable": [{"key": "id", "value": "1"}]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
           }
         },
         {
           "name": "Export Tenant Branches",
           "request": {
             "method": "POST",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {"raw": "{{adminUrl}}/v1/tenant-branches/export", "host": ["{{adminUrl}}"], "path": ["v1", "tenant-branches", "export"]}
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "export"
+              ]
+            }
           }
         }
       ]

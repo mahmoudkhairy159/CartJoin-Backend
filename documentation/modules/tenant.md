@@ -9,8 +9,9 @@
 ## Responsibility
 
 Manages tenant organizations (the businesses using the platform), their
-administrative staff, physical branches, owner records, working hours,
+administrative staff, physical branches, working hours,
 tenant-scoped role and permission definitions, and tenant commerce settings.
+Tenant owners are TenantAdmins with `is_owner = true`.
 
 ## Models
 
@@ -18,10 +19,9 @@ tenant-scoped role and permission definitions, and tenant commerce settings.
 |---|---|---|
 | `Tenant` | `tenants` | `code`, `type`, `is_active`, `email`, `phone`, `image` |
 | `TenantTranslation` | `tenant_translations` | `tenant_id`, `locale`, `name`, `slug` |
-| `TenantOwner` | `tenant_owners` | `tenant_id`, `name`, `title`, `email`, `phone`, `is_active` |
 | `TenantRole` | `tenant_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
 | `TenantRoleTranslation` | `tenant_role_translations` | `tenant_role_id`, `locale`, `name`, `description` |
-| `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `is_active`, `blocked` |
+| `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `is_active`, `blocked`, `is_owner` |
 | `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id`, `address` |
 | `TenantAdminOtp` | `tenant_admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
@@ -66,27 +66,6 @@ Indexes: `INDEX(is_active, type)`, `INDEX(code)`
 | `slug` | varchar(191) | nullable; index |
 
 Unique: `(tenant_id, locale)`
-
----
-
-### `tenant_owners`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `name` | varchar | — |
-| `title` | varchar | nullable |
-| `image` | varchar | nullable |
-| `phone` | varchar | nullable |
-| `email` | varchar | nullable |
-| `is_active` | tinyint | default `1` |
-| `created_by` | bigint unsigned | nullable; index |
-| `updated_by` | bigint unsigned | nullable; index |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(is_active)`, `INDEX(tenant_id)`, `INDEX(tenant_id, is_active)`, `INDEX(created_by)`, `INDEX(updated_by)`
 
 ---
 
@@ -138,6 +117,7 @@ Unique: `(tenant_role_id, locale)`
 | `phone_verified_at` | timestamp | nullable |
 | `is_active` | tinyint unsigned | default `1` |
 | `blocked` | tinyint unsigned | default `0` |
+| `is_owner` | tinyint unsigned | default `0`; marks this admin as a tenant owner |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
 | `created_by_type` | varchar | nullable (nullableMorphs) |
 | `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
@@ -150,7 +130,7 @@ Unique: `(tenant_role_id, locale)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Indexes: `INDEX(email, is_active)`, `INDEX(phone, is_active)`, `INDEX(tenant_id, is_active)`, `INDEX(role_id)`, `INDEX(username)`, `INDEX(blocked, is_active)`
+Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Indexes: `INDEX(email, is_active)`, `INDEX(phone, is_active)`, `INDEX(tenant_id, is_active)`, `INDEX(role_id)`, `INDEX(username)`, `INDEX(blocked, is_active)`, `INDEX(tenant_id, is_owner)`
 
 ---
 

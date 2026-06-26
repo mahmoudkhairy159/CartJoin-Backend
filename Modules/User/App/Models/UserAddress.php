@@ -21,16 +21,12 @@ class UserAddress extends Model
         'state_id',
         'country_id',
         'postal_code',
-        'is_default_shipping',
-        'is_default_billing',
     ];
 
     protected $casts = [
         'latitude' => 'decimal:7',
         'longitude' => 'decimal:7',
         'type' => UserAddressType::class,
-        'is_default_shipping' => 'integer',
-        'is_default_billing' => 'integer',
     ];
 
     public function user()
@@ -43,21 +39,26 @@ class UserAddress extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * Mark this address as the user's default for shipping.
+     *
+     * Defaults are stored as single pointer columns on the owning user
+     * (`default_shipping_address_id` / `default_billing_address_id`), so making
+     * this address the default is just updating that one column — there is no
+     * need to clear flags on other rows, and the "exactly one default per user"
+     * invariant is structural.
+     */
     public function setAsDefaultShipping(): void
     {
-        static::where('user_id', $this->user_id)
-            ->where('id', '!=', $this->id)
-            ->update(['is_default_shipping' => 0]);
-
-        $this->update(['is_default_shipping' => 1]);
+        $this->user?->update(['default_shipping_address_id' => $this->id]);
     }
 
+    /**
+     * Mark this address as the user's default for billing. See
+     * {@see setAsDefaultShipping()} for why this only updates one column.
+     */
     public function setAsDefaultBilling(): void
     {
-        static::where('user_id', $this->user_id)
-            ->where('id', '!=', $this->id)
-            ->update(['is_default_billing' => 0]);
-
-        $this->update(['is_default_billing' => 1]);
+        $this->user?->update(['default_billing_address_id' => $this->id]);
     }
 }

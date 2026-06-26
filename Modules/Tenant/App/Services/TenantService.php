@@ -14,6 +14,7 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
+use Modules\Tenant\App\Models\TenantAdmin;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
 use Modules\Tenant\App\Models\Tenant;
@@ -31,7 +32,6 @@ class TenantService extends BaseService implements TenantServiceInterface
     public function __construct(
         protected TenantRepository $tenantRepository,
         protected WorkingHoursService $workingHoursService,
-        protected TenantOwnerService $tenantOwnerService,
     ) {
         $this->model = new Tenant;
     }
@@ -94,10 +94,17 @@ class TenantService extends BaseService implements TenantServiceInterface
         return $tenant;
     }
 
-    public function updateOwners(int $id, array $data)
+    public function updateOwners(int $id, array $data): void
     {
         $tenant = $this->model->findOrFail($id);
-        $this->tenantOwnerService->syncTenantOwners($tenant->id, $data['owners'], $data['deleted_owners'] ?? []);
+
+        TenantAdmin::where('tenant_id', $tenant->id)->update(['is_owner' => false]);
+
+        if (! empty($data['owner_ids'])) {
+            TenantAdmin::where('tenant_id', $tenant->id)
+                ->whereIn('id', $data['owner_ids'])
+                ->update(['is_owner' => true]);
+        }
     }
 
     /**

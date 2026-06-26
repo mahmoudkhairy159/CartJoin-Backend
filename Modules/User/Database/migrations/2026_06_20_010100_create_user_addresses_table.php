@@ -23,16 +23,12 @@ return new class extends Migration
             $table->unsignedBigInteger('state_id')->nullable();
             $table->unsignedBigInteger('country_id')->nullable();
             $table->string('postal_code')->nullable();
-            $table->unsignedTinyInteger('is_default_shipping')->default(0);
-            $table->unsignedTinyInteger('is_default_billing')->default(0);
             $table->timestamps();
 
             $table->index(['tenant_id', 'user_id']);
             $table->index('city_id');
             $table->index('state_id');
             $table->index('country_id');
-            $table->index(['user_id', 'is_default_shipping']);
-            $table->index(['user_id', 'is_default_billing']);
         });
     }
 

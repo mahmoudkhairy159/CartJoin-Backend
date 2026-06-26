@@ -26,6 +26,7 @@ return new class extends Migration
             $table->timestamp('phone_verified_at')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('blocked')->default(0);
+            $table->unsignedTinyInteger('is_owner')->default(0);
             $table->nullableMorphs('created_by'); // creates created_by_id, created_by_type
             $table->nullableMorphs('updated_by'); // creates updated_by_id, updated_by_type
             $table->timestamp('last_login_at')->nullable();

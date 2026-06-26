@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
-use Modules\Tenant\App\Http\Requests\Tenant\TenantOwner\UpdateTenantOwnerRequest;
+use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 
@@ -62,7 +62,7 @@ class TenantController extends Controller
     {
         try {
             $withCount = ['users'];
-            $data = $this->tenantService->find($this->tenantId, $this->tenantRelationships(), [], $withCount);
+            $data = $this->tenantService->findOneById((int) $this->tenantId, $this->tenantRelationships(), [], $withCount);
 
             return $this->successResponse(new TenantResource($data));
         } catch (Exception $e) {
@@ -94,7 +94,7 @@ class TenantController extends Controller
     {
         try {
             $data = $request->validated();
-            $updated = $this->tenantService->update($this->tenantId, $data);
+            $updated = $this->tenantService->updateOne( $data, (int) $this->tenantId);
 
             if (! $updated) {
                 return $this->messageResponse(
