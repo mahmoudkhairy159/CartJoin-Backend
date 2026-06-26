@@ -30,7 +30,7 @@ class TenantController extends Controller
     public function __construct(TenantServiceInterface $tenantService)
     {
         $this->guard = 'user-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->tenantService = $tenantService;

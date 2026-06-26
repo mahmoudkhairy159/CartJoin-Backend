@@ -26,7 +26,7 @@ class CountryController extends Controller
 
 
         $this->guard = 'user-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->countryRepository = $countryRepository;

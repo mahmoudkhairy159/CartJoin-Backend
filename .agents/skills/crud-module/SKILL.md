@@ -42,7 +42,7 @@ Controller → ServiceInterface → Service → Repository → Model
 ```php
 public function __construct(protected {Model}ServiceInterface ${model}Service) {
     $this->guard = '{guard}-api';
-    request()->merge(['token' => 'true']);
+    
     Auth::setDefaultDriver($this->guard);
     $this->middleware('auth:' . $this->guard);
     $this->middleware(['permission:{resource}.store'])->only(['store']);

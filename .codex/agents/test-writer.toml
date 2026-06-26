@@ -61,7 +61,7 @@ class {Model}Test extends TestCase
     {
         parent::setUp();
         // JWT on Octane requires this merge — same as controller constructor
-        request()->merge(['token' => 'true']);
+        
         $this->admin = Admin::factory()->create();
         $this->token = auth('admin-api')->login($this->admin);
     }

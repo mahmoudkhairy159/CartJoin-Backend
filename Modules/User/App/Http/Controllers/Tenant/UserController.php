@@ -30,7 +30,7 @@ class UserController extends Controller
     public function __construct(UserServiceInterface $userService)
     {
         $this->guard = 'tenant-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->userService = $userService;

@@ -15,7 +15,7 @@ protected string $guard;
 public function __construct(protected {Model}ServiceInterface ${model}Service)
 {
     $this->guard = '{guard}-api';           // (1) set guard
-    request()->merge(['token' => 'true']);  // (2) required for JWT on Octane
+      // (2) required for JWT on Octane
     Auth::setDefaultDriver($this->guard);  // (3) set default JWT driver
     $this->middleware('auth:' . $this->guard); // (4) apply auth middleware
     // (5) permission middleware per action

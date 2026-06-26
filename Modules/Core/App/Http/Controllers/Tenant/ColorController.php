@@ -22,7 +22,7 @@ class ColorController extends Controller
     {
         $this->guard = 'tenant-api';
 
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions

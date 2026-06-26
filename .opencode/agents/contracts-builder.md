@@ -253,7 +253,7 @@ public function __construct(
     protected {Model}ServiceInterface ${model}Service  // interface, not concrete Service
 ) {
     $this->guard = 'admin-api';
-    request()->merge(['token' => 'true']);
+    
     Auth::setDefaultDriver($this->guard);
     $this->middleware('auth:' . $this->guard);
 }

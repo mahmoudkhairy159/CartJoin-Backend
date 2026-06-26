@@ -150,7 +150,7 @@ class {Model}Service implements {Model}ServiceInterface
 public function __construct(protected {Model}ServiceInterface ${model}Service)
 {
     $this->guard = 'admin-api';
-    request()->merge(['token' => 'true']);
+    
     Auth::setDefaultDriver($this->guard);
     $this->middleware('auth:' . $this->guard);
     $this->middleware(['permission:{models}.show'])->only(['index', 'show']);

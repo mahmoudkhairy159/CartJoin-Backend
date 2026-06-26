@@ -23,7 +23,7 @@ class CityController extends Controller
     public function __construct(CityRepository $cityRepository)
     {
         $this->guard = 'user-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->cityRepository = $cityRepository;

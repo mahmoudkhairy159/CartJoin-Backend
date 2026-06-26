@@ -36,7 +36,7 @@ class TenantBranchController extends Controller
         $this->guard = 'tenant-api';
         $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->branchService = $branchService;

@@ -30,7 +30,7 @@ class UserController extends Controller
         $this->guard = 'user-api';
 
         if (! request()->has('token') || request()->input('token') === 'true') {
-            request()->merge(['token' => 'true']);
+            
         }
 
         Auth::setDefaultDriver($this->guard);

@@ -26,7 +26,7 @@ class LoginController extends Controller
         $this->guard = 'user-api';
 
         // Tell JWT middleware to parse the token from Authorization header
-        request()->merge(['token' => 'true']);
+        
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');

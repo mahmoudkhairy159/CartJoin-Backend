@@ -21,7 +21,7 @@ class AuthController extends Controller
     public function __construct(
         protected AuthServiceInterface $authService
     ) {
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->middleware('auth:' . $this->guard)->only(['refresh', 'destroy', 'me', 'setFcmToken', 'deleteAccount']);
     }

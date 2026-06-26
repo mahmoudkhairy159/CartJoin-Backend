@@ -56,7 +56,7 @@ Every controller constructor follows this exact pattern:
 public function __construct(protected {Model}ServiceInterface ${model}Service)
 {
     $this->guard = 'admin-api';
-    request()->merge(['token' => 'true']); // required for JWT on Octane persistent workers
+     // required for JWT on Octane persistent workers
     Auth::setDefaultDriver($this->guard);
     $this->middleware('auth:' . $this->guard);
     $this->middleware(['permission:resource.show'])->only(['index', 'show']);

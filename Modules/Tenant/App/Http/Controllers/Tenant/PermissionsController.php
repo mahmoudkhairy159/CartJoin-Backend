@@ -20,7 +20,7 @@ class PermissionsController extends Controller
 
         $this->guard = 'tenant-api';
 
-        request()->merge(['token' => 'true']);
+        
 
         Auth::setDefaultDriver($this->guard);
 

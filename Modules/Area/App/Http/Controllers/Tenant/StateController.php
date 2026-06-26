@@ -22,7 +22,7 @@ class StateController extends Controller
     public function __construct(StateRepository $stateRepository)
     {
         $this->guard = 'user-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->stateRepository = $stateRepository;

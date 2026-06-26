@@ -35,7 +35,7 @@ class NotificationController extends Controller
     public function __construct(NotificationRepositoryInterface $notificationRepository)
     {
         $this->guard = 'admin-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->notificationRepository = $notificationRepository;

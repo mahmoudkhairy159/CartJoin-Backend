@@ -20,7 +20,7 @@ class PermissionsController extends Controller
 
         $this->guard = 'admin-api';
 
-        request()->merge(['token' => 'true']);
+        
 
         Auth::setDefaultDriver($this->guard);
 

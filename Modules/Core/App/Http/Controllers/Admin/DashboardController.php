@@ -27,7 +27,7 @@ class DashboardController extends Controller
 
     ) {
         $this->guard = 'admin-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions

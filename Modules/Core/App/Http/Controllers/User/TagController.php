@@ -23,7 +23,7 @@ class TagController extends Controller
     public function __construct(TagRepository $tagRepository)
     {
         $this->guard = 'user-api';
-        request()->merge(['token' => 'true']);
+        
         Auth::setDefaultDriver($this->guard);
 
         if (!core()->isGuestModeAllowed()) {
