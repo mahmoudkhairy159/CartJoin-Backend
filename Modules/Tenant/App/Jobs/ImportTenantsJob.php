@@ -131,7 +131,7 @@ class ImportTenantsJob implements ShouldQueue
         $this->cleanupFile();
     }
 
-    public function retryUntil(): \DateTime
+    public function retryUntil()
     {
         return now()->addMinutes(30);
     }

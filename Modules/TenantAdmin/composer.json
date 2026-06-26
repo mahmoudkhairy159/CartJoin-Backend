@@ -1,0 +1,30 @@
+{
+    "name": "nwidart/tenantadmin",
+    "description": "",
+    "authors": [
+        {
+            "name": "Nicolas Widart",
+            "email": "n.widart@gmail.com"
+        }
+    ],
+    "extra": {
+        "laravel": {
+            "providers": [],
+            "aliases": {
+
+            }
+        }
+    },
+    "autoload": {
+        "psr-4": {
+            "Modules\\TenantAdmin\\": "App/",
+            "Modules\\TenantAdmin\\Database\\Factories\\": "database/factories/",
+            "Modules\\TenantAdmin\\Database\\Seeders\\": "database/seeders/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Modules\\TenantAdmin\\Tests\\": "tests/"
+        }
+    }
+}
