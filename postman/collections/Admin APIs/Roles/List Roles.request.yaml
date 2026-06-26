@@ -1,7 +1,0 @@
-$kind: http-request
-name: List Roles
-url: "{{adminUrl}}/v1/roles"
-method: GET
-headers:
-  Accept: application/json
-order: 1000

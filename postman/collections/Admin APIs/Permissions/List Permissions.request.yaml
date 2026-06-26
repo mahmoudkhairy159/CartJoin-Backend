@@ -1,7 +1,0 @@
-$kind: http-request
-name: List Permissions
-url: "{{adminUrl}}/v1/permissions"
-method: GET
-headers:
-  Accept: application/json
-order: 1000

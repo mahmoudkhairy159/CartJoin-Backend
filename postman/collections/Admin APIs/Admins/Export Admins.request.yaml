@@ -1,6 +1,0 @@
-$kind: http-request
-url: "{{baseUrl}}/api/admin/v1/admins/export"
-method: POST
-headers:
-  Accept: application/json
-order: 8000
