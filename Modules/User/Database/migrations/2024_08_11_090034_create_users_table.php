@@ -19,7 +19,7 @@ return new class extends Migration
             $table->string('phone')->unique()->nullable();
             $table->string('normalized_phone', 14)->unique()->nullable();
             $table->string('pending_phone')->nullable();
-            $table->timestampTz('pending_phone_requested_at')->nullable();
+            $table->timestamp('pending_phone_requested_at')->nullable();
             $table->string('password')->nullable();
 
             // Status
@@ -38,11 +38,11 @@ return new class extends Migration
             // Security / Login tracking
             $table->unsignedInteger('login_attempts')->default(0);
             $table->timestamp('last_failed_login_at')->nullable();
-            $table->timestampTz('last_login_at')->nullable();
+            $table->timestamp('last_login_at')->nullable();
 
             // Lifecycle
-            $table->timestampTz('verified_at')->nullable();
-            $table->timestampTz('phone_verified_at')->nullable();
+            $table->timestamp('verified_at')->nullable();
+            $table->timestamp('phone_verified_at')->nullable();
             $table->timestamp('deleted_by_user_at')->nullable();
 
             // Tenant
@@ -58,6 +58,7 @@ return new class extends Migration
             $table->index('is_active');
             $table->index('tenant_id');
             $table->index(['is_active', 'tenant_id']);
+            $table->index('must_change_password');
             $table->index('login_attempts');
             $table->index('last_failed_login_at');
             $table->index('deleted_by_user_at');

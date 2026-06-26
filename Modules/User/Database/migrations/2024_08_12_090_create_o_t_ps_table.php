@@ -15,9 +15,16 @@ return new class extends Migration
             $table->id();
             $table->string('otp');
             $table->unsignedBigInteger('user_id');
+            $table->string('purpose', 50)->nullable();
+            $table->string('target_phone', 32)->nullable();
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->unsignedSmallInteger('max_attempts')->default(5);
             $table->timestamp('expires_at');
+            $table->timestamp('consumed_at')->nullable();
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
             $table->timestamps();
+
+            $table->index(['user_id', 'purpose', 'target_phone', 'expires_at'], 'user_otps_lookup_idx');
         });
     }
 
