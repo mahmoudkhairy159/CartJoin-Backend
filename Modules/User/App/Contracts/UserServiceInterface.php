@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Contracts;
 
+use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\User\App\Models\User;
 
@@ -56,4 +57,18 @@ interface UserServiceInterface extends BaseServiceInterface
     public function requestPhoneChange(User $user, string $phone): bool;
 
     public function confirmPhoneChange(User $user, string $otpCode): bool;
+
+    /**
+     * Dispatch user import job.
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function import(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
+
+    /**
+     * Validate user import without persisting (dry-run).
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array;
 }
