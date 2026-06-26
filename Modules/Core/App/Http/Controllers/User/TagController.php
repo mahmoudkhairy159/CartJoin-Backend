@@ -6,7 +6,7 @@ use Exception;
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\resources\Api\Tag\TagResource;
+use Modules\Core\App\resources\User\Tag\TagResource;
 use Modules\Core\App\Repositories\TagRepository;
 
 class TagController extends Controller

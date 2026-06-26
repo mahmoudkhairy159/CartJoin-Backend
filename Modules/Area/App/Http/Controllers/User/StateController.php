@@ -7,7 +7,7 @@ use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Repositories\StateRepository;
-use Modules\Area\App\resources\Api\State\StateResource;
+use Modules\Area\App\resources\User\State\StateResource;
 
 class StateController extends Controller
 {

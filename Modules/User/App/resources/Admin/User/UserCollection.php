@@ -13,7 +13,7 @@ class UserCollection extends ResourceCollection
     {
         $per_page = $this->perPage();
         return [
-            'data' => UserResource::collection($this->collection),
+            'data' => BaseUserResource::collection($this->collection),
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $per_page,

@@ -12,7 +12,7 @@ class UserCollection extends ResourceCollection
     public function toArray($request): array
     {
         return [
-            'data' => UserResource::collection($this->collection),
+            'data' => BaseUserResource::collection($this->collection),
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

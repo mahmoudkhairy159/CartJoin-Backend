@@ -9,8 +9,8 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\SupportTicketServiceInterface;
 use Modules\Core\App\Enums\SupportTicketStatus;
 use Modules\Core\App\Http\Requests\User\SupportTicket\StoreSupportTicketRequest;
-use Modules\Core\App\resources\Api\SupportTicket\SupportTicketCollection;
-use Modules\Core\App\resources\Api\SupportTicket\SupportTicketResource;
+use Modules\Core\App\resources\User\SupportTicket\SupportTicketCollection;
+use Modules\Core\App\resources\User\SupportTicket\SupportTicketResource;
 use Modules\User\App\Models\User;
 
 class SupportTicketController extends Controller

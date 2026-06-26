@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\UpdateTenantBranchRequest;
-use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\BaseTenantBranchCollection;
+use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\BaseTenantBranchDropdownCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\BaseTenantBranchDropdownResource;
 use Modules\Tenant\App\resources\Admin\TenantBranch\TenantBranchResource;
@@ -65,7 +65,7 @@ class TenantBranchController extends Controller
             $withCount = [];
             $data = $this->branchService->list(request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
 
-            return $this->successResponse(new BaseTenantBranchCollection($data));
+            return $this->successResponse(new TenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -117,7 +117,7 @@ class TenantBranchController extends Controller
             $withCount = [];
             $data = $this->branchService->getByTenantId($tenantId, request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
 
-            return $this->successResponse(new BaseTenantBranchCollection($data));
+            return $this->successResponse(new TenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

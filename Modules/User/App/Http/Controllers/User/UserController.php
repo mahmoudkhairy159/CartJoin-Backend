@@ -12,7 +12,7 @@ use Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserImageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserLanguageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserRequest;
-use Modules\User\App\resources\Api\User\UserResource;
+use Modules\User\App\resources\User\User\UserResource;
 
 class UserController extends Controller
 {

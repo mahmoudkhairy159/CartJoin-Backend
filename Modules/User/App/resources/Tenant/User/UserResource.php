@@ -20,6 +20,7 @@ class UserResource extends JsonResource
             'email' => $this->email,
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
+            'tenant_id' => $this->tenant_id,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'login_attempts' => $this->login_attempts,
             'last_failed_login_at' => $this->last_failed_login_at,
@@ -32,8 +33,14 @@ class UserResource extends JsonResource
 
             'updated_at' => $this->updated_at?->toISO8601String(),
             'last_login_at' => $this->last_login_at,
-            'tenant_id' => $this->tenant_id,
-            'tenant' => new TenantResource($this->whenLoaded('tenant')),
+            'tenant' => $this->whenLoaded('tenant', function () {
+                return $this->tenant ? [
+                    'id' => $this->tenant->id,
+                    'name' => $this->tenant->name,
+                    'email' => $this->tenant->email,
+                    'image_url' => $this->tenant->image_url,
+                ] : null;
+            }),
         ];
     }
 }

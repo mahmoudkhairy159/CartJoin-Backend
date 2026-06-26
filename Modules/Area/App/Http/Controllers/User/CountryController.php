@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Types\CacheKeysType;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Repositories\CountryRepository;
-use Modules\Area\App\resources\Api\Country\CountryResource;
+use Modules\Area\App\resources\User\Country\CountryResource;
 
 
 class CountryController extends Controller

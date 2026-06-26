@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
-use Modules\Tenant\App\resources\Api\TenantBranch\BaseTenantBranch\BaseTenantBranchCollection;
-use Modules\Tenant\App\resources\Api\TenantBranch\TenantBranchResource;
+use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchCollection;
+use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchResource;
 
 class TenantBranchController extends Controller
 {
@@ -54,7 +54,7 @@ class TenantBranchController extends Controller
         try {
             $data = $this->branchService->list(request()->all(), $this->with);
 
-            return $this->successResponse(new BaseTenantBranchCollection($data));
+            return $this->successResponse(new TenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -124,7 +124,7 @@ class TenantBranchController extends Controller
             $withCount = [];
             $data = $this->branchService->getByTenantId($tenantId, request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
 
-            return $this->successResponse(new BaseTenantBranchCollection($data));
+            return $this->successResponse(new TenantBranchCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

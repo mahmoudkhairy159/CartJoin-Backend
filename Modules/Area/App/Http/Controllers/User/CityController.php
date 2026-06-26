@@ -7,8 +7,8 @@ use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Repositories\CityRepository;
-use Modules\Area\App\resources\Api\City\CityCollection;
-use Modules\Area\App\resources\Api\City\CityResource;
+use Modules\Area\App\resources\User\City\CityCollection;
+use Modules\Area\App\resources\User\City\CityResource;
 
 class CityController extends Controller
 {

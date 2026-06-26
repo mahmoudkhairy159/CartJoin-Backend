@@ -12,7 +12,7 @@ use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
-use Modules\User\App\resources\Api\User\UserResource;
+use Modules\User\App\resources\User\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class AuthService implements AuthServiceInterface

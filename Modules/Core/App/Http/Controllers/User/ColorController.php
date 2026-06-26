@@ -8,7 +8,7 @@ use Exception;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\ColorInterface;
-use Modules\Core\App\resources\Api\Color\ColorResource;
+use Modules\Core\App\resources\User\Color\ColorResource;
 
 class ColorController extends Controller
 {

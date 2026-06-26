@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
-use Modules\Tenant\App\resources\Api\Tenant\TenantCollection;
-use Modules\Tenant\App\resources\Api\Tenant\TenantResource;
+use Modules\Tenant\App\resources\User\Tenant\TenantCollection;
+use Modules\Tenant\App\resources\User\Tenant\TenantResource;
 
 class TenantController extends Controller
 {

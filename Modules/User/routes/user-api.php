@@ -27,6 +27,5 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     // users routes
 
 
-    // Auth routes are served by Modules/Auth (user-api.php)
 
 });
