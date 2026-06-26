@@ -6,7 +6,6 @@ use Exception;
 use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\Events\ContactMessageCreated;
 use Modules\Core\App\Http\Requests\User\Contacts\StoreContactMessageRequest;
 use Modules\Core\App\Repositories\ContactMessageRepository;
 
@@ -47,8 +46,7 @@ class ContactMessageController extends Controller
                     400
                 );
             }
-            // Dispatch the event
-            event(new ContactMessageCreated($created));
+            
             return $this->messageResponse(
                 __('core::app.contact-messages.created'),
                 201

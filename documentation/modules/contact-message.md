@@ -79,7 +79,6 @@ POST             /api/user/contact-messages   { name, email, phone, subject, mes
 
 | Event | Fired When | Listener Action |
 |---|---|---|
-| `ContactMessageCreated` | Public form submitted | Notify tenant admin (database + push) |
 | `ContactMessageAssigned` | Message assigned to admin | Notify assigned admin |
 | `ContactMessageReplied` | Admin adds a reply | Send reply email to User |
 
