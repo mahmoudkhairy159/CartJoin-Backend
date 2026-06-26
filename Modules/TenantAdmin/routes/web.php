@@ -1,8 +1,17 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\TenantAdmin\Http\Controllers\TenantAdminController;
 
-Route::middleware(['auth', 'verified'])->group(function () {
-    Route::resource('tenantadmins', TenantAdminController::class)->names('tenantadmin');
+/*
+|--------------------------------------------------------------------------
+| Web Routes
+|--------------------------------------------------------------------------
+|
+| TenantAdmin module exposes no web routes today. API surfaces are registered
+| via admin-api.php and tenant-api.php (see App\Providers\RouteServiceProvider).
+|
+*/
+
+Route::group(['middleware' => 'web'], function () {
+    // Intentionally empty.
 });

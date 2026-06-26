@@ -3,7 +3,7 @@
 namespace Modules\Notification\App\Enums;
 
 use Modules\Admin\App\Models\Admin;
-use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 enum NotificationUserType: int

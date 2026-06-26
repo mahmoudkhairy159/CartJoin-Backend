@@ -20,9 +20,9 @@ use Modules\Area\database\seeders\CountrySeeder;
 use Modules\Area\database\seeders\StateSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
-use Modules\Tenant\database\seeders\TenantAdminRoleSeeder;
-use Modules\Tenant\database\seeders\TenantAdminSeeder;
 use Modules\Tenant\database\seeders\TenantSeeder;
+use Modules\TenantAdmin\database\seeders\TenantAdminRoleSeeder;
+use Modules\TenantAdmin\database\seeders\TenantAdminSeeder;
 use Modules\User\Database\Seeders\UserSeeder;
 
 class DatabaseSeeder extends Seeder

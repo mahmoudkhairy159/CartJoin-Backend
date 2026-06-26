@@ -19,7 +19,7 @@ use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\resources\Admin\Notification\NotificationCollection;
 use Modules\Notification\App\resources\Admin\Notification\NotificationResource;
 use Modules\Notification\App\resources\Shared\Notification\NotificationCollection as SharedNotificationCollection;
-use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 class NotificationController extends Controller
@@ -325,7 +325,7 @@ class NotificationController extends Controller
             // Map user types to their corresponding class names
             $userTypeMap = [
                 'user' => \Modules\User\App\Models\User::class,
-                'tenant_admin' => \Modules\Tenant\App\Models\TenantAdmin::class,
+                'tenant_admin' => \Modules\TenantAdmin\App\Models\TenantAdmin::class,
                 'admin' => \Modules\Admin\App\Models\Admin::class,
             ];
 

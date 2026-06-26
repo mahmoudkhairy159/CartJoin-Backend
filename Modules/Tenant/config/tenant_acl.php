@@ -33,47 +33,4 @@ return [
         ],
     ],
 
-    'roles' => [
-        'name' => 'tenant::app.tenant.roles.roles',
-        'sort' => 11,
-        'permissions' => [
-            [
-                'key' => 'roles.show',
-                'name' => 'tenant::app.tenant.roles.show',
-            ],
-            [
-                'key' => 'tenant-roles.show',
-                'name' => 'tenant::app.tenant.tenant-roles.show',
-            ],
-        ],
-    ],
-
-    'tenant-admins' => [
-        'name' => 'tenant::app.tenant.tenant_admins.tenant_admins',
-        'sort' => 12,
-        'permissions' => [
-            [
-                'key' => 'tenant-admins.show',
-                'name' => 'tenant::app.tenant.tenant_admins.show',
-            ],
-            [
-                'key' => 'tenant-admins.create',
-                'name' => 'tenant::app.tenant.tenant_admins.create',
-            ],
-            [
-                'key' => 'tenant-admins.update',
-                'name' => 'tenant::app.tenant.tenant_admins.update',
-            ],
-            [
-                'key' => 'tenant-admins.destroy',
-                'name' => 'tenant::app.tenant.tenant_admins.destroy',
-            ],
-            [
-                'key' => 'tenant-admins.export',
-                'name' => 'tenant::app.tenant.tenant_admins.export',
-            ],
-        ],
-    ],
-
-
 ];

@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\TenantAdmin\Providers;
+namespace Modules\TenantAdmin\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 

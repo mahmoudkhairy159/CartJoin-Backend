@@ -14,7 +14,7 @@ use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
-use Modules\Tenant\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
+use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Admin\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownCollection;

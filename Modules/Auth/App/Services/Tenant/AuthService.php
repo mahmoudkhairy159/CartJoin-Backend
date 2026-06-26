@@ -10,9 +10,9 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
-use Modules\Tenant\App\Models\TenantAdmin;
-use Modules\Tenant\App\Repositories\TenantAdminRepository;
-use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 
 class AuthService implements AuthServiceInterface
 {

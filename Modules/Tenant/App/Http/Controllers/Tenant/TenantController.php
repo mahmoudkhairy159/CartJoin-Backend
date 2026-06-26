@@ -10,7 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
-use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 

@@ -5,7 +5,7 @@ use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
-use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 return [

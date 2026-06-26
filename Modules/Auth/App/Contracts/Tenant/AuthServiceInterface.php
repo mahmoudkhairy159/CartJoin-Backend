@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Contracts\Tenant;
 
-use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 interface AuthServiceInterface
 {

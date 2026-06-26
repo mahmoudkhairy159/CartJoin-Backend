@@ -19,41 +19,6 @@ return [
             'is-active-updated-failed' => 'Failed to update tenant active status',
         ],
 
-        'tenant_roles' => [
-            'roles' => 'Tenant Roles',
-            'show' => 'Show Roles',
-            'create' => 'Create a Tenant Role',
-            'update' => 'Update a Tenant Role',
-            'destroy' => 'Delete a Tenant Role',
-        ],
-
-        // CRUD messages used by TenantRoleController (kebab-case keys)
-        'tenant-roles' => [
-            'created-successfully' => 'Tenant Role created successfully',
-            'updated-successfully' => 'Tenant Role updated successfully',
-            'deleted-successfully' => 'Tenant Role deleted successfully',
-            'created-failed' => 'Failed to create tenant role',
-            'updated-failed' => 'Failed to update tenant role',
-            'deleted-failed' => 'Failed to delete tenant role',
-        ],
-
-        'tenant_admins' => [
-            'tenant_admins' => 'Tenant Admins',
-            'show' => 'Show Tenant Admins',
-            'create' => 'Create a Tenant Admin',
-            'update' => 'Update a Tenant Admin',
-            'destroy' => 'Delete a Tenant Admin',
-            'export' => 'Export Tenant Admins',
-            'created-successfully' => 'Tenant Admin created successfully',
-            'updated-successfully' => 'Tenant Admin updated successfully',
-            'deleted-successfully' => 'Tenant Admin deleted successfully',
-            'restored-successfully' => 'Tenant Admin restored successfully',
-            'created-failed' => 'Failed to create tenant admin',
-            'updated-failed' => 'Failed to update tenant admin',
-            'deleted-failed' => 'Failed to delete tenant admin',
-            'restored-failed' => 'Failed to restore tenant admin',
-        ],
-
         'tenant_branches' => [
             'created-successfully' => 'Tenant branch created successfully',
             'updated-successfully' => 'Tenant branch updated successfully',
@@ -77,22 +42,6 @@ return [
             'update-owners' => 'Update Owners',
             'destroy' => 'Delete Branch',
         ],
-        'roles' => [
-            'roles' => 'Tenant Employees Roles',
-            'show' => 'View Roles',
-        ],
-        'tenant-roles' => [
-            'show' => 'View Roles',
-        ],
-
-        'tenant_admins' => [
-            'tenant_admins' => 'Tenant Employees',
-            'show' => 'View Employees',
-            'create' => 'Create Employee',
-            'update' => 'Update Employee',
-            'destroy' => 'Delete Employee',
-            'export' => 'Export Employees',
-        ],
 
         'notifications' => [
             'settings-retrieved' => 'Notification settings retrieved successfully',
@@ -112,18 +61,6 @@ return [
             'updated-failed' => 'Failed to update tenant branch',
             'deleted-failed' => 'Failed to delete tenant branch',
         ],
-
-        'tenant_users' => [
-            'created-successfully' => 'Employee created successfully',
-            'updated-successfully' => 'Employee updated successfully',
-            'deleted-successfully' => 'Employee deleted successfully',
-            'created-failed' => 'Failed to create employee',
-            'updated-failed' => 'Failed to update employee',
-            'deleted-failed' => 'Failed to delete employee',
-            'deactivated-successfully' => 'Employee deactivated successfully',
-            'deactivated-failed' => 'Failed to deactivate employee',
-            'not-found' => 'Employee not found.',
-        ],
     ],
 
     'import' => [
@@ -139,7 +76,6 @@ return [
 
     'export' => [
         'no_tenants_found' => 'No tenants found matching the specified criteria.',
-        'no_tenant_admins_found' => 'No tenant admins found matching the specified criteria.',
         'no_tenant_branches_found' => 'No tenant branches found matching the specified criteria.',
         'failed_to_start' => 'Failed to start export process.',
     ],

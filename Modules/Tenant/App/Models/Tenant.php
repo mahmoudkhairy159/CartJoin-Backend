@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Filters\TenantFilter;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 class Tenant extends Model

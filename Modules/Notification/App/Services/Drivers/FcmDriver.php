@@ -256,7 +256,7 @@ class FcmDriver implements NotificationDriverInterface
             $tokenTableMap = [
                 \Modules\User\App\Models\User::class => 'fcm_tokens',
                 \Modules\Admin\App\Models\Admin::class => 'admin_fcm_tokens',
-                \Modules\Tenant\App\Models\TenantAdmin::class => 'tenant_admin_fcm_tokens',
+                \Modules\TenantAdmin\App\Models\TenantAdmin::class => 'tenant_admin_fcm_tokens',
             ];
 
             $foreignKeyMap = [

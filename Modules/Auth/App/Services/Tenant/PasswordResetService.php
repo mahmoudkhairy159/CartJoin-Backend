@@ -7,8 +7,8 @@ namespace Modules\Auth\App\Services\Tenant;
 use Exception;
 use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
-use Modules\Tenant\App\Repositories\TenantAdminRepository;
-use Modules\Tenant\App\Traits\TenantAdminOtpTrait;
+use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
+use Modules\TenantAdmin\App\Traits\TenantAdminOtpTrait;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {

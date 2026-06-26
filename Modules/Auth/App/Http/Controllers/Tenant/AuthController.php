@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\Tenant\TenantAdminLoginRequest;
 use Modules\Auth\App\Http\Requests\Tenant\UpdateTenantAdminPasswordRequest;
-use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminFcmTokenRequest;
-use Modules\Tenant\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
-use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminFcmTokenRequest;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 
 class AuthController extends Controller
 {

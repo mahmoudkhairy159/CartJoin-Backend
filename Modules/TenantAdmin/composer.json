@@ -18,8 +18,8 @@
     "autoload": {
         "psr-4": {
             "Modules\\TenantAdmin\\": "App/",
-            "Modules\\TenantAdmin\\Database\\Factories\\": "database/factories/",
-            "Modules\\TenantAdmin\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\TenantAdmin\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\TenantAdmin\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {

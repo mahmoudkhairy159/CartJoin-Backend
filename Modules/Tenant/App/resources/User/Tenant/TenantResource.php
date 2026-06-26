@@ -6,7 +6,7 @@ namespace Modules\Tenant\App\resources\User\Tenant;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Core\App\resources\User\WorkingHour\WorkingHourResource;
-use Modules\Tenant\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 
 class TenantResource extends JsonResource
 {

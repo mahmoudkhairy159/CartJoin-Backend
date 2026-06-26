@@ -14,7 +14,7 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
-use Modules\Tenant\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
 use Modules\Tenant\App\Models\Tenant;

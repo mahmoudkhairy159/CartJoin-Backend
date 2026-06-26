@@ -1,8 +1,17 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\TenantAdmin\Http\Controllers\TenantAdminController;
 
-Route::middleware(['auth:sanctum'])->prefix('v1')->group(function () {
-    Route::apiResource('tenantadmins', TenantAdminController::class)->names('tenantadmin');
+/*
+|--------------------------------------------------------------------------
+| User API Routes
+|--------------------------------------------------------------------------
+|
+| TenantAdmin module exposes no user (api/user) surface today. Tenant-admin
+| and admin surfaces live in admin-api.php / tenant-api.php.
+|
+*/
+
+Route::middleware('api')->group(function () {
+    // Intentionally empty.
 });
