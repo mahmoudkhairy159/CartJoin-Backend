@@ -7,7 +7,7 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Role;
 
-class RolesSeeder extends Seeder
+class RoleSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
@@ -32,7 +32,7 @@ class RolesSeeder extends Seeder
             ]);
         }
 
-        $this->seedStatistics('RolesSeeder', [
+        $this->seedStatistics('RoleSeeder', [
             'Rows in roles' => Role::count(),
         ]);
     }

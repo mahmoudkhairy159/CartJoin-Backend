@@ -6,6 +6,15 @@
 
 Follow these steps in order. Do not skip any step — each one gates the next.
 
+> **Foundational base classes.** Every layer of a new module **extends** the
+> corresponding abstract class in [`Modules/BaseModule`](./modules/base-module.md)
+> — `BaseService`/`BaseServiceInterface`, `BaseController`, `CustomBaseRepository`,
+> `BaseFormRequest`, and (for exports) `BaseExportFile`. These give you CRUD,
+> try/catch → JSON envelopes, transactional file-aware persistence, and the 422
+> validation shape for free. The [Admin module](./modules/admin.md) is the
+> reviewed reference implementation — copy its shape. The steps below call out
+> the specific extension points.
+
 ### 1. Module Scaffolding
 ```bash
 php artisan module:make {ModuleName}
@@ -35,29 +44,57 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 - See Admin module's `acl.php` for the exact array structure to follow
 
 ### 5. Service Interface + Service
-- Define `{Feature}ServiceInterface` in `Contracts/`
-- Implement in `Services/{Feature}Service`
+- Define `{Feature}ServiceInterface` in `Contracts/` **extending
+  `Modules\BaseModule\App\Contracts\BaseServiceInterface`**. Add only the
+  module-specific extra methods; the CRUD + import/export contract is inherited.
+- Implement in `Services/{Feature}Service` **extending
+  `Modules\BaseModule\App\Services\BaseService`**. Inject your repository in
+  the constructor and implement `protected function getRepository()` — that
+  single method wires the inherited CRUD. Override individual CRUD methods only
+  when you need custom logic (audit injection, normalization, cascades).
+  **Never add required parameters** to an inherited method; resolve extra
+  inputs (actor id, tenant context) inside the method instead.
 - Bind in `ServiceProvider::register()`:
   `$this->app->bind(ProductServiceInterface::class, ProductService::class)`
 - All business logic lives here; no direct Eloquent in controllers
+- See `AdminService` / `RoleService` for the exact pattern.
 
 ### 6. Repository
-- Create `Repositories/{Model}Repository`
-- Constructor-inject the Eloquent model
+- Create `Repositories/{Model}Repository` **extending
+  `Modules\BaseModule\App\Repositories\CustomBaseRepository`**.
+- Set `public function model(): string` to your model class. Set
+  `protected function fileFields(): array` if the model has uploads — the base
+  handles upload-on-create, replace-on-update, and delete-on-destroy
+  automatically (no file-handling code in the module).
+- The base already provides transactional `createOne/updateOne/deleteOne`,
+  filtered/sorted `getAll` (returns a Builder for paginate/get),
+  `getOneById`, and `countForExport`. Add custom finders only as needed.
 - All DB queries live here; services call repositories
 - Return Eloquent models or collections — no raw arrays
+- See `AdminRepository` / `RoleRepository` for the exact pattern.
 
 ### 7. FormRequests
-- Create `StoreXRequest` and `UpdateXRequest`
-- `authorize()` checks the permission key: `$this->user()->hasPermission('...')`
+- Create `StoreXRequest` and `UpdateXRequest` **extending
+  `Modules\BaseModule\App\Http\Requests\BaseFormRequest`** — the base already
+  provides `authorize()` and the unified 422 JSON envelope; you only define
+  `rules()` (and override `authorize()` when a permission check is needed).
 - `rules()` uses `Rule::exists()` and `Rule::unique()` with `tenant_id` WHERE clause
-- Always override `failedValidation()` to throw `HttpResponseException`
+- See `StoreAdminRequest` / `StoreRoleRequest` for the exact pattern.
 
 ### 8. Controller
-- Constructor-inject the service interface
-- One service call per action method
-- Return `JsonResource` or `ResourceCollection` via `$this->successResponse()`
+- Create `Http/Controllers/{Feature}Controller` **extending
+  `Modules\BaseModule\App\Http\Controllers\BaseController`**.
+- Implement the three required abstract methods: `getService()`,
+  `resourceClass()`, `collectionClass()`. Override the hooks as needed:
+  `indexFilters`, `indexWith`/`showWith`, `indexWithCount`/`showWithCount`,
+  and the `createdMessage`/`updatedMessage`/`deletedMessage`/`notFoundMessage`
+  localization keys.
+- Action methods (`index`/`store`/`show`/`update`/`destroy`) become one-line
+  delegations to `handleIndex`/`handleStore`/`handleShow`/`handleUpdate`/
+  `handleDestroy`. Write custom endpoints (dropdowns, bulk actions) by hand.
+- `BaseController` already uses `ApiResponseTrait` — do not re-`use` it.
 - Register route model binding in `RouteServiceProvider` if needed
+- See `AdminController` / `RoleController` for the exact pattern.
 
 ### 9. JsonResource
 - Map only what the client needs
@@ -92,10 +129,14 @@ Write feature tests for every new endpoint:
 - **Edge cases**: out-of-stock, expired coupon, status transition guards
 
 ### 13. Import/Export (if applicable)
+- Create `Exports/{Model}Export` **extending
+  `Modules\BaseModule\App\Exports\BaseExportFile`** — the base provides chunked
+  reading, auto-sized columns, a styled header row, and `getLastColumnLetter()`;
+  you only implement `query()`, `headings()`, and `map()`.
 - Create `Imports/{Model}Import` using `WithHeadingRow`, `WithValidation`, `WithBatchInserts`
-- Create `Exports/{Model}Export` using `FromQuery`, `WithHeadings`, `WithMapping`
 - Dispatch import job on upload, track progress in `job_batches`
 - Export job runs on `exports` queue; return job_id for polling
+- See `AdminsExport` / `AdminsImport` / `ImportAdminsJob` for the full pattern.
 
 ---
 

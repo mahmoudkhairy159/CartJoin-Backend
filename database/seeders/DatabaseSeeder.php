@@ -14,7 +14,7 @@ use Illuminate\Database\Seeder;
  */
 
 use Modules\Admin\Database\Seeders\AdminSeeder;
-use Modules\Admin\Database\Seeders\RolesSeeder;
+use Modules\Admin\Database\Seeders\RoleSeeder;
 use Modules\Area\database\seeders\CitySeeder;
 use Modules\Area\database\seeders\CountrySeeder;
 use Modules\Area\database\seeders\StateSeeder;
@@ -42,7 +42,7 @@ class DatabaseSeeder extends Seeder
             StateSeeder::class,
             CitySeeder::class,
             ColorSeeder::class,
-            RolesSeeder::class,
+            RoleSeeder::class,
             TenantSeeder::class,
             TenantAdminRoleSeeder::class,
             AdminSeeder::class,
