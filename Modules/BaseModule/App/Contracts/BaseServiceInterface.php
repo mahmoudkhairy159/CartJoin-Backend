@@ -46,12 +46,16 @@ interface BaseServiceInterface
     public function export(array $filters = [], int $chunkSize = 1000);
 
     /**
-     * Dispatch import job.
-     */
-    public function import(UploadedFile $file, int $chunkSize = 500): array;
-
-    /**
+     * Dispatch tenant import job.
+     *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImport(UploadedFile $file, int $chunkSize = 500): array;
+    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
+
+    /**
+     * Validate tenant import without persisting (dry-run).
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
 }

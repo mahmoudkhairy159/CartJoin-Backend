@@ -1,20 +1,40 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Contracts;
 
-interface TenantBranchServiceInterface
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+
+interface TenantBranchServiceInterface extends BaseServiceInterface
 {
-    public function list(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
+    /**
+     * Paginated list of branches scoped to a single tenant.
+     *
+     * Used by both the admin (any tenant) and tenant (own tenant) controllers.
+     */
+    public function getByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator;
 
-    public function getByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
+    /**
+     * Find one branch scoped to a tenant, or null (caller reports 404).
+     *
+     * Central to tenant isolation: a foreign-tenant branch resolves to null.
+     */
+    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = []);
 
-    public function create(array $data);
+    /**
+     * Dispatch tenant branches import job.
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
 
-    public function find(int $id, array $with = [], array $selected = [], array $withCount = []);
-
-    public function update(int $id, array $data);
-
-    public function delete(int $id);
-
-    public function exportTenantBranches(array $filters = [], int $chunkSize = 1000);
+    /**
+     * Validate tenant branches import without persisting (dry-run).
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
 }

@@ -1,0 +1,348 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Tenant\App\Imports\Concerns;
+
+use Exception;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Modules\Tenant\App\Models\TenantBranch;
+
+trait ProcessesTenantBranchImportRows
+{
+    protected array $stats = [
+        'total' => 0,
+        'created' => 0,
+        'updated' => 0,
+        'failed' => 0,
+        'skipped' => 0,
+        'skipped_empty' => 0,
+        'skipped_duplicated' => 0,
+        'errors' => [],
+    ];
+
+    abstract protected function isDryRun(): bool;
+
+    public function collection(Collection $rows): void
+    {
+        $this->stats['total'] += $rows->count();
+
+        foreach ($rows as $index => $row) {
+            try {
+                $this->processRow($row, $index);
+            } catch (Exception $e) {
+                $this->logRowError($index, $e->getMessage(), $row->toArray());
+            }
+        }
+
+        $this->logChunkStats($rows->count());
+    }
+
+    private function processRow(Collection $row, int $index): void
+    {
+        if ($this->isEmptyRow($row)) {
+            $this->stats['skipped']++;
+            $this->stats['skipped_empty']++;
+
+            return;
+        }
+
+        $data = $this->normalizeRowData($row);
+
+        if (! $this->validateRow($data, $index)) {
+            return;
+        }
+
+        $branch = $this->findExistingBranch($data);
+        if ($branch && ! $this->override) {
+            $this->stats['skipped']++;
+            $this->stats['skipped_duplicated']++;
+
+            return;
+        }
+
+        if ($this->isDryRun()) {
+            if ($branch) {
+                $this->stats['updated']++;
+            } else {
+                $this->stats['created']++;
+            }
+
+            return;
+        }
+
+        DB::transaction(fn () => $this->upsertBranch($data));
+    }
+
+    private function isEmptyRow(Collection $row): bool
+    {
+        return $row->filter(fn ($value) => ! empty(trim((string) $value)))->isEmpty();
+    }
+
+    private function normalizeRowData(Collection $row): array
+    {
+        $supportedLocales = $this->getSupportedLocales();
+        $translations = [];
+
+        foreach ($supportedLocales as $locale) {
+            $nameKey = 'name_'.$locale;
+            $name = $this->trimValue($row->get($nameKey) ?? $row->get('name', ''));
+            $translations[$locale] = ['name' => $name];
+        }
+
+        return [
+            'translations' => $translations,
+            'tenant_id' => $this->parseTenantId($row->get('tenant_id')),
+            'address' => $this->trimValue($row->get('address')),
+            'latitude' => $this->trimValue($row->get('latitude')),
+            'longitude' => $this->trimValue($row->get('longitude')),
+            'phone' => $this->normalizePhone($row->get('phone')),
+            'email' => $this->normalizeEmail($row->get('email', '')),
+        ];
+    }
+
+    private function getSupportedLocales(): array
+    {
+        if (function_exists('core') && core()) {
+            return core()->getSupportedLanguagesKeys();
+        }
+
+        return ['en'];
+    }
+
+    private function parseTenantId(mixed $value): ?int
+    {
+        $value = trim((string) $value);
+
+        if ($value === '') {
+            return null;
+        }
+
+        return is_numeric($value) ? (int) $value : null;
+    }
+
+    private function trimValue(mixed $value): string
+    {
+        return trim((string) $value);
+    }
+
+    private function normalizeEmail(mixed $email): string
+    {
+        $value = trim((string) $email);
+
+        return $value === '' ? '' : strtolower($value);
+    }
+
+    private function normalizePhone(mixed $phone): string
+    {
+        $phone = trim((string) $phone);
+
+        if ($phone === '') {
+            return '';
+        }
+
+        // Already in international format with plus
+        if (str_starts_with($phone, '+')) {
+            return preg_replace('/\s+/', '', $phone);
+        }
+
+        // Remove all non-digits (Excel may strip '+' or add formatting)
+        $digits = preg_replace('/\D+/', '', $phone);
+
+        if ($digits === '') {
+            return '';
+        }
+
+        $length = strlen($digits);
+        if ($length >= 10 && $length <= 15) {
+            return '+'.$digits;
+        }
+
+        // Fallback: return original so validation can still fail explicitly
+        return $phone;
+    }
+
+    private function validateRow(array $data, int $index): bool
+    {
+        $existingBranch = $this->findExistingBranch($data);
+
+        $rules = $this->buildValidationRules($existingBranch, $data['tenant_id']);
+
+        $flatData = array_merge($data, [
+            'name' => $data['translations'][array_key_first($data['translations'])]['name'] ?? '',
+        ]);
+
+        $validator = Validator::make($flatData, $rules);
+
+        if ($validator->fails()) {
+            $this->stats['failed']++;
+            $this->stats['errors'][] = [
+                'row' => $index + 2,
+                'errors' => $validator->errors()->toArray(),
+                'data' => $data,
+            ];
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function buildValidationRules(?TenantBranch $existingBranch, ?int $tenantId): array
+    {
+        $rules = [
+            'name' => ['required', 'string', 'max:255'],
+            'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
+            'address' => ['required', 'string', 'max:5000'],
+            'latitude' => ['required', 'numeric', 'between:-90,90'],
+            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'phone' => ['nullable', 'string', 'regex:/^\+\d{10,15}$/', 'max:255'],
+        ];
+
+        $emailRule = ['nullable', 'email', 'max:255'];
+
+        // Per-tenant name uniqueness (translatable). A branch name must be
+        // unique within a tenant; branch uniqueness is enforced via the
+        // translations table joined on tenant_id.
+        if ($tenantId) {
+            $rules['name'][] = function (string $attribute, mixed $value, \Closure $fail) use ($tenantId, $existingBranch) {
+                $query = DB::table('tenant_branch_translations as tbt')
+                    ->join('tenant_branches as tb', 'tb.id', '=', 'tbt.tenant_branch_id')
+                    ->where('tbt.name', $value)
+                    ->where('tbt.locale', app()->getLocale())
+                    ->where('tb.tenant_id', $tenantId);
+
+                if ($existingBranch) {
+                    $query->where('tbt.tenant_branch_id', '!=', $existingBranch->id);
+                }
+
+                if ($query->exists()) {
+                    $fail(__('tenant::app.admin.tenant_branches.validation.name-already-exists', ['name' => $value]));
+                }
+            };
+        }
+
+        $rules['email'] = $emailRule;
+
+        return $rules;
+    }
+
+    private function findExistingBranch(array $data): ?TenantBranch
+    {
+        // De-duplicate within the same tenant by (tenant_id + email), then
+        // (tenant_id + phone). Name uniqueness is enforced as a validation rule.
+        if (empty($data['tenant_id'])) {
+            return null;
+        }
+
+        if (! empty($data['email'])) {
+            $branch = TenantBranch::where('tenant_id', $data['tenant_id'])
+                ->where('email', $data['email'])
+                ->first();
+            if ($branch) {
+                return $branch;
+            }
+        }
+
+        if (! empty($data['phone'])) {
+            return TenantBranch::where('tenant_id', $data['tenant_id'])
+                ->where('phone', $data['phone'])
+                ->first();
+        }
+
+        return null;
+    }
+
+    private function upsertBranch(array $data): void
+    {
+        $branch = $this->findExistingBranch($data);
+
+        if ($branch) {
+            $this->updateBranch($branch, $data);
+            $this->stats['updated']++;
+        } else {
+            $this->createBranch($data);
+            $this->stats['created']++;
+        }
+    }
+
+    private function createBranch(array $data): void
+    {
+        $payload = [
+            'tenant_id' => (int) $data['tenant_id'],
+            'address' => $data['address'] ?: null,
+            'latitude' => $data['latitude'] !== '' ? $data['latitude'] : null,
+            'longitude' => $data['longitude'] !== '' ? $data['longitude'] : null,
+            'phone' => $data['phone'] ?: null,
+            'email' => $data['email'] ?: null,
+        ];
+
+        foreach ($data['translations'] as $locale => $translation) {
+            $payload[$locale] = ['name' => $translation['name']];
+        }
+
+        TenantBranch::create($payload);
+    }
+
+    private function updateBranch(TenantBranch $branch, array $data): void
+    {
+        $payload = [
+            'tenant_id' => (int) $data['tenant_id'],
+            'address' => $data['address'] ?: null,
+            'latitude' => $data['latitude'] !== '' ? $data['latitude'] : null,
+            'longitude' => $data['longitude'] !== '' ? $data['longitude'] : null,
+            'phone' => $data['phone'] ?: null,
+            'email' => $data['email'] ?: null,
+        ];
+
+        foreach ($data['translations'] as $locale => $translation) {
+            $payload[$locale] = ['name' => $translation['name']];
+        }
+
+        $branch->update($payload);
+    }
+
+    private function logRowError(int $index, string $message, array $data): void
+    {
+        $this->stats['failed']++;
+        $this->stats['errors'][] = [
+            'row' => $index + 2,
+            'errors' => ['general' => [$message]],
+            'data' => $data,
+        ];
+
+        if (! $this->isDryRun()) {
+            Log::warning('Tenant branch import row failed', [
+                'row' => $index + 2,
+                'error' => $message,
+                'data' => $data,
+            ]);
+        }
+    }
+
+    private function logChunkStats(int $chunkSize): void
+    {
+        if ($this->isDryRun()) {
+            return;
+        }
+
+        Log::info('Tenant branches import chunk processed', [
+            'chunk_size' => $chunkSize,
+            'stats' => $this->stats,
+        ]);
+    }
+
+    public function chunkSize(): int
+    {
+        return $this->chunkSize;
+    }
+
+    public function getStats(): array
+    {
+        return $this->stats;
+    }
+}

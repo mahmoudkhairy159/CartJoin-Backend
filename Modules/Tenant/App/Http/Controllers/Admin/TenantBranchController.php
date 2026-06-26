@@ -1,258 +1,224 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
+use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\ImportTenantBranchesRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\StoreTenantBranchRequest;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\UpdateTenantBranchRequest;
-use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\BaseTenantBranchDropdownCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch\BaseTenantBranchDropdownResource;
+use Modules\Tenant\App\resources\Admin\TenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\TenantBranchResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class TenantBranchController extends Controller
+class TenantBranchController extends BaseController
 {
-    use ApiResponseTrait;
-
-    protected $branchService;
-
     protected $_config;
 
     protected $guard;
 
-    /**
-     * Constructor for TenantBranchController
-     *
-     * @param  TenantBranchServiceInterface  $branchService  Service for handling tenant branch operations
-     */
-    public function __construct(TenantBranchServiceInterface $branchService)
-    {
+    public function __construct(
+        protected TenantBranchServiceInterface $branchService,
+    ) {
+
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        $this->branchService = $branchService;
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tenants.show'])->only(['index', 'getByTenantId', 'show']);
-        $this->middleware(['permission:tenants.create'])->only(['store']);
-        $this->middleware(['permission:tenants.update'])->only(['update']);
+        $this->middleware(['permission:tenants.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
+        $this->middleware(['permission:tenants.create'])->only(['store', 'importTenantBranches', 'validateImportTenantBranches']);
+        $this->middleware(['permission:tenants.update'])->only(['update', 'show']);
         $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
+        $this->middleware(['permission:tenants.export'])->only(['export']);
     }
 
-    /**
-     * Display a listing of tenant branches
-     *
-     * @return JsonResponse Returns paginated collection of tenant branches
-     *
-     * @throws Exception When something goes wrong retrieving the branches
-     */
-    public function index()
+    protected function getService(): TenantBranchServiceInterface
     {
-        try {
-            $with = ['tenant', 'createdBy', 'updatedBy'];
-            $selected = [];
-            $sortBy = $this->sortBy();
-            $sortDirection = $this->sortDirection();
-            $perPage = $this->perPage();
-            $withCount = [];
-            $data = $this->branchService->list(request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+        return $this->branchService;
+    }
 
-            return $this->successResponse(new TenantBranchCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+    protected function resourceClass(): string
+    {
+        return TenantBranchResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TenantBranchCollection::class;
+    }
+
+    protected function indexWith(): array
+    {
+        return ['tenant', 'createdBy', 'updatedBy'];
+    }
+
+    protected function indexWithCount(): array
+    {
+        return ['tenant', 'createdBy', 'updatedBy'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'tenant_id'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['tenant', 'createdBy', 'updatedBy'];
+    }
+
+    protected function showSelected(): array
+    {
+        return ['id', 'tenant_id'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['tenant', 'createdBy', 'updatedBy'];
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only([
+            'search',
+            'tenantId',
+            'tenant_id',
+            'createdBetween',
+            'createdBy',
+            'updatedBy',
+        ]);
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('tenant::app.admin.tenant_branches.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('tenant::app.admin.tenant_branches.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('tenant::app.admin.tenant_branches.deleted-successfully');
     }
 
     public function listDropdown()
     {
         try {
-            $with = [];
-            $selected = ['id', 'tenant_id'];
-            $sortBy = $this->sortBy();
-            $sortDirection = $this->sortDirection();
-            $withCount = [];
-            $data = $this->branchService->list(request()->all(), $with, $selected, $sortBy, $sortDirection, $this->perPage(), $withCount);
+            $with = $this->indexWith();
+            $withCount = $this->indexWithCount();
+            $selected = $this->indexSelected();
+            $filters = $this->indexFilters(request());
+            $data = $this->branchService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new BaseTenantBranchDropdownCollection($data));
             }
 
             return $this->successResponse(BaseTenantBranchDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
-     * Display a listing of tenant branches
-     *
-     * @return JsonResponse Returns paginated collection of tenant branches
-     *
-     * @throws Exception When something goes wrong retrieving the branches
+     * Display a listing of the resource.
      */
-    public function getByTenantId($tenantId)
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    /**
+     * Display branches scoped to a single tenant.
+     */
+    public function getByTenantId(Request $request, $tenantId)
     {
         try {
-            $with = ['createdBy', 'updatedBy'];
-            $selected = [];
-            $sortBy = $this->sortBy();
-            $sortDirection = $this->sortDirection();
-            $perPage = $this->perPage();
-            $withCount = [];
-            $data = $this->branchService->getByTenantId($tenantId, request()->all(), $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
+            $with = $this->indexWith();
+            $withCount = $this->indexWithCount();
+            $selected = $this->indexSelected();
+            $filters = $this->indexFilters($request);
+            $perPage = $request->get('per_page', 10);
+            $data = $this->branchService->getByTenantId($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantBranchCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Store a newly created tenant branch
-     *
-     * @param  StoreTenantBranchRequest  $request  The validated request data
-     * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When creation fails
-     */
-    public function store(StoreTenantBranchRequest $request)
+    public function store(StoreTenantBranchRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $created = $this->branchService->create($data);
-
-            if (! $created) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenant_branches.created-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenant::app.admin.tenant_branches.created-successfully'),
-                true,
-                201
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
     /**
-     * Show details of a specific tenant branch
-     *
-     * @param  string  $id  The ID of the branch
-     * @return JsonResponse Returns branch resource
-     *
-     * @throws ModelNotFoundException When branch not found
-     * @throws Exception When something else goes wrong
+     * Show the specified resource.
      */
-    public function show($id)
+    public function show($id): JsonResponse
     {
         try {
-            $with = ['tenant', 'createdBy', 'updatedBy'];
-            $data = $this->branchService->find($id, $with);
+            $data = $this->branchService->findOneById($id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
-                    [__('basemodule::app.not-found')],
+                    [],
                     __('basemodule::app.not-found'),
                     404
                 );
             }
 
             return $this->successResponse(new TenantBranchResource($data));
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Update a specific tenant branch
-     *
-     * @param  UpdateTenantBranchRequest  $request  The validated request data
-     * @param  string  $id  The ID of the branch to update
-     * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When update fails
-     */
-    public function update(UpdateTenantBranchRequest $request, $id)
+    public function update(UpdateTenantBranchRequest $request, $id): JsonResponse
     {
         try {
-            $data = $request->validated();
 
-            $updated = $this->branchService->update($id, $data);
-
-            if (! $updated) {
-                return $this->messageResponse(
-                    __('tenant::app.admin.tenant_branches.updated-failed'),
-                    false,
-                    400
-                );
-            }
+            $this->branchService->updateOne($request->validated(), $id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenant_branches.updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            if ($e instanceof ModelNotFoundException) {
+                return $this->errorResponse(
+                    [],
+                    __('basemodule::app.not-found'),
+                    404
+                );
+            }
+
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
-     * Soft delete a specific tenant branch
-     *
-     * @param  string  $id  The ID of the branch to delete
-     * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When deletion fails
+     * Remove the specified resource from storage.
      */
-    public function destroy($id)
+    public function destroy($id): JsonResponse
     {
         try {
-            $deleted = $this->branchService->delete($id);
+            $deleted = $this->branchService->deleteOne($id);
 
             if (! $deleted) {
                 return $this->messageResponse(
@@ -267,65 +233,60 @@ class TenantBranchController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            if ($e instanceof ModelNotFoundException) {
+                return $this->errorResponse(
+                    [],
+                    __('basemodule::app.not-found'),
+                    404
+                );
+            }
+
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function exportTenantBranches()
+    /**
+     * Export tenant branches to Excel file and download directly.
+     */
+    public function export(): JsonResponse|BinaryFileResponse
+    {
+        return $this->handleExport(1000);
+    }
+
+    /**
+     * Import tenant branches from Excel file.
+     */
+    public function importTenantBranches(ImportTenantBranchesRequest $request): JsonResponse
     {
         try {
-            $result = $this->branchService->exportTenantBranches(
-                request()->all(),
-                1000
+            $result = $this->branchService->import(
+                $request->getFile(),
+                $request->getChunkSize(),
+                $request->getOverride()
             );
 
-            return $this->handleExportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    private function perPage(): int
+    /**
+     * Validate tenant branches import without persisting (dry-run).
+     */
+    public function validateImportTenantBranches(ImportTenantBranchesRequest $request): JsonResponse
     {
-        return 15;
-    }
-
-    private function sortBy(): string
-    {
-        return 'created_at';
-    }
-
-    private function sortDirection(): string
-    {
-        return 'desc';
-    }
-
-    private function handleExportResult($result)
-    {
-        if (! is_array($result)) {
-            return $result;
-        }
-
-        if (! $result['success']) {
-            return $this->errorResponse(
-                $result['errors'] ?? [],
-                $result['message'],
-                400
+        try {
+            $result = $this->branchService->validateImport(
+                $request->getFile(),
+                $request->getChunkSize(),
+                $request->getOverride()
             );
-        }
 
-        return $this->successResponse(
-            $result['data'],
-            $result['message']
-        );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 }

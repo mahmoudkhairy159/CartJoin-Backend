@@ -1,66 +1,79 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Services;
 
+use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel;
-use Modules\Core\App\Services\WorkingHoursService;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Exports\TenantBranchesExport;
-use Modules\Tenant\App\Models\TenantBranch;
+use Modules\Tenant\App\Imports\TenantBranchesImportPreview;
+use Modules\Tenant\App\Jobs\ImportTenantBranchesJob;
 use Modules\Tenant\App\Repositories\TenantBranchRepository;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class TenantBranchService implements TenantBranchServiceInterface
+class TenantBranchService extends BaseService implements TenantBranchServiceInterface
 {
     use UploadFileTrait;
 
+    private const ALLOWED_IMPORT_EXTENSIONS = ['xlsx', 'xls', 'csv'];
+
+    private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
     public function __construct(
-        protected TenantBranchRepository $tenantBranchRepository,
-        protected WorkingHoursService $workingHoursService,
-    ) {
-        $this->model = new TenantBranch;
+        private readonly TenantBranchRepository $tenantBranchRepository,
+    ) {}
+
+    /**
+     * {@inheritdoc}
+     */
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->tenantBranchRepository;
     }
 
-    protected TenantBranch $model;
+    // Note: createOne/updateOne deliberately inherit from BaseService.
+    // The created_by/updated_by morph columns are populated automatically
+    // by TracksUserActionsTrait (it associates Auth::user() on creating/
+    // updating). Tenant isolation rule: tenant_id is resolved upstream —
+    // the admin controller passes it in the validated body and the tenant
+    // controller merges its own tenant_id — it is never defaulted here.
 
-    public function list(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
+    // ------------------------------------------------------------------
+    // Branch-specific operations
+    // ------------------------------------------------------------------
+
+    public function getByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
     {
         return $this->tenantBranchRepository
-            ->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
+            ->getByTenantId($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
             ->paginate($perPage);
     }
 
-    public function create(array $data)
+    /**
+     * Find one branch scoped to a tenant, or null.
+     */
+    public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = [])
     {
-        return $this->tenantBranchRepository->create($data);
+        return $this->tenantBranchRepository->findOneByTenantId($tenantId, $id, $with, $selected, $withCount);
     }
 
-    public function find(int $id, array $with = [], array $selected = [], array $withCount = [])
-    {
-        return $this->tenantBranchRepository->getOneById($id, $with, $selected, $withCount);
-    }
-
-    public function update(int $id, array $data)
-    {
-        return $this->tenantBranchRepository->update($data, $id);
-    }
-
-    public function delete(int $id)
-    {
-        return $this->tenantBranchRepository->delete($id);
-    }
-
-    public function getByTenantId(int $tenant_id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
-    {
-        return $this->tenantBranchRepository
-            ->getByTenantId($tenant_id, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
-    }
-
-    public function exportTenantBranches(array $filters = [], int $chunkSize = 1000)
+    /**
+     * Export branches as an xlsx download, or an error payload when none match.
+     *
+     * @return BinaryFileResponse|array
+     */
+    public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
-            // Get estimated count for the export
             $estimatedCount = $this->tenantBranchRepository->getTenantBranchesCountForExport($filters);
 
             if ($estimatedCount === 0) {
@@ -71,13 +84,10 @@ class TenantBranchService implements TenantBranchServiceInterface
                 ];
             }
 
-            // Create the export with chunking
             $export = new TenantBranchesExport($filters, $chunkSize);
 
-            // Generate filename
-            $fileName = 'tenant_admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+            $fileName = 'tenant_branches_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-            // Return direct download
             return \Maatwebsite\Excel\Facades\Excel::download($export, $fileName, Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
@@ -88,5 +98,120 @@ class TenantBranchService implements TenantBranchServiceInterface
                 'errors' => [$e->getMessage()],
             ];
         }
+    }
+
+    /**
+     * Dispatch tenant branches import job.
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    {
+        try {
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
+            }
+
+            $filePath = $uploadResult['file_path'];
+            $jobId = Str::uuid()->toString();
+            ImportTenantBranchesJob::dispatch($filePath, $chunkSize, $jobId, $override);
+
+            return [
+                'success' => true,
+                'message' => __('tenant::app.import.job_dispatched'),
+                'data' => [
+                    'job_id' => $jobId,
+                    'file_name' => $file->getClientOriginalName(),
+                    'file_size' => $this->formatBytes($file->getSize()),
+                ],
+            ];
+        } catch (\Exception $e) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.import.failed_to_start'),
+                'errors' => [$e->getMessage()],
+            ];
+        }
+    }
+
+    /**
+     * Validate tenant branches import without persisting (dry-run).
+     *
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    {
+        try {
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
+            }
+
+            $filePath = $uploadResult['file_path'];
+
+            try {
+                $import = new TenantBranchesImportPreview($chunkSize, $override);
+                \Maatwebsite\Excel\Facades\Excel::import($import, $filePath, 'local');
+
+                return [
+                    'success' => true,
+                    'message' => __('tenant::app.import.preview_completed'),
+                    'data' => ImportPreviewResponse::fromImportStats($import->getStats()),
+                ];
+            } finally {
+                Storage::disk('local')->delete($filePath);
+            }
+        } catch (\Exception $e) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.import.failed_to_start'),
+                'errors' => [$e->getMessage()],
+            ];
+        }
+    }
+
+    // ── Private helpers ──
+
+    private function formatBytes(int $bytes): string
+    {
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $i = floor(log($bytes, 1024));
+
+        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
+    }
+
+    private function validateAndUploadImportFile(UploadedFile $file): array
+    {
+        $fileExtension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($fileExtension, self::ALLOWED_IMPORT_EXTENSIONS, true)) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.import.invalid_file_type'),
+                'errors' => ['file' => [__('tenant::app.import.invalid_file_type')]],
+            ];
+        }
+
+        if ($file->getSize() > self::MAX_IMPORT_FILE_SIZE_BYTES) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.import.file_too_large'),
+                'errors' => ['file' => [__('tenant::app.import.file_too_large')]],
+            ];
+        }
+
+        $filePath = $this->uploadFile($file, 'tenant_branch_imports', 'local');
+        if (! $filePath) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.import.failed_to_upload'),
+                'errors' => ['file' => [__('tenant::app.import.failed_to_upload')]],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'file_path' => $filePath,
+        ];
     }
 }

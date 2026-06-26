@@ -32,7 +32,9 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
-        Route::post('/export', 'exportTenantBranches')->name('export');
+        Route::post('/export', 'export')->name('export');
+        Route::post('/import', 'importTenantBranches')->name('import');
+        Route::post('/import/validate', 'validateImportTenantBranches')->name('import.validate');
     });
 
 });
