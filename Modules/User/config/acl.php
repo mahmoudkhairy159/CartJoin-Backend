@@ -21,6 +21,10 @@ return [
                 'key' => 'users.destroy',
                 'name' => 'user::app.users.destroy',
             ],
+            [
+                'key' => 'users.import',
+                'name' => 'user::app.users.import',
+            ],
         ],
     ],
 

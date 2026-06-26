@@ -9,6 +9,8 @@ return [
         'create' => 'إنشاء مستخدم',
         'update' => 'تحديث مستخدم',
         'destroy' => 'حذف مستخدم',
+        'export' => 'تصدير المستخدمين',
+        'import' => 'استيراد المستخدمين',
         'created-successfully' => 'تم إنشاء المستخدم بنجاح',
         'updated-successfully' => 'تم تحديث المستخدم بنجاح',
         'deleted-successfully' => 'تم حذف المستخدم بنجاح',

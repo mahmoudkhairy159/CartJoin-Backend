@@ -1,9 +1,9 @@
 <?php
 
-namespace Modules\User\App\Services;
+namespace Modules\Auth\App\Services\User;
 
-use Modules\User\App\Contracts\OtpServiceInterface;
-use Modules\User\App\Enums\OtpPurpose;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\User\App\Models\OTP;
 use Modules\User\App\Repositories\OtpRepository;
 
@@ -18,6 +18,7 @@ class OtpService implements OtpServiceInterface
         $existingOtp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
             : $this->otpRepository->getLatestActiveOtp($userId, $purpose, $targetPhone);
+
         if ($existingOtp) {
             return null;
         }
@@ -43,6 +44,7 @@ class OtpService implements OtpServiceInterface
         $latestOtp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
             : $this->otpRepository->getLatestActiveOtp($userId, $purpose, $targetPhone);
+
         if ($latestOtp) {
             return null;
         }
@@ -89,10 +91,12 @@ class OtpService implements OtpServiceInterface
         $otp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getOtpForVerificationAnyTargetPhone($userId, $otpCode, $purpose)
             : $this->otpRepository->getOtpForVerification($userId, $otpCode, $purpose, $targetPhone);
+
         if (! $otp) {
             $activeOtp = $purpose === OtpPurpose::PasswordReset->value
                 ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
                 : $this->otpRepository->getLatestActiveOtp($userId, $purpose, $targetPhone);
+
             if ($activeOtp) {
                 $this->otpRepository->incrementAttempts($activeOtp);
             }

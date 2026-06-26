@@ -9,6 +9,8 @@ return [
         'create' => 'create a User',
         'update' => 'update a User',
         'destroy' => 'delete a User',
+        'export' => 'export Users',
+        'import' => 'import Users',
         'created-successfully' => 'User created successfully',
         'updated-successfully' => 'User updated successfully',
         'deleted-successfully' => 'User deleted successfully',

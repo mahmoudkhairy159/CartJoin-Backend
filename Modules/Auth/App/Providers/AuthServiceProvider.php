@@ -77,11 +77,9 @@ class AuthServiceProvider extends ModuleServiceProvider
             \Modules\Auth\App\Services\User\PasswordResetService::class
         );
 
-        // Re-bind User OtpServiceInterface so Auth controllers can resolve it.
-        // The canonical implementation lives in the User module.
         $this->app->bind(
             \Modules\Auth\App\Contracts\User\OtpServiceInterface::class,
-            \Modules\User\App\Services\OtpService::class
+            \Modules\Auth\App\Services\User\OtpService::class
         );
     }
 

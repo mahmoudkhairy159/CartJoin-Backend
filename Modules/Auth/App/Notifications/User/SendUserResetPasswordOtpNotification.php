@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\User\App\Notifications;
+namespace Modules\Auth\App\Notifications\User;
 
 use App\Notifications\Channels\SmsMisrChannel;
 use App\Notifications\Messages\SmsMisrMessage;
@@ -9,7 +9,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
-class SendUserOtpNotification extends Notification implements ShouldQueue
+class SendUserResetPasswordOtpNotification extends Notification implements ShouldQueue
 {
     use Queueable;
 
@@ -20,22 +20,22 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
 
     public function via($notifiable): array
     {
-        if ((bool) config('user_auth.user.sms_otp_enabled', false)) {
+        if ($this->mobile !== null) {
             return [SmsMisrChannel::class];
         }
 
         return $notifiable->email ? ['mail'] : [];
     }
 
-    public function toMail($notifiable)
+    public function toMail($notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject(__('user::app.auth.otp.otp_email_subject'))
-            ->markdown('user::emails.user_otp', [
-                'otpCode' => $this->otpCode,
-                'minutes' => 5,
-                'logoUrl' => asset('logo.png'),
-                'websiteName' => 'Al-Ouf',
+            ->subject(__('user::app.auth.reset_password_otp.subject'))
+            ->markdown('auth::emails.password_reset', [
+                'otpCode'     => $this->otpCode,
+                'minutes'     => 5,
+                'logoUrl'     => asset('logo.png'),
+                'websiteName' => config('app.name'),
             ]);
     }
 

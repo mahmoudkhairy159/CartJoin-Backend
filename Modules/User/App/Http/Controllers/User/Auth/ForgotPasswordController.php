@@ -7,10 +7,10 @@ use App\Support\PhoneNormalizer;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
-use Modules\User\App\Enums\OtpPurpose;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Traits\OtpTrait;
 use Modules\User\App\Http\Requests\User\Auth\ForgotPasswordRequest;
 use Modules\User\App\Repositories\UserRepository;
-use Modules\User\App\Traits\OtpTrait;
 
 class ForgotPasswordController extends Controller
 {

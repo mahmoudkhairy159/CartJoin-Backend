@@ -6,15 +6,7 @@ namespace Modules\User\App\Contracts;
 
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
-use Modules\User\App\Models\User;
 
-/**
- * User management contract — CRUD, profile, notifications, account lifecycle.
- *
- * Authentication concerns (login, logout, password reset, OTP) have been
- * extracted to Modules\Auth\App\Contracts\User\AuthServiceInterface and
- * Modules\Auth\App\Contracts\User\PasswordResetServiceInterface.
- */
 interface UserServiceInterface extends BaseServiceInterface
 {
     // Entity-specific list variants
@@ -32,7 +24,7 @@ interface UserServiceInterface extends BaseServiceInterface
 
     public function restoreUserAccount(int $id);
 
-    public function toggleUserStatus(int $id);
+    public function toggleIsActive(int $id);
 
     public function verify($userId);
 
@@ -53,10 +45,6 @@ interface UserServiceInterface extends BaseServiceInterface
     public function filter(array $filters);
 
     public function first();
-
-    public function requestPhoneChange(User $user, string $phone): bool;
-
-    public function confirmPhoneChange(User $user, string $otpCode): bool;
 
     /**
      * Dispatch user import job.

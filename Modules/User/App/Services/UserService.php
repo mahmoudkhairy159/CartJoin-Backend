@@ -18,14 +18,11 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Repositories\CoreConfigRepository;
-use Modules\User\App\Contracts\OtpServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Enums\OtpPurpose;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Imports\UsersImportPreview;
 use Modules\User\App\Jobs\ImportUsersJob;
 use Modules\User\App\Models\User;
-use Modules\User\App\Notifications\SendUserOtpNotification;
 use Modules\User\App\Repositories\UserRepository;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -284,74 +281,6 @@ class UserService extends BaseService implements UserServiceInterface
             return false;
         }
         $user->update(['deleted_by_user_at' => now()]);
-
-        return true;
-    }
-
-    public function requestPhoneChange(User $user, string $phone): bool
-    {
-        return false;
-
-        $normalizedPhone = PhoneNormalizer::normalizePhone($phone);
-        if (! $normalizedPhone) {
-            return false;
-        }
-
-        $phoneTaken = User::query()
-            ->where('id', '!=', $user->id)
-            ->where(function ($query) use ($normalizedPhone) {
-                $query->where('phone', $normalizedPhone)->orWhere('normalized_phone', $normalizedPhone);
-            })
-            ->exists();
-
-        if ($phoneTaken) {
-            return false;
-        }
-
-        $user->update([
-            'pending_phone' => $normalizedPhone,
-            'pending_phone_requested_at' => now(),
-        ]);
-
-        $otp = app(OtpServiceInterface::class)->issueOtp(
-            $user->id,
-            OtpPurpose::PhoneChange->value,
-            $normalizedPhone
-        );
-        if ($otp) {
-            $user->notify(new SendUserOtpNotification($otp->otp, $normalizedPhone));
-        }
-
-        return true;
-    }
-
-    public function confirmPhoneChange(User $user, string $otpCode): bool
-    {
-        return false;
-
-        if (! $user->pending_phone) {
-            return false;
-        }
-
-        $verified = app(OtpServiceInterface::class)->verifyOtp(
-            $user->id,
-            $otpCode,
-            OtpPurpose::PhoneChange->value,
-            $user->pending_phone
-        );
-
-        if (! $verified) {
-            return false;
-        }
-
-        $user->update([
-            'phone' => $user->pending_phone,
-            'normalized_phone' => $user->pending_phone,
-            'phone_verified_at' => now(),
-            'verified_at' => $user->verified_at ?: now(),
-            'pending_phone' => null,
-            'pending_phone_requested_at' => null,
-        ]);
 
         return true;
     }

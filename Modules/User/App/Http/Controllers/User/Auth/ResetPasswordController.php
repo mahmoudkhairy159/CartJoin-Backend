@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
-use Modules\User\App\Traits\OtpTrait;
+use Modules\Auth\App\Traits\OtpTrait;
 
 class ResetPasswordController extends Controller
 {

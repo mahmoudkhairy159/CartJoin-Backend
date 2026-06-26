@@ -87,7 +87,7 @@ class UserRepository extends CustomBaseRepository
         ]);
     }
 
-    public function toggleUserStatus(int $id)
+    public function toggleIsActive(int $id)
     {
         $user = $this->model->findOrFail($id);
 
@@ -178,7 +178,7 @@ class UserRepository extends CustomBaseRepository
             $updated = $user->update($data);
 
             DB::commit();
-            event(new UserUpdated($user));
+            
 
             return $updated;
         } catch (\Throwable $th) {
@@ -248,63 +248,9 @@ class UserRepository extends CustomBaseRepository
             ->first();
     }
 
-    public function getUserParents(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
-    {
-        $query = $this->model->findOrFail($id)->parents()->filter($filters);
+ 
 
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
-
-        return $query;
-    }
-
-    public function getUserChildren(int $id, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
-    {
-        $query = $this->model->findOrFail($id)->children()->filter($filters);
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
-
-        return $query;
-    }
-
+ 
     public function restoreUserAccount(int $id)
     {
         $user = $this->model->findOrFail($id);

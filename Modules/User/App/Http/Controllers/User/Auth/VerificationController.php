@@ -10,8 +10,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Validator;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Enums\OtpPurpose;
-use Modules\User\App\Traits\OtpTrait;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Traits\OtpTrait;
 
 class VerificationController extends Controller
 {

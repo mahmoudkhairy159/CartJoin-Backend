@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\User\App\Enums;
+namespace Modules\Auth\App\Enums;
 
 enum OtpPurpose: string
 {

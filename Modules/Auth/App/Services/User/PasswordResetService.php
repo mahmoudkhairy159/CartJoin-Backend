@@ -8,12 +8,12 @@ use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
-use Modules\User\App\Contracts\OtpServiceInterface;
-use Modules\User\App\Enums\OtpPurpose;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Traits\OtpTrait;
 use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
-use Modules\User\App\Traits\OtpTrait;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {

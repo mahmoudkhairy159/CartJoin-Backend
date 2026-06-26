@@ -6,10 +6,6 @@ namespace Modules\Auth\App\Contracts\User;
 
 use Modules\User\App\Models\OTP;
 
-/**
- * Delegates to Modules\User\App\Contracts\OtpServiceInterface.
- * Declared here so the Auth module can type-hint against its own namespace.
- */
 interface OtpServiceInterface
 {
     public function issueOtp(int $userId, string $purpose, ?string $targetPhone = null): ?OTP;

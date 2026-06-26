@@ -1,11 +1,11 @@
 <?php
 
-namespace Modules\User\App\Traits;
+namespace Modules\Auth\App\Traits;
 
-use Modules\User\App\Contracts\OtpServiceInterface;
-use Modules\User\App\Enums\OtpPurpose;
-use Modules\User\App\Notifications\SendUserOtpNotification;
-use Modules\User\App\Notifications\SendUserResetPasswordOtpNotification;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Notifications\User\SendUserOtpNotification;
+use Modules\Auth\App\Notifications\User\SendUserResetPasswordOtpNotification;
 
 trait OtpTrait
 {
@@ -15,6 +15,7 @@ trait OtpTrait
         if (! $otp) {
             return false;
         }
+
         if ($purpose === OtpPurpose::PasswordReset->value) {
             $user->notify(new SendUserResetPasswordOtpNotification($otp->otp, $targetPhone));
         } else {

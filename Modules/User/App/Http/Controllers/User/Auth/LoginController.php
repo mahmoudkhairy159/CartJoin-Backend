@@ -9,7 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\User\Auth\LoginRequest;
-use Modules\User\App\Traits\OtpTrait;
+use Modules\Auth\App\Traits\OtpTrait;
 
 class LoginController extends Controller
 {

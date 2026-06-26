@@ -14,11 +14,40 @@ Provides the user account base: registration, authentication, profile management
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `type`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `created_by`, `updated_by` |
+| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `created_by`, `updated_by` |
 | `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_shipping`, `is_default_billing` |
 | `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
 | `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
 | `UserNotificationSetting` | `user_notification_settings` | `user_id`, `app_updates` |
+
+## Enums
+
+| Enum | Namespace | Backing | Purpose |
+|---|---|---|---|
+| `LocaleEnum` | `Modules\BaseModule\App\Enums` | `string` | Preferred UI language for a user (`en`, `ar`, `fr`, …36 total) |
+| `OtpPurpose` | `Modules\User\App\Enums` | `string` | Reason an OTP was issued (`register_verification`, `phone_verification`, `phone_change`, `password_reset`, `existing`) |
+
+### `LocaleEnum` — selected cases
+
+| Case | Value | RTL |
+|---|---|---|
+| `English` | `en` | — |
+| `Arabic` | `ar` | ✓ |
+| `French` | `fr` | — |
+| `German` | `de` | — |
+| `Spanish` | `es` | — |
+| `Chinese` | `zh` | — |
+| `Hebrew` | `he` | ✓ |
+| `Persian` | `fa` | ✓ |
+| `Urdu` | `ur` | ✓ |
+| *(28 more)* | … | — |
+
+**Helper methods**: `default()`, `getValues()`, `getNames()`, `toArray()`, `isValidValue()`, `isValidName()`, `label()`, `nativeLabel()`, `isRtl()`
+
+**Model cast** (`User`):
+```php
+'preferable_language' => LocaleEnum::class,
+```
 
 ## Database Tables
 
@@ -39,7 +68,7 @@ Provides the user account base: registration, authentication, profile management
 | `blocked` | tinyint | default `0` |
 | `must_change_password` | tinyint | default `0` — force reset on next login |
 | `image` | text | nullable |
-| `preferable_language` | varchar(10) | nullable; default `en` |
+| `preferable_language` | enum(`LocaleEnum`) | default `en`; cast to `LocaleEnum` |
 | `dark_mode` | tinyint unsigned | default `0` |
 | `registered_from` | varchar(50) | nullable — e.g. `web`, `mobile`, `google` |
 | `login_attempts` | int unsigned | default `0`; indexed |
@@ -54,13 +83,13 @@ Provides the user account base: registration, authentication, profile management
 | `created_at` / `updated_at` | timestamp | — |
 
 **Unique**: `username`, `email`, `phone`, `normalized_phone`
-**Indexes**: `is_active`, `login_attempts`, `last_failed_login_at`, `deleted_by_user_at`, `(created_by_id, created_by_type)`, `(updated_by_id, updated_by_type)`
+**Indexes**: `email`, `username`, `is_active`, `tenant_id`, `(is_active, tenant_id)`, `login_attempts`, `last_failed_login_at`, `deleted_by_user_at`, `(created_by_id, created_by_type)`, `(updated_by_id, updated_by_type)`
 
 ---
 
 ### `user_addresses`
 
-Normalized address store. A user may have multiple addresses; `is_default_shipping` and `is_default_billing` flags replace the removed `address_default_shipping`/`address_default_billing` pointer columns that were previously on `users`.
+Normalized address store. A user may have multiple addresses; `is_default_shipping` and `is_default_billing` flags replace the removed pointer columns that were previously on `users`.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -92,7 +121,7 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `id` | bigint unsigned | PK |
 | `otp` | varchar | — |
 | `user_id` | bigint unsigned | FK → users, cascade |
-| `purpose` | varchar(50) | nullable — e.g. `phone_change`, `login` |
+| `purpose` | varchar(50) | nullable — see `OtpPurpose` enum |
 | `target_phone` | varchar(32) | nullable — phone this OTP was sent to |
 | `attempts` | smallint unsigned | default `0` |
 | `max_attempts` | smallint unsigned | default `5` |
@@ -129,6 +158,53 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `created_at` / `updated_at` | timestamp | — |
 
 ---
+
+## Form Requests
+
+### Admin — `StoreUserRequest`
+
+| Field | Rules |
+|---|---|
+| `name` | required, string, min:6, max:256 |
+| `username` | nullable, string, min:6, max:256, unique:users |
+| `email` | nullable, email, unique:users |
+| `phone` | required, E.164 regex, unique:users |
+| `password` | required, string, min:8, max:256, confirmed, complexity regex |
+| `is_active` | required, integer, in:0,1 |
+| `blocked` | required, integer, in:0,1 |
+| `image` | nullable, file, mimes:jpg,jpeg,png,gif, max:10 MB |
+| `tenant_id` | required, integer, exists:tenants |
+
+`passedValidation()` normalizes the phone to E.164, sets `normalized_phone`, stamps `phone_verified_at = now()`, and forces `must_change_password = 1`.
+
+### Admin — `UpdateUserRequest`
+
+| Field | Rules |
+|---|---|
+| `name` | nullable, string, min:3, max:255 |
+| `email` | sometimes, nullable, email, max:255, unique:users (ignore current) |
+| `phone` | required, E.164 regex, unique:users (ignore current) |
+| `password` | nullable, string, min:8, max:256, confirmed, complexity regex |
+| `is_active` | required, integer, in:0,1 |
+| `blocked` | required, integer, in:0,1 |
+| `image` | nullable, file, mimes:jpg,jpeg,png,gif, max:10 MB |
+| `tenant_id` | required, integer, exists:tenants |
+
+`prepareForValidation()` coerces an empty-string `email` to `null` before validation.
+
+## Filters (`UserFilter`)
+
+| Query param | Method | Behaviour |
+|---|---|---|
+| `search` | `search($q)` | LIKE on `email`, `name`, `username`, `phone`; address line; tenant name/slug/code/email/phone |
+| `isActive` | `isActive($v)` | `where('is_active', $v)` |
+| `blocked` | `blocked($v)` | `where('blocked', $v)` |
+| `tenantId` | `tenantId($v)` | `where('tenant_id', $v)` |
+| `verified` | `verified($v)` | `whereNotNull/Null('verified_at')` |
+| `createdBetween` | `createdBetween([$from,$to])` | `whereBetween('created_at', ...)` |
+| `createdBy` | `createdBy($adminId)` | `where('created_by', $adminId)` |
+| `updatedBy` | `updatedBy($adminId)` | `where('updated_by', $adminId)` |
+| `deletedByUser` | `deletedByUser($v)` | `whereNotNull/Null('deleted_by_user_at')` |
 
 ## Active API Endpoints
 
@@ -177,7 +253,8 @@ POST             /api/tenant/users/import/validate
 - **Phone normalization**: Phones are stored in E.164 format in both `phone` and `normalized_phone`. The latter is used for unique-lookup; `phone` is the display value. Pending phone changes flow through `pending_phone` + OTP confirmation.
 - **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Admins can restore it.
 - **Audit trail**: `created_by` / `updated_by` are nullable morphs populated by `UserObserver` on admin-api actions.
-- **`must_change_password`**: Set to `true` when an admin creates a user with a temporary password. Cleared after the user resets their own password.
+- **`must_change_password`**: Set to `1` when an admin creates a user with a temporary password. Cleared after the user resets their own password.
+- **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`.
 
 ## Commerce Role of User Module
 
@@ -189,4 +266,4 @@ The `User` model anchors all user-owned commerce records:
 
 ## Dependencies
 
-`Core`, `Tenant`, `Notification`, `Area`
+`BaseModule` (LocaleEnum), `Core`, `Tenant`, `Notification`, `Area`

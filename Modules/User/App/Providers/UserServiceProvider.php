@@ -46,10 +46,6 @@ class UserServiceProvider extends ServiceProvider
             \Modules\User\App\Services\UserService::class
         );
 
-        $this->app->bind(
-            \Modules\User\App\Contracts\OtpServiceInterface::class,
-            \Modules\User\App\Services\OtpService::class
-        );
     }
 
     protected function registerObservers(): void

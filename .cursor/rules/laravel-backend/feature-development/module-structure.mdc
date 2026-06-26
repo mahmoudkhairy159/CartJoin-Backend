@@ -31,7 +31,7 @@ alwaysApply: false
 ## Dependencies Between Modules
 
 - Prefer **loose coupling** — avoid direct `use` of another module’s Models in core logic when an interface/event would do.
-- **Events/Listeners** — Use for side effects (e.g. “UserCreated”) so modules stay independent.
+- **Events/Listeners** — Use for side effects  so modules stay independent.
 - **Shared types** — Put in a `Core` or `Common` module, or in `app/` if not using modules.
 
 ## File Placement
