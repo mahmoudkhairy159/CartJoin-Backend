@@ -827,7 +827,7 @@ All other reporting is query-driven from the transactional tables above.
 15. storefront_pages, storefront_page_translations, storefront_menus,
     storefront_menu_items, storefront_settings
 16. locales, tenant_locales, translation_keys, translation_values
-17. branch_addresses, branch_working_hours, branch_vendor_access
+17. branch_addresses (1:1 with tenant_branches; address/lat/lng moved off tenant_branches), branch_working_hours, branch_vendor_access
 18. contact_messages, contact_message_replies
 19. support_tickets, support_ticket_messages, support_ticket_attachments,
     support_ticket_links

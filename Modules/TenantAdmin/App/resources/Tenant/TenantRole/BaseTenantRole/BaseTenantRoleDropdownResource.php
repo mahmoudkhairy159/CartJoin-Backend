@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole;
+namespace Modules\TenantAdmin\App\resources\Tenant\TenantRoleRole;
 
 use App\Traits\AdminDropdownResourceTrait;
 use Illuminate\Http\Resources\Json\JsonResource;

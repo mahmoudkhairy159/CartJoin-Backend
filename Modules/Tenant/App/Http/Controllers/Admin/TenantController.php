@@ -16,9 +16,10 @@ use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\WorkingHours\UpdateWorkingHoursRequest;
-use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantCollection;
-use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownCollection;
-use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantDropdownResource;
+
+use Modules\Tenant\App\resources\Admin\Tenant\TenantCollection;
+use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantDropdownCollection;
+use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantDropdownResource;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantResource;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -62,7 +63,7 @@ class TenantController extends BaseController
 
     protected function collectionClass(): string
     {
-        return BaseTenantCollection::class;
+        return TenantCollection::class;
     }
 
     protected function indexWith(): array

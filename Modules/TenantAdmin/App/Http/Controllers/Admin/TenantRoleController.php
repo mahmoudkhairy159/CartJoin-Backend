@@ -11,8 +11,8 @@ use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\StoreTenantRoleReques
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\UpdateTenantRoleRequest;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
-use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRole\BaseTenantRoleCollection;
-use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRole\BaseTenantRoleResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantRoleRoleRoleCollection;
+use Modules\TenantAdmin\App\resources\Admin\TenantRoleRoleRoleResource;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
 
 class TenantRoleController extends Controller

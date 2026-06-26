@@ -12,15 +12,7 @@ class TenantRepository extends CustomBaseRepository
         return Tenant::class;
     }
 
-    public function deleteOne($id)
-    {
-        $model = $this->model->findOrFail($id);
-        if ($model->image) {
-            $this->model->deleteFile($model->image);
-        }
-
-        return $model->delete();
-    }
+ 
 
     /**
      * Find admin by code

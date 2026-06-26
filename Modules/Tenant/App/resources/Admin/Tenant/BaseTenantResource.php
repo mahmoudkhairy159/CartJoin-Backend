@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Tenant\App\resources\Tenant\Tenant\BaseTenant;
+namespace Modules\Tenant\App\resources\Admin\Tenant;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 

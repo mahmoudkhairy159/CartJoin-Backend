@@ -17,13 +17,19 @@ table and field definitions.
 
 ### Tenant tables
 `tenants`, `tenant_translations`, `tenant_admins`, `tenant_branches`,
+`branch_addresses`, `tenant_branch_translations`,
 `tenant_roles`, `tenant_role_translations`, `tenant_role_admin`,
 `tenant_notification_settings`, `tenant_o_t_ps`, `working_hours`, `working_hour_slots`
 
+> A `TenantBranch` no longer carries its own address columns — physical address
+> (`address`, `latitude`, `longitude`, area refs) lives in `branch_addresses`,
+> joined to `tenant_branches` **1:1** on `branch_id` (unique). `tenant_branches`
+> itself keeps only `phone`, `email`, and the created/updated-by morphs.
+
 **Planned extension:** `tenant_settings` — commerce config per tenant
 (currency, timezone, tax mode, payment gateway, shipping origin)
-**Planned extension:** `branch_addresses`, `branch_working_hours`,
-`branch_vendor_access` — branch, warehouse, pickup, and vendor branch access.
+**Planned extension:** `branch_working_hours`, `branch_vendor_access` —
+branch operating schedule and per-vendor branch access.
 
 ### User tables
 `users`, `user_auth_providers`, `user_o_t_ps`, `fcm_tokens`, `user_notification_settings`
@@ -155,7 +161,7 @@ Run in this sequence to satisfy all foreign key constraints:
 3.  categories → category_translations → category_closures
 4.  brands → brand_translations
 5.  attribute_groups → attributes → attribute_values
-6.  branch_addresses → branch_working_hours → branch_vendor_access
+6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_working_hours → branch_vendor_access
 7.  vendors → vendor_translations → vendor_admins → vendor_admin_otps
     → vendor_roles → vendor_role_admin → vendor_admin_invites
     → tenant_vendors → vendor_documents → vendor_payout_accounts → vendor_addresses

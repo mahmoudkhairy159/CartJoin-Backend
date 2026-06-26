@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranch;
+namespace Modules\Tenant\App\resources\Admin\TenantBranch;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;
 

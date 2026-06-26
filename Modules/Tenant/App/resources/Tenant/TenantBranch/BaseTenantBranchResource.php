@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Tenant\App\resources\Tenant\TenantBranch\BaseTenantBranch;
+namespace Modules\Tenant\App\resources\Tenant\TenantBranch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Tenant\App\resources\Admin\BranchAddress\BranchAddressResource;
@@ -24,7 +24,14 @@ class BaseTenantBranchResource extends JsonResource
             'phone'            => $this->phone,
             'email'            => $this->email,
             'tenant'           => $this->whenLoaded('tenant', function() {
-                return new TenantResource($this->tenant);
+                return [
+                    'id' => $this->tenant->id,
+                    'name' => $this->tenant->name,
+                    'slug' => $this->tenant->slug,
+                    'email' => $this->tenant->email,
+                    'phone' => $this->tenant->phone,
+                    'image_url' => $this->tenant->image_url,
+                ];
             }),
             'created_at'       => $this->created_at,
             'updated_at'       => $this->updated_at,

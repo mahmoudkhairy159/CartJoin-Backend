@@ -4,7 +4,7 @@ namespace Modules\User\App\resources\Admin\User;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Admin\App\resources\Admin\AdminResource;
-use Modules\Tenant\App\resources\Admin\Tenant\BaseTenant\BaseTenantResource;
+use Modules\Tenant\App\resources\Admin\TenantResource;
 
 class BaseUserResource extends JsonResource
 {

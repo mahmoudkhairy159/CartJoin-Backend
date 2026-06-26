@@ -15,7 +15,7 @@ class TenantBranchCollection extends ResourceCollection
     public function toArray($request)
     {
         return [
-            'data'          => TenantBranchResource::collection($this->collection),
+            'data'          => BaseTenantBranchResource::collection($this->collection),
             'pagination'    => [
                     'total'         => $this->total(),
                     'per_page'      => $this->perPage(),

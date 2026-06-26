@@ -21,6 +21,16 @@ class TenantBranchResource extends JsonResource
             'address'          => $this->whenLoaded('address', function () {
                 return new BranchAddressResource($this->address);
             }),
+            'tenant'           => $this->whenLoaded('tenant', function() {
+                return [
+                    'id' => $this->tenant->id,
+                    'name' => $this->tenant->name,
+                    'slug' => $this->tenant->slug,
+                    'email' => $this->tenant->email,
+                    'phone' => $this->tenant->phone,
+                    'image_url' => $this->tenant->image_url,
+                ];
+            }),
             'phone'            => $this->phone,
             'email'            => $this->email,
             'created_at'       => $this->created_at,

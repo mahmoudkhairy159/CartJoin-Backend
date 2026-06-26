@@ -8,9 +8,9 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleDropdownCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleDropdownCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleResource;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
 
 class TenantRoleController extends Controller
