@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\BaseModule\App\Enums\LocaleEnum;
 
 return new class extends Migration
 {
@@ -30,7 +31,7 @@ return new class extends Migration
             $table->text('image')->nullable();
 
             // Preferences
-            $table->string('preferable_language', 10)->nullable()->default('en');
+            $table->enum('preferable_language', LocaleEnum::getValues())->default(LocaleEnum::default()->value);
             $table->unsignedTinyInteger('dark_mode')->default(0);
             $table->string('registered_from', 50)->nullable();
 
