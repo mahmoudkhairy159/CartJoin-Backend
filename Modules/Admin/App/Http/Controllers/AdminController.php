@@ -59,7 +59,7 @@ class AdminController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'is_active', 'roleId', 'roleName', 'blocked']);
+        return $request->only(['search', 'isActive', 'roleId', 'roleName', 'blocked']);
     }
 
     protected function indexWith(): array
