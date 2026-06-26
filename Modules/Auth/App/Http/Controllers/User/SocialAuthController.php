@@ -8,7 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\UserSocialLoginRequest;
+use Modules\Auth\App\Http\Requests\User\UserSocialLoginRequest;
 
 class SocialAuthController extends Controller
 {

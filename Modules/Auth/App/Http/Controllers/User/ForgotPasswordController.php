@@ -9,7 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\ForgotPasswordRequest;
+use Modules\Auth\App\Http\Requests\User\ForgotPasswordRequest;
 
 class ForgotPasswordController extends Controller
 {

@@ -9,7 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
+use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
 
 class ResetPasswordController extends Controller
 {

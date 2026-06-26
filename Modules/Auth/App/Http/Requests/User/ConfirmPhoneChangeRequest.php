@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\User\App\Http\Requests\User\Auth;
+namespace Modules\Auth\App\Http\Requests\User;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 

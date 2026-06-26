@@ -2,16 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Modules\Admin\App\Http\Requests\Auth;
+namespace Modules\Auth\App\Http\Requests\Admin;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class AdminLoginRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [
@@ -33,9 +30,6 @@ class AdminLoginRequest extends BaseFormRequest
         ];
     }
 
-    /**
-     * Get custom attribute names for validation messages
-     */
     public function attributes(): array
     {
         return [

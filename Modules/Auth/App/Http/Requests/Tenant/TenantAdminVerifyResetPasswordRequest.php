@@ -2,18 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
+namespace Modules\Auth\App\Http\Requests\Tenant;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class ForgotPasswordRequest extends BaseFormRequest
+class TenantAdminVerifyResetPasswordRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [
+            'code'  => ['required', 'string', 'alpha_num', 'max:10'],
             'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
         ];
     }

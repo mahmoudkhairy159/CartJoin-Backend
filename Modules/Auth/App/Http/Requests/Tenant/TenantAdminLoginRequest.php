@@ -2,16 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
+namespace Modules\Auth\App\Http\Requests\Tenant;
 
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class TenantAdminLoginRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [

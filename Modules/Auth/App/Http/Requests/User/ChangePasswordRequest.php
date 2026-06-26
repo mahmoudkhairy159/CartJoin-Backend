@@ -2,20 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Modules\User\App\Http\Requests\User\Auth;
+namespace Modules\Auth\App\Http\Requests\User;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class ChangePasswordRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [
             'old_password' => ['required', 'string'],
-            'password' => [
+            'password'     => [
                 'required',
                 'min:8',
                 'confirmed',

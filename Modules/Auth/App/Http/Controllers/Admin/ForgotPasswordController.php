@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Modules\Admin\App\Http\Requests\Auth\ForgotPasswordRequest;
-use Modules\Admin\App\Http\Requests\Auth\ForgotPasswordResentCodeRequest;
+use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordRequest;
+use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordResentCodeRequest;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class ForgotPasswordController extends Controller

@@ -10,7 +10,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\LoginRequest;
+use Modules\Auth\App\Http\Requests\User\LoginRequest;
 
 class AuthController extends Controller
 {

@@ -2,16 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Modules\User\App\Http\Requests\User\Auth;
+namespace Modules\Auth\App\Http\Requests\User;
 
 use App\Support\PhoneNormalizer;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class ResetPasswordRequest extends BaseFormRequest
+class ForgotPasswordRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [
@@ -31,8 +28,6 @@ class ResetPasswordRequest extends BaseFormRequest
                     }
                 },
             ],
-            'password' => ['required', 'confirmed', 'min:6'],
-            'code' => ['required', 'alpha_num'],
         ];
     }
 

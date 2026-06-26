@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Tenant\App\Http\Requests\Tenant\Auth;
+namespace Modules\Auth\App\Http\Requests\Tenant;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -12,7 +12,7 @@ class UpdateTenantAdminPasswordRequest extends BaseFormRequest
     {
         return [
             'old_password' => ['required', 'string'],
-            'password' => [
+            'password'     => [
                 'required',
                 'min:8',
                 'confirmed',

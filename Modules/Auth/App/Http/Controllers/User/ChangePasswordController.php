@@ -10,7 +10,7 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
-use Modules\User\App\Http\Requests\User\Auth\ChangePasswordRequest;
+use Modules\Auth\App\Http\Requests\User\ChangePasswordRequest;
 
 class ChangePasswordController extends Controller
 {

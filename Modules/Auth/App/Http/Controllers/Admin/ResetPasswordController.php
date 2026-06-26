@@ -8,8 +8,8 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Modules\Admin\App\Http\Requests\Auth\AdminResetPasswordRequest;
-use Modules\Admin\App\Http\Requests\Auth\AdminVerifyResetPasswordRequest;
+use Modules\Auth\App\Http\Requests\Admin\AdminResetPasswordRequest;
+use Modules\Auth\App\Http\Requests\Admin\AdminVerifyResetPasswordRequest;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class ResetPasswordController extends Controller

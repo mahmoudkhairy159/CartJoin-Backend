@@ -2,15 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Modules\Admin\App\Http\Requests\Auth;
+namespace Modules\Auth\App\Http\Requests\Admin;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
-class ForgotPasswordRequest extends BaseFormRequest
+class ForgotPasswordResentCodeRequest extends BaseFormRequest
 {
-    /**
-     * Get the validation rules that apply to the request.
-     */
     public function rules(): array
     {
         return [

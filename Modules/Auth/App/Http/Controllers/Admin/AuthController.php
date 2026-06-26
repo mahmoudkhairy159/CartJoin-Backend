@@ -9,8 +9,8 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Http\Requests\Admin\UpdateFcmTokenRequest;
-use Modules\Admin\App\Http\Requests\Auth\AdminLoginRequest;
-use Modules\Admin\App\Http\Requests\Auth\AuthUpdateAdminRequest;
+use Modules\Auth\App\Http\Requests\Admin\AdminLoginRequest;
+use Modules\Auth\App\Http\Requests\Admin\AuthUpdateAdminRequest;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
 
