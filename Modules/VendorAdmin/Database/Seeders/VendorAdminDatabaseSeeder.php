@@ -1,0 +1,16 @@
+<?php
+
+namespace Modules\VendorAdmin\Database\Seeders;
+
+use Illuminate\Database\Seeder;
+
+class VendorAdminDatabaseSeeder extends Seeder
+{
+    /**
+     * Run the database seeds.
+     */
+    public function run(): void
+    {
+        // $this->call([]);
+    }
+}
