@@ -8,10 +8,10 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
-use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Enums\LocaleEnum;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Filters\UserFilter;
@@ -60,8 +60,13 @@ class User extends Authenticatable implements JWTSubject
         'phone_verified_at',
         'deleted_by_user_at',
         'tenant_id',
-        'created_by',
-        'updated_by',
+        // Audit morphs — the migration defines nullableMorphs('created_by')
+        // and nullableMorphs('updated_by'), producing created_by_id/_type and
+        // updated_by_id/_type columns. Mass-assign both halves explicitly.
+        'created_by_id',
+        'created_by_type',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $casts = [
@@ -155,13 +160,21 @@ class User extends Authenticatable implements JWTSubject
         return $this->belongsTo(Tenant::class);
     }
 
-    public function createdBy()
+    /**
+     * Polymorphic audit relation: the admin/tenant-admin that created this user.
+     * Backed by the nullableMorphs('created_by') columns (created_by_id + created_by_type).
+     */
+    public function createdBy(): MorphTo
     {
-        return $this->belongsTo(Admin::class, 'created_by');
+        return $this->morphTo();
     }
 
-    public function updatedBy()
+    /**
+     * Polymorphic audit relation: the admin/tenant-admin that last updated this user.
+     * Backed by the nullableMorphs('updated_by') columns (updated_by_id + updated_by_type).
+     */
+    public function updatedBy(): MorphTo
     {
-        return $this->belongsTo(Admin::class, 'updated_by');
+        return $this->morphTo();
     }
 }

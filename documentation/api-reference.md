@@ -68,8 +68,15 @@ POST                 /tenants/{tenant}/activate
 
 ### Users (moderation)
 ```
-GET                  /users
+GET|POST             /users
 GET|PUT|DELETE       /users/{user}
+GET                  /users/list-dropdown
+GET                  /users/tenant/{tenantId}            (users of one tenant)
+POST                 /users/{user}/toggle-is-active
+POST                 /users/{user}/restore-account        (clear deleted_by_user_at)
+POST                 /users/export                        (Excel download)
+POST                 /users/import                        (xlsx/xls/csv)
+POST                 /users/import/validate               (dry-run preview)
 ```
 
 ### Catalog Moderation
@@ -125,6 +132,19 @@ GET|POST             /roles
 GET|PUT|DELETE       /roles/{role}
 GET                  /permissions
 ```
+
+### Users (tenant-scoped)
+```
+GET|POST             /users                       (auto-scoped to caller's tenant_id)
+GET|PUT|DELETE       /users/{user}
+GET                  /users/list-dropdown
+GET                  /users/tenant/{tenantId}     (guarded: own tenant only — else 404)
+POST                 /users/{user}/toggle-is-active
+POST                 /users/export                (Excel download, forced tenant_id)
+POST                 /users/import                (xlsx/xls/csv)
+POST                 /users/import/validate       (dry-run preview)
+```
+> **Tenant isolation:** wrong-tenant resource requests return **404, never 403**.
 
 ### Branches & Settings
 ```
@@ -362,18 +382,29 @@ GET              /api/vendor/reports/products/top
 
 ---
 
-## User API `/api/`
+## User API `/api/user/v1/`
 
-### Auth
+### Auth & OTP (owned by the Auth module — operates on the User model)
 ```
 POST   /auth/register
 POST   /auth/login
 POST   /auth/logout
 POST   /auth/forgot-password
 POST   /auth/reset-password
-GET    /auth/me
-PUT    /profile
-DELETE /account
+POST   /auth/social/{provider}        (Google / Apple / Facebook → JWT)
+POST   /auth/.../request-otp          (phone change, phone verification)
+POST   /auth/.../confirm-otp
+DELETE /account                        (self-delete → deleted_by_user_at + logout)
+```
+
+### Profile / preferences (User module — `/me` surface)
+```
+GET    /me/get                         (profile + stamps last_login_at)
+POST   /me/update                      (name / phone)
+POST   /me/update-image                (profile image upload)
+POST   /me/update-language             (preferable_language)
+POST   /me/update-preferences          (UI preferences)
+POST   /me/update-fcm-token            (register FCM device token)
 ```
 
 ### Addresses

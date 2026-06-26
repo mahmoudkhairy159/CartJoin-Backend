@@ -7,42 +7,53 @@
 ```mermaid
 flowchart TD
   A[Visitor lands on tenant storefront] --> B{Has account?}
-  B -->|no| C[POST /api/user/auth/register]
-  C --> D[Validate: email unique per tenant]
+  B -->|no| C[POST /api/user/v1/auth/register]
+  C --> D[Validate: email/phone unique per tenant]
   D --> E[Create User with tenant_id]
   E --> F[Optional: send welcome email]
-  F --> G[Return Sanctum token]
-  B -->|yes| H[POST /api/user/auth/login]
-  H --> I[Verify email + password for this tenant]
+  F --> G[Return JWT]
+  B -->|yes| H[POST /api/user/v1/auth/login]
+  H --> I[Verify identity + password for this tenant]
   I --> G
   G --> J[User is authenticated]
   J --> M[Begin shopping — cart created for authenticated user]
 ```
 
+> Registration, login, logout, OTP, password reset, and social login are owned
+> by the **Auth** module (`Modules\Auth`) and operate on the `User` model
+> defined in `Modules\User`. All tokens are **JWT**.
+
 ## User Profile
 
-Users manage their profile via:
+Users manage their profile via the User module's `/me` surface:
 ```
-GET  /api/user/auth/me          → current profile
-PUT  /api/user/profile          → update name, phone, image, date_of_birth
-DELETE /api/user/account        → request account deletion (soft-delete + anonymize)
+GET    /api/user/v1/me/get          → current profile (also stamps last_login_at)
+POST   /api/user/v1/me/update       → update name / phone
+POST   /api/user/v1/me/update-image → upload profile image
+POST   /api/user/v1/me/update-language → set preferable_language
+POST   /api/user/v1/me/update-preferences → UI preferences
 ```
+Account self-delete lives in the Auth module and stamps `deleted_by_user_at`.
 
 ## Address Management
 
+Addresses are stored in `user_addresses` and managed through the User module:
 ```
-GET    /api/user/addresses                  → list all addresses
-POST   /api/user/addresses                  → create address
-PUT    /api/user/addresses/{address}        → update address
-DELETE /api/user/addresses/{address}        → soft-delete
+GET    /api/user/v1/addresses                 → list all addresses
+POST   /api/user/v1/addresses                 → create address
+PUT    /api/user/v1/addresses/{address}       → update address
+DELETE /api/user/v1/addresses/{address}       → remove
 ```
 
-Address fields: type (`UserAddressType` enum: HOME/WORK/OTHER), label, first_name, last_name, phone,
-address_line_1, address_line_2, city_id, state_id, country_id, postal_code,
-is_default_billing, is_default_shipping.
+Address fields (actual `user_addresses` columns): `type` (`UserAddressType`
+enum: HOME/WORK/OTHER), `label`, `phone`, `address` (single line), `latitude`,
+`longitude`, `city_id`, `state_id`, `country_id`, `postal_code`,
+`is_default_billing`, `is_default_shipping`.
 
-Exactly one address per User per tenant can have `is_default_billing = 1`
-and one with `is_default_shipping = 1` (enforced by observer or service logic).
+Exactly one address per User can have `is_default_billing = 1` and one with
+`is_default_shipping = 1`. This is enforced by
+`UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which clear
+the flag on every other address row for the same user before setting it.
 
 ## User Commerce Journey
 
@@ -89,12 +100,16 @@ All User records include both `tenant_id` and `user_id`:
 ## Tenant Admin View of Users
 
 ```
-GET  /api/tenant/users           → paginated User list with filters
-GET  /api/tenant/users/{user}    → User detail + order history
-PUT  /api/tenant/users/{user}    → update status (block/unblock)
+GET  /api/tenant/v1/users           → paginated User list (auto-scoped to tenant_id) with filters
+GET  /api/tenant/v1/users/{user}    → User detail
+PUT  /api/tenant/v1/users/{user}    → update name/phone/status
+POST /api/tenant/v1/users/{user}/toggle-is-active → activate/deactivate
 ```
 
-Platform admins can view Users cross-tenant via `/api/admin/users`.
+Platform admins can view Users cross-tenant via `/api/admin/v1/users` and
+per-tenant via `/api/admin/v1/users/tenant/{tenantId}`.
+
+> **Tenant isolation:** wrong-tenant requests return **404, never 403**.
 
 ## Notification Preferences
 

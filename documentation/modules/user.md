@@ -3,21 +3,24 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\User`
-**Guard**: `auth:user-api` (JWT)
-**Route files**: `user-api.php` (user/buyer), `admin-api.php` (admin management), `tenant-api.php` (tenant management)
+**Guards**: `user-api` (user profile surface), `admin-api` (platform moderation), `tenant-api` (tenant-scoped management) — all JWT.
+**Route files**: `user-api.php`, `admin-api.php`, `tenant-api.php` (all under `/v1`)
+**Layering**: `Controller → UserServiceInterface → UserService → UserRepository → User` (extends `BaseService` / `CustomBaseRepository` for shared CRUD, export/import, and query helpers).
+**Permissions**: platform RBAC in `config/acl.php` (`users.*`); tenant RBAC in `config/tenant_acl.php` (same keys, enforced via the `tenantPermission` middleware).
 
 ## Responsibility
 
-Provides the user account base: registration, authentication, profile management, social auth providers, OTP-based flows, notification preferences, FCM tokens, import/export, and account lifecycle management. Addresses are managed as a dedicated relationship via `user_addresses`.
+Provides the user account base: profile management, notification preferences, FCM tokens, import/export, and account lifecycle management. Addresses are managed as a dedicated relationship via `user_addresses`. **Authentication, registration, OTP, password reset, and social login are owned by the Auth module** (`Modules\Auth`) and operate on the `User` model defined here.
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `password`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `created_by`, `updated_by` |
+| `User` | `users` | `tenant_id`, `name`, `username`, `email`, `phone`, `normalized_phone`, `pending_phone`, `pending_phone_requested_at`, `password`, `is_active`, `blocked`, `must_change_password`, `image`, `login_attempts`, `last_failed_login_at`, `preferable_language`, `dark_mode`, `registered_from`, `last_login_at`, `verified_at`, `phone_verified_at`, `deleted_by_user_at`, `created_by_id`/`created_by_type` (morph), `updated_by_id`/`updated_by_type` (morph) |
 | `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_shipping`, `is_default_billing` |
 | `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
 | `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
+| `FcmToken` | `fcm_tokens` | `user_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 
 
 ## Enums
@@ -25,7 +28,7 @@ Provides the user account base: registration, authentication, profile management
 | Enum | Namespace | Backing | Purpose |
 |---|---|---|---|
 | `LocaleEnum` | `Modules\BaseModule\App\Enums` | `string` | Preferred UI language for a user (`en`, `ar`, `fr`, …36 total) |
-| `OtpPurpose` | `Modules\User\App\Enums` | `string` | Reason an OTP was issued (`register_verification`, `phone_verification`, `phone_change`, `password_reset`, `existing`) |
+| `OtpPurpose` | `Modules\Auth\App\Enums` | `string` | Reason an OTP was issued (`register_verification`, `phone_verification`, `phone_change`, `password_reset`, `existing`) — **owned by the Auth module** |
 | `UserAddressType` | `Modules\User\App\Enums` | `int` | Classifies a `user_addresses` row (`HOME=1`, `WORK=2`, `OTHER=3`) |
 
 ### `LocaleEnum` — selected cases
@@ -159,6 +162,19 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 
 ---
 
+## Service / Repository
+
+| Class | Responsibility |
+|---|---|
+| `UserServiceInterface` / `UserService` | Extends `BaseServiceInterface`. Owns user profile/lifecycle: `updateUserImage`, `updateUserLanguage`, `deleteUserAccount`, `restoreUserAccount`, `toggleIsActive`, `verify`, `setFcmToken`, `updateUserLastLoginAt`, `getAllTenantUsers`. Overrides `findOneById`/`deleteOne` (returns `bool`, throws `ModelNotFoundException` for 404 mapping) and `export`/`import`/`validateImport` (Excel, chunked, dispatched via `ImportUsersJob`). |
+| `UserRepository` | Extends `CustomBaseRepository`. Model: `User`. Implements `findByIdentity`, `findByPhone`, `getAllTenantUsers` (explicit `where('tenant_id', ...)`), `verify`, `updatePassword`, `restoreUserAccount`, `setFcmToken`, `updateUserLastLoginAt`, `toggleIsActive`, `updateUserImage`, `updateUserLanguage`. |
+| `OtpRepository` | Model: `OTP`. Used by the **Auth** module's `OtpService`. |
+| `UserObserver` | On `creating`: generates a unique `username` if missing and normalizes `phone` → `normalized_phone`. On `updating`: re-normalizes when `phone` changes. |
+
+> **Note:** Phone change (request → OTP → confirm) is **not** implemented here. It lives in `Modules\Auth\App\Services\User\OtpService` using `OtpPurpose::PhoneChange`. The User module deliberately exposes no `requestPhoneChange` / `confirmPhoneChange` methods to avoid duplicating the centralized OTP flow.
+
+---
+
 ## Form Requests
 
 ### Admin — `StoreUserRequest`
@@ -202,59 +218,69 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `tenantId` | `tenantId($v)` | `where('tenant_id', $v)` |
 | `verified` | `verified($v)` | `whereNotNull/Null('verified_at')` |
 | `createdBetween` | `createdBetween([$from,$to])` | `whereBetween('created_at', ...)` |
-| `createdBy` | `createdBy($adminId)` | `where('created_by', $adminId)` |
-| `updatedBy` | `updatedBy($adminId)` | `where('updated_by', $adminId)` |
+| `createdBy` | `createdBy($adminId)` | `where('created_by_id', $adminId)` — targets the audit morph column |
+| `updatedBy` | `updatedBy($adminId)` | `where('updated_by_id', $adminId)` — targets the audit morph column |
 | `deletedByUser` | `deletedByUser($v)` | `whereNotNull/Null('deleted_by_user_at')` |
 
 ## Active API Endpoints
 
+All routes are prefixed `/v1` (e.g. `/api/admin/v1/users`). The user surface
+groups profile actions under `/me`. Auth, OTP, password reset, and social login
+live in the **Auth** module; the User module owns the profile/lifecycle actions
+below.
+
 ```
-// User surface
-POST   /api/user/auth/register
-POST   /api/user/auth/login
-POST   /api/user/auth/logout
-POST   /api/user/auth/forgot-password
-POST   /api/user/auth/reset-password
-GET    /api/user/auth/me
-PUT    /api/user/profile
-DELETE /api/user/account
+// User surface (auth:user-api) — Modules/User/routes/user-api.php
+GET    /api/user/v1/me/get                  profile (also stamps last_login_at)
+POST   /api/user/v1/me/update               update name/phone
+POST   /api/user/v1/me/update-image         upload profile image
+POST   /api/user/v1/me/update-language      set preferable_language
+POST   /api/user/v1/me/update-preferences   UI preferences
+// account self-delete + FCM tokens are handled via the Auth module surface
 
-GET|POST         /api/user/addresses
-GET|PUT|DELETE   /api/user/addresses/{address}
+// Admin surface (auth:admin-api, RBAC via acl.php) — Modules/User/routes/admin-api.php
+GET              /api/admin/v1/users
+GET              /api/admin/v1/users/list-dropdown
+GET              /api/admin/v1/users/tenant/{tenantId}   users of one tenant
+GET              /api/admin/v1/users/{id}
+POST             /api/admin/v1/users
+PUT              /api/admin/v1/users/{id}
+DELETE           /api/admin/v1/users/{id}
+POST             /api/admin/v1/users/{id}/toggle-is-active
+POST             /api/admin/v1/users/{id}/restore-account
+POST             /api/admin/v1/users/export
+POST             /api/admin/v1/users/import
+POST             /api/admin/v1/users/import/validate
 
-GET    /api/user/notification-settings
-PUT    /api/user/notification-settings
-
-GET|POST         /api/user/support-tickets
-GET              /api/user/support-tickets/{ticket}
-
-// Admin surface
-GET              /api/admin/users
-POST             /api/admin/users
-GET|PUT|DELETE   /api/admin/users/{user}
-POST             /api/admin/users/{user}/toggle-status
-POST             /api/admin/users/{user}/restore
-GET              /api/admin/users/export
-POST             /api/admin/users/import
-POST             /api/admin/users/import/validate
-
-// Tenant surface
-GET              /api/tenant/users
-POST             /api/tenant/users
-GET|PUT|DELETE   /api/tenant/users/{user}
-POST             /api/tenant/users/import
-GET              /api/tenant/users/export
-POST             /api/tenant/users/import/validate
+// Tenant surface (auth:tenant-api, RBAC via tenant_acl.php) — Modules/User/routes/tenant-api.php
+GET              /api/tenant/v1/users                       (auto-scoped to tenant_id)
+GET              /api/tenant/v1/users/list-dropdown
+GET              /api/tenant/v1/users/tenant/{tenantId}     (guarded: own tenant only)
+GET              /api/tenant/v1/users/{id}
+POST             /api/tenant/v1/users
+PUT              /api/tenant/v1/users/{id}
+DELETE           /api/tenant/v1/users/{id}
+POST             /api/tenant/v1/users/{id}/toggle-is-active
+POST             /api/tenant/v1/users/export
+POST             /api/tenant/v1/users/import
+POST             /api/tenant/v1/users/import/validate
 ```
+
+> **Tenant isolation:** every Tenant-surface read/write resolves `tenant_id`
+> from the authenticated tenant admin and scopes all queries with
+> `where('tenant_id', ...)`. A request for a user that does not belong to the
+> caller's tenant returns **404, never 403** (existence is never leaked).
+> `ModelNotFoundException` from `UserService::findOneById()` is mapped to 404.
 
 ## Design Decisions
 
 - **Address normalization**: User addresses live entirely in `user_addresses`. The `users` table holds no address columns. Default shipping/billing is signalled by `unsignedTinyInteger` flags (0/1) on the address row, enforced via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` which unset all other rows for the same user first. Address classification (`type`) is a `tinyInteger` column cast to the `UserAddressType` enum.
-- **Phone normalization**: Phones are stored in E.164 format in both `phone` and `normalized_phone`. The latter is used for unique-lookup; `phone` is the display value. Pending phone changes flow through `pending_phone` + OTP confirmation.
-- **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Admins can restore it.
-- **Audit trail**: `created_by` / `updated_by` are nullable morphs populated by `UserObserver` on admin-api actions.
-- **`must_change_password`**: Set to `1` when an admin creates a user with a temporary password. Cleared after the user resets their own password.
+- **Phone normalization**: Phones are stored in E.164 format in both `phone` and `normalized_phone`. The latter is used for unique-lookup; `phone` is the display value. `UserObserver` normalizes `phone` on `creating`/`updating` and writes `normalized_phone` alongside it. Pending phone **change** (request → OTP → confirm) is owned by the **Auth** module (`OtpService` + `OtpPurpose::PhoneChange`); the User module exposes no phone-change methods of its own.
+- **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Platform admins can restore it via `POST /api/admin/v1/users/{id}/restore-account`.
+- **Audit trail**: `created_by` / `updated_by` are **polymorphic** (`nullableMorphs(...)` → `created_by_id` + `created_by_type`, and `updated_by_id` + `updated_by_type`) because the actor may be a platform admin, a tenant admin, or a system process. The `User` model exposes them as `createdBy()` / `updatedBy()` `morphTo()` relations. `UserFilter` exposes them through the `createdBy` / `updatedBy` query params, which map onto the `*_id` columns.
+- **`must_change_password`**: Set to `1` when an admin creates a user with a temporary password (`StoreUserRequest::passedValidation()`). Cleared after the user resets their own password (`UserRepository::updatePassword()`).
 - **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`.
+- **Login tracking**: `last_login_at` is stamped on each `GET /me/get` via `UserService::updateUserLastLoginAt()`. Failed attempts increment `login_attempts` and set `last_failed_login_at` (handled in the Auth module's `AuthService`).
 
 ## Commerce Role of User Module
 

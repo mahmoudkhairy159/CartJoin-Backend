@@ -142,73 +142,10 @@ class UserService extends BaseService implements UserServiceInterface
         return $this->userRepository->updateUserLastLoginAt($user);
     }
 
-    public function requestPhoneChange(User $user, string $phone): bool
-    {
-        return false;
-
-        $normalizedPhone = PhoneNormalizer::normalizePhone($phone);
-        if (! $normalizedPhone) {
-            return false;
-        }
-
-        $phoneTaken = User::query()
-            ->where('id', '!=', $user->id)
-            ->where(function ($query) use ($normalizedPhone) {
-                $query->where('phone', $normalizedPhone)->orWhere('normalized_phone', $normalizedPhone);
-            })
-            ->exists();
-
-        if ($phoneTaken) {
-            return false;
-        }
-
-        $user->update([
-            'pending_phone' => $normalizedPhone,
-            'pending_phone_requested_at' => now(),
-        ]);
-
-        $otp = app(OtpServiceInterface::class)->issueOtp(
-            $user->id,
-            OtpPurpose::PhoneChange->value,
-            $normalizedPhone
-        );
-        if ($otp) {
-            $user->notify(new SendUserOtpNotification($otp->otp, $normalizedPhone));
-        }
-
-        return true;
-    }
-
-    public function confirmPhoneChange(User $user, string $otpCode): bool
-    {
-        return false;
-
-        if (! $user->pending_phone) {
-            return false;
-        }
-
-        $verified = app(OtpServiceInterface::class)->verifyOtp(
-            $user->id,
-            $otpCode,
-            OtpPurpose::PhoneChange->value,
-            $user->pending_phone
-        );
-
-        if (! $verified) {
-            return false;
-        }
-
-        $user->update([
-            'phone' => $user->pending_phone,
-            'normalized_phone' => $user->pending_phone,
-            'phone_verified_at' => now(),
-            'verified_at' => $user->verified_at ?: now(),
-            'pending_phone' => null,
-            'pending_phone_requested_at' => null,
-        ]);
-
-        return true;
-    }
+    // NOTE: Phone change (request + OTP confirmation) is owned by the Auth
+    // module (Modules\Auth\App\Services\User\OtpService). Do not re-implement
+    // it here — it would duplicate the OTP issuance/verification flow and
+    // bypass the centralized OtpPurpose handling.
 
     // ── Export / Import (BaseServiceInterface overrides) ──
 

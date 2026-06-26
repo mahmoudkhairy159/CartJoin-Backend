@@ -7,6 +7,7 @@ use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
@@ -30,13 +31,13 @@ class UserController extends Controller
     public function __construct(UserServiceInterface $userService)
     {
         $this->guard = 'tenant-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->userService = $userService;
 
         // Apply auth middleware per route
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
 
         $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
         $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
@@ -86,12 +87,8 @@ class UserController extends Controller
         }
     }
 
-    /**Introduction
-    Issues
-    Changelog
-    FAQ
-
-     * Display a listing of the resource.
+    /**
+     * Display a listing of the resource (scoped to the authenticated tenant).
      */
     public function index()
     {
@@ -121,11 +118,13 @@ class UserController extends Controller
     {
         try {
             $authTenantId = auth($this->guard)->user()->tenant_id;
+            // Tenant isolation: a tenant admin may only list their own tenant's
+            // users. Wrong-tenant requests return 404, never 403 — see AGENTS.md.
             if ((int) $tenantId !== (int) $authTenantId) {
                 return $this->errorResponse(
                     [],
-                    __('basemodule::app.unauthorized'),
-                    403
+                    __('basemodule::app.not-found'),
+                    404
                 );
             }
 
@@ -202,7 +201,9 @@ class UserController extends Controller
             $selected = [];
             $tenantId = auth($this->guard)->user()->tenant_id;
             $data = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
-            if (! $data) {
+
+            // Tenant isolation: wrong-tenant access returns 404, never 403.
+            if (! $data || $data->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -210,15 +211,13 @@ class UserController extends Controller
                 );
             }
 
-            if ($data->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.unauthorized'),
-                    403
-                );
-            }
-
             return $this->successResponse(new UserResource($data));
+        } catch (ModelNotFoundException $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
+            );
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -227,8 +226,6 @@ class UserController extends Controller
             );
         }
     }
-
-  
 
     /**
      * Update the specified resource.
@@ -239,20 +236,12 @@ class UserController extends Controller
             $tenantId = auth($this->guard)->user()->tenant_id;
             $user = $this->userService->findOneById($id);
 
-            if (! $user) {
+            // Tenant isolation: wrong-tenant access returns 404, never 403.
+            if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
                     404
-                );
-            }
-
-            // Check if user belongs to the tenant
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.unauthorized'),
-                    403
                 );
             }
 
@@ -273,6 +262,12 @@ class UserController extends Controller
                 false,
                 400
             );
+        } catch (ModelNotFoundException $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
+            );
         } catch (Exception $e) {
 
             return $this->errorResponse(
@@ -292,20 +287,12 @@ class UserController extends Controller
             $tenantId = auth($this->guard)->user()->tenant_id;
             $user = $this->userService->findOneById($id);
 
-            if (! $user) {
+            // Tenant isolation: wrong-tenant access returns 404, never 403.
+            if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
                     404
-                );
-            }
-
-            // Check if user belongs to the tenant
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.unauthorized'),
-                    403
                 );
             }
 
@@ -323,6 +310,12 @@ class UserController extends Controller
                 __('user::app.users.is-active-updated-successfully'),
                 true,
                 200
+            );
+        } catch (ModelNotFoundException $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
             );
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -342,20 +335,12 @@ class UserController extends Controller
             $tenantId = auth($this->guard)->user()->tenant_id;
             $user = $this->userService->findOneById($id);
 
-            if (! $user) {
+            // Tenant isolation: wrong-tenant access returns 404, never 403.
+            if ($user->tenant_id !== $tenantId) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
                     404
-                );
-            }
-
-            // Check if user belongs to the tenant
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.unauthorized'),
-                    403
                 );
             }
 
@@ -373,6 +358,12 @@ class UserController extends Controller
                 __('user::app.users.deleted-successfully'),
                 true,
                 200
+            );
+        } catch (ModelNotFoundException $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
             );
         } catch (Exception $e) {
 

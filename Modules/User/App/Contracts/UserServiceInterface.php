@@ -6,7 +6,6 @@ namespace Modules\User\App\Contracts;
 
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
-use Modules\User\App\Models\User;
 
 interface UserServiceInterface extends BaseServiceInterface
 {
@@ -31,11 +30,6 @@ interface UserServiceInterface extends BaseServiceInterface
     public function setFcmToken(array $data);
 
     public function updateUserLastLoginAt($user);
-
-    // Phone change (currently disabled — early return)
-    public function requestPhoneChange(User $user, string $phone): bool;
-
-    public function confirmPhoneChange(User $user, string $otpCode): bool;
 
     /**
      * Dispatch user import job.

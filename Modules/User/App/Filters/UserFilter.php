@@ -78,22 +78,21 @@ class UserFilter extends ModelFilter
     }
 
     /**
-     * Filter by created by admin
+     * Filter by the admin that created the user (created_by_id morph column).
      */
     public function createdBy($adminId)
     {
-        return $this->where('created_by', $adminId);
+        return $this->where('created_by_id', $adminId);
     }
 
     /**
-     * Filter by updated by admin
+     * Filter by the admin that last updated the user (updated_by_id morph column).
      */
     public function updatedBy($adminId)
     {
-        return $this->where('updated_by', $adminId);
+        return $this->where('updated_by_id', $adminId);
     }
 
-    
     public function deletedByUser($value = true)
     {
         return $this->where(function ($q) use ($value) {
