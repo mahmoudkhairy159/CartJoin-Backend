@@ -18,7 +18,7 @@ Provides the user account base: registration, authentication, profile management
 | `UserAddress` | `user_addresses` | `tenant_id`, `user_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code`, `is_default_shipping`, `is_default_billing` |
 | `OTP` | `o_t_ps` | `user_id`, `otp`, `purpose`, `target_phone`, `attempts`, `max_attempts`, `expires_at`, `consumed_at` |
 | `UserAuthProvider` | `user_auth_providers` | `user_id`, `provider`, `provider_id`, `provider_email`, `provider_token`, `provider_avatar` |
-| `UserNotificationSetting` | `user_notification_settings` | `user_id`, `app_updates` |
+
 
 ## Enums
 
@@ -154,7 +154,6 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `user_id` | bigint unsigned | FK → users, cascade |
-| `app_updates` | tinyint | default `0` |
 | `created_at` / `updated_at` | timestamp | — |
 
 ---

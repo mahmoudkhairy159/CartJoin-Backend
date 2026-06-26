@@ -60,31 +60,6 @@ class UserController extends BaseController
         return UserCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only([
-            'search',
-            'status',
-            'blocked',
-            'tenantId',
-            'verified',
-            'createdBetween',
-            'createdBy',
-            'updatedBy',
-            'deletedBy',
-        ]);
-    }
-
-    protected function indexWith(): array
-    {
-        return ['tenant'];
-    }
-
-    protected function showWith(): array
-    {
-        return ['tenant'];
-    }
-
     protected function createdMessage(): string
     {
         return __('user::app.users.created-successfully');
@@ -130,12 +105,9 @@ class UserController extends BaseController
     public function indexTenantUsers($tenantId)
     {
         try {
-            $with = [
-                'tenant',
-
-            ];
-            $withCount = [];
-            $selected = [];
+            $with = $this->indexWith();
+            $withCount = $this->indexWithCount();
+            $selected = $this->indexSelected();
             $filters = $this->indexFilters(request());
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllTenantUsers($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);

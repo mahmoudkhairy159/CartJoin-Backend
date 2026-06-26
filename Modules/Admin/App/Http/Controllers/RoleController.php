@@ -63,6 +63,16 @@ class RoleController extends BaseController
         return RoleCollection::class;
     }
 
+    protected function indexWith(): array
+    {
+        return [];
+    }
+
+    protected function showWith(): array
+    {
+        return [];
+    }
+
     /**
      * {@inheritdoc}
      */

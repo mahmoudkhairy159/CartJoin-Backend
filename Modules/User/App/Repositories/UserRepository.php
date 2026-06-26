@@ -7,7 +7,6 @@ use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\User\App\Events\UserUpdated;
 use Modules\User\App\Models\User;
 
 class UserRepository extends CustomBaseRepository
@@ -63,21 +62,7 @@ class UserRepository extends CustomBaseRepository
         }
     }
 
-    public function getUserNotificationSettings($user)
-    {
-        if (! $user) {
-            return null;
-        }
-
-        $notificationSetting = $user->notificationSettings()->firstOrNew([]);
-
-        // Save the new notification setting record if it's not already saved
-        if (! $notificationSetting->exists) {
-            $notificationSetting->save();
-        }
-
-        return $notificationSetting;
-    }
+ 
 
     public function updateUserLastLoginAt($user)
     {
@@ -133,14 +118,6 @@ class UserRepository extends CustomBaseRepository
         ]);
     }
 
-    /**
-     * Get users count for export with filters
-     */
-    public function getUsersCountForExport(array $filters = []): int
-    {
-        return $this->filter($filters)->count();
-    }
-
     public function createOne(array $data)
     {
         try {
@@ -178,7 +155,7 @@ class UserRepository extends CustomBaseRepository
             $updated = $user->update($data);
 
             DB::commit();
-            
+
 
             return $updated;
         } catch (\Throwable $th) {
@@ -189,46 +166,18 @@ class UserRepository extends CustomBaseRepository
     }
 
     /**
-     * Get all tenant users with filtering and pagination
+     * Get all tenant users with filtering and pagination.
+     * Reuses the base query-option/sorting helpers to avoid duplicating that logic.
      *
      * @return Builder
      */
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = [])
     {
         $query = $this->model->filter($filters)->where('tenant_id', $tenantId);
-        // Apply field selection
-        if (! empty($selected)) {
-            $query->select($selected);
-        }
-        // Apply relationships
-        if (! empty($with)) {
-            $query->with($with);
-        }
-
-        // Apply withCount
-        if (! empty($withCount)) {
-            $query->withCount($withCount);
-        }
-
-        // Apply sorting
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
-        } else {
-            $query->orderBy('created_at', $sortDirection);
-        }
+        $this->applyQueryOptions($query, $with, $selected, $withCount);
+        $this->applySorting($query, $sortBy, $sortDirection);
 
         return $query;
-    }
-
-    /**
-     * Reset login attempts
-     */
-    public function resetLoginAttempts(int $adminId): bool
-    {
-        return $this->update([
-            'login_attempts' => 0,
-            'last_failed_login_at' => null,
-        ], $adminId) !== false;
     }
 
     public function findByIdentity(string $identity): ?User
@@ -248,9 +197,6 @@ class UserRepository extends CustomBaseRepository
             ->first();
     }
 
- 
-
- 
     public function restoreUserAccount(int $id)
     {
         $user = $this->model->findOrFail($id);

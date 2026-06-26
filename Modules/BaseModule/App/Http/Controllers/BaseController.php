@@ -37,12 +37,22 @@ abstract class BaseController extends Controller
 
     protected function indexFilters(Request $request): array
     {
-        return $request->all();
+        return $request->only([
+            'search',
+            'status',
+            'blocked',
+            'tenantId',
+            'verified',
+            'createdBetween',
+            'createdBy',
+            'updatedBy',
+            'deletedBy',
+        ]);
     }
 
     protected function indexWith(): array
     {
-        return [];
+        return ['tenant'];
     }
 
     protected function indexSelected(): array
@@ -57,7 +67,7 @@ abstract class BaseController extends Controller
 
     protected function showWith(): array
     {
-        return [];
+        return ['tenant'];
     }
 
     protected function showSelected(): array

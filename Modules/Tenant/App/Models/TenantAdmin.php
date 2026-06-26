@@ -176,13 +176,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         return $this->hasMany(TenantAdminFcmToken::class);
     }
 
-    /**
-     * Get the notificationSettings associated with the User
-     */
-    public function notificationSettings(): HasOne
-    {
-        return $this->hasOne(TenantAdminNotificationSetting::class, 'tenant_admin_id');
-    }
+   
 
     /**
      * Get the profile associated with the admin.

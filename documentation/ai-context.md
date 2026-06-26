@@ -20,7 +20,7 @@ storefronts on shared infrastructure.
 | Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `ContactMessage`, `SupportTicket`, `WorkingHour` |
 | Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels |
 | Tenant | `Modules\Tenant` | `Tenant`, `TenantAdmin`, `TenantBranch`, `TenantRole` |
-| User | `Modules\User` | `User`, `UserAuthProvider`, `UserNotificationSetting` |
+| User | `Modules\User` | `User`, `UserAuthProvider` |
 
 ## Commerce Modules (To Build)
 

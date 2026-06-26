@@ -150,27 +150,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->setTenantAdminFcmToken($data);
     }
 
-    /**
-     * Get tenant admin notification settings
-     *
-     * @param  TenantAdmin  $tenantAdmin
-     * @return mixed
-     */
-    public function getTenantAdminNotificationSettings($tenantAdmin)
-    {
-        return $this->tenantAdminRepository->getTenantAdminNotificationSettings($tenantAdmin);
-    }
-
-    /**
-     * Update tenant admin notification settings
-     *
-     * @param  TenantAdmin  $tenantAdmin
-     * @return mixed
-     */
-    public function updateTenantAdminNotificationSettings($tenantAdmin, array $data)
-    {
-        return $this->tenantAdminRepository->updateTenantAdminNotificationSettings($tenantAdmin, $data);
-    }
+    
 
     public function export(array $filters = [], int $chunkSize = 1000)
     {

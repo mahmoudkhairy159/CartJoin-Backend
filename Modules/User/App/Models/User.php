@@ -121,14 +121,7 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(FcmToken::class);
     }
 
-    /**
-     * Get the notificationSettings associated with the User
-     */
-    public function notificationSettings(): HasOne
-    {
-        return $this->hasOne(UserNotificationSetting::class, 'user_id');
-    }
-    /**************************** End of Notification  *************************************************/
+   
 
     /**************************** Relationships  *************************************************/
 

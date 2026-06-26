@@ -70,18 +70,6 @@ class TenantAdminRepository extends CustomBaseRepository
         });
     }
 
-    public function getTenantAdminNotificationSettings($tenantAdmin)
-    {
-        return $tenantAdmin->notificationSettings;
-    }
-
-    public function updateTenantAdminNotificationSettings($tenantAdmin, array $data)
-    {
-        return $tenantAdmin->notificationSettings()->updateOrCreate(
-            ['tenant_admin_id' => $tenantAdmin->id],
-            $data
-        );
-    }
 
     /**
      * Get drivers count for export estimation

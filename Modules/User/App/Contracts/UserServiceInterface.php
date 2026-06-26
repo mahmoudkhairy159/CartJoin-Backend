@@ -6,13 +6,12 @@ namespace Modules\User\App\Contracts;
 
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\User\App\Models\User;
 
 interface UserServiceInterface extends BaseServiceInterface
 {
     // Entity-specific list variants
     public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
-
-    public function getAllActiveUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'asc', $perPage = 15, array $withCount = []);
 
     // Profile / image / language
     public function updateUserImage(int $id, array $data);
@@ -31,23 +30,17 @@ interface UserServiceInterface extends BaseServiceInterface
     // Notifications / FCM
     public function setFcmToken(array $data);
 
-    public function getUserNotificationSettings($user);
-
-    public function updateUserNotificationSettings($user, array $data);
 
     public function updateUserLastLoginAt($user);
 
-    public function findByEmail(string $email);
+    // Phone change (currently disabled — early return)
+    public function requestPhoneChange(User $user, string $phone): bool;
 
-    // Misc
-    public function getUsersByBucketId($bucketId);
-
-    public function filter(array $filters);
-
-    public function first();
+    public function confirmPhoneChange(User $user, string $otpCode): bool;
 
     /**
      * Dispatch user import job.
+     * Widens BaseServiceInterface::import() with a tenant scoping parameter.
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
@@ -55,6 +48,7 @@ interface UserServiceInterface extends BaseServiceInterface
 
     /**
      * Validate user import without persisting (dry-run).
+     * Widens BaseServiceInterface::validateImport() with a tenant scoping parameter.
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */

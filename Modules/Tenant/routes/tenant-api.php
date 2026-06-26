@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Tenant\App\Http\Controllers\Tenant\PermissionsController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminController;
-use Modules\Tenant\App\Http\Controllers\Tenant\TenantAdminNotificationSettingController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantBranchController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantController;
 use Modules\Tenant\App\Http\Controllers\Tenant\TenantRoleController;
@@ -22,10 +21,7 @@ use Modules\Tenant\App\Http\Controllers\Tenant\TenantRoleController;
 Route::prefix('v1')->name('tenant-api.')->group(function () {
     // Auth routes are now served by Modules/Auth (tenant-api.php)
 
-    Route::controller(TenantAdminNotificationSettingController::class)->name('notificationSettings.')->prefix('tenant-admins/notification-settings')->group(function () {
-        Route::get('/', 'get')->name('get');
-        Route::post('/update', 'update')->name('update');
-    });
+  
 
     // Tenants routes
     Route::controller(TenantController::class)->name('tenants.')->prefix('/me')->group(function () {

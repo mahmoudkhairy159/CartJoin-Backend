@@ -4,6 +4,7 @@ use Illuminate\Support\Facades\Route;
 use Modules\Auth\App\Http\Controllers\User\AuthController;
 use Modules\Auth\App\Http\Controllers\User\ChangePasswordController;
 use Modules\Auth\App\Http\Controllers\User\ForgotPasswordController;
+use Modules\Auth\App\Http\Controllers\User\PhoneChangeController;
 use Modules\Auth\App\Http\Controllers\User\ResetPasswordController;
 use Modules\Auth\App\Http\Controllers\User\SocialAuthController;
 use Modules\Auth\App\Http\Controllers\User\VerificationController;
@@ -43,6 +44,12 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
         // ----- Change password (requires auth) -----
         Route::post('/change-password', [ChangePasswordController::class, 'changePassword'])->name('change-password');
+
+        // ----- Phone change (requires auth) -----
+        Route::controller(PhoneChangeController::class)->prefix('phone/change')->name('phone-change.')->group(function () {
+            Route::post('/request', 'requestOtp')->name('request');
+            Route::post('/confirm', 'confirm')->name('confirm');
+        });
 
         // ----- Social login -----
         Route::post('/social-login',                  [SocialAuthController::class, 'socialLogin'])->name('social-login');

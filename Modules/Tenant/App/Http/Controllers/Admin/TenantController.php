@@ -68,6 +68,16 @@ class TenantController extends BaseController
         return $request->only(['search', 'type', 'status']);
     }
 
+    protected function indexWith(): array
+    {
+        return [];
+    }
+
+    protected function showWith(): array
+    {
+        return [];
+    }
+
     protected function indexWithCount(): array
     {
         return ['users'];

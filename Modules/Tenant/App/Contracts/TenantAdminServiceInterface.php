@@ -11,9 +11,7 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
 
     public function setTenantAdminFcmToken(array $data);
 
-    public function getTenantAdminNotificationSettings($tenantAdmin);
-
-    public function updateTenantAdminNotificationSettings($tenantAdmin, array $data);
+ 
 
     public function deactivateAdmin(int $id): bool;
 

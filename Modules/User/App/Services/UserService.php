@@ -9,15 +9,13 @@ use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
-use Modules\Core\App\Repositories\CoreConfigRepository;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Imports\UsersImportPreview;
@@ -30,172 +28,61 @@ class UserService extends BaseService implements UserServiceInterface
 {
     use UploadFileTrait;
 
+    private const ALLOWED_IMPORT_EXTENSIONS = ['xlsx', 'xls', 'csv'];
+
+    private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
+
     public function __construct(
         protected UserRepository $userRepository,
-        protected CoreConfigRepository $coreConfigRepository
     ) {}
 
-    /**
-     * Get all users with filtering and pagination.
-     *
-     * @return LengthAwarePaginator
-     */
-    public function getAllUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
+    protected function getRepository(): CustomBaseRepository
     {
-        return $this->userRepository->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
+        return $this->userRepository;
     }
+
+    // ── Entity-specific list variants ──
 
     /**
      * Get all tenant users with filtering and pagination.
-     *
-     * @return LengthAwarePaginator
      */
-    public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
+    public function getAllTenantUsers(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
     {
-        return $this->userRepository->getAllTenantUsers($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
+        return $this->userRepository
+            ->getAllTenantUsers($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
+            ->paginate($perPage);
+    }
+
+    // ── CRUD (BaseServiceInterface) with User-specific business rules ──
+
+    /**
+     * Create a user: generate a username when missing and normalize the phone.
+     */
+    public function createOne(array $data): Model
+    {
+        if (empty($data['username'])) {
+            $data['username'] = $this->generateUniqueUsername($data['name']);
+        }
+
+        if (isset($data['phone'])) {
+            $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
+            $data['phone'] = $normalizedPhone;
+            $data['normalized_phone'] = $normalizedPhone;
+        }
+
+        $record = $this->userRepository->createOne($data);
+
+        if (! $record) {
+            throw new Exception(__('basemodule::app.create-failed'));
+        }
+
+        return $record;
     }
 
     /**
-     * Get all active users with filtering and pagination.
-     *
-     * @return LengthAwarePaginator
+     * Update a user: strip empty passwords and normalize the phone.
      */
-    public function getAllActiveUsers(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = 'created_at', string $sortDirection = 'desc', $perPage = 15, array $withCount = [])
-    {
-        return $this->userRepository->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)->paginate($perPage);
-    }
-
-    /**
-     * Find group by ID
-     *
-     * @return User|null
-     */
-    public function findUser($id, array $with = [], array $selected = [], array $withCount = [])
-    {
-        // The ActiveScope filters by status=1 for user-api requests.
-        // For admin-api, admins can see users regardless of status.
-        return $this->userRepository->getOneById($id, $with, $selected, $withCount);
-    }
-
-    /**
-     * Update user image
-     *
-     * @return User
-     */
-    public function updateUserImage(int $id, array $data)
-    {
-        return $this->userRepository->updateUserImage($id, $data);
-    }
-
-    /**
-     * Update user language preference
-     *
-     * @return User
-     */
-    public function updateUserLanguage(int $id, array $data)
-    {
-        return $this->userRepository->updateUserLanguage($id, $data);
-    }
-
-    /**
-     * Delete user
-     */
-    public function deleteOne(int $id): bool
-    {
-        return $this->userRepository->deleteOne($id);
-    }
-
-    /**
-     * Set FCM token for user
-     *
-     * @return mixed
-     */
-    public function setFcmToken(array $data)
-    {
-        return $this->userRepository->setFcmToken($data);
-    }
-
-    /**
-     * Get user notification settings
-     *
-     * @param  User  $user
-     * @return mixed
-     */
-    public function getUserNotificationSettings($user)
-    {
-        return $this->userRepository->getUserNotificationSettings($user);
-    }
-
-    /**
-     * Update user notification settings
-     *
-     * @param  User  $user
-     * @return mixed
-     */
-    public function updateUserNotificationSettings($user, array $data)
-    {
-        return $this->userRepository->updateUserNotificationSettings($user, $data);
-    }
-
-    /**
-     * Update user last login timestamp
-     *
-     * @param  User  $user
-     * @return void
-     */
-    public function updateUserLastLoginAt($user)
-    {
-        return $this->userRepository->updateUserLastLoginAt($user);
-    }
-
-    /**
-     * Toggle user status
-     *
-     * @return User
-     */
-    public function toggleIsActive(int $id)
-    {
-        return $this->userRepository->toggleIsActive($id);
-    }
-
-    /**
-     * Get users by bucket ID
-     *
-     * @param  int  $bucketId
-     * @return Collection
-     */
-    public function getUsersByBucketId($bucketId)
-    {
-        return $this->userRepository->getUsersByBucketId($bucketId);
-    }
-
-    /**
-     * Verify user account
-     *
-     * @param  int  $userId
-     * @return bool
-     */
-    public function verify($userId)
-    {
-        return $this->userRepository->verify($userId);
-    }
-
-    /**
-     * Get first user
-     *
-     * @return User|null
-     */
-    public function first()
-    {
-        return $this->userRepository->first();
-    }
-
-    /**
-     * Update user
-     *
-     * @return User
-     */
-    public function update(array $data, int $id)
+    public function updateOne(array $data, int $id): bool
     {
         if (! isset($data['password']) || ! $data['password']) {
             unset($data['password']);
@@ -207,83 +94,152 @@ class UserService extends BaseService implements UserServiceInterface
             $data['normalized_phone'] = $normalizedPhone;
         }
 
-        return $this->userRepository->updateOne($data, $id);
+        return (bool) $this->userRepository->updateOne($data, $id);
     }
 
     /**
-     * Find user by email
-     *
-     * @return User|null
+     * Find a user by ID.
+     * Returns null (instead of throwing like the base implementation) so the
+     * controllers can return a 404 response themselves.
      */
-    public function findByEmail(string $email)
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Model
     {
-        return $this->userRepository->where('email', $email)->first();
+        return $this->userRepository->getOneById($id, $with, $selected, $withCount);
     }
 
     /**
-     * Filter users
-     *
-     * @return Builder
+     * Delete a user.
+     * Returns bool (instead of throwing like the base implementation) to match
+     * the controllers' failure-handling expectations.
      */
-    public function filter(array $filters)
+    public function deleteOne(int $id): bool
     {
-        return $this->userRepository->filter($filters);
+        return $this->userRepository->deleteOne($id);
+    }
+
+    // ── Profile / image / language ──
+
+    public function updateUserImage(int $id, array $data)
+    {
+        return $this->userRepository->updateUserImage($id, $data);
+    }
+
+    public function updateUserLanguage(int $id, array $data)
+    {
+        return $this->userRepository->updateUserLanguage($id, $data);
+    }
+
+    // ── Account lifecycle ──
+
+    public function toggleIsActive(int $id)
+    {
+        return $this->userRepository->toggleIsActive($id);
+    }
+
+    public function verify($userId)
+    {
+        return $this->userRepository->verify($userId);
     }
 
     /**
-     * Create user
-     *
-     * @return User
-     */
-    public function create(array $data)
-    {
-        // Generate username if not provided
-        if (empty($data['username'])) {
-            $data['username'] = $this->generateUniqueUsername($data['name']);
-        }
-
-        if (isset($data['phone'])) {
-            $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
-            $data['phone'] = $normalizedPhone;
-            $data['normalized_phone'] = $normalizedPhone;
-        }
-
-        return $this->userRepository->createOne($data);
-    }
-
-    /**
-     * Find user by ID
-     *
-     * @return User|null
-     */
-    public function find(int $id)
-    {
-        return $this->userRepository->find($id);
-    }
-
-    /**
-     * Delete user
-     *
-     * @return bool
-     */
-    public function delete(int $id)
-    {
-        return $this->userRepository->delete($id);
-    }
-
-    /**
-     * Delete user account (self-delete: sets deleted_by_user_at).
+     * Self-delete: marks the account for later removal (deleted_by_user_at).
      */
     public function deleteUserAccount(int $id): bool
     {
-        $user = $this->userRepository->find($id);
+        $user = $this->userRepository->getOneById($id);
         if (! $user) {
             return false;
         }
-        $user->update(['deleted_by_user_at' => now()]);
+
+        return (bool) $user->update(['deleted_by_user_at' => now()]);
+    }
+
+    public function restoreUserAccount(int $id)
+    {
+        return $this->userRepository->restoreUserAccount($id);
+    }
+
+    // ── Notifications / FCM ──
+
+    public function setFcmToken(array $data)
+    {
+        return $this->userRepository->setFcmToken($data);
+    }
+
+    public function updateUserLastLoginAt($user)
+    {
+        return $this->userRepository->updateUserLastLoginAt($user);
+    }
+
+    public function requestPhoneChange(User $user, string $phone): bool
+    {
+        return false;
+
+        $normalizedPhone = PhoneNormalizer::normalizePhone($phone);
+        if (! $normalizedPhone) {
+            return false;
+        }
+
+        $phoneTaken = User::query()
+            ->where('id', '!=', $user->id)
+            ->where(function ($query) use ($normalizedPhone) {
+                $query->where('phone', $normalizedPhone)->orWhere('normalized_phone', $normalizedPhone);
+            })
+            ->exists();
+
+        if ($phoneTaken) {
+            return false;
+        }
+
+        $user->update([
+            'pending_phone' => $normalizedPhone,
+            'pending_phone_requested_at' => now(),
+        ]);
+
+        $otp = app(OtpServiceInterface::class)->issueOtp(
+            $user->id,
+            OtpPurpose::PhoneChange->value,
+            $normalizedPhone
+        );
+        if ($otp) {
+            $user->notify(new SendUserOtpNotification($otp->otp, $normalizedPhone));
+        }
 
         return true;
     }
+
+    public function confirmPhoneChange(User $user, string $otpCode): bool
+    {
+        return false;
+
+        if (! $user->pending_phone) {
+            return false;
+        }
+
+        $verified = app(OtpServiceInterface::class)->verifyOtp(
+            $user->id,
+            $otpCode,
+            OtpPurpose::PhoneChange->value,
+            $user->pending_phone
+        );
+
+        if (! $verified) {
+            return false;
+        }
+
+        $user->update([
+            'phone' => $user->pending_phone,
+            'normalized_phone' => $user->pending_phone,
+            'phone_verified_at' => now(),
+            'verified_at' => $user->verified_at ?: now(),
+            'pending_phone' => null,
+            'pending_phone_requested_at' => null,
+        ]);
+
+        return true;
+    }
+
+    // ── Export / Import (BaseServiceInterface overrides) ──
 
     /**
      * Export users directly and return file download
@@ -293,8 +249,7 @@ class UserService extends BaseService implements UserServiceInterface
     public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {
-            // Get estimated count for the export
-            $estimatedCount = $this->userRepository->getUsersCountForExport($filters);
+            $estimatedCount = $this->userRepository->countForExport($filters);
 
             if ($estimatedCount === 0) {
                 return [
@@ -304,13 +259,9 @@ class UserService extends BaseService implements UserServiceInterface
                 ];
             }
 
-            // Create the export with chunking
             $export = new UsersExport($filters, $chunkSize);
+            $fileName = 'users_export_' . now()->format('Y_m_d_H_i_s') . '.xlsx';
 
-            // Generate filename
-            $fileName = 'users_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
-
-            // Return direct download
             return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
@@ -329,43 +280,14 @@ class UserService extends BaseService implements UserServiceInterface
     public function import(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            // Validate file type
-            $allowedExtensions = ['xlsx', 'xls', 'csv'];
-            $fileExtension = $file->getClientOriginalExtension();
-
-            if (! in_array(strtolower($fileExtension), $allowedExtensions)) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.invalid_file_type'),
-                    'errors' => ['file' => ['Only Excel and CSV files are allowed']],
-                ];
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            // Validate file size (max 10MB)
-            $maxSize = 10 * 1024 * 1024; // 10MB in bytes
-            if ($file->getSize() > $maxSize) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.file_too_large'),
-                    'errors' => ['file' => ['File size must not exceed 10MB']],
-                ];
-            }
-
-            $filePath = $this->uploadFile($file, 'user_imports', 'local');
-
-            if (! $filePath) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.failed_to_upload'),
-                    'errors' => ['file' => ['Failed to store uploaded file']],
-                ];
-            }
-
-            // Generate a unique job ID
+            $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-
-            // Dispatch the import job
-            $job = ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
 
             return [
                 'success' => true,
@@ -388,35 +310,12 @@ class UserService extends BaseService implements UserServiceInterface
     public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            $allowedExtensions = ['xlsx', 'xls', 'csv'];
-            $fileExtension = $file->getClientOriginalExtension();
-
-            if (! in_array(strtolower($fileExtension), $allowedExtensions)) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.invalid_file_type'),
-                    'errors' => ['file' => ['Only Excel and CSV files are allowed']],
-                ];
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            $maxSize = 10 * 1024 * 1024;
-            if ($file->getSize() > $maxSize) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.file_too_large'),
-                    'errors' => ['file' => ['File size must not exceed 10MB']],
-                ];
-            }
-
-            $filePath = $this->uploadFile($file, 'user_imports', 'local');
-
-            if (! $filePath) {
-                return [
-                    'success' => false,
-                    'message' => __('user::app.import.failed_to_upload'),
-                    'errors' => ['file' => ['Failed to store uploaded file']],
-                ];
-            }
+            $filePath = $uploadResult['file_path'];
 
             try {
                 $import = new UsersImportPreview($chunkSize, $tenantId, $override);
@@ -439,6 +338,8 @@ class UserService extends BaseService implements UserServiceInterface
         }
     }
 
+    // ── Private helpers ──
+
     /**
      * Format bytes to human readable format
      */
@@ -452,7 +353,45 @@ class UserService extends BaseService implements UserServiceInterface
             $unitIndex++;
         }
 
-        return round($bytes, 2).' '.$units[$unitIndex];
+        return round($bytes, 2) . ' ' . $units[$unitIndex];
+    }
+
+    /**
+     * Validate the import file type/size and move it to local storage.
+     * Shared by import() and validateImport() to avoid duplicating the checks.
+     */
+    private function validateAndUploadImportFile(UploadedFile $file): array
+    {
+        $fileExtension = strtolower($file->getClientOriginalExtension());
+        if (! in_array($fileExtension, self::ALLOWED_IMPORT_EXTENSIONS, true)) {
+            return [
+                'success' => false,
+                'message' => __('user::app.import.invalid_file_type'),
+                'errors' => ['file' => [__('user::app.import.invalid_file_type')]],
+            ];
+        }
+
+        if ($file->getSize() > self::MAX_IMPORT_FILE_SIZE_BYTES) {
+            return [
+                'success' => false,
+                'message' => __('user::app.import.file_too_large'),
+                'errors' => ['file' => [__('user::app.import.file_too_large')]],
+            ];
+        }
+
+        $filePath = $this->uploadFile($file, 'user_imports', 'local');
+        if (! $filePath) {
+            return [
+                'success' => false,
+                'message' => __('user::app.import.failed_to_upload'),
+                'errors' => ['file' => [__('user::app.import.failed_to_upload')]],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'file_path' => $filePath,
+        ];
     }
 
     private function generateUniqueUsername(string $name): string
@@ -463,7 +402,7 @@ class UserService extends BaseService implements UserServiceInterface
 
         // Ensure minimum length of 6 characters
         if (strlen($baseUsername) < 6) {
-            $baseUsername = $baseUsername.'_admin';
+            $baseUsername = $baseUsername . '_admin';
         }
 
         // Truncate to maximum 250 characters to leave room for suffix
@@ -474,48 +413,12 @@ class UserService extends BaseService implements UserServiceInterface
 
         // Keep generating until we find a unique username
         while ($this->userRepository->findByIdentity($username)) {
-            $suffix = '_'.$counter;
+            $suffix = '_' . $counter;
             $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength).$suffix;
+            $username = substr($baseUsername, 0, $maxLength) . $suffix;
             $counter++;
         }
 
         return $username;
-    }
-
-    /**
-     * Restore user account
-     */
-    public function restoreUserAccount(int $id)
-    {
-        return $this->userRepository->restoreUserAccount($id);
-    }
-
-    // BaseServiceInterface delegates
-
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
-    {
-        return $this->getAllUsers($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
-    }
-
-    public function createOne(array $data): Model
-    {
-        $record = $this->create($data);
-
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $record;
-    }
-
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
-    {
-        return $this->findUser($id, $with, $selected, $withCount);
-    }
-
-    public function updateOne(array $data, int $id): bool
-    {
-        return (bool) $this->update($data, $id);
     }
 }
