@@ -22,7 +22,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('is_active')->default(1)->index();
             $table->json('metadata')->nullable(); // Additional topic data
             $table->timestamps();
-            
+
             $table->index(['type', 'identifier']);
         });
     }

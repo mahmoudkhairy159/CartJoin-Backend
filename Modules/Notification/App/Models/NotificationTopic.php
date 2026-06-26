@@ -26,7 +26,6 @@ class NotificationTopic extends Model
         'is_active' => 'boolean',
         'metadata' => 'array',
 
-
     ];
 
     /**

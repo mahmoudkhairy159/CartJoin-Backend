@@ -8,6 +8,7 @@ use Modules\TenantAdmin\App\Repositories\TenantOtpRepository;
 trait TenantAdminOtpTrait
 {
     const OTP_LENGTH = 6;
+
     const OTP_EXPIRATION_TIME = 5;
 
     private static function generateOtp($length = 6)
@@ -33,7 +34,7 @@ trait TenantAdminOtpTrait
 
     public function sendOtpCode($tenantAdmin)
     {
-        $otpCode        = $this::generateOtp(self::OTP_LENGTH);
+        $otpCode = $this::generateOtp(self::OTP_LENGTH);
         $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
 
         app(TenantOtpRepository::class)->storeOtp($tenantAdmin->id, $otpCode, $expiryDateTime);
@@ -65,7 +66,7 @@ trait TenantAdminOtpTrait
             return false;
         }
 
-        $otpCode        = $this::generateOtp();
+        $otpCode = $this::generateOtp();
         $expiryDateTime = $this::generateOtpExpiryDateTime();
 
         app(TenantOtpRepository::class)->storeOtp($tenantAdmin->id, $otpCode, $expiryDateTime);

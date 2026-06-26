@@ -13,8 +13,8 @@ use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
-use Modules\TenantAdmin\App\Filters\TenantAdminFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Filters\TenantAdminFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class TenantAdmin extends Authenticatable implements JWTSubject
@@ -177,8 +177,6 @@ class TenantAdmin extends Authenticatable implements JWTSubject
     {
         return $this->hasMany(TenantAdminFcmToken::class);
     }
-
-   
 
     /**
      * Get the profile associated with the admin.

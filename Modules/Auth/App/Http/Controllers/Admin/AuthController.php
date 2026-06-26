@@ -9,10 +9,10 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Http\Requests\Admin\UpdateFcmTokenRequest;
-use Modules\Auth\App\Http\Requests\Admin\AdminLoginRequest;
-use Modules\Auth\App\Http\Requests\Admin\AuthUpdateAdminRequest;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Http\Requests\Admin\AdminLoginRequest;
+use Modules\Auth\App\Http\Requests\Admin\AuthUpdateAdminRequest;
 
 class AuthController extends Controller
 {
@@ -24,7 +24,7 @@ class AuthController extends Controller
         protected AuthServiceInterface $authService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard)->except('create');
+        $this->middleware('auth:'.$this->guard)->except('create');
     }
 
     public function create(AdminLoginRequest $request)
@@ -33,8 +33,8 @@ class AuthController extends Controller
             $loginData = $this->authService->login($request->only(['identity', 'password']));
 
             return $this->successResponse([
-                'admin'              => new AdminResource($loginData['admin']),
-                'token'              => $loginData['token'],
+                'admin' => new AdminResource($loginData['admin']),
+                'token' => $loginData['token'],
                 'expires_in_minutes' => $loginData['expires_in_minutes'],
             ], __('auth::app.admin.login.success'), 201);
         } catch (Exception $e) {

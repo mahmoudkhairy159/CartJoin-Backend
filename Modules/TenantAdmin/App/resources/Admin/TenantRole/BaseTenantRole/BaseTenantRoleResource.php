@@ -12,10 +12,10 @@ class BaseTenantRoleResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'            => $this->id,
-            'name'          => $this->name,
-            'description'    => $this->description,
-            'permission_type'    => $this->permission_type,
+            'id' => $this->id,
+            'name' => $this->name,
+            'description' => $this->description,
+            'permission_type' => $this->permission_type,
             'permissions' => $this->permissions,
             'admins_count' => $this->tenant_admins_count,
         ];

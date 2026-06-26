@@ -53,6 +53,4 @@ interface AuthServiceInterface
      * Soft-delete the tenant admin account and revoke the session.
      */
     public function deleteAccount(int $id): bool;
-
-   
 }

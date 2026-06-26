@@ -35,7 +35,7 @@ class NotificationController extends Controller
     public function __construct(NotificationRepositoryInterface $notificationRepository)
     {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->notificationRepository = $notificationRepository;
@@ -324,9 +324,9 @@ class NotificationController extends Controller
 
             // Map user types to their corresponding class names
             $userTypeMap = [
-                'user' => \Modules\User\App\Models\User::class,
-                'tenant_admin' => \Modules\TenantAdmin\App\Models\TenantAdmin::class,
-                'admin' => \Modules\Admin\App\Models\Admin::class,
+                'user' => User::class,
+                'tenant_admin' => TenantAdmin::class,
+                'admin' => Admin::class,
             ];
 
             $userTypeKey = $validated['user_type'] ?? 'user';
@@ -383,7 +383,7 @@ class NotificationController extends Controller
                 //         'type' => $validated['type'] ?? 'test',
                 //     ])
                 // );
-            } catch (\Exception $serviceException) {
+            } catch (Exception $serviceException) {
                 Log::error('Notification service error in test endpoint', [
                     'error' => $serviceException->getMessage(),
                     'trace' => $serviceException->getTraceAsString(),
@@ -592,7 +592,7 @@ class NotificationController extends Controller
                 $result,
                 __('notification::app.notifications.resent-successfully')
             );
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return $this->errorResponse(
                 [],
                 $e->getMessage() ?: __('basemodule::app.something-went-wrong'),

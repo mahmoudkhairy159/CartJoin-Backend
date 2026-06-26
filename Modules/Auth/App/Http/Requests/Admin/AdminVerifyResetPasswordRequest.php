@@ -11,8 +11,8 @@ class AdminVerifyResetPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'code'  => ['required', 'alpha_num'],
-            'email' => ['required', 'email', 'exists:admins,email']
+            'code' => ['required', 'alpha_num'],
+            'email' => ['required', 'email', 'exists:admins,email'],
         ];
     }
 }

@@ -4,6 +4,10 @@ namespace Modules\Notification\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
+use Modules\Notification\App\Repositories\NotificationRepository;
+use Modules\Notification\App\Services\NotificationService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -39,13 +43,13 @@ class NotificationServiceProvider extends ServiceProvider
 
         // Bind interfaces
         $this->app->bind(
-            \Modules\Notification\App\Contracts\NotificationServiceInterface::class,
-            \Modules\Notification\App\Services\NotificationService::class
+            NotificationServiceInterface::class,
+            NotificationService::class
         );
 
         $this->app->bind(
-            \Modules\Notification\App\Contracts\NotificationRepositoryInterface::class,
-            \Modules\Notification\App\Repositories\NotificationRepository::class
+            NotificationRepositoryInterface::class,
+            NotificationRepository::class
         );
     }
 

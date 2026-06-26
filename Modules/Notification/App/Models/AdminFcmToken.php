@@ -5,6 +5,7 @@ namespace Modules\Notification\App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Admin\App\Models\Admin;
 
 class AdminFcmToken extends Model
 {
@@ -29,7 +30,6 @@ class AdminFcmToken extends Model
         'last_used_at' => 'datetime',
         'expires_at' => 'datetime',
 
-
     ];
 
     /**
@@ -37,7 +37,7 @@ class AdminFcmToken extends Model
      */
     public function admin(): BelongsTo
     {
-        return $this->belongsTo(\Modules\Admin\App\Models\Admin::class, 'admin_id');
+        return $this->belongsTo(Admin::class, 'admin_id');
     }
 
     /**
@@ -104,6 +104,6 @@ class AdminFcmToken extends Model
      */
     public function isValid(): bool
     {
-        return $this->is_active && !$this->isExpired();
+        return $this->is_active && ! $this->isExpired();
     }
 }

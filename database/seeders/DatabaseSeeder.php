@@ -5,7 +5,6 @@ namespace database\seeders;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
-
 /**
  * Application seeders must store all datetime values in UTC so that
  * exports and API responses (which convert to the requester's timezone)
@@ -50,7 +49,6 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
         ];
         $this->call($devSeeders);
-
 
     }
 }

@@ -2,6 +2,7 @@
 
 namespace Modules\Notification\App\resources\Admin\Notification;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Enums\NotificationTarget;
@@ -15,7 +16,7 @@ class NotificationResource extends JsonResource
     /**
      * Transform the resource into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  Request  $request
      */
     public function toArray($request): array
     {

@@ -29,7 +29,7 @@ class ResetPasswordRequest extends BaseFormRequest
                 },
             ],
             'password' => ['required', 'confirmed', 'min:6'],
-            'code'     => ['required', 'alpha_num'],
+            'code' => ['required', 'alpha_num'],
         ];
     }
 

@@ -6,12 +6,9 @@ namespace Modules\Auth\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Validator;
-use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Traits\OtpTrait;
 use Modules\User\App\Contracts\UserServiceInterface;
 
@@ -25,7 +22,7 @@ class VerificationController extends Controller
         protected UserServiceInterface $userService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     public function resend(Request $request): JsonResponse

@@ -20,7 +20,7 @@ return new class extends Migration
             $table->timestamp('subscribed_at')->useCurrent();
             $table->timestamp('unsubscribed_at')->nullable();
             $table->timestamps();
-            
+
             $table->index(['subscriber_id', 'subscriber_type']);
             $table->unique(['topic_id', 'subscriber_id', 'subscriber_type'], 'unique_subscription');
             $table->index(['is_active', 'topic_id']);

@@ -12,7 +12,7 @@ class UpdateTenantAdminPasswordRequest extends BaseFormRequest
     {
         return [
             'old_password' => ['required', 'string'],
-            'password'     => [
+            'password' => [
                 'required',
                 'min:8',
                 'confirmed',

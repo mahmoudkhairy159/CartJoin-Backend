@@ -26,4 +26,3 @@ class NotificationTranslation extends Model
         return $this->belongsTo(Notification::class, 'system_notification_id');
     }
 }
-

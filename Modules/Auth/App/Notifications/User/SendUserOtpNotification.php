@@ -32,9 +32,9 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
-                'otpCode'     => $this->otpCode,
-                'minutes'     => 5,
-                'logoUrl'     => asset('logo.png'),
+                'otpCode' => $this->otpCode,
+                'minutes' => 5,
+                'logoUrl' => asset('logo.png'),
                 'websiteName' => config('app.name'),
             ]);
     }

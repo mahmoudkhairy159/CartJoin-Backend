@@ -32,9 +32,9 @@ class SendUserResetPasswordOtpNotification extends Notification implements Shoul
         return (new MailMessage)
             ->subject(__('auth::app.user.resetPassword.email.subject'))
             ->markdown('auth::emails.password_reset', [
-                'otpCode'     => $this->otpCode,
-                'minutes'     => 5,
-                'logoUrl'     => asset('logo.png'),
+                'otpCode' => $this->otpCode,
+                'minutes' => 5,
+                'logoUrl' => asset('logo.png'),
                 'websiteName' => config('app.name'),
             ]);
     }

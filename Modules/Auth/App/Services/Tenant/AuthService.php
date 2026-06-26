@@ -33,7 +33,7 @@ class AuthService implements AuthServiceInterface
         }
 
         $authCredentials = [
-            'email'    => $tenantAdmin ? $tenantAdmin->email : $credentials['identity'],
+            'email' => $tenantAdmin ? $tenantAdmin->email : $credentials['identity'],
             'password' => $credentials['password'],
         ];
 
@@ -65,10 +65,10 @@ class AuthService implements AuthServiceInterface
         }
 
         return [
-            'user'               => new TenantAdminResource(
+            'user' => new TenantAdminResource(
                 $tenantAdmin->load(['role', 'tenant', 'workingDays', 'dayOff'])
             ),
-            'token'              => $jwtToken,
+            'token' => $jwtToken,
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
@@ -122,7 +122,7 @@ class AuthService implements AuthServiceInterface
     public function refreshToken(): array
     {
         return [
-            'token'              => auth($this->guard)->refresh(),
+            'token' => auth($this->guard)->refresh(),
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
@@ -142,8 +142,6 @@ class AuthService implements AuthServiceInterface
 
         return (bool) $deleted;
     }
-
-    
 
     /** @throws Exception */
     private function validateTenantAdminForLogin(TenantAdmin $tenantAdmin): void

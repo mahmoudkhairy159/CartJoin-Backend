@@ -11,7 +11,7 @@ class UpdateTenantOwnerRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'owner_ids'   => ['required', 'array'],
+            'owner_ids' => ['required', 'array'],
             'owner_ids.*' => ['integer', 'exists:tenant_admins,id'],
         ];
     }

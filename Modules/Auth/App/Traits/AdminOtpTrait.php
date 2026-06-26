@@ -9,6 +9,7 @@ use Modules\Auth\App\Notifications\Admin\SendAdminResetPasswordOtpNotification;
 trait AdminOtpTrait
 {
     const OTP_LENGTH = 6;
+
     const OTP_EXPIRATION_TIME = 5;
 
     private static function generateOtp($length = 6)
@@ -45,7 +46,7 @@ trait AdminOtpTrait
 
     public function sendOtpCode($admin)
     {
-        $otpCode        = $this::generateOtp(self::OTP_LENGTH);
+        $otpCode = $this::generateOtp(self::OTP_LENGTH);
         $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
 
         app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);
@@ -56,7 +57,7 @@ trait AdminOtpTrait
 
     public function sendResetPasswordOtpCode($admin)
     {
-        $otpCode        = $this::generateOtp(self::OTP_LENGTH);
+        $otpCode = $this::generateOtp(self::OTP_LENGTH);
         $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
 
         app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);
@@ -88,7 +89,7 @@ trait AdminOtpTrait
             return false;
         }
 
-        $otpCode        = $this::generateOtp();
+        $otpCode = $this::generateOtp();
         $expiryDateTime = $this::generateOtpExpiryDateTime();
 
         app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);

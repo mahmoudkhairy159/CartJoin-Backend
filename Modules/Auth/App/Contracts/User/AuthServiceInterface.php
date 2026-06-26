@@ -40,8 +40,6 @@ interface AuthServiceInterface
      */
     public function setFcmToken(array $data): mixed;
 
- 
-
     /**
      * Soft-delete the user account and revoke the session.
      */

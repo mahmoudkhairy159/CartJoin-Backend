@@ -20,8 +20,6 @@ class PermissionsController extends Controller
 
         $this->guard = 'tenant-api';
 
-        
-
         Auth::setDefaultDriver($this->guard);
 
         $this->middleware(

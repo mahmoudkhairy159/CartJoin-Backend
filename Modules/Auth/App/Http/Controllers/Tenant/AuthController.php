@@ -26,7 +26,7 @@ class AuthController extends Controller
         protected AuthServiceInterface $authService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard)->except('create');
+        $this->middleware('auth:'.$this->guard)->except('create');
     }
 
     public function create(TenantAdminLoginRequest $request): JsonResponse
@@ -37,10 +37,10 @@ class AuthController extends Controller
             return $this->successResponse($loginData, __('auth::app.tenant.login.success'), 201);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                400     => $this->errorResponse([], __('auth::app.tenant.login.account-blocked'), 400),
-                401     => $this->errorResponse([], __('auth::app.tenant.login.invalid-credentials'), 401),
-                403     => $this->errorResponse([], __('auth::app.tenant.login.account-inactive'), 403),
-                429     => $this->errorResponse([], __('auth::app.tenant.login.account-temporarily-blocked'), 429),
+                400 => $this->errorResponse([], __('auth::app.tenant.login.account-blocked'), 400),
+                401 => $this->errorResponse([], __('auth::app.tenant.login.invalid-credentials'), 401),
+                403 => $this->errorResponse([], __('auth::app.tenant.login.account-inactive'), 403),
+                429 => $this->errorResponse([], __('auth::app.tenant.login.account-temporarily-blocked'), 429),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }
@@ -126,12 +126,10 @@ class AuthController extends Controller
         }
     }
 
-  
-
     public function deleteAccount(): JsonResponse
     {
         try {
-            $id      = auth()->guard($this->guard)->id();
+            $id = auth()->guard($this->guard)->id();
             $deleted = $this->authService->deleteAccount($id);
 
             return $deleted

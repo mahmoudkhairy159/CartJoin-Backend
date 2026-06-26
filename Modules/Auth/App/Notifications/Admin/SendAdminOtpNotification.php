@@ -23,9 +23,9 @@ class SendAdminOtpNotification extends Notification implements ShouldQueue
         return (new MailMessage)
             ->subject(__('admin::app.auth.otp.otp_email_subject'))
             ->markdown('auth::emails.user_otp', [
-                'otpCode'     => $this->otpCode,
-                'minutes'     => 5,
-                'logoUrl'     => asset('logo.png'),
+                'otpCode' => $this->otpCode,
+                'minutes' => 5,
+                'logoUrl' => asset('logo.png'),
                 'websiteName' => 'Al-Ouf',
             ]);
     }

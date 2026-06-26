@@ -15,21 +15,20 @@ class TenantAdminProfileResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'                        => $this->id,
-            'admin_id'                  => $this->admin_id,
-            'preferred_locale'          => $this->preferred_locale,
-            'bio'                       => $this->bio,
-            'preferences'               => $this->preferences,
-            'additional_information'    => $this->additional_information,
-            'date_of_birth'             => $this->date_of_birth,
-            'gender'                    => $this->gender,
-            'nationality'               => $this->nationality,
-            'national_id'               => $this->national_id,
-            'address'                   => $this->address,
-
+            'id' => $this->id,
+            'admin_id' => $this->admin_id,
+            'preferred_locale' => $this->preferred_locale,
+            'bio' => $this->bio,
+            'preferences' => $this->preferences,
+            'additional_information' => $this->additional_information,
+            'date_of_birth' => $this->date_of_birth,
+            'gender' => $this->gender,
+            'nationality' => $this->nationality,
+            'national_id' => $this->national_id,
+            'address' => $this->address,
 
             // Relationships
-            'admin'                     => $this->whenLoaded('admin', function () {
+            'admin' => $this->whenLoaded('admin', function () {
                 return new TenantAdminResource($this->admin);
             }),
         ];

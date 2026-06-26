@@ -11,5 +11,3 @@ class NotificationController extends BaseUserNotificationController
         return 'tenant-api';
     }
 }
-
-

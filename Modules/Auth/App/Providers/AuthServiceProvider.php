@@ -4,6 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Providers;
 
+use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Services\Admin\AuthService;
+use Modules\Auth\App\Services\Admin\PasswordResetService;
+use Modules\Auth\App\Services\User\OtpService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class AuthServiceProvider extends ModuleServiceProvider
@@ -13,8 +19,8 @@ class AuthServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'auth';
 
     protected array $providers = [
-        \Modules\Auth\App\Providers\EventServiceProvider::class,
-        \Modules\Auth\App\Providers\RouteServiceProvider::class,
+        EventServiceProvider::class,
+        RouteServiceProvider::class,
     ];
 
     public function register(): void
@@ -34,13 +40,13 @@ class AuthServiceProvider extends ModuleServiceProvider
     private function bindAdminAuth(): void
     {
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Admin\AuthServiceInterface::class,
-            \Modules\Auth\App\Services\Admin\AuthService::class
+            AuthServiceInterface::class,
+            AuthService::class
         );
 
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface::class,
-            \Modules\Auth\App\Services\Admin\PasswordResetService::class
+            PasswordResetServiceInterface::class,
+            PasswordResetService::class
         );
     }
 
@@ -78,8 +84,8 @@ class AuthServiceProvider extends ModuleServiceProvider
         );
 
         $this->app->bind(
-            \Modules\Auth\App\Contracts\User\OtpServiceInterface::class,
-            \Modules\Auth\App\Services\User\OtpService::class
+            OtpServiceInterface::class,
+            OtpService::class
         );
     }
 

@@ -34,8 +34,8 @@ class ResetPasswordController extends Controller
             return $this->successResponse([], __('auth::app.tenant.resetPassword.reset-successfully'));
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                404     => $this->errorResponse([], __('auth::app.tenant.forgotPassword.admin_not_found'), 404),
-                400     => $this->errorResponse([], __('auth::app.tenant.otp.invalid_otp'), 400),
+                404 => $this->errorResponse([], __('auth::app.tenant.forgotPassword.admin_not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.tenant.otp.invalid_otp'), 400),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }
@@ -51,8 +51,8 @@ class ResetPasswordController extends Controller
             return $this->successResponse([], __('auth::app.tenant.otp.valid_otp'), 201);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                404     => $this->errorResponse([], __('auth::app.tenant.forgotPassword.admin_not_found'), 404),
-                400     => $this->errorResponse([], __('auth::app.tenant.otp.invalid_otp'), 400),
+                404 => $this->errorResponse([], __('auth::app.tenant.forgotPassword.admin_not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.tenant.otp.invalid_otp'), 400),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }

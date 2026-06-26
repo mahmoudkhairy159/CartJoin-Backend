@@ -8,9 +8,9 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\Admin\AdminResetPasswordRequest;
 use Modules\Auth\App\Http\Requests\Admin\AdminVerifyResetPasswordRequest;
-use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class ResetPasswordController extends Controller
 {
@@ -34,8 +34,8 @@ class ResetPasswordController extends Controller
             return $this->successResponse([], __('auth::app.admin.resetPassword.reset-successfully'));
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                404     => $this->errorResponse([], __('auth::app.admin.forgotPassword.not_found'), 404),
-                400     => $this->errorResponse([], __('auth::app.admin.otp.invalid_otp'), 400),
+                404 => $this->errorResponse([], __('auth::app.admin.forgotPassword.not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.admin.otp.invalid_otp'), 400),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }
@@ -51,8 +51,8 @@ class ResetPasswordController extends Controller
             return $this->successResponse([], __('auth::app.admin.otp.valid_otp'), 201);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                404     => $this->errorResponse([], __('auth::app.admin.forgotPassword.not_found'), 404),
-                400     => $this->errorResponse([], __('auth::app.admin.otp.invalid_otp'), 400),
+                404 => $this->errorResponse([], __('auth::app.admin.forgotPassword.not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.admin.otp.invalid_otp'), 400),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }

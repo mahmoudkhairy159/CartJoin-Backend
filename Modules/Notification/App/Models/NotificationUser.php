@@ -27,7 +27,6 @@ class NotificationUser extends Model
         'read_at' => 'datetime',
         'sent_at' => 'datetime',
 
-
     ];
 
     /**

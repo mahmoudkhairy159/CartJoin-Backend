@@ -8,7 +8,7 @@ return new class extends Migration
 {
     /**
      * Run the migrations.
-     * 
+     *
      * Update fcm_tokens table (for Users/Riders) with additional columns
      */
     public function up(): void
@@ -19,24 +19,24 @@ return new class extends Migration
                 if (Schema::hasColumn('fcm_tokens', 'token')) {
                     $table->text('token')->change();
                 }
-                
+
                 // Add new columns if they don't exist
-                if (!Schema::hasColumn('fcm_tokens', 'device_type')) {
+                if (! Schema::hasColumn('fcm_tokens', 'device_type')) {
                     $table->string('device_type')->nullable()->index()->after('device_id');
                 }
-                if (!Schema::hasColumn('fcm_tokens', 'device_name')) {
+                if (! Schema::hasColumn('fcm_tokens', 'device_name')) {
                     $table->string('device_name')->nullable()->after('device_type');
                 }
-                if (!Schema::hasColumn('fcm_tokens', 'app_version')) {
+                if (! Schema::hasColumn('fcm_tokens', 'app_version')) {
                     $table->string('app_version')->nullable()->after('device_name');
                 }
-                if (!Schema::hasColumn('fcm_tokens', 'is_active')) {
+                if (! Schema::hasColumn('fcm_tokens', 'is_active')) {
                     $table->unsignedTinyInteger('is_active')->default(1)->index()->after('app_version');
                 }
-                if (!Schema::hasColumn('fcm_tokens', 'last_used_at')) {
+                if (! Schema::hasColumn('fcm_tokens', 'last_used_at')) {
                     $table->timestamp('last_used_at')->nullable()->after('is_active');
                 }
-                if (!Schema::hasColumn('fcm_tokens', 'expires_at')) {
+                if (! Schema::hasColumn('fcm_tokens', 'expires_at')) {
                     $table->timestamp('expires_at')->nullable()->after('last_used_at');
                 }
             });
@@ -72,4 +72,3 @@ return new class extends Migration
         }
     }
 };
-

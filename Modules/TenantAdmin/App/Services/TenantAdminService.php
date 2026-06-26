@@ -150,8 +150,6 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->setTenantAdminFcmToken($data);
     }
 
-    
-
     public function export(array $filters = [], int $chunkSize = 1000)
     {
         try {

@@ -10,9 +10,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
-use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 
 class TenantController extends Controller
 {
@@ -34,7 +34,7 @@ class TenantController extends Controller
     public function __construct(TenantServiceInterface $tenantService)
     {
         $this->guard = 'tenant-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->tenantService = $tenantService;
@@ -94,7 +94,7 @@ class TenantController extends Controller
     {
         try {
             $data = $request->validated();
-            $updated = $this->tenantService->updateOne( $data, (int) $this->tenantId);
+            $updated = $this->tenantService->updateOne($data, (int) $this->tenantId);
 
             if (! $updated) {
                 return $this->messageResponse(

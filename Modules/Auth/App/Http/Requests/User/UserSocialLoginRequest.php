@@ -12,9 +12,9 @@ class UserSocialLoginRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'provider'       => ['required', 'in:facebook,google,apple'],
+            'provider' => ['required', 'in:facebook,google,apple'],
             'provider_token' => ['required', 'string'],
-            'phone'          => [
+            'phone' => [
                 'nullable',
                 'string',
                 function ($attribute, $value, $fail) {

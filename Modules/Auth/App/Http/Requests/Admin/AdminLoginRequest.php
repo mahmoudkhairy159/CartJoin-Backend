@@ -21,12 +21,12 @@ class AdminLoginRequest extends BaseFormRequest
                         ->orWhere('username', $value)
                         ->exists();
 
-                    if (!$exists) {
+                    if (! $exists) {
                         $fail('The selected username/email is invalid.');
                     }
-                }
+                },
             ],
-            'password' => ['required']
+            'password' => ['required'],
         ];
     }
 

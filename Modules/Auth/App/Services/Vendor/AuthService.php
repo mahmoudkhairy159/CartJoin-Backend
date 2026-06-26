@@ -49,7 +49,7 @@ class AuthService implements AuthServiceInterface
     public function refreshToken(): array
     {
         return [
-            'token'              => auth($this->guard)->refresh(),
+            'token' => auth($this->guard)->refresh(),
             'expires_in_minutes' => auth()->factory()->getTTL(),
         ];
     }

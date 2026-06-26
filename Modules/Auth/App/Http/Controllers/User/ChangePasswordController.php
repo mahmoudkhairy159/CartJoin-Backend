@@ -22,14 +22,14 @@ class ChangePasswordController extends Controller
         protected PasswordResetServiceInterface $passwordResetService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     public function changePassword(ChangePasswordRequest $request): JsonResponse
     {
         try {
             $validated = $request->validated();
-            $user      = auth($this->guard)->user();
+            $user = auth($this->guard)->user();
 
             $this->passwordResetService->changePassword(
                 $user,

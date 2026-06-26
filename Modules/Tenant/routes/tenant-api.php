@@ -42,5 +42,4 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::delete('/{id}', 'destroy')->name('destroy');
     });
 
-
 });

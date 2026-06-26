@@ -16,11 +16,11 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     // ----- Session -----
     Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {
-        Route::post('/login',         'create')->name('login');
-        Route::post('/logout',        'destroy')->name('logout');
+        Route::post('/login', 'create')->name('login');
+        Route::post('/logout', 'destroy')->name('logout');
         Route::post('/refresh-token', 'refresh')->name('refresh-token');
-        Route::post('/update-info',   'update')->name('update-info');
-        Route::get('/get-info',       'get')->name('get-info');
+        Route::post('/update-info', 'update')->name('update-info');
+        Route::get('/get-info', 'get')->name('get-info');
     });
 
     // ----- Forgot password -----
@@ -31,7 +31,7 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
 
     // ----- Reset password -----
     Route::controller(ResetPasswordController::class)->group(function () {
-        Route::post('/reset-password',  'reset')->name('reset');
+        Route::post('/reset-password', 'reset')->name('reset');
         Route::post('/verify-otp-code', 'verify')->name('verify');
     });
 

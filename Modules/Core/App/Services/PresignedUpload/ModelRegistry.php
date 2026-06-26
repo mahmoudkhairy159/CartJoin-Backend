@@ -9,8 +9,8 @@ use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Models\CoreConfig;
 use Modules\Core\App\Models\SupportTicket;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\Tenant\App\Models\TenantOwner;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 class ModelRegistry

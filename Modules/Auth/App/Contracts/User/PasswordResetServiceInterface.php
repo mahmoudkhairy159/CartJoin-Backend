@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Contracts\User;
 
 use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
+use Modules\User\App\Models\User;
 
 interface PasswordResetServiceInterface
 {
@@ -37,5 +38,5 @@ interface PasswordResetServiceInterface
      *
      * @throws \Exception
      */
-    public function changePassword(\Modules\User\App\Models\User $user, string $oldPassword, string $newPassword): bool;
+    public function changePassword(User $user, string $oldPassword, string $newPassword): bool;
 }

@@ -11,7 +11,7 @@ class TenantAdminVerifyResetPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'code'  => ['required', 'string', 'alpha_num', 'max:10'],
+            'code' => ['required', 'string', 'alpha_num', 'max:10'],
             'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
         ];
     }

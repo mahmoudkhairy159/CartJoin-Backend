@@ -20,9 +20,9 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     Route::name('users.auth.')->prefix('auth/')->group(function () {
 
         // ----- Session -----
-        Route::post('/login',         [AuthController::class, 'login'])->name('login');
+        Route::post('/login', [AuthController::class, 'login'])->name('login');
         Route::post('/token/refresh', [AuthController::class, 'refresh'])->name('refresh-token');
-        Route::delete('/logout',      [AuthController::class, 'destroy'])->name('logout');
+        Route::delete('/logout', [AuthController::class, 'destroy'])->name('logout');
 
         // ----- Verification -----
         Route::controller(VerificationController::class)->prefix('verification')->group(function () {
@@ -32,13 +32,13 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
         // ----- Forgot password -----
         Route::controller(ForgotPasswordController::class)->prefix('forgot-password')->group(function () {
-            Route::post('/',            'forgot')->name('forgot');
+            Route::post('/', 'forgot')->name('forgot');
             Route::post('/resend-code', 'resend')->name('resend-code');
         });
 
         // ----- Reset password -----
         Route::controller(ResetPasswordController::class)->prefix('reset-password')->name('reset-password.')->group(function () {
-            Route::post('/',            'reset')->name('reset');
+            Route::post('/', 'reset')->name('reset');
             Route::post('/verify-code', 'verify')->name('verify-code');
         });
 
@@ -52,16 +52,16 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         });
 
         // ----- Social login -----
-        Route::post('/social-login',                  [SocialAuthController::class, 'socialLogin'])->name('social-login');
-        Route::get('/social/{provider}/redirect',     [SocialAuthController::class, 'redirect'])->name('social.redirect');
-        Route::get('/social/{provider}/callback',     [SocialAuthController::class, 'callback'])->name('social.callback');
+        Route::post('/social-login', [SocialAuthController::class, 'socialLogin'])->name('social-login');
+        Route::get('/social/{provider}/redirect', [SocialAuthController::class, 'redirect'])->name('social.redirect');
+        Route::get('/social/{provider}/callback', [SocialAuthController::class, 'callback'])->name('social.callback');
 
     });
 
     // ----- Account management (FCM, delete) -----
     Route::controller(AuthController::class)->name('users.')->prefix('/me')->group(function () {
         Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
-        Route::delete('/account',        'deleteAccount')->name('deleteAccount');
+        Route::delete('/account', 'deleteAccount')->name('deleteAccount');
     });
 
 });

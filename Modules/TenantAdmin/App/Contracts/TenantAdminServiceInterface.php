@@ -11,8 +11,6 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
 
     public function setTenantAdminFcmToken(array $data);
 
- 
-
     public function deactivateAdmin(int $id): bool;
 
     public function restoreTenantAdminAccount(int $id);

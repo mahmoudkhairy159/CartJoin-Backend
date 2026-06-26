@@ -70,7 +70,6 @@ class TenantAdminRepository extends CustomBaseRepository
         });
     }
 
-
     /**
      * Get drivers count for export estimation
      */

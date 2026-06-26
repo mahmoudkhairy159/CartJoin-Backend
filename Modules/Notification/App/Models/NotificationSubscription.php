@@ -27,7 +27,6 @@ class NotificationSubscription extends Model
         'subscribed_at' => 'datetime',
         'unsubscribed_at' => 'datetime',
 
-
     ];
 
     /**
@@ -49,7 +48,7 @@ class NotificationSubscription extends Model
     /**
      * Subscribe a user to a topic
      */
-    public static function subscribe($subscriber, int $topicId, array $channels = null): self
+    public static function subscribe($subscriber, int $topicId, ?array $channels = null): self
     {
         return static::updateOrCreate(
             [

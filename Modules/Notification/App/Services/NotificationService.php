@@ -424,8 +424,6 @@ class NotificationService implements NotificationServiceInterface
             });
     }
 
-
-
     /**
      * Send to users by user type
      */
@@ -545,7 +543,6 @@ class NotificationService implements NotificationServiceInterface
             }
         });
     }
-
 
     /**
      * Get subscribers for a tenant.

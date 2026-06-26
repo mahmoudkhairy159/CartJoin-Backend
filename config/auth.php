@@ -1,5 +1,10 @@
 <?php
 
+use Modules\Admin\App\Models\Admin;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+
 return [
 
     /*
@@ -74,19 +79,19 @@ return [
     'providers' => [
         'admins' => [
             'driver' => 'eloquent',
-            'model' => \Modules\Admin\App\Models\Admin::class,
+            'model' => Admin::class,
         ],
         'tenant-admins' => [
             'driver' => 'eloquent',
-            'model' => \Modules\TenantAdmin\App\Models\TenantAdmin::class,
+            'model' => TenantAdmin::class,
         ],
         'users' => [
             'driver' => 'eloquent',
-            'model' => \Modules\User\App\Models\User::class,
+            'model' => User::class,
         ],
         'vendor-admins' => [
             'driver' => 'eloquent',
-            'model' => \Modules\VendorAdmin\App\Models\VendorAdmin::class,
+            'model' => VendorAdmin::class,
         ],
     ],
 

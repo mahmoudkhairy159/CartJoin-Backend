@@ -30,7 +30,7 @@ class AuthService implements AuthServiceInterface
         }
 
         $authCredentials = [
-            'email'    => $admin ? $admin->email : $credentials['identity'],
+            'email' => $admin ? $admin->email : $credentials['identity'],
             'password' => $credentials['password'],
         ];
 
@@ -47,8 +47,8 @@ class AuthService implements AuthServiceInterface
         $this->validateAdminIsActive($admin);
 
         return [
-            'admin'              => $admin,
-            'token'              => $jwtToken,
+            'admin' => $admin,
+            'token' => $jwtToken,
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
@@ -63,7 +63,7 @@ class AuthService implements AuthServiceInterface
      */
     public function updateProfile(array $data): Admin
     {
-        $admin              = $this->getAuthenticatedAdmin();
+        $admin = $this->getAuthenticatedAdmin();
         $data['updated_by'] = $admin->id;
 
         if (! isset($data['password']) || ! $data['password']) {
@@ -87,7 +87,7 @@ class AuthService implements AuthServiceInterface
     public function refreshToken(): array
     {
         return [
-            'access_token'       => auth($this->guard)->refresh(),
+            'access_token' => auth($this->guard)->refresh(),
             'expires_in_minutes' => auth()->factory()->getTTL(),
         ];
     }

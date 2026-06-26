@@ -110,8 +110,6 @@ class Tenant extends Model
         return $this->hasMany(TenantAdmin::class, 'tenant_id');
     }
 
- 
-
     public function tenantBranches(): HasMany
     {
         return $this->hasMany(TenantBranch::class, 'tenant_id');

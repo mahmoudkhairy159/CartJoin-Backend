@@ -11,7 +11,7 @@ class ForgotPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:admins,email']
+            'email' => ['required', 'email', 'exists:admins,email'],
         ];
     }
 }

@@ -8,9 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\DB;
+use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordRequest;
 use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordResentCodeRequest;
-use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class ForgotPasswordController extends Controller
 {
@@ -23,7 +24,7 @@ class ForgotPasswordController extends Controller
     public function forgot(ForgotPasswordRequest $request): JsonResponse
     {
         try {
-            $email     = $request->validated()['email'];
+            $email = $request->validated()['email'];
             $activeOtp = $this->passwordResetService->checkOtpCodeExpirationByAdminId(
                 $this->resolveAdminIdByEmail($email)
             );
@@ -45,7 +46,7 @@ class ForgotPasswordController extends Controller
     public function resendCode(ForgotPasswordResentCodeRequest $request): JsonResponse
     {
         try {
-            $email     = $request->validated()['email'];
+            $email = $request->validated()['email'];
             $activeOtp = $this->passwordResetService->checkOtpCodeExpirationByAdminId(
                 $this->resolveAdminIdByEmail($email)
             );
@@ -67,16 +68,16 @@ class ForgotPasswordController extends Controller
 
     private function resolveAdminIdByEmail(string $email): int
     {
-        $admin = \Illuminate\Support\Facades\DB::table('admins')->where('email', $email)->first();
+        $admin = DB::table('admins')->where('email', $email)->first();
 
         return $admin ? (int) $admin->id : 0;
     }
 
     private function handleException(Exception $e, array $codeMessages): JsonResponse
     {
-        $code    = $e->getCode();
+        $code = $e->getCode();
         $message = $codeMessages[$code] ?? __('basemodule::app.something-went-wrong');
-        $status  = in_array($code, [400, 404]) ? $code : 500;
+        $status = in_array($code, [400, 404]) ? $code : 500;
 
         return $this->errorResponse([], $message, $status);
     }

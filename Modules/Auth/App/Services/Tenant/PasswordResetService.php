@@ -64,7 +64,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         }
 
         $status = $admin->forceFill([
-            'password'       => $password,
+            'password' => $password,
             'remember_token' => Str::random(60),
         ])->save();
 

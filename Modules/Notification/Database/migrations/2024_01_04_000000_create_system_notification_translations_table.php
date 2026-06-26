@@ -21,7 +21,6 @@ return new class extends Migration
             $table->string('title');
             $table->text('message');
 
-
             $table->unique(['system_notification_id', 'locale'], 'sys_notif_trans_notif_locale_unique');
         });
     }

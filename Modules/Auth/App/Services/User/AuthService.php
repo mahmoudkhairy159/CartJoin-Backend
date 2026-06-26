@@ -26,13 +26,13 @@ class AuthService implements AuthServiceInterface
     /** @throws Exception */
     public function login(array $credentials): array
     {
-        $identity          = (string) ($credentials['identity'] ?? '');
-        $normalizedPhone   = PhoneNormalizer::normalizePhone($identity);
+        $identity = (string) ($credentials['identity'] ?? '');
+        $normalizedPhone = PhoneNormalizer::normalizePhone($identity);
         $phoneLoginEnabled = (bool) config('user_auth.user.phone_login_enabled', true);
-        $dualLoginEnabled  = (bool) config('user_auth.user.dual_login_enabled', true);
+        $dualLoginEnabled = (bool) config('user_auth.user.dual_login_enabled', true);
 
         $lookupIdentity = $normalizedPhone ?? $identity;
-        $user           = $this->userRepository->findByIdentity($lookupIdentity);
+        $user = $this->userRepository->findByIdentity($lookupIdentity);
 
         if ($user) {
             $this->validateUserForLogin($user);
@@ -67,14 +67,14 @@ class AuthService implements AuthServiceInterface
 
         return [
             'success' => true,
-            'data'    => [
-                'user'                => new UserResource($user),
-                'token'               => $jwtToken,
-                'expires_in_minutes'  => Auth::factory()->getTTL(),
+            'data' => [
+                'user' => new UserResource($user),
+                'token' => $jwtToken,
+                'expires_in_minutes' => Auth::factory()->getTTL(),
                 'verification_needed' => false,
             ],
             'message' => __('auth::app.user.login.success'),
-            'status'  => 200,
+            'status' => 200,
         ];
     }
 
@@ -91,7 +91,7 @@ class AuthService implements AuthServiceInterface
     public function refreshToken(): array
     {
         return [
-            'token'              => Auth::refresh(),
+            'token' => Auth::refresh(),
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
@@ -105,20 +105,20 @@ class AuthService implements AuthServiceInterface
 
             if (! $user) {
                 $user = $this->userRepository->createOne([
-                    'name'              => $socialUser->getName() ?? $socialUser->getNickname(),
-                    'email'             => $socialUser->getEmail(),
+                    'name' => $socialUser->getName() ?? $socialUser->getNickname(),
+                    'email' => $socialUser->getEmail(),
                     'email_verified_at' => now(),
-                    'password'          => Str::random(16),
-                    'avatar'            => $socialUser->getAvatar(),
-                    'is_active'         => 1,
+                    'password' => Str::random(16),
+                    'avatar' => $socialUser->getAvatar(),
+                    'is_active' => 1,
                 ]);
             }
 
             $user->authProviders()->updateOrCreate(
                 ['provider' => $provider, 'provider_id' => $socialUser->getId()],
                 [
-                    'provider_email'  => $socialUser->getEmail(),
-                    'provider_token'  => $socialUser->token,
+                    'provider_email' => $socialUser->getEmail(),
+                    'provider_token' => $socialUser->token,
                     'provider_avatar' => $socialUser->getAvatar(),
                 ]
             );
@@ -127,20 +127,20 @@ class AuthService implements AuthServiceInterface
 
             return [
                 'success' => true,
-                'data'    => [
-                    'user'               => new UserResource($user),
-                    'token'              => $jwtToken,
+                'data' => [
+                    'user' => new UserResource($user),
+                    'token' => $jwtToken,
                     'expires_in_minutes' => Auth::factory()->getTTL(),
                 ],
                 'message' => __('auth::app.user.login.success'),
-                'status'  => 200,
+                'status' => 200,
             ];
         } catch (Exception $e) {
             return [
                 'success' => false,
-                'data'    => [],
+                'data' => [],
                 'message' => __('auth::app.user.social.invalid_token'),
-                'status'  => 422,
+                'status' => 422,
             ];
         }
     }
@@ -149,8 +149,6 @@ class AuthService implements AuthServiceInterface
     {
         return $this->userRepository->setFcmToken($data);
     }
-
-    
 
     public function deleteAccount(int $id): bool
     {

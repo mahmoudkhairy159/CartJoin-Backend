@@ -14,11 +14,11 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Repositories\TenantRepository;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenantService extends BaseService implements TenantServiceInterface

@@ -11,8 +11,11 @@ class OtpMail extends Mailable
     use Queueable, SerializesModels;
 
     protected string $otpCode;
+
     protected int $minutes;
+
     protected string $logoUrl;
+
     protected string $websiteName;
 
     public function __construct(string $otpCode, int $minutes = 5)
@@ -27,9 +30,9 @@ class OtpMail extends Mailable
     {
         return $this->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
-                'otpCode'     => $this->otpCode,
-                'minutes'     => $this->minutes,
-                'logoUrl'     => $this->logoUrl,
+                'otpCode' => $this->otpCode,
+                'minutes' => $this->minutes,
+                'logoUrl' => $this->logoUrl,
                 'websiteName' => $this->websiteName,
             ]);
     }

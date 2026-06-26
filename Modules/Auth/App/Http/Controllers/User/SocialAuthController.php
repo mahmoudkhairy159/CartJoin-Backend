@@ -49,8 +49,8 @@ class SocialAuthController extends Controller
 
             if (! $user) {
                 $user = User::create([
-                    'name'     => $socialUser->getName() ?? $socialUser->getNickname(),
-                    'email'    => $socialUser->getEmail(),
+                    'name' => $socialUser->getName() ?? $socialUser->getNickname(),
+                    'email' => $socialUser->getEmail(),
                     'verified_at' => now(),
                     'password' => Str::random(16),
                 ]);
@@ -59,8 +59,8 @@ class SocialAuthController extends Controller
             $user->authProviders()->updateOrCreate(
                 ['provider' => $provider, 'provider_id' => $socialUser->getId()],
                 [
-                    'provider_email'  => $socialUser->getEmail(),
-                    'provider_token'  => $socialUser->token,
+                    'provider_email' => $socialUser->getEmail(),
+                    'provider_token' => $socialUser->token,
                     'provider_avatar' => $socialUser->getAvatar(),
                 ]
             );
@@ -68,7 +68,7 @@ class SocialAuthController extends Controller
             $token = JWTAuth::fromUser($user);
 
             return response()->json([
-                'token'            => $token,
+                'token' => $token,
                 'expires_in_minutes' => auth()->factory()->getTTL(),
             ]);
         } catch (\Exception $e) {

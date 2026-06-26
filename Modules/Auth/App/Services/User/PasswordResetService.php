@@ -7,8 +7,8 @@ namespace Modules\Auth\App\Services\User;
 use App\Support\PhoneNormalizer;
 use Exception;
 use Illuminate\Support\Facades\Hash;
-use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
+use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
 use Modules\Auth\App\Traits\OtpTrait;
 use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
@@ -71,9 +71,9 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function resetPassword(ResetPasswordRequest $request): array
     {
         try {
-            $otpCode         = $request->code;
-            $identity        = trim((string) $request->identity);
-            $isEmail         = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
+            $otpCode = $request->code;
+            $identity = trim((string) $request->identity);
+            $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
             $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
             $user = $isEmail
@@ -112,8 +112,8 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function verifyOtp(array $data): array
     {
         try {
-            $identity        = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
-            $isEmail         = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
+            $identity = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
+            $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
             $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
             $user = $isEmail
@@ -154,7 +154,7 @@ class PasswordResetService implements PasswordResetServiceInterface
     /** @return array{User|null, bool, string|null} */
     private function resolveUserByIdentity(string $identity): array
     {
-        $isEmail         = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
+        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
         $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
         $user = $isEmail

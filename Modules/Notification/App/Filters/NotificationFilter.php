@@ -3,6 +3,7 @@
 namespace Modules\Notification\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Eloquent\Builder;
 
 class NotificationFilter extends ModelFilter
 {
@@ -11,7 +12,7 @@ class NotificationFilter extends ModelFilter
      * Searches in title, message, and type.
      *
      * @param  string  $search
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function search($search)
     {
@@ -26,7 +27,7 @@ class NotificationFilter extends ModelFilter
      * Filter by user ID
      *
      * @param  int  $userId
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function userId($userId)
     {
@@ -37,7 +38,7 @@ class NotificationFilter extends ModelFilter
      * Filter by user type
      *
      * @param  string|int  $userType
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function userType($userType)
     {
@@ -48,7 +49,7 @@ class NotificationFilter extends ModelFilter
      * Filter by notification type
      *
      * @param  string  $type
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function type($type)
     {
@@ -63,7 +64,7 @@ class NotificationFilter extends ModelFilter
      * Filter by channel
      *
      * @param  string  $channel
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function channel($channel)
     {
@@ -78,7 +79,7 @@ class NotificationFilter extends ModelFilter
      * Filter by status
      *
      * @param  string  $status
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function status($status)
     {
@@ -93,7 +94,7 @@ class NotificationFilter extends ModelFilter
      * Filter by read status
      *
      * @param  bool|string  $readAt
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function readAt($readAt)
     {
@@ -112,7 +113,7 @@ class NotificationFilter extends ModelFilter
      * Filter by topic ID
      *
      * @param  int  $topicId
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function topicId($topicId)
     {
@@ -132,7 +133,7 @@ class NotificationFilter extends ModelFilter
      *   ['from' => '2021-01-01', 'to' => '2021-01-31']
      *
      * @param  array  $range
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function createdAtRange($range)
     {
@@ -173,7 +174,7 @@ class NotificationFilter extends ModelFilter
      * Filter by broadcast status
      *
      * @param  bool  $isBroadcast
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function isBroadcast($isBroadcast)
     {

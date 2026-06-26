@@ -4,10 +4,15 @@ namespace Modules\Notification\App\Services\Drivers;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Kreait\Firebase\Exception\Messaging\InvalidArgument;
+use Kreait\Firebase\Exception\Messaging\NotFound;
 use Kreait\Firebase\Messaging\CloudMessage;
 use Kreait\Firebase\Messaging\Notification as FcmNotification;
 use Kreait\Laravel\Firebase\Facades\Firebase;
+use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Contracts\NotificationDriverInterface;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
 
 class FcmDriver implements NotificationDriverInterface
 {
@@ -87,7 +92,7 @@ class FcmDriver implements NotificationDriverInterface
                     }
 
                     return $results;
-                } catch (\Kreait\Firebase\Exception\Messaging\NotFound $e) {
+                } catch (NotFound $e) {
                     // Token is invalid - should be deactivated
                     $this->deactivateInvalidTokens([$token], $data['user_id'] ?? null, $data['user_type'] ?? null);
                     Log::warning("FCM token not found (invalid): {$e->getMessage()}", [
@@ -98,7 +103,7 @@ class FcmDriver implements NotificationDriverInterface
                     $results['invalid'][] = $token;
 
                     return $results;
-                } catch (\Kreait\Firebase\Exception\Messaging\InvalidArgument $e) {
+                } catch (InvalidArgument $e) {
                     // Invalid token format
                     $this->deactivateInvalidTokens([$token], $data['user_id'] ?? null, $data['user_type'] ?? null);
                     Log::warning("FCM token invalid format: {$e->getMessage()}", [
@@ -147,7 +152,7 @@ class FcmDriver implements NotificationDriverInterface
                                 'notification_id' => $data['notification_id'] ?? null,
                             ]);
                         }
-                    } catch (\Kreait\Firebase\Exception\Messaging\NotFound $e) {
+                    } catch (NotFound $e) {
                         // Token is invalid/expired - should be deactivated
                         $results['invalid'][] = $token;
                         Log::warning("FCM driver: Token #{$index} not found (invalid/expired)", [
@@ -156,7 +161,7 @@ class FcmDriver implements NotificationDriverInterface
                             'error' => $e->getMessage(),
                             'notification_id' => $data['notification_id'] ?? null,
                         ]);
-                    } catch (\Kreait\Firebase\Exception\Messaging\InvalidArgument $e) {
+                    } catch (InvalidArgument $e) {
                         // Invalid token format
                         $results['invalid'][] = $token;
                         Log::warning("FCM driver: Token #{$index} has invalid format", [
@@ -202,7 +207,7 @@ class FcmDriver implements NotificationDriverInterface
                 // Return detailed results for multiple tokens
                 return $results;
             }
-        } catch (\Kreait\Firebase\Exception\Messaging\InvalidArgument $e) {
+        } catch (InvalidArgument $e) {
             Log::error("FCM notification failed: Invalid argument - {$e->getMessage()}", [
                 'tokens' => $tokens ?? (is_array($to) ? $to : [$to]),
                 'notification_id' => $data['notification_id'] ?? null,
@@ -214,7 +219,7 @@ class FcmDriver implements NotificationDriverInterface
                 'failed' => [],
                 'invalid' => $tokens ?? (is_array($to) ? $to : [$to]),
             ];
-        } catch (\Kreait\Firebase\Exception\Messaging\NotFound $e) {
+        } catch (NotFound $e) {
             Log::warning("FCM notification failed: Token not found - {$e->getMessage()}", [
                 'tokens' => $tokens ?? (is_array($to) ? $to : [$to]),
                 'notification_id' => $data['notification_id'] ?? null,
@@ -254,9 +259,9 @@ class FcmDriver implements NotificationDriverInterface
         try {
             // Map user types to their FCM token tables/models
             $tokenTableMap = [
-                \Modules\User\App\Models\User::class => 'fcm_tokens',
-                \Modules\Admin\App\Models\Admin::class => 'admin_fcm_tokens',
-                \Modules\TenantAdmin\App\Models\TenantAdmin::class => 'tenant_admin_fcm_tokens',
+                User::class => 'fcm_tokens',
+                Admin::class => 'admin_fcm_tokens',
+                TenantAdmin::class => 'tenant_admin_fcm_tokens',
             ];
 
             $foreignKeyMap = [

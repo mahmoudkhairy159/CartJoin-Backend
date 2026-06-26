@@ -27,7 +27,7 @@ class NotificationResource extends JsonResource
             'is_read' => $readAt !== null,
             'read_at' => $readAt,
             'sent_at' => $this->sent_at,
-            'created_at'    => $this->created_at?->toISO8601String(),
+            'created_at' => $this->created_at?->toISO8601String(),
 
             'topic' => $this->whenLoaded('topic', function () {
                 return [

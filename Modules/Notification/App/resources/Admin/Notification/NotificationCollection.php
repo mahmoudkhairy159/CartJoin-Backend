@@ -2,6 +2,7 @@
 
 namespace Modules\Notification\App\resources\Admin\Notification;
 
+use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class NotificationCollection extends ResourceCollection
@@ -9,7 +10,7 @@ class NotificationCollection extends ResourceCollection
     /**
      * Transform the resource collection into an array.
      *
-     * @param  \Illuminate\Http\Request  $request
+     * @param  Request  $request
      */
     public function toArray($request): array
     {

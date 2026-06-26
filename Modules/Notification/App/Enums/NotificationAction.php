@@ -10,7 +10,6 @@ enum NotificationAction: int
     case TENANT = 4;
     case SYSTEM = 5;
 
-
     public function label(): string
     {
         return match ($this) {

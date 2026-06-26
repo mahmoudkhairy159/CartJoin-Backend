@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\Admin;
 
+use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Admin\App\Repositories\AdminRepository;
+use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 use Modules\Auth\App\Notifications\Admin\SendAdminOtpNotification;
 use Modules\Auth\App\Traits\AdminOtpTrait;
-use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
@@ -48,7 +49,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             throw new Exception(__('auth::app.admin.otp.cant_resend_otp_code'), 400);
         }
 
-        $otpCode        = $this->generateOtp();
+        $otpCode = $this->generateOtp();
         $expiryDateTime = $this->generateOtpExpiryDateTime();
 
         $this->adminOtpRepository->storeOtp($admin->id, $otpCode, $expiryDateTime);
@@ -107,7 +108,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         return (string) rand(pow(10, $length - 1), pow(10, $length) - 1);
     }
 
-    private function generateOtpExpiryDateTime(int $minutes = 5): \Carbon\Carbon
+    private function generateOtpExpiryDateTime(int $minutes = 5): Carbon
     {
         return now()->addMinutes($minutes);
     }

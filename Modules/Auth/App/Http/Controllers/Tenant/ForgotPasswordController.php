@@ -41,8 +41,8 @@ class ForgotPasswordController extends Controller
             return $this->successResponse([], __('auth::app.tenant.otp.otp_code_resend_successfully'), 201);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                404     => $this->errorResponse([], __('auth::app.tenant.forgotPassword.not_found'), 404),
-                400     => $this->errorResponse([], __('auth::app.tenant.otp.cant_resend_otp_code'), 400),
+                404 => $this->errorResponse([], __('auth::app.tenant.forgotPassword.not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.tenant.otp.cant_resend_otp_code'), 400),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }

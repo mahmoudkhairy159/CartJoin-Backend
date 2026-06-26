@@ -11,6 +11,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\LoginRequest;
+use Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest;
 
 class AuthController extends Controller
 {
@@ -21,9 +22,9 @@ class AuthController extends Controller
     public function __construct(
         protected AuthServiceInterface $authService
     ) {
-        
+
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard)->only(['refresh', 'destroy', 'me', 'setFcmToken', 'deleteAccount']);
+        $this->middleware('auth:'.$this->guard)->only(['refresh', 'destroy', 'me', 'setFcmToken', 'deleteAccount']);
     }
 
     /** User login */
@@ -73,7 +74,7 @@ class AuthController extends Controller
     }
 
     /** FCM token update */
-    public function setFcmToken(\Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest $request): JsonResponse
+    public function setFcmToken(UpdateFcmTokenRequest $request): JsonResponse
     {
         try {
             $this->authService->setFcmToken($request->validated());
@@ -88,7 +89,7 @@ class AuthController extends Controller
     public function deleteAccount(): JsonResponse
     {
         try {
-            $id      = auth()->guard($this->guard)->id();
+            $id = auth()->guard($this->guard)->id();
             $deleted = $this->authService->deleteAccount($id);
 
             return $deleted
@@ -98,6 +99,4 @@ class AuthController extends Controller
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
-
-  
 }

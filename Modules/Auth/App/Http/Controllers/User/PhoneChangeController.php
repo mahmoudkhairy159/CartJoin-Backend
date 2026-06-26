@@ -20,7 +20,7 @@ class PhoneChangeController extends Controller
     public function __construct()
     {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     public function requestOtp(RequestPhoneChangeOtpRequest $request): JsonResponse
