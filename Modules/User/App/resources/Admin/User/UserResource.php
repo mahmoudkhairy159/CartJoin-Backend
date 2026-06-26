@@ -33,10 +33,6 @@ class UserResource extends JsonResource
 
             'updated_at' => $this->updated_at?->toISO8601String(),
             'last_login_at' => $this->last_login_at,
-            'type' => $this->type,
-            'address' => $this->address,
-            'address_latitude' => $this->address_latitude,
-            'address_longitude' => $this->address_longitude,
             'created_by' => new AdminResource($this->whenLoaded('createdBy')),
             'updated_by' => new AdminResource($this->whenLoaded('updatedBy')),
             'tenant_id' => $this->tenant_id,

@@ -71,8 +71,6 @@ class UserController extends BaseController
             'createdBy',
             'updatedBy',
             'deletedBy',
-            'type',
-            'address',
         ]);
     }
 

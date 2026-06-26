@@ -35,10 +35,6 @@ class UserResource extends JsonResource
             'fcm_tokens' => $this->fcmTokens,
             'updated_at' => $this->updated_at?->toISO8601String(),
             'last_login_at' => $this->last_login_at,
-            'type' => $this->type,
-            'address' => $this->address,
-            'address_latitude' => $this->address_latitude,
-            'address_longitude' => $this->address_longitude,
             'tenant' => new TenantResource($this->whenLoaded('tenant')),
         ];
     }

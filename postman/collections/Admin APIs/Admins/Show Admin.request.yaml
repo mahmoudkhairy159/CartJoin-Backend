@@ -1,5 +1,6 @@
 $kind: http-request
-url: "{{baseUrl}}/api/admin/v1/admins/:id"
+name: Show Admin
+url: "{{adminUrl}}/v1/admins/:id"
 method: GET
 headers:
   Accept: application/json

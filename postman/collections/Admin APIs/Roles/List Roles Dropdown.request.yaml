@@ -1,10 +1,7 @@
 $kind: http-request
-url: "{{baseUrl}}/api/admin/v1/roles/list-dropdown?search=&per_page=10&page=1"
+name: List Roles Dropdown
+url: "{{adminUrl}}/v1/roles/list-dropdown"
 method: GET
 headers:
   Accept: application/json
-queryParams:
-  search: ""
-  per_page: "10"
-  page: "1"
 order: 2000

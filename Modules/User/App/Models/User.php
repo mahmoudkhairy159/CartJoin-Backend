@@ -6,6 +6,7 @@ use App\Traits\HasActiveScope;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -44,24 +45,22 @@ class User extends Authenticatable implements JWTSubject
         'pending_phone_requested_at',
         'email',
         'password',
-        'must_change_password',
-        'type',
         'is_active',
         'blocked',
+        'must_change_password',
         'image',
         'preferable_language',
+        'dark_mode',
+        'registered_from',
+        'login_attempts',
+        'last_failed_login_at',
         'last_login_at',
         'verified_at',
         'phone_verified_at',
+        'deleted_by_user_at',
+        'tenant_id',
         'created_by',
         'updated_by',
-        'tenant_id',
-        'login_attempts',
-        'last_failed_login_at',
-        'address',
-        'address_latitude',
-        'address_longitude',
-        'deleted_by_user_at',
     ];
 
     protected $casts = [
@@ -108,11 +107,6 @@ class User extends Authenticatable implements JWTSubject
         return $this->provideFilter(UserFilter::class);
     }
 
-    public function scopeByType($query, $type)
-    {
-        return $query->where('type', $type);
-    }
-
     /****************************  Notification  *************************************************/
     public function routeNotificationForFcm()
     {
@@ -135,6 +129,21 @@ class User extends Authenticatable implements JWTSubject
     /**************************** End of Notification  *************************************************/
 
     /**************************** Relationships  *************************************************/
+
+    public function addresses(): HasMany
+    {
+        return $this->hasMany(UserAddress::class);
+    }
+
+    public function defaultShippingAddress(): HasOne
+    {
+        return $this->hasOne(UserAddress::class)->where('is_default_shipping', true);
+    }
+
+    public function defaultBillingAddress(): HasOne
+    {
+        return $this->hasOne(UserAddress::class)->where('is_default_billing', true);
+    }
 
     public function otps()
     {

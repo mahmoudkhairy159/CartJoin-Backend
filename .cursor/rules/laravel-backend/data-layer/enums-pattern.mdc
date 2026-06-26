@@ -10,7 +10,7 @@ alwaysApply: false
 
 This project uses **PHP 8.1+ backed enums** extensively for:
 - Status values (`InvoiceStatus`, `BookingStatusEnum`, `PaymentStatus`)
-- Type definitions (`ProductTypeEnum`, `UserTypeEnum`, `BookingTypeEnum`)
+- Type definitions (`ProductTypeEnum`, `BookingTypeEnum`)
 - Permission systems (`MemberPermissionEnum`)
 - Gateway/service configurations (`PaymentGateway`, `Currency`)
 
@@ -246,7 +246,7 @@ $message = match ($invoice->status) {
 ## Common Enum Types
 
 - **Status Enums** — `InvoiceStatus`, `BookingStatusEnum`, `PaymentStatus`, `OrderStatusEnum`
-- **Type Enums** — `ProductTypeEnum`, `UserTypeEnum`, `BookingTypeEnum`, `DocumentTypeEnum`
+- **Type Enums** — `ProductTypeEnum`,  `BookingTypeEnum`, `DocumentTypeEnum`
 - **Permission Enums** — `MemberPermissionEnum`
 - **Configuration Enums** — `PaymentGateway`, `Currency`, `ReferenceType`, `DiscountType`
 - **System Enums** — `WeekDay`, `DoorTypeEnum`, `DoorStatusEnum`

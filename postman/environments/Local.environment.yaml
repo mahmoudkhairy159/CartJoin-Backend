@@ -1,0 +1,54 @@
+name: Local
+values:
+  - key: baseUrl
+    value: 'http://localhost:8000'
+    description: Application host without API surface prefix
+  - key: adminUrl
+    value: 'http://localhost:8000/api/admin'
+    description: Admin API URL prefix
+  - key: adminToken
+    value: ''
+    description: JWT for admin-api guard
+  - key: adminEmail
+    value: admin@example.com
+    description: Admin login email
+  - key: adminPassword
+    value: ''
+    description: Admin login password
+  - key: tenantUrl
+    value: 'http://localhost:8000/api/tenant'
+    description: Tenant API URL prefix
+  - key: tenantToken
+    value: ''
+    description: JWT for tenant-api guard
+  - key: tenantEmail
+    value: tenant@example.com
+    description: Tenant admin login email
+  - key: tenantPassword
+    value: ''
+    description: Tenant admin login password
+  - key: userUrl
+    value: 'http://localhost:8000/api/user'
+    description: User API URL prefix
+  - key: userToken
+    value: ''
+    description: JWT for user-api guard
+  - key: userEmail
+    value: user@example.com
+    description: User login email
+  - key: userPassword
+    value: ''
+    description: User login password
+  - key: vendorUrl
+    value: 'http://localhost:8000/api/vendor'
+    description: Vendor API URL prefix
+  - key: vendorToken
+    value: ''
+    description: JWT for vendor-api guard
+  - key: vendorEmail
+    value: vendor@example.com
+    description: Vendor admin login email
+  - key: vendorPassword
+    value: ''
+    description: Vendor admin login password
+color: 0

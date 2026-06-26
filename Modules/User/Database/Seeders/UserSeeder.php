@@ -91,7 +91,6 @@ class UserSeeder extends Seeder
                 'verified_at' => now(),
                 'phone_verified_at' => now(),
                 'tenant_id' => $tenantId,
-                'type' => 1,
             ]));
 
             $createdCount++;

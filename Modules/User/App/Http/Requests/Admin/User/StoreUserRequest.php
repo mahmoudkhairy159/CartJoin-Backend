@@ -7,7 +7,6 @@ namespace Modules\User\App\Http\Requests\Admin\User;
 use App\Support\PhoneNormalizer;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\User\App\Enums\UserTypeEnum;
 
 class StoreUserRequest extends BaseFormRequest
 {
@@ -40,14 +39,10 @@ class StoreUserRequest extends BaseFormRequest
                 'confirmed',
                 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
             ],
-            'address' => ['required', 'string', 'max:1000'],
-            'address_latitude' => ['required', 'numeric', 'between:-90,90'],
-            'address_longitude' => ['required', 'numeric', 'between:-180,180'],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
-            'type' => ['required', 'integer', Rule::in(UserTypeEnum::getValues())],
         ];
     }
 

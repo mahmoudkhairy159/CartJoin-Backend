@@ -10,7 +10,7 @@ variables:
   baseUrl: http://localhost:8000
   adminToken: ""
 auth:
-  - id: 12cb2830-096f-421a-b0c5-ebf885ff13a4
+  - id: fe6606e3-6407-45f9-996d-a5460ff5e327
     type: bearer
     name: bearer auth
     credentials:

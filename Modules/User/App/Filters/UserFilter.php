@@ -16,7 +16,9 @@ class UserFilter extends ModelFilter
                 ->orWhereLike('name', "%$search%")
                 ->orWhereLike('username', "%$search%")
                 ->orWhereLike('phone', "%$search%")
-                ->orWhereLike('address', "%$search%")
+                ->orWhereHas('addresses', function ($q) use ($search) {
+                    $q->whereLike('address', "%$search%");
+                })
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereTranslationLike('slug', "%$search%")
@@ -91,26 +93,7 @@ class UserFilter extends ModelFilter
         return $this->where('updated_by', $adminId);
     }
 
-    /**
-     * Filter by type
-     */
-    public function type($type)
-    {
-        return $this->where('type', $type);
-    }
-
-    /**
-     * Filter by address
-     */
-    public function address($address)
-    {
-        return $this->where(function ($q) use ($address) {
-            $q->whereLike('address', "%$address%")
-                ->orWhereLike('address_latitude', "%$address%")
-                ->orWhereLike('address_longitude', "%$address%");
-        });
-    }
-
+    
     public function deletedByUser($value = true)
     {
         return $this->where(function ($q) use ($value) {

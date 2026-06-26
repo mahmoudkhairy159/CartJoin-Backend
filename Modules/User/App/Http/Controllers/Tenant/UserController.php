@@ -61,8 +61,6 @@ class UserController extends Controller
                 'createdBy',
                 'updatedBy',
                 'deletedBy',
-                'type',
-                'address',
             ]);
             $filters['tenantId'] = $tenantId;
 
@@ -147,8 +145,6 @@ class UserController extends Controller
                 'createdBy',
                 'updatedBy',
                 'deletedBy',
-                'type',
-                'address',
             ]);
             $perPage = request()->get('per_page', 10);
             $data = $this->userService->getAllTenantUsers((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);

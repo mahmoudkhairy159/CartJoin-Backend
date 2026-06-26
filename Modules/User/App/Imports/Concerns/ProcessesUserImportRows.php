@@ -12,9 +12,6 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
-use Modules\Tenant\App\Enums\TenantTypeEnum;
-use Modules\Tenant\App\Models\Tenant;
-use Modules\User\App\Enums\UserTypeEnum;
 use Modules\User\App\Models\User;
 
 trait ProcessesUserImportRows
@@ -35,8 +32,6 @@ trait ProcessesUserImportRows
     protected array $seenUsernames = [];
 
     protected array $seenPhones = [];
-
-    protected array $tenantTypesById = [];
 
     abstract protected function isDryRun(): bool;
 
@@ -125,10 +120,6 @@ trait ProcessesUserImportRows
             'phone' => $phoneForValidation,
             'normalized_phone' => $normalizedPhone,
             'tenant_id' => $tenantId,
-            'type' => $row->get('type') !== null ? (int) $row->get('type') : null,
-            'address' => $this->trimValue($row->get('address')),
-            'address_latitude' => $row->get('address_latitude'),
-            'address_longitude' => $row->get('address_longitude'),
             'is_active' => $this->parseBoolean($row->get('status', '1')),
             'blocked' => $this->parseBoolean($row->get('blocked', '0')),
             'password' => $this->trimValue($row->get('password')),
@@ -308,16 +299,8 @@ trait ProcessesUserImportRows
                 'min:8',
                 'max:256',
             ],
-            'address' => ['required', 'string', 'max:1000'],
-            'address_latitude' => ['required', 'numeric', 'between:-90,90'],
-            'address_longitude' => ['required', 'numeric', 'between:-180,180'],
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
-            'type' => [
-                'required',
-                'integer',
-                Rule::in(UserTypeEnum::getValues()),
-            ],
             'preferable_language' => ['nullable', 'string', 'max:10'],
         ];
 
@@ -348,18 +331,6 @@ trait ProcessesUserImportRows
             return false;
         }
 
-        $tenantTypeErrors = $this->validateUserTypeAgainstTenantType($data);
-        if ($tenantTypeErrors !== []) {
-            $this->stats['failed']++;
-            $this->stats['errors'][] = [
-                'row' => $index + 2,
-                'errors' => $tenantTypeErrors,
-                'data' => $data,
-            ];
-
-            return false;
-        }
-
         $duplicateErrors = $this->validateInFileDuplicates($data);
         if ($duplicateErrors !== []) {
             $this->stats['failed']++;
@@ -375,46 +346,6 @@ trait ProcessesUserImportRows
         $this->rememberInFileUniqueValues($data);
 
         return true;
-    }
-
-    private function validateUserTypeAgainstTenantType(array $data): array
-    {
-        $tenantId = isset($data['tenant_id']) ? (int) $data['tenant_id'] : null;
-        $userType = isset($data['type']) ? (int) $data['type'] : null;
-
-        if ($tenantId === null || $userType === null) {
-            return [];
-        }
-
-        $tenantType = $this->resolveTenantTypeById($tenantId);
-        if ($tenantType === null) {
-            return [];
-        }
-
-        if ($tenantType === TenantTypeEnum::CORPORATE->value && $userType !== UserTypeEnum::Employee->value) {
-            return ['type' => [__('user::app.validation.corporate_tenant_employee_only')]];
-        }
-
-        if ($tenantType === TenantTypeEnum::SCHOOL->value && $userType !== UserTypeEnum::Student->value) {
-            return ['type' => [__('user::app.validation.school_tenant_student_only')]];
-        }
-
-        return [];
-    }
-
-    private function resolveTenantTypeById(int $tenantId): ?int
-    {
-        if (array_key_exists($tenantId, $this->tenantTypesById)) {
-            return $this->tenantTypesById[$tenantId];
-        }
-
-        $type = Tenant::query()
-            ->whereKey($tenantId)
-            ->value('type');
-
-        $this->tenantTypesById[$tenantId] = $type !== null ? (int) $type : null;
-
-        return $this->tenantTypesById[$tenantId];
     }
 
     private function validateInFileDuplicates(array $data): array
