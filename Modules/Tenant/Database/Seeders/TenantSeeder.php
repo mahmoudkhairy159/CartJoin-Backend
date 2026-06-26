@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Tenant\database\seeders;
+namespace Modules\Tenant\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
@@ -9,7 +9,6 @@ use Modules\Core\App\Models\WorkingHourSlot;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
-use Modules\Tenant\App\Models\TenantOwner;
 
 class TenantSeeder extends Seeder
 {
@@ -127,20 +126,6 @@ class TenantSeeder extends Seeder
 
             $this->createWorkingHours($tenant);
 
-            foreach ($tenantData['owners'] as $ownerData) {
-                TenantOwner::create([
-                    'tenant_id' => $tenant->id,
-                    'name' => $ownerData['name'],
-                    'title' => $ownerData['title'],
-                    'email' => $ownerData['email'],
-                    'phone' => $ownerData['phone'],
-                    'is_active' => true,
-                    'image' => null,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-
             foreach ($tenantData['branches'] as $branchData) {
                 $branch = TenantBranch::create([
                     'tenant_id' => $tenant->id,
@@ -161,7 +146,6 @@ class TenantSeeder extends Seeder
 
         $this->seedStatistics('TenantSeeder', [
             'Tenants in definition' => count($tenants),
-            'Owner records created' => collect($tenants)->sum(fn (array $tenant) => count($tenant['owners'])),
             'Branch records created' => collect($tenants)->sum(fn (array $tenant) => count($tenant['branches'])),
             'Tenants in database' => Tenant::count(),
             'Tenant branches in database' => TenantBranch::count(),

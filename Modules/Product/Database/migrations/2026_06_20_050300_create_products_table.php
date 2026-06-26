@@ -1,0 +1,50 @@
+<?php
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('products', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('tenant_id');
+            $table->unsignedBigInteger('vendor_id')->nullable();
+            $table->unsignedBigInteger('brand_id')->nullable();
+            $table->enum('type', ['simple', 'variable'])->default('simple');
+            $table->enum('status', ['draft', 'active', 'inactive', 'archived', 'under_review'])->default('draft');
+            $table->string('sku')->nullable();
+            $table->string('slug')->nullable();
+            $table->string('image')->nullable();
+            $table->integer('sort_order')->default(0);
+            $table->unsignedTinyInteger('is_featured')->default(0);
+            $table->decimal('weight', 10, 3)->nullable();
+            $table->enum('weight_unit', ['g', 'kg', 'lb'])->default('kg');
+            $table->decimal('width', 10, 3)->nullable();
+            $table->decimal('height', 10, 3)->nullable();
+            $table->decimal('depth', 10, 3)->nullable();
+            $table->string('dimension_unit', 10)->nullable();
+            $table->unsignedBigInteger('tax_class_id')->nullable();
+            $table->string('meta_title')->nullable();
+            $table->text('meta_description')->nullable();
+            $table->timestamp('published_at')->nullable();
+            $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
+            $table->timestamps();
+
+            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+
+            $table->index('tenant_id');
+            $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'is_featured']);
+            $table->index(['tenant_id', 'vendor_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('products');
+    }
+};

@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Notification\database\seeders;
+namespace Modules\Notification\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
