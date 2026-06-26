@@ -1,0 +1,249 @@
+{
+  "info": {
+    "name": "User APIs",
+    "description": "Guard: user-api | Base URL: {{userUrl}}/v1\nSources: Modules/Auth, Modules/User",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [{"key": "token", "value": "{{userToken}}", "type": "string"}]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\": \"{{userEmail}}\", \"password\": \"{{userPassword}}\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/login", "host": ["{{userUrl}}"], "path": ["v1", "auth", "login"]}
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/auth/token/refresh", "host": ["{{userUrl}}"], "path": ["v1", "auth", "token", "refresh"]}
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "DELETE",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/auth/logout", "host": ["{{userUrl}}"], "path": ["v1", "auth", "logout"]}
+          }
+        },
+        {
+          "name": "Verify Phone / Email",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"code\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/verification/verify", "host": ["{{userUrl}}"], "path": ["v1", "auth", "verification", "verify"]}
+          }
+        },
+        {
+          "name": "Resend Verification",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/auth/verification/resend", "host": ["{{userUrl}}"], "path": ["v1", "auth", "verification", "resend"]}
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\": \"{{userEmail}}\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/forgot-password", "host": ["{{userUrl}}"], "path": ["v1", "auth", "forgot-password"]}
+          }
+        },
+        {
+          "name": "Resend Forgot Password Code",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\": \"{{userEmail}}\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/forgot-password/resend-code", "host": ["{{userUrl}}"], "path": ["v1", "auth", "forgot-password", "resend-code"]}
+          }
+        },
+        {
+          "name": "Verify Reset Password Code",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\": \"{{userEmail}}\", \"code\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/reset-password/verify-code", "host": ["{{userUrl}}"], "path": ["v1", "auth", "reset-password", "verify-code"]}
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"email\": \"{{userEmail}}\", \"code\": \"\", \"password\": \"\", \"password_confirmation\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/reset-password", "host": ["{{userUrl}}"], "path": ["v1", "auth", "reset-password"]}
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"currentPassword\": \"\", \"password\": \"\", \"password_confirmation\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/change-password", "host": ["{{userUrl}}"], "path": ["v1", "auth", "change-password"]}
+          }
+        },
+        {
+          "name": "Social Login",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"provider\": \"google\", \"token\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/auth/social-login", "host": ["{{userUrl}}"], "path": ["v1", "auth", "social-login"]}
+          }
+        },
+        {
+          "name": "Social Redirect",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/auth/social/:provider/redirect", "host": ["{{userUrl}}"], "path": ["v1", "auth", "social", ":provider", "redirect"], "variable": [{"key": "provider", "value": "google"}]}
+          }
+        },
+        {
+          "name": "Social Callback",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/auth/social/:provider/callback", "host": ["{{userUrl}}"], "path": ["v1", "auth", "social", ":provider", "callback"], "variable": [{"key": "provider", "value": "google"}]}
+          }
+        },
+        {
+          "name": "Update FCM Token",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"fcmToken\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/me/update-fcm-token", "host": ["{{userUrl}}"], "path": ["v1", "me", "update-fcm-token"]}
+          }
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "method": "DELETE",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/me/account", "host": ["{{userUrl}}"], "path": ["v1", "me", "account"]}
+          }
+        }
+      ]
+    },
+    {
+      "name": "My Profile (Me)",
+      "item": [
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/me/get", "host": ["{{userUrl}}"], "path": ["v1", "me", "get"]}
+          }
+        },
+        {
+          "name": "Update Profile",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"name\": \"\", \"email\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/me/update", "host": ["{{userUrl}}"], "path": ["v1", "me", "update"]}
+          }
+        },
+        {
+          "name": "Update Preferences",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"preferences\": {}}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/me/update-preferences", "host": ["{{userUrl}}"], "path": ["v1", "me", "update-preferences"]}
+          }
+        },
+        {
+          "name": "Update Profile Image",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "body": {"mode": "formdata", "formdata": [{"key": "image", "type": "file"}]},
+            "url": {"raw": "{{userUrl}}/v1/me/update-image", "host": ["{{userUrl}}"], "path": ["v1", "me", "update-image"]}
+          }
+        },
+        {
+          "name": "Update Language",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"language\": \"en\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/me/update-language", "host": ["{{userUrl}}"], "path": ["v1", "me", "update-language"]}
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "DELETE",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/me/logout", "host": ["{{userUrl}}"], "path": ["v1", "me", "logout"]}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notification Settings",
+      "item": [
+        {
+          "name": "Get Notification Settings",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {"raw": "{{userUrl}}/v1/users/notification-settings", "host": ["{{userUrl}}"], "path": ["v1", "users", "notification-settings"]}
+          }
+        },
+        {
+          "name": "Update Notification Settings",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"settings\": {}}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/users/notification-settings/update", "host": ["{{userUrl}}"], "path": ["v1", "users", "notification-settings", "update"]}
+          }
+        }
+      ]
+    },
+    {
+      "name": "Phone Change",
+      "item": [
+        {
+          "name": "Request Phone Change OTP",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"phone\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/users/phone/change/request", "host": ["{{userUrl}}"], "path": ["v1", "users", "phone", "change", "request"]}
+          }
+        },
+        {
+          "name": "Confirm Phone Change",
+          "request": {
+            "method": "POST",
+            "header": [{"key": "Accept", "value": "application/json"}, {"key": "Content-Type", "value": "application/json"}],
+            "body": {"mode": "raw", "raw": "{\"phone\": \"\", \"otp\": \"\"}", "options": {"raw": {"language": "json"}}},
+            "url": {"raw": "{{userUrl}}/v1/users/phone/change/confirm", "host": ["{{userUrl}}"], "path": ["v1", "users", "phone", "change", "confirm"]}
+          }
+        }
+      ]
+    }
+  ]
+}
