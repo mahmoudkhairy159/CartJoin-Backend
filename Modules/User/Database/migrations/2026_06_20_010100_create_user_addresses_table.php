@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\User\App\Enums\UserAddressType;
 
 return new class extends Migration
 {
@@ -12,7 +13,7 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
-            $table->enum('type', ['home', 'work', 'other'])->default('home');
+            $table->tinyInteger('type')->default(UserAddressType::HOME->value);
             $table->string('label')->nullable();
             $table->string('phone')->nullable();
             $table->string('address');
@@ -22,8 +23,8 @@ return new class extends Migration
             $table->unsignedBigInteger('state_id')->nullable();
             $table->unsignedBigInteger('country_id')->nullable();
             $table->string('postal_code')->nullable();
-            $table->boolean('is_default_shipping')->default(false);
-            $table->boolean('is_default_billing')->default(false);
+            $table->unsignedTinyInteger('is_default_shipping')->default(0);
+            $table->unsignedTinyInteger('is_default_billing')->default(0);
             $table->timestamps();
 
             $table->index(['tenant_id', 'user_id']);

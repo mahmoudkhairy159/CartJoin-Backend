@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\User\App\Services;
 
 use App\Support\ImportPreviewResponse;
-use App\Support\PhoneNormalizer;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -56,33 +55,8 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── CRUD (BaseServiceInterface) with User-specific business rules ──
 
-    /**
-     * Create a user: generate a username when missing and normalize the phone.
-     */
-    public function createOne(array $data): Model
-    {
-        if (empty($data['username'])) {
-            $data['username'] = $this->generateUniqueUsername($data['name']);
-        }
-
-        $this->normalizePhoneData($data);
-
-        // Delegate the create + failure handling to BaseService instead of
-        // duplicating its "create via repo and throw on failure" block here.
-        return parent::createOne($data);
-    }
-
-    /**
-     * Update a user: strip empty passwords and normalize the phone.
-     */
     public function updateOne(array $data, int $id): bool
     {
-        if (! isset($data['password']) || ! $data['password']) {
-            unset($data['password']);
-        }
-
-        $this->normalizePhoneData($data);
-
         return (bool) $this->userRepository->updateOne($data, $id);
     }
 
@@ -337,24 +311,6 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── Private helpers ──
 
-    /**
-     * Normalize the `phone` field in-place and mirror it to `normalized_phone`.
-     * Shared by createOne() and updateOne() to keep the rule in one place.
-     */
-    private function normalizePhoneData(array &$data): void
-    {
-        if (! isset($data['phone'])) {
-            return;
-        }
-
-        $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
-        $data['phone'] = $normalizedPhone;
-        $data['normalized_phone'] = $normalizedPhone;
-    }
-
-    /**
-     * Format bytes to human readable format
-     */
     private function formatBytes(int $bytes): string
     {
         $units = ['B', 'KB', 'MB', 'GB'];
@@ -404,33 +360,5 @@ class UserService extends BaseService implements UserServiceInterface
             'success' => true,
             'file_path' => $filePath,
         ];
-    }
-
-    private function generateUniqueUsername(string $name): string
-    {
-        // Clean the name: remove special characters, convert to lowercase, replace spaces with underscores
-        $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $name));
-        $baseUsername = preg_replace('/\s+/', '_', trim($baseUsername));
-
-        // Ensure minimum length of 6 characters
-        if (strlen($baseUsername) < 6) {
-            $baseUsername = $baseUsername.'_admin';
-        }
-
-        // Truncate to maximum 250 characters to leave room for suffix
-        $baseUsername = substr($baseUsername, 0, 250);
-
-        $username = $baseUsername;
-        $counter = 1;
-
-        // Keep generating until we find a unique username
-        while ($this->userRepository->findByIdentity($username)) {
-            $suffix = '_'.$counter;
-            $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength).$suffix;
-            $counter++;
-        }
-
-        return $username;
     }
 }

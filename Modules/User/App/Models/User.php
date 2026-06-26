@@ -12,8 +12,8 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Models\Admin;
-use Modules\Tenant\App\Models\Tenant;
 use Modules\BaseModule\App\Enums\LocaleEnum;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Filters\UserFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -65,13 +65,13 @@ class User extends Authenticatable implements JWTSubject
     ];
 
     protected $casts = [
-        'last_login_at'               => 'datetime',
-        'last_failed_login_at'        => 'datetime',
-        'verified_at'                 => 'datetime',
-        'phone_verified_at'           => 'datetime',
-        'pending_phone_requested_at'  => 'datetime',
-        'must_change_password'        => 'integer',
-        'preferable_language'         => LocaleEnum::class,
+        'last_login_at' => 'datetime',
+        'last_failed_login_at' => 'datetime',
+        'verified_at' => 'datetime',
+        'phone_verified_at' => 'datetime',
+        'pending_phone_requested_at' => 'datetime',
+        'must_change_password' => 'integer',
+        'preferable_language' => LocaleEnum::class,
     ];
 
     /**
@@ -94,9 +94,11 @@ class User extends Authenticatable implements JWTSubject
         return [];
     }
 
-    public function setPasswordAttribute($value)
+    public function setPasswordAttribute($value): void
     {
-        $this->attributes['password'] = Hash::make($value);
+        if ($value) {
+            $this->attributes['password'] = Hash::make($value);
+        }
     }
 
     /**
@@ -121,8 +123,6 @@ class User extends Authenticatable implements JWTSubject
         return $this->hasMany(FcmToken::class);
     }
 
-   
-
     /**************************** Relationships  *************************************************/
 
     public function addresses(): HasMany
@@ -132,12 +132,12 @@ class User extends Authenticatable implements JWTSubject
 
     public function defaultShippingAddress(): HasOne
     {
-        return $this->hasOne(UserAddress::class)->where('is_default_shipping', true);
+        return $this->hasOne(UserAddress::class)->where('is_default_shipping', 1);
     }
 
     public function defaultBillingAddress(): HasOne
     {
-        return $this->hasOne(UserAddress::class)->where('is_default_billing', true);
+        return $this->hasOne(UserAddress::class)->where('is_default_billing', 1);
     }
 
     public function otps()

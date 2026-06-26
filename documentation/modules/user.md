@@ -26,6 +26,7 @@ Provides the user account base: registration, authentication, profile management
 |---|---|---|---|
 | `LocaleEnum` | `Modules\BaseModule\App\Enums` | `string` | Preferred UI language for a user (`en`, `ar`, `fr`, …36 total) |
 | `OtpPurpose` | `Modules\User\App\Enums` | `string` | Reason an OTP was issued (`register_verification`, `phone_verification`, `phone_change`, `password_reset`, `existing`) |
+| `UserAddressType` | `Modules\User\App\Enums` | `int` | Classifies a `user_addresses` row (`HOME=1`, `WORK=2`, `OTHER=3`) |
 
 ### `LocaleEnum` — selected cases
 
@@ -96,7 +97,7 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `user_id` | bigint unsigned | FK → users, cascade |
-| `type` | enum(home, work, other) | default `home` |
+| `type` | tinyint(`UserAddressType`) | default `HOME` (1); cast to `UserAddressType` |
 | `label` | varchar | nullable — custom label e.g. "Office" |
 | `phone` | varchar | nullable — contact phone for this address |
 | `address` | varchar | full address line |
@@ -106,8 +107,8 @@ Normalized address store. A user may have multiple addresses; `is_default_shippi
 | `state_id` | bigint unsigned | nullable; soft ref; indexed |
 | `country_id` | bigint unsigned | nullable; soft ref; indexed |
 | `postal_code` | varchar | nullable |
-| `is_default_shipping` | boolean | default `false`; indexed with user_id |
-| `is_default_billing` | boolean | default `false`; indexed with user_id |
+| `is_default_shipping` | unsignedTinyInteger | default `0`; indexed with user_id |
+| `is_default_billing` | unsignedTinyInteger | default `0`; indexed with user_id |
 | `created_at` / `updated_at` | timestamp | — |
 
 **Indexes**: `(tenant_id, user_id)`, `city_id`, `state_id`, `country_id`, `(user_id, is_default_shipping)`, `(user_id, is_default_billing)`
@@ -248,7 +249,7 @@ POST             /api/tenant/users/import/validate
 
 ## Design Decisions
 
-- **Address normalization**: User addresses live entirely in `user_addresses`. The `users` table holds no address columns. Default shipping/billing is signalled by boolean flags on the address row, enforced via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` which unset all other rows for the same user first.
+- **Address normalization**: User addresses live entirely in `user_addresses`. The `users` table holds no address columns. Default shipping/billing is signalled by `unsignedTinyInteger` flags (0/1) on the address row, enforced via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` which unset all other rows for the same user first. Address classification (`type`) is a `tinyInteger` column cast to the `UserAddressType` enum.
 - **Phone normalization**: Phones are stored in E.164 format in both `phone` and `normalized_phone`. The latter is used for unique-lookup; `phone` is the display value. Pending phone changes flow through `pending_phone` + OTP confirmation.
 - **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Admins can restore it.
 - **Audit trail**: `created_by` / `updated_by` are nullable morphs populated by `UserObserver` on admin-api actions.

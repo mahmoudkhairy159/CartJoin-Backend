@@ -37,12 +37,12 @@ PUT    /api/user/addresses/{address}        → update address
 DELETE /api/user/addresses/{address}        → soft-delete
 ```
 
-Address fields: label (home/work/other), first_name, last_name, phone,
+Address fields: type (`UserAddressType` enum: HOME/WORK/OTHER), label, first_name, last_name, phone,
 address_line_1, address_line_2, city_id, state_id, country_id, postal_code,
 is_default_billing, is_default_shipping.
 
-Exactly one address per User per tenant can have `is_default_billing = true`
-and one with `is_default_shipping = true` (enforced by observer or service logic).
+Exactly one address per User per tenant can have `is_default_billing = 1`
+and one with `is_default_shipping = 1` (enforced by observer or service logic).
 
 ## User Commerce Journey
 

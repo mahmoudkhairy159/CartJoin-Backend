@@ -4,6 +4,7 @@ namespace Modules\User\App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Enums\UserAddressType;
 
 class UserAddress extends Model
 {
@@ -27,8 +28,9 @@ class UserAddress extends Model
     protected $casts = [
         'latitude' => 'decimal:7',
         'longitude' => 'decimal:7',
-        'is_default_shipping' => 'boolean',
-        'is_default_billing' => 'boolean',
+        'type' => UserAddressType::class,
+        'is_default_shipping' => 'integer',
+        'is_default_billing' => 'integer',
     ];
 
     public function user()
@@ -45,17 +47,17 @@ class UserAddress extends Model
     {
         static::where('user_id', $this->user_id)
             ->where('id', '!=', $this->id)
-            ->update(['is_default_shipping' => false]);
+            ->update(['is_default_shipping' => 0]);
 
-        $this->update(['is_default_shipping' => true]);
+        $this->update(['is_default_shipping' => 1]);
     }
 
     public function setAsDefaultBilling(): void
     {
         static::where('user_id', $this->user_id)
             ->where('id', '!=', $this->id)
-            ->update(['is_default_billing' => false]);
+            ->update(['is_default_billing' => 0]);
 
-        $this->update(['is_default_billing' => true]);
+        $this->update(['is_default_billing' => 1]);
     }
 }

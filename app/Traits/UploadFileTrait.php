@@ -84,16 +84,26 @@ trait UploadFileTrait
         }
     }
 
+    /**
+     * Resolve the model's upload directory from its FILES_DIRECTORY constant.
+     * Every model using this trait is expected to declare that constant, which
+     * keeps the storage path colocated with the model itself.
+     */
+    public function getFilesDirectory(): string
+    {
+        $constant = PresignedUploadConstants::FILES_DIRECTORY_CONSTANT;
+
+        if (! defined(static::class.'::'.$constant)) {
+            throw new \Exception('Model '.static::class.' does not define FILES_DIRECTORY constant');
+        }
+
+        return constant(static::class.'::'.$constant);
+    }
+
     public function moveTempFileToModel(string $tempPath, Model $model, string $disk = 's3'): string
     {
         $fileName = basename($tempPath);
-        $fileDirectoryConstant = PresignedUploadConstants::FILES_DIRECTORY_CONSTANT;
-
-        if (! defined(get_class($model).'::'.$fileDirectoryConstant)) {
-            throw new \Exception('Model '.get_class($model).' does not define FILES_DIRECTORY constant');
-        }
-
-        $fileDirectory = constant(get_class($model).'::'.$fileDirectoryConstant);
+        $fileDirectory = $model->getFilesDirectory();
         $modelId = $model->getKey();
 
         if (! $modelId) {

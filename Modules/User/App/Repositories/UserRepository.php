@@ -116,52 +116,6 @@ class UserRepository extends CustomBaseRepository
         ]);
     }
 
-    public function createOne(array $data)
-    {
-        try {
-            DB::beginTransaction();
-
-            if (request()->hasFile('image')) {
-                $data['image'] = $this->uploadFile(request()->file('image'), directory: User::FILES_DIRECTORY);
-            }
-
-            $created = $this->model->create($data);
-
-            DB::commit();
-
-            return $created;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
-    }
-
-    public function updateOne(array $data, $id)
-    {
-        try {
-            DB::beginTransaction();
-
-            $user = $this->model->findOrFail($id);
-            if (request()->hasFile('image')) {
-                if ($user->image) {
-                    $this->deleteFile($user->image);
-                }
-                $data['image'] = $this->uploadFile(request()->file('image'), User::FILES_DIRECTORY);
-            }
-
-            $updated = $user->update($data);
-
-            DB::commit();
-
-            return $updated;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
-    }
-
     /**
      * Get all tenant users with filtering and pagination.
      * Reuses the base query-option/sorting helpers to avoid duplicating that logic.
