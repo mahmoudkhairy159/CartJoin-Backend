@@ -19,7 +19,7 @@ class TenantSeeder extends Seeder
         $tenants = [
             [
                 'code' => 'TEN001',
-                'type' => TenantTypeEnum::CORPORATE,
+                'type' => TenantTypeEnum::RETAILER,
                 'name:en' => 'Northstar Marketplace',
                 'name:ar' => 'نورث ستار ماركت بليس',
                 'slug:en' => 'northstar-marketplace',
@@ -48,7 +48,7 @@ class TenantSeeder extends Seeder
             ],
             [
                 'code' => 'TEN002',
-                'type' => TenantTypeEnum::CORPORATE,
+                'type' => TenantTypeEnum::RETAILER,
                 'name:en' => 'Riverlane Retail',
                 'name:ar' => 'ريفر لين ريتيل',
                 'slug:en' => 'riverlane-retail',
@@ -77,7 +77,7 @@ class TenantSeeder extends Seeder
             ],
             [
                 'code' => 'TEN003',
-                'type' => TenantTypeEnum::CORPORATE,
+                'type' => TenantTypeEnum::RETAILER,
                 'name:en' => 'Palm Basket',
                 'name:ar' => 'بالم باسكت',
                 'slug:en' => 'palm-basket',

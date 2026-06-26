@@ -134,11 +134,16 @@ trait ProcessesTenantImportRows
         }
 
         $map = [
-            'corporate' => TenantTypeEnum::CORPORATE->value,
-            'school' => TenantTypeEnum::SCHOOL->value,
+            'retailer' => TenantTypeEnum::RETAILER->value,
+            'wholesaler' => TenantTypeEnum::WHOLESALER->value,
+            'manufacturer' => TenantTypeEnum::MANUFACTURER->value,
+            'dropshipper' => TenantTypeEnum::DROPSHIPPER->value,
+            'service_provider' => TenantTypeEnum::SERVICE_PROVIDER->value,
+            'service provider' => TenantTypeEnum::SERVICE_PROVIDER->value,
+            'franchise' => TenantTypeEnum::FRANCHISE->value,
         ];
 
-        return $map[strtolower($value)] ?? TenantTypeEnum::CORPORATE->value;
+        return $map[strtolower($value)] ?? TenantTypeEnum::default()->value;
     }
 
     private function parseStatus(mixed $value): int

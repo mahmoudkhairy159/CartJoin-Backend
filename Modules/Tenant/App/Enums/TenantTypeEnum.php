@@ -2,15 +2,34 @@
 
 namespace Modules\Tenant\App\Enums;
 
+/**
+ * TenantTypeEnum
+ *
+ * Classifies a tenant by its **business model / commerce category**.
+ *
+ * Note: this is distinct from `tenant_settings.marketplace_mode`
+ * (single_vendor | multi_vendor), which controls *whether* a tenant hosts
+ * third-party vendors. `type` describes *what kind* of business the tenant is.
+ */
 enum TenantTypeEnum: int
 {
-    // General
-    case CORPORATE = 1;
+    /** Standard retail storefront selling physical goods directly to consumers. */
+    case RETAILER = 1;
 
-    case SCHOOL = 2;
+    /** Business-to-business bulk / wholesale trade. */
+    case WHOLESALER = 2;
 
+    /** Brand or manufacturer selling its own products (D2C). */
+    case MANUFACTURER = 3;
 
+    /** Storefront that fulfills orders through third-party suppliers, holding no inventory. */
+    case DROPSHIPPER = 4;
 
+    /** Sells services, appointments, or bookings rather than physical goods. */
+    case SERVICE_PROVIDER = 5;
+
+    /** Operates under a franchise brand network (corporate-owned + franchised outlets). */
+    case FRANCHISE = 6;
 
     /**
      * Get all enum values as an array.
@@ -46,18 +65,18 @@ enum TenantTypeEnum: int
     }
 
     /**
-     * Check if a value is a valid NotificationTypeEnum value.
+     * Check if a value is a valid TenantTypeEnum value.
      *
-     * @param string $value
+     * @param int|string $value
      * @return bool
      */
-    public static function isValidValue(string $value): bool
+    public static function isValidValue(int|string $value): bool
     {
-        return in_array($value, self::getValues(), true);
+        return in_array((int) $value, self::getValues(), true);
     }
 
     /**
-     * Check if a name is a valid NotificationTypeEnum name.
+     * Check if a name is a valid TenantTypeEnum name.
      *
      * @param string $name
      * @return bool
@@ -68,20 +87,24 @@ enum TenantTypeEnum: int
     }
 
     /**
-     * Get a human-readable label for the user activity event.
+     * Get a human-readable label for the tenant type.
      *
      * @return string
      */
     public function label(): string
     {
         return match ($this) {
-            self::CORPORATE => 'Corporate',
-            self::SCHOOL => 'School',
+            self::RETAILER => 'Retailer',
+            self::WHOLESALER => 'Wholesaler',
+            self::MANUFACTURER => 'Manufacturer',
+            self::DROPSHIPPER => 'Dropshipper',
+            self::SERVICE_PROVIDER => 'Service Provider',
+            self::FRANCHISE => 'Franchise',
         };
     }
 
     /**
-     * Get all available user activity event types (values).
+     * Get all available tenant types (values).
      *
      * @return array
      */
@@ -90,5 +113,11 @@ enum TenantTypeEnum: int
         return self::getValues();
     }
 
-
+    /**
+     * Default tenant type used when none is specified (matches the DB column default).
+     */
+    public static function default(): self
+    {
+        return self::RETAILER;
+    }
 }

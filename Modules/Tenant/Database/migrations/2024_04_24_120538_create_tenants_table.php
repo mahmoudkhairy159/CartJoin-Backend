@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\Tenant\App\Enums\TenantTypeEnum;
 
 return new class extends Migration
 {
@@ -14,7 +15,7 @@ return new class extends Migration
         Schema::create('tenants', function (Blueprint $table) {
             $table->id();
             $table->string('code')->unique(); // Client code
-            $table->tinyInteger('type')->default(1)->index();
+            $table->tinyInteger('type')->default(TenantTypeEnum::RETAILER)->index();
             $table->tinyInteger('is_active')->default(1)->index();
             $table->string('email')->unique()->index();
             $table->string('phone')->unique()->index();
