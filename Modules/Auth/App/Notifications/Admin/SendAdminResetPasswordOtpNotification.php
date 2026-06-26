@@ -22,7 +22,7 @@ class SendAdminResetPasswordOtpNotification extends Notification implements Shou
     {
         return (new MailMessage)
             ->subject(__('admin::app.auth.reset_password_otp.subject'))
-            ->markdown('admin::emails.password_reset', [
+            ->markdown('auth::emails.password_reset', [
                 'otpCode'     => $this->otpCode,
                 'minutes'     => 5,
                 'logoUrl'     => asset('logo.png'),
