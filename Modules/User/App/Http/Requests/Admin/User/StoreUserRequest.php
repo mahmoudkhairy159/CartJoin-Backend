@@ -54,7 +54,7 @@ class StoreUserRequest extends BaseFormRequest
             'phone' => $normalizedPhone ?? $this->input('phone'),
             'normalized_phone' => $normalizedPhone,
             'phone_verified_at' => now(),
-            'must_change_password' => true,
+            'must_change_password' => 1,
         ]);
     }
 }

@@ -37,7 +37,7 @@ Provides the user account base: registration, authentication, profile management
 | `password` | varchar | nullable (social-auth users may have none) |
 | `is_active` | tinyint | default `1` |
 | `blocked` | tinyint | default `0` |
-| `must_change_password` | boolean | default `false` — force reset on next login |
+| `must_change_password` | tinyint | default `0` — force reset on next login |
 | `image` | text | nullable |
 | `preferable_language` | varchar(10) | nullable; default `en` |
 | `dark_mode` | tinyint unsigned | default `0` |

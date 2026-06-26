@@ -24,7 +24,7 @@ return new class extends Migration
             // Status
             $table->tinyInteger('is_active')->default(1);
             $table->tinyInteger('blocked')->default(0);
-            $table->boolean('must_change_password')->default(false);
+            $table->tinyInteger('must_change_password')->default(0);
 
             // Profile
             $table->text('image')->nullable();
@@ -55,6 +55,8 @@ return new class extends Migration
             $table->index('email');
             $table->index('username');
             $table->index('is_active');
+            $table->index('tenant_id');
+            $table->index(['is_active', 'tenant_id']);
             $table->index('login_attempts');
             $table->index('last_failed_login_at');
             $table->index('deleted_by_user_at');

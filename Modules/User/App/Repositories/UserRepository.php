@@ -129,7 +129,7 @@ class UserRepository extends CustomBaseRepository
     {
         return $user->update([
             'password' => $password,
-            'must_change_password' => false,
+            'must_change_password' => 0,
         ]);
     }
 

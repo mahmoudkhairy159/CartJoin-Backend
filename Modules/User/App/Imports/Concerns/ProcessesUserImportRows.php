@@ -450,7 +450,7 @@ trait ProcessesUserImportRows
     {
         $data['password'] = ! empty($data['password']) ? $data['password'] : 'password123';
         $data['phone_verified_at'] = now();
-        $data['must_change_password'] = true;
+        $data['must_change_password'] = 1;
 
         if (! empty($data['normalized_phone'])) {
             $data['phone'] = $data['normalized_phone'];

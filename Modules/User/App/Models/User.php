@@ -69,7 +69,7 @@ class User extends Authenticatable implements JWTSubject
         'verified_at' => 'datetime',
         'phone_verified_at' => 'datetime',
         'pending_phone_requested_at' => 'datetime',
-        'must_change_password' => 'boolean',
+        'must_change_password' => 'integer',
     ];
 
     /**
