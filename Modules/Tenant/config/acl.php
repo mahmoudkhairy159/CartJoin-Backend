@@ -25,6 +25,10 @@ return [
                 'key' => 'tenants.export',
                 'name' => 'tenant::app.admin.tenants.export',
             ],
+            [
+                'key' => 'tenants.import',
+                'name' => 'tenant::app.admin.tenants.import',
+            ],
         ],
     ],
 

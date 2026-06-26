@@ -10,6 +10,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Modules\Tenant\App\Models\BranchAddress;
 use Modules\Tenant\App\Models\TenantBranch;
 
 trait ProcessesTenantBranchImportRows
@@ -97,9 +98,11 @@ trait ProcessesTenantBranchImportRows
         return [
             'translations' => $translations,
             'tenant_id' => $this->parseTenantId($row->get('tenant_id')),
-            'address' => $this->trimValue($row->get('address')),
-            'latitude' => $this->trimValue($row->get('latitude')),
-            'longitude' => $this->trimValue($row->get('longitude')),
+            'address' => [
+                'address' => $this->trimValue($row->get('address')),
+                'latitude' => $this->trimValue($row->get('latitude')),
+                'longitude' => $this->trimValue($row->get('longitude')),
+            ],
             'phone' => $this->normalizePhone($row->get('phone')),
             'email' => $this->normalizeEmail($row->get('email', '')),
         ];
@@ -197,9 +200,10 @@ trait ProcessesTenantBranchImportRows
         $rules = [
             'name' => ['required', 'string', 'max:255'],
             'tenant_id' => ['required', 'integer', 'exists:tenants,id'],
-            'address' => ['required', 'string', 'max:5000'],
-            'latitude' => ['required', 'numeric', 'between:-90,90'],
-            'longitude' => ['required', 'numeric', 'between:-180,180'],
+            'address' => ['required', 'array'],
+            'address.address' => ['required', 'string', 'max:5000'],
+            'address.latitude' => ['required', 'numeric', 'between:-90,90'],
+            'address.longitude' => ['required', 'numeric', 'between:-180,180'],
             'phone' => ['nullable', 'string', 'regex:/^\+\d{10,15}$/', 'max:255'],
         ];
 
@@ -274,9 +278,6 @@ trait ProcessesTenantBranchImportRows
     {
         $payload = [
             'tenant_id' => (int) $data['tenant_id'],
-            'address' => $data['address'] ?: null,
-            'latitude' => $data['latitude'] !== '' ? $data['latitude'] : null,
-            'longitude' => $data['longitude'] !== '' ? $data['longitude'] : null,
             'phone' => $data['phone'] ?: null,
             'email' => $data['email'] ?: null,
         ];
@@ -285,16 +286,15 @@ trait ProcessesTenantBranchImportRows
             $payload[$locale] = ['name' => $translation['name']];
         }
 
-        TenantBranch::create($payload);
+        $branch = TenantBranch::create($payload);
+
+        $this->upsertBranchAddress($branch, $data['address']);
     }
 
     private function updateBranch(TenantBranch $branch, array $data): void
     {
         $payload = [
             'tenant_id' => (int) $data['tenant_id'],
-            'address' => $data['address'] ?: null,
-            'latitude' => $data['latitude'] !== '' ? $data['latitude'] : null,
-            'longitude' => $data['longitude'] !== '' ? $data['longitude'] : null,
             'phone' => $data['phone'] ?: null,
             'email' => $data['email'] ?: null,
         ];
@@ -304,6 +304,26 @@ trait ProcessesTenantBranchImportRows
         }
 
         $branch->update($payload);
+
+        $this->upsertBranchAddress($branch, $data['address']);
+    }
+
+    /**
+     * Create or update the branch's single address row (1:1). The address's
+     * tenant_id is copied from the owning branch so it can never escape its
+     * tenant.
+     */
+    private function upsertBranchAddress(TenantBranch $branch, array $address): void
+    {
+        BranchAddress::updateOrCreate(
+            ['branch_id' => $branch->id],
+            [
+                'tenant_id' => $branch->tenant_id,
+                'address' => $address['address'] ?: null,
+                'latitude' => $address['latitude'] !== '' ? $address['latitude'] : null,
+                'longitude' => $address['longitude'] !== '' ? $address['longitude'] : null,
+            ]
+        );
     }
 
     private function logRowError(int $index, string $message, array $data): void

@@ -7,7 +7,9 @@ namespace Modules\Tenant\App\Services;
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Excel;
@@ -40,12 +42,94 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
         return $this->tenantBranchRepository;
     }
 
-    // Note: createOne/updateOne deliberately inherit from BaseService.
+    // Note: createOne/updateOne are overridden below (not inherited) because
+    // a branch and its single address live in two tables linked by a 1:1
+    // relation (branch_addresses.branch_id is unique). The validated payload
+    // carries address fields nested under `address`; we split the payload and
+    // persist the address through TenantBranch::address().
+    //
     // The created_by/updated_by morph columns are populated automatically
     // by TracksUserActionsTrait (it associates Auth::user() on creating/
     // updating). Tenant isolation rule: tenant_id is resolved upstream —
     // the admin controller passes it in the validated body and the tenant
     // controller merges its own tenant_id — it is never defaulted here.
+    // The address's tenant_id is copied from the owning branch, never the
+    // request, so an address row can never escape its tenant.
+
+    /**
+     * Keys pulled out of the validated payload and written to branch_addresses.
+     */
+    private function addressFields(): array
+    {
+        return ['type', 'label', 'phone', 'address', 'latitude', 'longitude', 'city_id', 'state_id', 'country_id', 'postal_code'];
+    }
+
+    /**
+     * {@inheritdoc}
+     *
+     * Creates the branch and its single address atomically.
+     */
+    public function createOne(array $data): Model
+    {
+        $addressData = $this->extractAddressData($data);
+
+        return DB::transaction(function () use ($data, $addressData) {
+            $branch = $this->tenantBranchRepository->createOne($data);
+
+            if (! $branch) {
+                throw new \Exception(__('basemodule::app.create-failed'));
+            }
+
+            $branch->address()->create(array_merge(
+                ['tenant_id' => $branch->tenant_id],
+                $addressData
+            ));
+
+            return $branch->fresh(['address']);
+        });
+    }
+
+    /**
+     * Update a branch and its single address atomically.
+     *
+     * Overridden (instead of inheriting BaseService::updateOne) so the nested
+     * address payload is upserted onto branch_addresses.
+     */
+    public function updateOne(array $data, int $id): bool
+    {
+        $addressData = $this->extractAddressData($data);
+
+        return DB::transaction(function () use ($data, $addressData, $id) {
+            $updated = $this->tenantBranchRepository->updateOne($data, $id);
+
+            if (! $updated) {
+                throw new \Exception(__('basemodule::app.update-failed'));
+            }
+
+            if ($addressData !== []) {
+                $branch = $this->tenantBranchRepository->getOneById($id);
+                $branch?->address()->updateOrCreate(
+                    ['branch_id' => $branch->id],
+                    array_merge(['tenant_id' => $branch->tenant_id], $addressData)
+                );
+            }
+
+            return true;
+        });
+    }
+
+    /**
+     * Pull the `address` sub-array out of the payload, returning the remaining
+     * branch-only data by reference and the address data by value.
+     */
+    private function extractAddressData(array &$data): array
+    {
+        $nested = is_array($data['address'] ?? null) ? $data['address'] : [];
+
+        unset($data['address']);
+
+        return array_intersect_key($nested, array_flip($this->addressFields()));
+    }
 
     // ------------------------------------------------------------------
     // Branch-specific operations

@@ -1,29 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Http\Controllers\Tenant;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
 use Modules\Tenant\App\Http\Requests\Tenant\WorkingHours\UpdateWorkingHoursRequest;
 use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantOwnerRequest;
 
-class TenantController extends Controller
+class TenantController extends BaseController
 {
-    use ApiResponseTrait;
-
-    protected $tenantService;
-
     protected $_config;
 
     protected $guard;
 
+    /**
+     * The acting tenant's own tenant_id, resolved from guard context only.
+     */
     protected $tenantId;
 
     /**
@@ -31,41 +30,101 @@ class TenantController extends Controller
      *
      * @param  TenantServiceInterface  $tenantService  Service for handling tenant operations
      */
-    public function __construct(TenantServiceInterface $tenantService)
+    public function __construct(protected TenantServiceInterface $tenantService)
     {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        $this->tenantService = $tenantService;
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'show']);
+        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['show']);
         $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update']);
         $this->middleware(['tenantPermission:my-tenant-management.update-working-hours'])->only(['updateWorkingHours']);
         $this->middleware(['tenantPermission:my-tenant-management.update-owners'])->only(['updateOwners']);
 
-        $this->tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $this->tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+
+        // Make the tenant context available to downstream validation. The
+        // UpdateTenantRequest uniqueness-ignore reads $this->id from the request.
+        // Resolved from guard context only — never trusted from the body.
         request()->merge(['id' => $this->tenantId]);
     }
 
+    protected function getService(): TenantServiceInterface
+    {
+        return $this->tenantService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return TenantResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TenantResource::class;
+    }
+
+    protected function indexWith(): array
+    {
+        return [];
+    }
+
+    protected function indexWithCount(): array
+    {
+        return [];
+    }
+
+    protected function indexSelected(): array
+    {
+        return [];
+    }
+
+    protected function showWith(): array
+    {
+        return ['owners', 'workingDays', 'dayOff'];
+    }
+
+    protected function showSelected(): array
+    {
+        return [];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['users'];
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('tenant::app.tenant.tenants.updated-successfully');
+    }
+
     /**
-     * Show details of a specific tenant
+     * Show the acting tenant's own record.
      *
-     * @param  string  $id  The ID of the tenant
-     * @return JsonResponse Returns tenant resource
-     *
-     * @throws ModelNotFoundException When tenant not found
-     * @throws Exception When something else goes wrong
+     * tenant_id is resolved from guard context — never from the request body.
      */
-    public function show()
+    public function show(): JsonResponse
     {
         try {
-            $withCount = ['users'];
-            $data = $this->tenantService->findOneById((int) $this->tenantId, $this->tenantRelationships(), [], $withCount);
+            $data = $this->tenantService->findOneById(
+                (int) $this->tenantId,
+                $this->showWith(),
+                $this->showSelected(),
+                withCount: $this->showWithCount(),
+            );
+            if (! $data) {
+                return $this->errorResponse(
+                    [],
+                    __('basemodule::app.not-found'),
+                    404
+                );
+            }
 
             return $this->successResponse(new TenantResource($data));
-        } catch (Exception $e) {
+        } catch (\Exception $e) {
             if ($e instanceof ModelNotFoundException) {
                 return $this->errorResponse(
                     [$e->getMessage()],
@@ -74,63 +133,35 @@ class TenantController extends Controller
                 );
             }
 
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
-     * Update a specific tenant
-     *
-     * @param  UpdateTenantRequest  $request  The validated request data
-     * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When update fails
+     * Update the acting tenant's own record.
      */
-    public function update(UpdateTenantRequest $request)
+    public function update(UpdateTenantRequest $request): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $updated = $this->tenantService->updateOne($data, (int) $this->tenantId);
-
-            if (! $updated) {
-                return $this->messageResponse(
-                    __('tenant::app.tenant.tenants.updated-failed'),
-                    false,
-                    400
-                );
-            }
+            $this->tenantService->updateOne($request->validated(), (int) $this->tenantId);
 
             return $this->messageResponse(
                 __('tenant::app.tenant.tenants.updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     /**
-     * Update the working hours of a tenant
-     *
-     * @param  UpdateWorkingHoursRequest  $request  The validated request data
-     * @return JsonResponse Returns success/error message
-     *
-     * @throws Exception When update fails
+     * Update the working hours of the acting tenant.
      */
-    public function updateWorkingHours(UpdateWorkingHoursRequest $request)
+    public function updateWorkingHours(UpdateWorkingHoursRequest $request): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $updated = $this->tenantService->updateWorkingHours($this->tenantId, $data);
+            $updated = $this->tenantService->updateWorkingHours($this->tenantId, $request->validated());
             if (! $updated) {
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
@@ -140,33 +171,26 @@ class TenantController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function updateOwners(UpdateTenantOwnerRequest $request)
+    /**
+     * Update the owners of the acting tenant.
+     */
+    public function updateOwners(UpdateTenantOwnerRequest $request): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $updated = $this->tenantService->updateOwners($this->tenantId, $data);
+            $this->tenantService->updateOwners($this->tenantId, $request->validated());
 
             return $this->messageResponse(
                 __('tenant::app.tenant.tenants.updated-successfully'),
                 true,
                 200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
-    }
-
-    private function tenantRelationships(): array
-    {
-        return [
-            'owners',
-            'workingDays',
-            'dayOff',
-        ];
     }
 }

@@ -17,7 +17,7 @@ class TenantBranchesExport extends BaseExportFile
     {
         $repository = app(TenantBranchRepository::class);
 
-        return $repository->getAll($this->filters, ['tenant'])
+        return $repository->getAll($this->filters, ['tenant', 'address'])
             ->orderBy('id', 'desc');
     }
 
@@ -57,9 +57,9 @@ class TenantBranchesExport extends BaseExportFile
             $tenantBranch->tenant?->phone ?? 'N/A',
             $tenantBranch->name,
             $tenantBranch->slug,
-            $tenantBranch->address ?? 'N/A',
-            $tenantBranch->latitude ?? 'N/A',
-            $tenantBranch->longitude ?? 'N/A',
+            $tenantBranch->address?->address ?? 'N/A',
+            $tenantBranch->address?->latitude ?? 'N/A',
+            $tenantBranch->address?->longitude ?? 'N/A',
             $tenantBranch->phone ?? 'N/A',
             $tenantBranch->email ?? 'N/A',
             $this->formatDateTime($tenantBranch->created_at),

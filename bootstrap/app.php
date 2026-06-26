@@ -22,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'localeCookieRedirect' => \Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect::class,
             'localeViewPath' => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath::class,
             'permission' => \Modules\Admin\App\Http\Middleware\CheckPermission::class,
-            'tenantPermission' => \Modules\Tenant\App\Http\Middleware\CheckPermission::class,
+            'tenantPermission' => \Modules\TenantAdmin\App\Http\Middleware\CheckPermission::class,
         ]);
         $middleware->api(prepend: [
             \App\Http\Middleware\SetApiLanguage::class,

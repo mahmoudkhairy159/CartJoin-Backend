@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Admin;
 
+use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -42,10 +43,11 @@ class TenantController extends BaseController
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'show']);
-        $this->middleware(['permission:tenants.create'])->only(['store', 'importTenants', 'validateImportTenants']);
+        $this->middleware(['permission:tenants.create'])->only(['store']);
         $this->middleware(['permission:tenants.update'])->only(['update', 'show', 'updateWorkingHours', 'updateOwners', 'toggleIsActive']);
         $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
         $this->middleware(['permission:tenants.export'])->only(['exportTenants']);
+        $this->middleware(['permission:tenants.import'])->only(['importTenants', 'validateImportTenants']);
     }
 
     protected function getService(): TenantServiceInterface
@@ -63,17 +65,7 @@ class TenantController extends BaseController
         return BaseTenantCollection::class;
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only(['search', 'type', 'status']);
-    }
-
     protected function indexWith(): array
-    {
-        return [];
-    }
-
-    protected function showWith(): array
     {
         return [];
     }
@@ -88,9 +80,24 @@ class TenantController extends BaseController
         return ['id', 'code', 'image', 'type', 'status', 'created_at'];
     }
 
+    protected function showWith(): array
+    {
+        return [];
+    }
+
+    protected function showSelected(): array
+    {
+        return [];
+    }
+
     protected function showWithCount(): array
     {
         return ['users'];
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'type', 'status', 'isActive']);
     }
 
     protected function createdMessage(): string
@@ -121,11 +128,11 @@ class TenantController extends BaseController
     public function listDropdown()
     {
         try {
-            $with = [];
-            $withCount = [];
-            $selected = ['id', 'code', 'image'];
+            $with = $this->indexWith();
+            $withCount = $this->indexWithCount();
+            $selected = $this->indexSelected();
             $filters = $this->indexFilters(request());
-            $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $this->perPage());
+            $data = $this->tenantService->getAll($filters, $with, $selected, withCount: $withCount, perPage: AdminDropdown::perPageFromRequestDefault(10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new BaseTenantDropdownCollection($data));
@@ -242,7 +249,7 @@ class TenantController extends BaseController
     {
         try {
             $data = $request->validated();
-            $updated = $this->tenantService->updateWorkingHours($id, $data);
+            $updated = $this->tenantService->updateWorkingHours((int) $id, $data);
             if (! $updated) {
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
@@ -261,7 +268,7 @@ class TenantController extends BaseController
     {
         try {
             $data = $request->validated();
-            $this->tenantService->updateOwners($id, $data);
+            $this->tenantService->updateOwners((int) $id, $data);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenants.updated-successfully'),
@@ -320,7 +327,7 @@ class TenantController extends BaseController
     public function toggleIsActive($id): JsonResponse
     {
         try {
-            $isActive = $this->tenantService->toggleIsActive($id);
+            $isActive = $this->tenantService->toggleIsActive((int) $id);
             if (! $isActive) {
                 return $this->messageResponse(
                     __('tenant::app.admin.tenants.is-active-updated-failed'),
@@ -337,10 +344,5 @@ class TenantController extends BaseController
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
-    }
-
-    private function perPage(): int
-    {
-        return (int) request()->get('per_page', config('app.pagination.per_page'));
     }
 }

@@ -38,10 +38,11 @@ class TenantBranchController extends BaseController
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
-        $this->middleware(['permission:tenants.create'])->only(['store', 'importTenantBranches', 'validateImportTenantBranches']);
+        $this->middleware(['permission:tenants.create'])->only(['store']);
         $this->middleware(['permission:tenants.update'])->only(['update', 'show']);
         $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
         $this->middleware(['permission:tenants.export'])->only(['export']);
+        $this->middleware(['permission:tenants.import'])->only(['importTenantBranches', 'validateImportTenantBranches']);
     }
 
     protected function getService(): TenantBranchServiceInterface
@@ -61,7 +62,7 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'createdBy', 'updatedBy'];
+        return ['tenant', 'address', 'createdBy', 'updatedBy'];
     }
 
     protected function indexWithCount(): array
@@ -76,7 +77,7 @@ class TenantBranchController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'createdBy', 'updatedBy'];
+        return ['tenant', 'address', 'createdBy', 'updatedBy'];
     }
 
     protected function showSelected(): array

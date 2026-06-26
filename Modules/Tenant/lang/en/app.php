@@ -12,6 +12,7 @@ return [
             'update' => 'Update a Tenant',
             'destroy' => 'Destroy a Tenant',
             'export' => 'Export Tenants',
+            'import' => 'Import Tenants',
             'created-successfully' => 'Tenant created successfully',
             'updated-successfully' => 'Tenant updated successfully',
             'deleted-successfully' => 'Tenant deleted successfully',

@@ -12,6 +12,7 @@ return [
             'update' => 'تحديث مستأجر',
             'destroy' => 'إتلاف مستأجر',
             'export' => 'تصدير المستأجرين',
+            'import' => 'استيراد المستأجرين',
             'created-successfully' => 'تم إنشاء المستأجر بنجاح',
             'updated-successfully' => 'تم تحديث المستأجر بنجاح',
             'deleted-successfully' => 'تم حذف المستأجر بنجاح',

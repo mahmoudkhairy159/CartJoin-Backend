@@ -25,9 +25,9 @@ Tenant owners are TenantAdmins with `is_owner = true`.
 | `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id`, `address` |
 | `TenantAdminOtp` | `tenant_admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
-| `TenantBranch` | `tenant_branches` | `tenant_id`, `address`, `latitude`, `longitude`, `phone`, `email` |
+| `TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email` (physical address is a 1:1 `BranchAddress`) |
 | `TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `country_id`, `state_id`, `city_id`, `line1`, `line2`, `postal_code`, `latitude`, `longitude` |
+| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
 | `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 | `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id`, `timezone`, `tax_mode`, `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `allow_guest_checkout`, `marketplace_mode`, `vendor_marketplace_enabled`, `low_stock_threshold`, `return_window_days`, `vendor_product_auto_publish` |
 
@@ -192,9 +192,6 @@ Indexes: `INDEX(tenant_admin_id, is_active)`
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `address` | text | nullable |
-| `latitude` | decimal(10,7) | nullable |
-| `longitude` | decimal(10,7) | nullable |
 | `phone` | varchar | nullable |
 | `email` | varchar | nullable |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
@@ -203,6 +200,9 @@ Indexes: `INDEX(tenant_admin_id, is_active)`
 | `updated_by_type` | varchar | nullable (nullableMorphs) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
+
+> Physical address (`address`, `latitude`, `longitude`, …) lives in the
+> `branch_addresses` table, joined 1:1 on `branch_id`.
 
 ---
 
@@ -227,18 +227,20 @@ Unique: `(tenant_branch_id, locale)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `branch_id` | bigint unsigned | FK → tenant_branches, cascade |
-| `country_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `state_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `city_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `line1` | varchar | nullable |
-| `line2` | varchar | nullable |
-| `postal_code` | varchar | nullable |
+| `type` | tinyint | `BranchAddressType` enum; default `STORE` |
+| `label` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `address` | varchar | — |
 | `latitude` | decimal(10,7) | nullable |
 | `longitude` | decimal(10,7) | nullable |
+| `city_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `state_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `country_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `postal_code` | varchar | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, branch_id)`
+Indexes: `INDEX(tenant_id, branch_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `INDEX(country_id)`
 
 ---
 

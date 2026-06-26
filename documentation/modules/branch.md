@@ -15,9 +15,9 @@ Represents tenant physical locations such as stores, warehouses, pickup counters
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `TenantBranch` | `tenant_branches` | `tenant_id`, `address`, `latitude`, `longitude`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` |
+| `TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` (physical address is a 1:1 `BranchAddress`) |
 | `TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `country_id`, `state_id`, `city_id`, `line1`, `line2`, `postal_code`, `latitude`, `longitude` |
+| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
 | `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 
 ## Database Tables
@@ -28,9 +28,6 @@ Represents tenant physical locations such as stores, warehouses, pickup counters
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `address` | text | nullable |
-| `latitude` | decimal(10,7) | nullable |
-| `longitude` | decimal(10,7) | nullable |
 | `phone` | varchar | nullable |
 | `email` | varchar | nullable |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
@@ -39,6 +36,9 @@ Represents tenant physical locations such as stores, warehouses, pickup counters
 | `updated_by_type` | varchar | nullable (nullableMorphs) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
+
+> Physical address (`address`, `latitude`, `longitude`, …) lives in the
+> `branch_addresses` table, joined 1:1 on `branch_id`. See below.
 
 ---
 
@@ -63,18 +63,20 @@ Unique: `(tenant_branch_id, locale)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `branch_id` | bigint unsigned | FK → tenant_branches, cascade |
-| `country_id` | bigint unsigned | nullable; soft ref (no FK) |
-| `state_id` | bigint unsigned | nullable; soft ref (no FK) |
-| `city_id` | bigint unsigned | nullable; soft ref (no FK) |
-| `line1` | varchar | nullable |
-| `line2` | varchar | nullable |
-| `postal_code` | varchar | nullable |
+| `type` | tinyint | `BranchAddressType` enum; default `STORE` |
+| `label` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `address` | varchar | — |
 | `latitude` | decimal(10,7) | nullable |
 | `longitude` | decimal(10,7) | nullable |
+| `city_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `state_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `country_id` | bigint unsigned | nullable; soft ref (no FK) |
+| `postal_code` | varchar | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, branch_id)`
+Indexes: `INDEX(tenant_id, branch_id)`, `UNIQUE(branch_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `INDEX(country_id)`. The `UNIQUE(branch_id)` enforces the 1:1 relation with `tenant_branches`.
 
 ---
 

@@ -47,12 +47,12 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant'];
+        return ['tenant', 'address'];
     }
 
     protected function showWith(): array
     {
-        return ['tenant'];
+        return ['tenant', 'address'];
     }
 
     protected function indexWithCount(): array
@@ -71,6 +71,7 @@ class TenantBranchController extends BaseController
     {
         return ['id', 'tenant_id'];
     }
+    
 
     protected function indexFilters(Request $request): array
     {

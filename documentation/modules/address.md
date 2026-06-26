@@ -18,7 +18,7 @@ Address tables are implemented within their owning modules:
 | Model | Table | Module | Key Fields |
 |---|---|---|---|
 | `UserAddress` | `user_addresses` | User | `tenant_id`, `user_id`, `type`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code` |
-| `BranchAddress` | `branch_addresses` | Tenant | `tenant_id`, `branch_id`, `country_id`, `state_id`, `city_id`, `line1`, `line2`, `postal_code`, `latitude`, `longitude` |
+| `BranchAddress` | `branch_addresses` | Tenant | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
 
 > `order_addresses` and `vendor_addresses` tables are planned but not yet implemented in migrations. See the Order and Vendor module docs for current snapshot fields on orders and vendors.
 

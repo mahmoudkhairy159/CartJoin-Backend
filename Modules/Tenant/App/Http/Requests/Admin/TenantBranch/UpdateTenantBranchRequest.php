@@ -43,9 +43,10 @@ class UpdateTenantBranchRequest extends BaseFormRequest
             ];
         }
 
-        $rules['address'] = ['required', 'string', 'max:5000'];
-        $rules['latitude'] = ['required', 'numeric', 'between:-90,90'];
-        $rules['longitude'] = ['required', 'numeric', 'between:-180,180'];
+        $rules['address'] = ['required', 'array'];
+        $rules['address.address'] = ['required', 'string', 'max:5000'];
+        $rules['address.latitude'] = ['required', 'numeric', 'between:-90,90'];
+        $rules['address.longitude'] = ['required', 'numeric', 'between:-180,180'];
         $rules['phone'] = ['nullable', 'regex:/^\+\d{10,15}$/', 'max:255'];
         $rules['email'] = ['nullable', 'email', 'max:255'];
 

@@ -15,10 +15,8 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
 
-            $table->text('address')->nullable();
-
-            $table->decimal('latitude', 10, 7)->nullable();
-            $table->decimal('longitude', 10, 7)->nullable();
+            // Physical address lives in branch_addresses (1:1 relation) — see
+            // TenantBranch::address() and the create_branch_addresses migration.
 
             $table->string('phone')->nullable();
             $table->string('email')->nullable();

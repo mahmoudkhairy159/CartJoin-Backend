@@ -129,9 +129,6 @@ class TenantSeeder extends Seeder
             foreach ($tenantData['branches'] as $branchData) {
                 $branch = TenantBranch::create([
                     'tenant_id' => $tenant->id,
-                    'address' => $branchData['address'],
-                    'latitude' => $branchData['latitude'],
-                    'longitude' => $branchData['longitude'],
                     'phone' => $branchData['phone'],
                     'email' => $branchData['email'],
                     'created_at' => now(),
@@ -141,6 +138,14 @@ class TenantSeeder extends Seeder
                 $branch->translateOrNew('en')->name = $branchData['name:en'];
                 $branch->translateOrNew('ar')->name = $branchData['name:ar'];
                 $branch->save();
+
+                // Physical address is a separate 1:1 row (branch_addresses).
+                $branch->address()->create([
+                    'tenant_id' => $tenant->id,
+                    'address' => $branchData['address'],
+                    'latitude' => $branchData['latitude'],
+                    'longitude' => $branchData['longitude'],
+                ]);
             }
         }
 

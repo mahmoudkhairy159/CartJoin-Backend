@@ -24,9 +24,14 @@ class TenantBranchFilter extends ModelFilter
         return $this->where(function ($q) use ($value) {
             return $q->whereTranslationLike('name', "%$value%")
                 ->orWhereTranslationLike('slug', "%$value%")
-                ->orWhereLike('address', "%$value%")
                 ->orWhereLike('phone', "%$value%")
-                ->orWhereLike('email', "%$value%")->orwhereHas('tenant', function ($query) use ($value) {
+                ->orWhereLike('email', "%$value%")
+                ->orWhereHas('address', function ($query) use ($value) {
+                    $query->whereLike('address', "%$value%")
+                        ->orWhereLike('label', "%$value%")
+                        ->orWhereLike('postal_code', "%$value%");
+                })
+                ->orwhereHas('tenant', function ($query) use ($value) {
                     return $query->whereTranslationLike('name', "%$value%")
                         ->orWhereTranslationLike('slug', "%$value%")
                         ->orWhereLike('code', "%$value%")

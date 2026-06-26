@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\Tenant\App\Http\Middleware;
+namespace Modules\TenantAdmin\App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Exceptions\HttpResponseException;

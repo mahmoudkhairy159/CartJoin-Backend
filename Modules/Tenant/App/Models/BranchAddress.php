@@ -8,6 +8,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Enums\BranchAddressType;
 use Modules\Tenant\App\Filters\BranchAddressFilter;
 
 class BranchAddress extends Model
@@ -20,19 +21,22 @@ class BranchAddress extends Model
     protected $fillable = [
         'tenant_id',
         'branch_id',
-        'country_id',
-        'state_id',
-        'city_id',
-        'line1',
-        'line2',
-        'postal_code',
+        'type',
+        'label',
+        'phone',
+        'address',
         'latitude',
         'longitude',
+        'city_id',
+        'state_id',
+        'country_id',
+        'postal_code',
     ];
 
     protected $casts = [
         'latitude' => 'decimal:7',
         'longitude' => 'decimal:7',
+        'type' => BranchAddressType::class,
     ];
 
     public function modelFilter(): string

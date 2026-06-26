@@ -11,8 +11,8 @@ class BranchAddressFilter extends ModelFilter
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
-            $q->whereLike('line1', "%$search%")
-                ->orWhereLike('line2', "%$search%")
+            $q->whereLike('address', "%$search%")
+                ->orWhereLike('label', "%$search%")
                 ->orWhereLike('postal_code', "%$search%")
                 ->orWhereHas('branch', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
