@@ -171,7 +171,6 @@ return [
             'Shipping',    // -> Tenant
             'Tax',         // -> Tenant, User
             'Commission',  // -> Tenant
-            'Address',     // no migrations
             'Branch',      // no migrations
 
             // ---- Layer 9: cart & wallet ----

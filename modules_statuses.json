@@ -6,7 +6,6 @@
     "Area": true,
     "Notification": true,
     "Auth": true,
-    "Address": true,
     "AuditLog": true,
     "Banner": true,
     "Brand": true,
