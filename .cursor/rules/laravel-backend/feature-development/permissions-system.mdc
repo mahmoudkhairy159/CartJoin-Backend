@@ -121,7 +121,7 @@ If a custom ACL key exists (e.g. `payments.transactions.show`), use it:
 ## Super-admin and role id 1
 
 - **Full bypass**: assign `permission_type = all` to the super-admin role; `hasPermission` returns `true` for any key.
-- **Protection of role id 1**: in `RolesController` (and similar), prevent update/delete when `$id === 1` and return a 400 message (e.g. *"You cannot update/delete the super admin role"*). This is in addition to the `permission` checks.
+- **Protection of role id 1**: in `RoleController` (and similar), prevent update/delete when `$id === 1` and return a 400 message (e.g. *"You cannot update/delete the super admin role"*). This is in addition to the `permission` checks.
 
 ---
 

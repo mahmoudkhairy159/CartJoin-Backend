@@ -40,10 +40,7 @@ interface AuthServiceInterface
      */
     public function setFcmToken(array $data): mixed;
 
-    /**
-     * Generate a test JWT (development / QA only).
-     */
-    public function getTestToken(): array;
+ 
 
     /**
      * Soft-delete the user account and revoke the session.

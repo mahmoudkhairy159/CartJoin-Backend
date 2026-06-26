@@ -11,13 +11,14 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Filters\AdminsFilter;
 use Modules\Notification\App\Models\AdminFcmToken;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
-
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 class Admin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
     use Notifiable;
     use UploadFileTrait;
+    use TracksUserActionsTrait;
 
     public function modelFilter()
     {
@@ -74,11 +75,13 @@ class Admin extends Authenticatable implements JWTSubject
         'role_id',
         'is_active',
         'blocked',
-        'created_by',
-        'updated_by',
         'login_attempts',
         'last_failed_login_at',
         'last_login_at',
+        'created_by_id',
+        'created_by_type',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $casts = [

@@ -126,17 +126,7 @@ class AuthController extends Controller
         }
     }
 
-    public function getTestToken(): JsonResponse
-    {
-        try {
-            return $this->successResponse(
-                $this->authService->getTestToken(),
-                __('auth::app.tenant.token.test-generated')
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
-    }
+  
 
     public function deleteAccount(): JsonResponse
     {

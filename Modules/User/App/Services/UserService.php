@@ -184,17 +184,6 @@ class UserService extends BaseService implements UserServiceInterface
     }
 
     /**
-     * Update user password
-     *
-     * @param  string  $password
-     * @return bool
-     */
-    public function updatePassword(User $user, $password)
-    {
-        return $this->userRepository->updatePassword($user, $password);
-    }
-
-    /**
      * Get first user
      *
      * @return User|null

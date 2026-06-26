@@ -37,7 +37,7 @@ class UserController extends Controller
 
         $this->_config = request('_config');
         $this->userService = $userService;
-        $this->middleware('auth:'.$this->guard)->except('getTestToken');
+        $this->middleware('auth:'.$this->guard);
     }
 
     public function get()
@@ -169,29 +169,6 @@ class UserController extends Controller
         }
     }
 
-    public function getTestToken()
-    {
-        try {
-            $user = $this->userService->first();
-            $token = JWTAuth::fromUser($user);
-
-            return $this->successResponse(
-
-                [
-                    'token' => $token,
-                    'user' => new UserResource($user),
-                ],
-                '',
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
 
     public function updateUserRequest(UpdateUserRequest $request)
     {

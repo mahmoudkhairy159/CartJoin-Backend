@@ -40,7 +40,6 @@ class AuthService implements AuthServiceInterface
         }
 
         if ($admin) {
-            $this->adminRepository->resetLoginAttempts($admin->id);
             $admin->last_login_at = now();
             $admin->save();
         }

@@ -21,7 +21,6 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     // users routes
     Route::controller(UserController::class)->name('users.')->prefix('/me')->group(function () {
         Route::get('/get', 'get')->name('get');
-        Route::get('/get-test-token', 'getTestToken')->name('getTestToken');
         Route::post('/update-preferences', 'updatePreferences')->name('updatePreferences');
         Route::post('/update-image', 'updateImage')->name('updateImage');
         Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');

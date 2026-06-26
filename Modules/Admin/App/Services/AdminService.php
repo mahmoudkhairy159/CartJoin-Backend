@@ -37,8 +37,6 @@ class AdminService extends BaseService implements AdminServiceInterface
         return $this->adminRepository;
     }
 
-    // ── Auth-specific methods ──
-
     public function toggleIsActive(int $adminId): bool
     {
         return $this->adminRepository->toggleIsActive($adminId);
@@ -49,44 +47,9 @@ class AdminService extends BaseService implements AdminServiceInterface
         return $this->adminRepository->findByEmail($email);
     }
 
-    public function findByIdentity(string $identity): ?Admin
+    public function block(int $adminId): bool
     {
-        return $this->adminRepository->findByIdentity($identity);
-    }
-
-    public function updateLoginAttempts(int $adminId, int $attempts, ?string $lastFailedAt = null): bool
-    {
-        return $this->adminRepository->updateLoginAttempts($adminId, $attempts, $lastFailedAt);
-    }
-
-    public function resetLoginAttempts(int $adminId): bool
-    {
-        return $this->adminRepository->resetLoginAttempts($adminId);
-    }
-
-    public function blockAdmin(int $adminId): bool
-    {
-        return $this->adminRepository->blockAdmin($adminId);
-    }
-
-    public function updatePassword(int $adminId, string $password, ?string $rememberToken = null): bool
-    {
-        return $this->adminRepository->updatePassword($adminId, $password, $rememberToken);
-    }
-
-    public function updateProfile(array $data, int $adminId): Admin
-    {
-        if (isset($data['blocked']) && $data['blocked'] == 0) {
-            $data['login_attempts'] = 0;
-        }
-
-        $updated = $this->adminRepository->updateOne($data, $adminId);
-
-        if (! $updated) {
-            throw new Exception(__('admin::app.auth.profile.update_failed'));
-        }
-
-        return $this->adminRepository->find($adminId);
+        return $this->adminRepository->block($adminId);
     }
 
     // ── Export / Import (BaseServiceInterface overrides) ──

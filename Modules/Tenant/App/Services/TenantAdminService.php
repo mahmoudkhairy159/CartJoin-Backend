@@ -8,7 +8,6 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -139,22 +138,6 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
             return $this->tenantAdminRepository->delete($id);
         });
-    }
-
-    /**
-     * Update tenant admin password
-     */
-    public function updatePassword(int $id, array $data): bool
-    {
-        $tenantAdmin = $this->tenantAdminRepository->filter(request()->all())->findOrFail($id);
-
-        if (! Hash::check($data['old_password'], $tenantAdmin->password)) {
-            throw new \Exception('Old password is incorrect');
-        }
-
-        return $this->tenantAdminRepository->update([
-            'password' => $data['password'],
-        ], $id);
     }
 
     /**

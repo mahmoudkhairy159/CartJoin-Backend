@@ -8,8 +8,6 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
 {
     public function listTenantAdmins($tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []);
 
-    public function updatePassword(int $id, array $data): bool;
-
     public function setTenantAdminFcmToken(array $data);
 
     public function getTenantAdminNotificationSettings($tenantAdmin);

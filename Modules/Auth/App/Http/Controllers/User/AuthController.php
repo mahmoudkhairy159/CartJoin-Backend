@@ -99,13 +99,5 @@ class AuthController extends Controller
         }
     }
 
-    /** Test token (dev/QA only) */
-    public function getTestToken(): JsonResponse
-    {
-        try {
-            return $this->successResponse($this->authService->getTestToken());
-        } catch (Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
-    }
+  
 }

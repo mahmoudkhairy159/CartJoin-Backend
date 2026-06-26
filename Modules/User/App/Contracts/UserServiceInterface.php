@@ -44,9 +44,6 @@ interface UserServiceInterface extends BaseServiceInterface
 
     public function updateUserLastLoginAt($user);
 
-    // Password helpers (called by auth layer)
-    public function updatePassword(User $user, $password);
-
     public function findByEmail(string $email);
 
     // Misc

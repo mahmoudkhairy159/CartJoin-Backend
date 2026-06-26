@@ -44,5 +44,7 @@ return [
         'created-failed' => 'Role created failed',
         'updated-failed' => 'Role updated failed',
         'deleted-failed' => 'Role deleted failed',
+        'not-found' => 'Role not found',
+        'cannot-delete-super-admin' => 'You cannot delete the super admin role.',
     ],
 ];

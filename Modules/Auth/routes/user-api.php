@@ -55,7 +55,6 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     Route::controller(AuthController::class)->name('users.')->prefix('/me')->group(function () {
         Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
         Route::delete('/account',        'deleteAccount')->name('deleteAccount');
-        Route::get('/get-test-token',    'getTestToken')->name('getTestToken');
     });
 
 });

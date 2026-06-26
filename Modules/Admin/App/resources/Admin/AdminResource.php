@@ -29,6 +29,22 @@ class AdminResource extends JsonResource
             'updated_at' => $this->updated_at?->toISO8601String(),
             'role' => new BaseRoleResource($this->role),
             'permissions' => $this->permissions(),
+            'created_by' => $this->whenLoaded('createdBy', function () {
+                return $this->createdBy ? [
+                    'id' => $this->createdBy->id,
+                    'name' => $this->createdBy->name,
+                    'email' => $this->createdBy->email,
+                    'image_url' => $this->createdBy->image_url,
+                ] : null;
+            }),
+            'updated_by' => $this->whenLoaded('updatedBy', function () {
+                return $this->updatedBy ? [
+                    'id' => $this->updatedBy->id,
+                    'name' => $this->updatedBy->name,
+                    'email' => $this->updatedBy->email,
+                    'image_url' => $this->updatedBy->image_url,
+                ] : null;
+            }),
         ];
     }
 }

@@ -143,15 +143,7 @@ class AuthService implements AuthServiceInterface
         return (bool) $deleted;
     }
 
-    public function getTestToken(): array
-    {
-        $tenantAdmin = $this->tenantAdminRepository->first();
-
-        return [
-            'token'       => auth($this->guard)->fromUser($tenantAdmin),
-            'tenantAdmin' => new TenantAdminResource($tenantAdmin),
-        ];
-    }
+    
 
     /** @throws Exception */
     private function validateTenantAdminForLogin(TenantAdmin $tenantAdmin): void

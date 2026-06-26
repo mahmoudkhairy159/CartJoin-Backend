@@ -14,10 +14,13 @@ return new class extends Migration
         Schema::create('roles', function (Blueprint $table) {
             $table->id();
             $table->string('permission_type')->nullable();
-            $table->unsignedBigInteger('created_by')->nullable();
-            $table->unsignedBigInteger('updated_by')->nullable();
             $table->json('permissions')->nullable();
+            $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
             $table->timestamps();
+            $table->index(['created_by_id', 'created_by_type']);
+            $table->index(['updated_by_id', 'updated_by_type']);
+            $table->index('permission_type');
         });
     }
 

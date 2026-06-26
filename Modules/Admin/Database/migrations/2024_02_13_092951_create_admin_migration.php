@@ -26,15 +26,17 @@ return new class extends Migration
             $table->timestamp('last_failed_login_at')->nullable();
             $table->timestamp('last_login_at')->nullable();
             $table->unsignedBigInteger('role_id');
-            $table->unsignedBigInteger('created_by')->nullable();
-            $table->unsignedBigInteger('updated_by')->nullable();
+            $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
             $table->rememberToken();
             $table->timestamps();
 
             $table->index(['email']);
             $table->index(['username']);
             $table->index(['is_active']);
-
+            $table->index(['role_id']);
+            $table->index(['created_by_id', 'created_by_type']);
+            $table->index(['updated_by_id', 'updated_by_type']);
         });
     }
 

@@ -21,7 +21,6 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::post('/update-info',     'update')->name('update-info');
         Route::get('/get-info',         'get')->name('get-info');
         Route::post('/update-fcm-token','setFcmToken')->name('setFcmToken');
-        Route::get('/get-test-token',   'getTestToken')->name('getTestToken');
         Route::delete('/account',       'deleteAccount')->name('delete-account');
     });
 

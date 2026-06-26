@@ -60,7 +60,6 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 
-        $this->userRepository->resetLoginAttempts($user->id);
         $user->last_login_at = now();
         $user->save();
 
@@ -151,16 +150,7 @@ class AuthService implements AuthServiceInterface
         return $this->userRepository->setFcmToken($data);
     }
 
-    public function getTestToken(): array
-    {
-        $user  = $this->userRepository->first();
-        $token = auth($this->guard)->fromUser($user);
-
-        return [
-            'token' => $token,
-            'user'  => new UserResource($user),
-        ];
-    }
+    
 
     public function deleteAccount(int $id): bool
     {

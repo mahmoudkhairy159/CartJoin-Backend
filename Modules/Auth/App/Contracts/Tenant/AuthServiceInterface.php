@@ -54,8 +54,5 @@ interface AuthServiceInterface
      */
     public function deleteAccount(int $id): bool;
 
-    /**
-     * Generate a test JWT (development / QA only).
-     */
-    public function getTestToken(): array;
+   
 }

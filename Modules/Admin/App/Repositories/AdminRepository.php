@@ -55,37 +55,14 @@ class AdminRepository extends CustomBaseRepository
             ->first();
     }
 
-    /**
-     * Update admin login attempts
-     */
-    public function updateLoginAttempts(int $adminId, int $attempts, ?string $lastFailedAt = null): bool
-    {
-        $data = [
-            'login_attempts' => $attempts,
-        ];
 
-        if ($lastFailedAt !== null) {
-            $data['last_failed_login_at'] = $lastFailedAt;
-        }
 
-        return $this->update($data, $adminId) !== false;
-    }
 
-    /**
-     * Reset login attempts
-     */
-    public function resetLoginAttempts(int $adminId): bool
-    {
-        return $this->update([
-            'login_attempts' => 0,
-            'last_failed_login_at' => null,
-        ], $adminId) !== false;
-    }
 
     /**
      * Block admin account
      */
-    public function blockAdmin(int $adminId): bool
+    public function block(int $adminId): bool
     {
         return $this->update(['blocked' => 1], $adminId) !== false;
     }

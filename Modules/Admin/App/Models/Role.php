@@ -8,13 +8,13 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Admin\App\Filters\RolesFilter;
-
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 class Role extends Model implements TranslatableContract
 {
     use Filterable;
     use HasFactory;
     use Translatable;
-
+    use TracksUserActionsTrait;
     /**
      * The attributes that are translatable.
      *
@@ -42,8 +42,10 @@ class Role extends Model implements TranslatableContract
     protected $fillable = [
         'permission_type',
         'permissions',
-        'created_by',
-        'updated_by',
+        'created_by_id',
+        'created_by_type',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $attributes = [

@@ -44,5 +44,7 @@ return [
         'created-failed' => 'فشل في إنشاء الدور',
         'updated-failed' => 'فشل في تحديث الدور',
         'deleted-failed' => 'فشل في حذف الدور',
+        'not-found' => 'الدور غير موجود',
+        'cannot-delete-super-admin' => 'لا يمكنك حذف دور المسؤول الأعلى.',
     ],
 ];

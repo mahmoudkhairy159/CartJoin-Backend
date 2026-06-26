@@ -15,7 +15,7 @@ class AdminCollection extends ResourceCollection
     public function toArray($request)
     {
         return [
-            'data' => AdminResource::collection($this->collection),
+            'data' => BaseAdminResource::collection($this->collection),
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

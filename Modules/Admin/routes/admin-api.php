@@ -3,7 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Admin\App\Http\Controllers\AdminController;
 use Modules\Admin\App\Http\Controllers\PermissionsController;
-use Modules\Admin\App\Http\Controllers\RolesController;
+use Modules\Admin\App\Http\Controllers\RoleController;
 
 /*
     |--------------------------------------------------------------------------
@@ -26,7 +26,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // Permissions routes
 
     // Roles routes
-    Route::controller(RolesController::class)->name('roles.')->prefix('/roles')->group(function () {
+    Route::controller(RoleController::class)->name('roles.')->prefix('/roles')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/list', 'getAllWithoutPagination')->name('getAllWithoutPagination');
