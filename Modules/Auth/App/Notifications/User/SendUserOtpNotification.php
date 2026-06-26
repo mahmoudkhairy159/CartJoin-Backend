@@ -30,7 +30,7 @@ class SendUserOtpNotification extends Notification implements ShouldQueue
     public function toMail($notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject(__('user::app.auth.otp.otp_email_subject'))
+            ->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
                 'otpCode'     => $this->otpCode,
                 'minutes'     => 5,

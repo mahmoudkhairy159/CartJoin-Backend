@@ -22,8 +22,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::post('/update-preferences', 'updatePreferences')->name('updatePreferences');
         Route::post('/update-image', 'updateImage')->name('updateImage');
         Route::post('/update-language', 'updateLanguage')->name('updateLanguage');
-        Route::post('/update', 'updateUserRequest')->name('updateUserRequest');
-        Route::delete('/logout', 'logout')->name('logout');
+        Route::post('/update', 'update')->name('update');
     });
     // users routes
 

@@ -5,7 +5,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="X-UA-Compatible" content="IE=edge">
-    <title>{{ __('admin::app.auth.otp.otp_email_subject') }}</title>
+    <title>{{ __('auth::app.user.otp.email.subject') }}</title>
     <!--[if mso]>
     <noscript>
         <xml>
@@ -344,9 +344,9 @@
                                 style="max-width: 150px; height: auto; margin-bottom: 20px; display: block; border: 0; outline: none;">
                             <h1
                                 style="font-size: 28px; font-weight: 700; margin: 0 0 10px 0; color: #ffffff; line-height: 1.2;">
-                                {{ __('admin::app.auth.otp.otp_email_subject') }}</h1>
+                                {{ __('auth::app.user.otp.email.subject') }}</h1>
                             <p style="font-size: 16px; margin: 0; color: #ffffff; opacity: 0.9;">
-                                {{ __('admin::app.auth.otp.greeting_message') }}</p>
+                                {{ __('auth::app.user.otp.email.greeting') }}</p>
                         </td>
                     </tr>
 
@@ -356,7 +356,7 @@
                             <!-- Greeting Message -->
                             <div class="greeting-message"
                                 style="font-size: 18px; font-weight: 600; color: #2d3748; margin-bottom: 30px; text-align: center;">
-                                {{ __('admin::app.auth.otp.greeting_message') }}
+                                {{ __('auth::app.user.otp.email.greeting') }}
                             </div>
 
                             <!-- OTP Code Section -->
@@ -364,7 +364,7 @@
                                 style="background-color: #f9fafb; border: 2px solid #6b7280; border-radius: 12px; padding: 30px; margin: 30px 0; text-align: center;">
                                 <div class="otp-label"
                                     style="font-size: 16px; color: #6b7280; margin-bottom: 15px; font-weight: 600;">
-                                    {{ __('admin::app.auth.otp.your_otp_code_is', ['otp' => '']) }}</div>
+                                    {{ __('auth::app.user.otp.email.your_code_is', ['otp' => '']) }}</div>
                                 <div class="otp-code"
                                     style="font-size: 36px; font-weight: 700; color: #374151; margin: 0; font-family: 'Courier New', monospace; letter-spacing: 4px; background-color: #ffffff; padding: 20px; border-radius: 8px; border: 1px solid #d1d5db; display: inline-block; min-width: 200px;">
                                     {{ $otpCode }}</div>
@@ -374,7 +374,7 @@
                             <div class="validity-info"
                                 style="background-color: #fef3c7; border: 1px solid #f59e0b; border-radius: 8px; padding: 15px; margin: 20px 0; text-align: center;">
                                 <p style="color: #92400e; font-size: 14px; margin: 0; font-weight: 500;">
-                                    {{ __('admin::app.auth.otp.otp_code_valid_for_x_minutes', ['minutes' => $minutes]) }}
+                                    {{ __('auth::app.user.otp.email.valid_for', ['minutes' => $minutes]) }}
                                 </p>
                             </div>
 
@@ -384,10 +384,10 @@
                                 <h4
                                     style="color: #dc2626; font-size: 16px; font-weight: 600; margin-bottom: 10px; display: flex; align-items: center;">
                                     <span style="margin-right: 8px;">⚠️</span>
-                                    {{ __('admin::app.auth.otp.security_notice_title') }}
+                                    {{ __('auth::app.user.otp.email.security_title') }}
                                 </h4>
                                 <p style="color: #dc2626; font-size: 14px; line-height: 1.6; margin: 0;">
-                                    {{ __('admin::app.auth.otp.ignore_message') }}</p>
+                                    {{ __('auth::app.user.otp.email.ignore') }}</p>
                             </div>
                         </td>
                     </tr>
@@ -397,7 +397,7 @@
                         <td class="footer"
                             style="background-color: #2d3748; color: #a0aec0; padding: 30px; text-align: center;">
                             <h4 style="color: #ffffff; font-size: 18px; font-weight: 600; margin-bottom: 15px;">
-                                {{ __('admin::app.auth.otp.footer_message', ['website' => $websiteName]) }}</h4>
+                                {{ __('auth::app.user.otp.email.footer', ['website' => $websiteName]) }}</h4>
                             <p style="font-size: 14px; line-height: 1.6; margin-bottom: 20px;">{{ $websiteName }}</p>
                         </td>
                     </tr>

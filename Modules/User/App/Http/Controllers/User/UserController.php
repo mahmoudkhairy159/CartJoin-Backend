@@ -13,7 +13,6 @@ use Modules\User\App\Http\Requests\User\User\UpdateUserImageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserLanguageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserRequest;
 use Modules\User\App\resources\Api\User\UserResource;
-use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class UserController extends Controller
 {
@@ -150,27 +149,10 @@ class UserController extends Controller
         }
     }
 
-    public function logout()
-    {
-        try {
-            auth()->guard($this->guard)->logout();
-
-            return $this->messageResponse(
-                __('user::app.auth.logout.logout_successfully'),
-                true,
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
+ 
 
 
-    public function updateUserRequest(UpdateUserRequest $request)
+    public function update(UpdateUserRequest $request)
     {
         try {
             $user = auth($this->guard)->user();

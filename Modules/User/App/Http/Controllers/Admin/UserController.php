@@ -147,33 +147,7 @@ class UserController extends BaseController
     /**
      * Show the specified resource.
      */
-    public function showProfile($id)
-    {
-        try {
-            $with = [
-                'tenant',
-
-            ];
-            $withCount = [
-
-            ];
-            $selected = [];
-            $user = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
-            if (! $user) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-            $data = new UserResource($user);
-
-            return $this->successResponse($data);
-        } catch (\Exception $e) {
-
-            return $this->internalServerErrorResponse($e);
-        }
-    }
+    
 
     public function update(UpdateUserRequest $request, $id): JsonResponse
     {

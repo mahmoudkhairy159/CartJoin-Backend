@@ -30,7 +30,6 @@ interface UserServiceInterface extends BaseServiceInterface
     // Notifications / FCM
     public function setFcmToken(array $data);
 
-
     public function updateUserLastLoginAt($user);
 
     // Phone change (currently disabled — early return)

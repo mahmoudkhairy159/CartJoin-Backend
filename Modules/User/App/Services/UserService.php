@@ -10,6 +10,7 @@ use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -64,19 +65,11 @@ class UserService extends BaseService implements UserServiceInterface
             $data['username'] = $this->generateUniqueUsername($data['name']);
         }
 
-        if (isset($data['phone'])) {
-            $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
-            $data['phone'] = $normalizedPhone;
-            $data['normalized_phone'] = $normalizedPhone;
-        }
+        $this->normalizePhoneData($data);
 
-        $record = $this->userRepository->createOne($data);
-
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $record;
+        // Delegate the create + failure handling to BaseService instead of
+        // duplicating its "create via repo and throw on failure" block here.
+        return parent::createOne($data);
     }
 
     /**
@@ -88,23 +81,27 @@ class UserService extends BaseService implements UserServiceInterface
             unset($data['password']);
         }
 
-        if (isset($data['phone'])) {
-            $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
-            $data['phone'] = $normalizedPhone;
-            $data['normalized_phone'] = $normalizedPhone;
-        }
+        $this->normalizePhoneData($data);
 
         return (bool) $this->userRepository->updateOne($data, $id);
     }
 
     /**
      * Find a user by ID.
-     * Returns null (instead of throwing like the base implementation) so the
-     * controllers can return a 404 response themselves.
+     * Throws ModelNotFoundException when missing so controllers can map it to a
+     * 404 (matching the existing `instanceof ModelNotFoundException` checks).
      */
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Model
+    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
     {
-        return $this->userRepository->getOneById($id, $with, $selected, $withCount);
+        $user = $this->userRepository->getOneById($id, $with, $selected, $withCount);
+
+        if (! $user) {
+            throw new ModelNotFoundException(
+                __('basemodule::app.not-found').' [id: '.$id.']'
+            );
+        }
+
+        return $user;
     }
 
     /**
@@ -260,7 +257,7 @@ class UserService extends BaseService implements UserServiceInterface
             }
 
             $export = new UsersExport($filters, $chunkSize);
-            $fileName = 'users_export_' . now()->format('Y_m_d_H_i_s') . '.xlsx';
+            $fileName = 'users_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
             return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -341,6 +338,21 @@ class UserService extends BaseService implements UserServiceInterface
     // ── Private helpers ──
 
     /**
+     * Normalize the `phone` field in-place and mirror it to `normalized_phone`.
+     * Shared by createOne() and updateOne() to keep the rule in one place.
+     */
+    private function normalizePhoneData(array &$data): void
+    {
+        if (! isset($data['phone'])) {
+            return;
+        }
+
+        $normalizedPhone = PhoneNormalizer::normalizePhone($data['phone']);
+        $data['phone'] = $normalizedPhone;
+        $data['normalized_phone'] = $normalizedPhone;
+    }
+
+    /**
      * Format bytes to human readable format
      */
     private function formatBytes(int $bytes): string
@@ -353,7 +365,7 @@ class UserService extends BaseService implements UserServiceInterface
             $unitIndex++;
         }
 
-        return round($bytes, 2) . ' ' . $units[$unitIndex];
+        return round($bytes, 2).' '.$units[$unitIndex];
     }
 
     /**
@@ -402,7 +414,7 @@ class UserService extends BaseService implements UserServiceInterface
 
         // Ensure minimum length of 6 characters
         if (strlen($baseUsername) < 6) {
-            $baseUsername = $baseUsername . '_admin';
+            $baseUsername = $baseUsername.'_admin';
         }
 
         // Truncate to maximum 250 characters to leave room for suffix
@@ -413,9 +425,9 @@ class UserService extends BaseService implements UserServiceInterface
 
         // Keep generating until we find a unique username
         while ($this->userRepository->findByIdentity($username)) {
-            $suffix = '_' . $counter;
+            $suffix = '_'.$counter;
             $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength) . $suffix;
+            $username = substr($baseUsername, 0, $maxLength).$suffix;
             $counter++;
         }
 

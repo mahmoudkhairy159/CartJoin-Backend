@@ -149,6 +149,15 @@ return [
             'cant_send'         => 'Unable to send OTP code. Please try again.',
             'invalid_otp'       => 'Invalid OTP code.',
             'valid_otp'         => 'OTP code is valid.',
+            'email' => [
+                'subject'        => 'OTP Code',
+                'greeting'       => 'Hello! Here is your verification code.',
+                'your_code_is'   => 'Your OTP Code is: :otp',
+                'valid_for'      => 'This OTP code is valid for :minutes minutes.',
+                'security_title' => 'Security Notice',
+                'ignore'         => 'If you did not request this verification code, please ignore this email.',
+                'footer'         => 'This email was sent from :website. Please do not reply to this email.',
+            ],
         ],
         'social' => [
             'invalid_token' => 'The provided social login token is invalid or has expired.',
@@ -157,6 +166,15 @@ return [
             'not_found'          => 'No account found with the provided identity.',
             'reset-successfully' => 'Password reset successfully.',
             'reset-failed'       => 'Unable to reset password. Please try again later.',
+            'email' => [
+                'subject'        => 'Reset Your Password - OTP Code',
+                'greeting'       => 'Hello! You requested to reset your password.',
+                'your_code_is'   => 'Your OTP Code is: :otp',
+                'valid_for'      => 'This OTP code is valid for :minutes minutes.',
+                'security_title' => 'Security Notice',
+                'ignore'         => 'If you did not request a password reset, please ignore this email.',
+                'footer'         => 'This email was sent from :website. Please do not reply to this email.',
+            ],
         ],
     ],
 

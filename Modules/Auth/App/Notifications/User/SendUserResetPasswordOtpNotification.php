@@ -30,7 +30,7 @@ class SendUserResetPasswordOtpNotification extends Notification implements Shoul
     public function toMail($notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject(__('user::app.auth.reset_password_otp.subject'))
+            ->subject(__('auth::app.user.resetPassword.email.subject'))
             ->markdown('auth::emails.password_reset', [
                 'otpCode'     => $this->otpCode,
                 'minutes'     => 5,

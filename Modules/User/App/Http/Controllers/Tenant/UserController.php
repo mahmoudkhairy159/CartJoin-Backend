@@ -228,37 +228,7 @@ class UserController extends Controller
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function showProfile($id)
-    {
-        try {
-            $with = [
-                'tenant',
-            ];
-            $withCount = [];
-            $selected = [];
-            $user = $this->userService->findOneById($id, $with, $selected, $withCount);
-            if (! $user) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-            $data = new UserResource($user);
-
-            return $this->successResponse($data);
-        } catch (Exception $e) {
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
+  
 
     /**
      * Update the specified resource.

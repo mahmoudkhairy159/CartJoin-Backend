@@ -25,7 +25,7 @@ class OtpMail extends Mailable
 
     public function build(): self
     {
-        return $this->subject(__('user::app.auth.otp.otp_email_subject'))
+        return $this->subject(__('auth::app.user.otp.email.subject'))
             ->markdown('auth::emails.user_otp', [
                 'otpCode'     => $this->otpCode,
                 'minutes'     => $this->minutes,

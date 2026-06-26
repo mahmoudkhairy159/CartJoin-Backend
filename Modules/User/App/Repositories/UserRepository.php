@@ -62,8 +62,6 @@ class UserRepository extends CustomBaseRepository
         }
     }
 
- 
-
     public function updateUserLastLoginAt($user)
     {
 
@@ -155,7 +153,6 @@ class UserRepository extends CustomBaseRepository
             $updated = $user->update($data);
 
             DB::commit();
-
 
             return $updated;
         } catch (\Throwable $th) {

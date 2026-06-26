@@ -28,7 +28,6 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/tenant/{tenantId}', 'indexTenantUsers')->name('indexTenantUsers');
         Route::get('/{id}', 'show')->name('show');
-        Route::get('/{id}/profile', 'showProfile')->name('showProfile');
         Route::post('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
