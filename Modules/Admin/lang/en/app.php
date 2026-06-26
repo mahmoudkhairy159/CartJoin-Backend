@@ -10,6 +10,7 @@ return [
         'update' => 'update a Admin',
         'destroy' => 'delete a Admin',
         'export' => 'export Admins',
+        'import' => 'import Admins',
         'created-successfully' => 'Admin created successfully',
         'updated-successfully' => 'Admin updated successfully',
         'deleted-successfully' => 'Admin deleted successfully',

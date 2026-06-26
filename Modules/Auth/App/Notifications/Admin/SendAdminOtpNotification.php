@@ -1,0 +1,37 @@
+<?php
+
+namespace Modules\Auth\App\Notifications\Admin;
+
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Notifications\Messages\MailMessage;
+use Illuminate\Notifications\Notification;
+
+class SendAdminOtpNotification extends Notification implements ShouldQueue
+{
+    use Queueable;
+
+    public function __construct(protected $otpCode) {}
+
+    public function via($notifiable): array
+    {
+        return ['mail'];
+    }
+
+    public function toMail($notifiable): MailMessage
+    {
+        return (new MailMessage)
+            ->subject(__('admin::app.auth.otp.otp_email_subject'))
+            ->markdown('admin::emails.user_otp', [
+                'otpCode'     => $this->otpCode,
+                'minutes'     => 5,
+                'logoUrl'     => asset('logo.png'),
+                'websiteName' => 'Al-Ouf',
+            ]);
+    }
+
+    public function toArray($notifiable): array
+    {
+        return ['otpCode' => $this->otpCode];
+    }
+}

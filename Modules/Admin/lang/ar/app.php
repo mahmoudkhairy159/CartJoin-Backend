@@ -10,6 +10,7 @@ return [
         'update' => 'تحديث مسؤول',
         'destroy' => 'حذف مسؤول',
         'export' => 'تصدير المسؤولين',
+        'import' => 'استيراد المسؤولين',
         'created-successfully' => 'تم إنشاء المسؤول بنجاح',
         'updated-successfully' => 'تم تحديث المسؤول بنجاح',
         'deleted-successfully' => 'تم حذف المسؤول بنجاح',

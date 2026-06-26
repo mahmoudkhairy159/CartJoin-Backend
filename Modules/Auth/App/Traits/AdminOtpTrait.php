@@ -1,10 +1,10 @@
 <?php
 
-namespace Modules\Admin\App\Traits;
+namespace Modules\Auth\App\Traits;
 
-use Modules\Admin\App\Notifications\SendAdminOtpNotification;
-use Modules\Admin\App\Notifications\SendAdminResetPasswordOtpNotification;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
+use Modules\Auth\App\Notifications\Admin\SendAdminOtpNotification;
+use Modules\Auth\App\Notifications\Admin\SendAdminResetPasswordOtpNotification;
 
 trait AdminOtpTrait
 {

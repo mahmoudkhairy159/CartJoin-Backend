@@ -31,11 +31,11 @@ class AdminController extends BaseController
         // permissions
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:admins.show'])->only(['index', 'show']);
-        $this->middleware(['permission:admins.create'])->only(['store', 'importAdmins', 'validateImportAdmins']);
+        $this->middleware(['permission:admins.create'])->only(['store']);
         $this->middleware(['permission:admins.update'])->only(['update', 'show']);
         $this->middleware(['permission:admins.destroy'])->only(['destroy']);
         $this->middleware(['permission:admins.export'])->only(['exportAdmins']);
-
+        $this->middleware(['permission:admins.import'])->only(['importAdmins', 'validateImportAdmins']);
     }
 
     protected string $guard;

@@ -6,10 +6,10 @@ namespace Modules\Auth\App\Services\Admin;
 
 use Exception;
 use Illuminate\Support\Str;
-use Modules\Admin\App\Notifications\SendAdminOtpNotification;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Admin\App\Repositories\AdminRepository;
-use Modules\Admin\App\Traits\AdminOtpTrait;
+use Modules\Auth\App\Notifications\Admin\SendAdminOtpNotification;
+use Modules\Auth\App\Traits\AdminOtpTrait;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 
 class PasswordResetService implements PasswordResetServiceInterface

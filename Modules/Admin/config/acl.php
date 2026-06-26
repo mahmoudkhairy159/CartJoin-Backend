@@ -47,6 +47,10 @@ return [
                 'key' => 'admins.export',
                 'name' => 'admin::app.admins.export',
             ],
+            [
+                'key' => 'admins.import',
+                'name' => 'admin::app.admins.import',
+            ],
         ],
     ],
 
