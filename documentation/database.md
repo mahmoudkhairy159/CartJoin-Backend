@@ -55,7 +55,8 @@ branch operating schedule and per-vendor branch access.
 `brands`, `brand_translations`,
 `attribute_groups`, `attributes`, `attribute_values`,
 `vendors`, `vendor_translations`, `vendor_admins`, `vendor_admin_otps`,
-`vendor_roles`, `vendor_role_admin`, `vendor_admin_invites`,
+`vendor_roles`, `vendor_admin_invites`,
+`vendor_admin_profiles`, `vendor_admin_addresses`,
 `tenant_vendors`, `vendor_documents`, `vendor_payout_accounts`,
 `vendor_addresses`,
 `products`, `product_translations`, `product_category`, `product_images`,
@@ -163,8 +164,10 @@ Run in this sequence to satisfy all foreign key constraints:
 5.  attribute_groups → attributes → attribute_values
 6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_working_hours → branch_vendor_access
 7.  vendors → vendor_translations → vendor_admins → vendor_admin_otps
-    → vendor_roles → vendor_role_admin → vendor_admin_invites
-    → tenant_vendors → vendor_documents → vendor_payout_accounts → vendor_addresses
+    → vendor_roles → vendor_admin_invites → vendor_admin_profiles
+    → vendor_admin_addresses → tenant_vendors → vendor_documents
+    → vendor_payout_accounts → vendor_addresses
+    (vendor_admins.role_id is a nullable FK to vendor_roles — no pivot table)
 8.  products → product_translations → product_category → product_images
 9.  product_variants → product_variant_attributes → product_prices
     → user_groups → user_group_members → price_lists → price_list_items

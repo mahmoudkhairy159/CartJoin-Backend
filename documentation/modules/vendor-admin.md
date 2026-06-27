@@ -1,42 +1,73 @@
 # Vendor Admin Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and manage only their assigned vendor's data. Vendors are global organizations that can be approved onto one or more tenants. All architecture, workflows, permissions, and module planning must respect these relationships.
 
-**Namespace**: `Modules\Vendor\App\VendorAdmin`
-**Guards**: `auth:vendor-api`, `auth:admin-api`
-**Route files**: `vendor-api.php`, `admin-api.php`
-**Priority**: P1 - required for marketplace operations
+**Namespace**: `Modules\VendorAdmin`
+**Guards**: `admin-api`, `vendor-api`
+**Route files**: `admin-api.php`, `vendor-api.php`
+**Route prefixes**: `api/admin/v1`, `api/vendor/v1`
+**Priority**: P1 — required for marketplace operations
+
+> **Status (implemented):** Vendor-admin CRUD (with profile + address), vendor-role CRUD,
+> and the vendor permission catalog are fully built across the Admin and Vendor-portal
+> surfaces. Auth login is still a 501 stub in the `Auth` module (Feature 003).
+
+---
 
 ## Responsibility
 
-Manages vendor staff accounts that operate through the dedicated `auth:vendor-api` guard. Vendor admins belong to vendor organizations and can work across multiple tenant marketplaces only where their vendor has an approved `tenant_vendors` relationship.
+Manages vendor staff accounts (`VendorAdmin`) that authenticate through the dedicated
+`vendor-api` guard (JWT). A vendor admin belongs to one vendor organization and can only
+manage that vendor's own staff (the vendor's identity is never read from the request body).
+
+## Module Ownership Split
+
+This module owns the **authenticated actor** + role/OTP/invite/profile/address models.
+The org entity (`Vendor`, `TenantVendor`, `VendorAddress`, …) lives in the
+`Vendor` module (see [vendor.md](vendor.md)). Migrations for the actor-side tables also
+live here:
+
+| Model | Table | Migration |
+|---|---|---|
+| `VendorAdmin` | `vendor_admins` | (created by `Vendor` module migration `2026_06_20_040200`) |
+| `VendorRole` | `vendor_roles` | `2026_06_20_040150` (here) |
+| `VendorAdminOtp` | `vendor_admin_otps` | `2026_06_20_040300` (here) |
+| `VendorAdminInvite` | `vendor_admin_invites` | `2026_06_20_303100` (here) |
+| `VendorAdminProfile` | `vendor_admin_profiles` | `2026_06_27_010000` (here) |
+| `VendorAdminAddress` | `vendor_admin_addresses` | `2026_06_27_010100` (here) |
+
+> **Note:** `vendor_admins` is created by the `Vendor` module (it must exist before the
+> role/OTP/invite tables that FK into it). The `VendorAdmin` *model*, however, lives here.
+
+---
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `status`, `is_owner` |
+| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner` |
+| `VendorRole` | `vendor_roles` | `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
 | `VendorAdminOtp` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
-| `VendorRole` | `vendor_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
-| `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by_id`, `invited_by_type` |
+| `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by` (morph) |
+| `VendorAdminProfile` | `vendor_admin_profiles` | `admin_id` (1:1), `preferred_locale`, `bio`, `preferences` (JSON), `additional_information` (JSON), `date_of_birth`, `gender`, `nationality`, `national_id` |
+| `VendorAdminAddress` | `vendor_admin_addresses` | `vendor_id`, `admin_id` (1:1), `type` (VendorAdminAddressType), `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code` |
 
-## Database Tables
+### `VendorAdmin` (the JWT user)
 
-### `vendor_roles`
+- Extends `Authenticatable`, implements `JWTSubject` (`PHPOpenSourceSaver\JWTAuth`).
+- `FILES_DIRECTORY` is not set (no image column); password is hashed via mutator.
+- `hasPermission($permission)` — `true` if `role.permission_type === 'all'`; for `custom`
+  checks `in_array($permission, $role->permissions)`.
+- Relations: `vendor()`, `role()`, `otps()`, `profile()` (HasOne), `address()` (HasOne).
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `permission_type` | varchar | nullable |
-| `permissions` | json | nullable |
-| `created_by` | bigint unsigned | nullable |
-| `updated_by` | bigint unsigned | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+### `is_active`, not `status`
 
-Indexes: `INDEX(permission_type)`
+`vendor_admins` uses `is_active` (unsigned tinyint), **not** a `status` enum. There is no
+`username`, no audit morphs, and no `tenant_id` column (vendor admins are vendor-scoped).
 
 ---
+
+## Database Tables
 
 ### `vendor_admins`
 
@@ -47,13 +78,70 @@ Indexes: `INDEX(permission_type)`
 | `role_id` | bigint unsigned | nullable; FK → vendor_roles, set null |
 | `name` | varchar | — |
 | `email` | varchar | unique |
-| `password` | varchar | — |
-| `status` | enum(active, inactive, suspended) | default `active` |
-| `is_owner` | tinyint unsigned | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `password` | varchar | hashed |
+| `is_active` | unsigned tinyint | default `1` (NOT a `status` enum) |
+| `is_owner` | unsigned tinyint | default `0` |
+| `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(vendor_id, status)`, `INDEX(role_id)`
+Indexes: `INDEX(vendor_id, is_active)`, `INDEX(role_id)`
+
+---
+
+### `vendor_admin_profiles` (1:1 with vendor_admins)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `admin_id` | bigint unsigned | FK → vendor_admins, cascade; `UNIQUE` (1:1) |
+| `preferred_locale` | varchar(5) | default `ar` |
+| `bio` | text | nullable |
+| `preferences` | json | nullable |
+| `additional_information` | json | nullable |
+| `date_of_birth` | date | nullable |
+| `gender` | enum(male, female) | nullable |
+| `nationality` | varchar | nullable |
+| `national_id` | varchar | nullable |
+
+No timestamps.
+
+---
+
+### `vendor_admin_addresses` (1:1 with vendor_admins)
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade |
+| `admin_id` | bigint unsigned | FK → vendor_admins, cascade; `UNIQUE` (1:1) |
+| `type` | tinyint | default `1` (VendorAdminAddressType: 1=HOME, 2=WORK, 3=OFFICE, 4=OTHER) |
+| `label` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `address` | varchar | required |
+| `latitude` | decimal(10,7) | nullable |
+| `longitude` | decimal(10,7) | nullable |
+| `city_id` / `state_id` / `country_id` | bigint unsigned | nullable (soft refs) |
+| `postal_code` | varchar | nullable |
+| `created_at` / `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_id, admin_id)`, `UNIQUE(admin_id)`, city/state/country indexes.
+
+> This is the vendor **admin's personal** address (1:1), distinct from
+> `vendor_addresses` (many-per-vendor org locations, see vendor.md).
+
+---
+
+### `vendor_roles`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `permission_type` | varchar | `all` or `custom` |
+| `permissions` | json | nullable (ignored when `permission_type = all`) |
+| `created_by` / `updated_by` | bigint unsigned | nullable |
+| `created_at` / `updated_at` | timestamp | — |
+
+Indexes: `INDEX(permission_type)`. **No** `name`/translations column — roles are managed
+by `permission_type` + `permissions` only.
 
 ---
 
@@ -66,8 +154,7 @@ Indexes: `INDEX(vendor_id, status)`, `INDEX(role_id)`
 | `otp` | varchar | — |
 | `type` | varchar | — |
 | `expires_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `created_at` / `updated_at` | timestamp | — |
 
 ---
 
@@ -82,46 +169,146 @@ Indexes: `INDEX(vendor_id, status)`, `INDEX(role_id)`
 | `token_hash` | varchar | — |
 | `expires_at` | timestamp | nullable |
 | `accepted_at` | timestamp | nullable |
-| `invited_by_id` | bigint unsigned | nullable (nullableMorphs) |
-| `invited_by_type` | varchar | nullable (nullableMorphs) |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `invited_by_id` / `invited_by_type` | — | nullableMorphs |
+| `created_at` / `updated_at` | timestamp | — |
 
 Indexes: `INDEX(vendor_id, email)`, `INDEX(token_hash)`
 
 ---
 
+## Layering (Controller → Service → Repository → Model)
+
+Same shared base layer as the rest of the platform (`Modules\BaseModule`).
+
+### Services & Contracts
+
+| Interface | Implementation |
+|---|---|
+| `VendorAdminServiceInterface` | `VendorAdminService` |
+| `VendorRoleServiceInterface` | `VendorRoleService` |
+| `VendorPermissionServiceInterface` | `VendorPermissionService` |
+
+All three are bound in `VendorAdminServiceProvider::registerServices()`.
+
+### Key Service Methods
+
+**`VendorAdminService`**
+- `createOne(array $data)` — creates the admin + optional nested `profile` + `address`
+  (1:1) in one transaction; copies `vendor_id` from the owning admin onto the address.
+- `updateOne(array $data, int $id)` — `updateOrCreate`s the profile/address; an empty
+  password is ignored (leave unchanged).
+- `listVendorAdmins(int $vendorId, …)` — vendor-scoped pagination.
+- `toggleIsActive/deactivateAdmin/restoreVendorAdminAccount`.
+- `export/import/validateImport` — Excel import/export with a queued `ImportVendorAdminsJob`.
+
+**`VendorRoleService`** — `getAllWithoutPagination`, CRUD, normalizes `permissions`
+(clears it when `permission_type = all`).
+
+**`VendorPermissionService`** — `getAllPermissions()` returns `core()->getVendorACL()`.
+
+---
+
+## RBAC
+
+### `config/acl.php` — platform-admin tree (merged into `config('acl')`)
+
+```
+vendor-admins (sort 55): vendor-admins.show | create | update | destroy | export | import
+vendor-roles  (sort 56): vendor-roles.show | create | update | destroy
+```
+
+### `config/vendor_acl.php` — vendor-portal tree (merged into `config('vendor-acl')`)
+
+Surfaced by `core()->getVendorACL()`, consumed by the `VendorRole` permission editor.
+
+```
+my-vendor     (sort 10): my-vendor.show | update
+vendor-staff  (sort 11): vendor-staff.show | create | update | destroy | export | import
+vendor-roles  (sort 12): vendor-roles.show
+```
+
+### Permission middleware
+
+The `vendorPermission:` alias (registered in `bootstrap/app.php`) maps to
+`Modules\VendorAdmin\App\Http\Middleware\CheckPermission`, which resolves
+`Auth::guard('vendor-api')->user()` and calls `hasPermission($permission)`.
+
+---
+
 ## Access Rules
 
-- A vendor admin can manage only their own vendor profile, team, catalog, inventory, order items, and payouts.
-- Every data query under `auth:vendor-api` includes both `vendor_id` and current `tenant_id` when the target data is tenant-owned.
-- Team management is restricted to owner or `vendor.team.manage` permission.
-- Platform admins can suspend vendor admins globally; tenant admins cannot edit vendor-admin identities directly.
+- A vendor admin can manage only their **own vendor's** staff/roles/profile.
+- `vendor_id` is always resolved from `Auth::guard('vendor-api')->user()->vendor_id` —
+  never the request body. Cross-vendor access → **404** (via `requireVendorOwnership()`).
+- The `vendorPermission:vendor-staff.*` middleware gates staff mutations;
+  `vendorPermission:my-vendor.update` gates the org profile.
+- Platform admins (`admin-api`) manage vendor admins globally via the Admin surface.
 
-## API Surface
+---
 
+## API Surface (implemented)
+
+### Admin surface (`api/admin/v1`, guard `admin-api`, `permission:` middleware)
 ```
-GET    /api/vendor/team
-POST   /api/vendor/team/invites
-POST   /api/vendor/team/invites/{invite}/resend
-DELETE /api/vendor/team/{vendorAdmin}
-GET    /api/vendor/roles
-POST   /api/vendor/roles
-PUT    /api/vendor/roles/{role}
-GET    /api/vendor/auth/my-tenants
-POST   /api/vendor/auth/switch-tenant
+# Vendor admins (global CRUD)
+GET    /vendor-admins                       vendor-admins.index
+GET    /vendor-admins/vendor/{vendorId}     vendor-admins.indexVendorAdmins
+GET    /vendor-admins/{id}                  vendor-admins.show
+POST   /vendor-admins                       vendor-admins.store
+PUT    /vendor-admins/{id}                  vendor-admins.update
+DELETE /vendor-admins/{id}                  vendor-admins.destroy
+PUT    /vendor-admins/{id}/toggle-is-active vendor-admins.toggle-is-active
+POST   /vendor-admins/{id}/restore-account  vendor-admins.restore-account
+POST   /vendor-admins/export                vendor-admins.export
+POST   /vendor-admins/import                vendor-admins.import
+POST   /vendor-admins/import/validate       vendor-admins.import.validate
+
+# Vendor roles (global CRUD)
+GET    /vendor-roles/                       vendor-roles.index
+GET    /vendor-roles/all                    vendor-roles.all
+GET    /vendor-roles/{id}                   vendor-roles.show
+POST   /vendor-roles/                       vendor-roles.store
+PUT    /vendor-roles/{id}                   vendor-roles.update
+DELETE /vendor-roles/{id}                   vendor-roles.destroy
+
+# Permissions
+GET    /vendor-permissions/                 vendor-permissions.index
 ```
+
+### Vendor portal (`api/vendor/v1`, guard `vendor-api`, `vendorPermission:` middleware)
+```
+# Vendor staff (vendor-scoped CRUD; vendor_id from auth; 404 on cross-vendor)
+GET    /vendor-staff/                       vendor-staff.index
+POST   /vendor-staff/                       vendor-staff.store
+GET    /vendor-staff/{id}                   vendor-staff.show
+PUT    /vendor-staff/{id}                   vendor-staff.update
+DELETE /vendor-staff/{id}                   vendor-staff.destroy
+PUT    /vendor-staff/{id}/toggle-is-active  vendor-staff.toggle-is-active
+POST   /vendor-staff/export                 vendor-staff.export
+POST   /vendor-staff/import                 vendor-staff.import
+POST   /vendor-staff/import/validate        vendor-staff.import.validate
+
+# Vendor roles (read-only from the portal)
+GET    /vendor-roles/                       vendor-roles.index
+GET    /vendor-roles/list-dropdown          vendor-roles.listDropdown
+GET    /vendor-roles/{id}                   vendor-roles.show
+
+# Permissions
+GET    /permissions/                        permissions.index
+```
+
+---
 
 ## Events
 
-- `VendorAdminInvited`
-- `VendorAdminJoined`
-- `VendorAdminSuspended`
-- `VendorAdminTenantSwitched`
+Not yet implemented. Planned: `VendorAdminInvited`, `VendorAdminJoined`,
+`VendorAdminSuspended`, `VendorAdminTenantSwitched` (see roadmap).
+
+---
 
 ## TODOs
 
-- [ ] Define vendor role permission keys.
-- [ ] Add invite acceptance flow with token hashing.
-- [ ] Add audit log entries for team and role changes.
-- [ ] Add policy checks for every vendor team endpoint.
+- [ ] Implement vendor auth login/forgot/reset in the `Auth` module (Feature 003).
+- [ ] Invite acceptance flow with token hashing (`VendorAdminInvite`).
+- [ ] Audit log entries for staff and role changes.
+- [ ] Events + listeners for staff lifecycle.

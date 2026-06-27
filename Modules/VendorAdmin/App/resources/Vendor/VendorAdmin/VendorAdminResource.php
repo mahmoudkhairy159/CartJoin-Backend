@@ -1,0 +1,42 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\VendorAdmin\App\resources\Vendor\VendorAdmin;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\VendorAdmin\App\resources\Vendor\VendorAdminAddress\VendorAdminAddressResource;
+use Modules\VendorAdmin\App\resources\Vendor\VendorAdminProfile\VendorAdminProfileResource;
+use Modules\VendorAdmin\App\resources\Vendor\VendorRole\VendorRoleResource;
+
+/**
+ * Self-service resource used by the vendor portal (vendor-api guard) to
+ * represent staff members of the acting vendor's organization.
+ */
+class VendorAdminResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'vendor_id' => $this->vendor_id,
+            'role_id' => $this->role_id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'is_active' => $this->is_active,
+            'is_owner' => $this->is_owner,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+
+            'role' => $this->whenLoaded('role', function () {
+                return new VendorRoleResource($this->role);
+            }),
+            'profile' => $this->whenLoaded('profile', function () {
+                return new VendorAdminProfileResource($this->profile);
+            }),
+            'address' => $this->whenLoaded('address', function () {
+                return new VendorAdminAddressResource($this->address);
+            }),
+        ];
+    }
+}

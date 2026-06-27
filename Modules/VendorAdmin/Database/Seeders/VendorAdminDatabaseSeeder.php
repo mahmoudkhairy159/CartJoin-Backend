@@ -11,6 +11,9 @@ class VendorAdminDatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // $this->call([]);
+        $this->call([
+            VendorAdminRoleSeeder::class,
+            VendorAdminSeeder::class,
+        ]);
     }
 }

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\VendorAddressType;
 use Modules\Vendor\App\Filters\VendorAddressFilter;
 
 class VendorAddress extends Model
@@ -29,6 +30,10 @@ class VendorAddress extends Model
         'line2',
         'postal_code',
         'phone',
+    ];
+
+    protected $casts = [
+        'type' => VendorAddressType::class,
     ];
 
     public function modelFilter(): string

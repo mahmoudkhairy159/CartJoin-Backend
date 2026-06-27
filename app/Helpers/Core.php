@@ -7,7 +7,6 @@ use Modules\Core\App\Repositories\CoreConfigRepository;
 
 class Core
 {
-
     public function getACL()
     {
         return collect(config('acl'))
@@ -28,11 +27,18 @@ class Core
             ->toArray();
     }
 
+    public function getVendorACL()
+    {
+        return collect(config('vendor-acl'))
+            ->sortBy('sort')
+            ->map(function ($group) {
+                return $this->localizePermissionGroup($group);
+            })
+            ->toArray();
+    }
+
     /**
      * Localize permission group names and permission names at runtime
-     *
-     * @param array $group
-     * @return array
      */
     private function localizePermissionGroup(array $group): array
     {
@@ -47,6 +53,7 @@ class Core
                 if (isset($permission['name']) && $this->isTranslationKey($permission['name'])) {
                     $permission['name'] = __($permission['name']);
                 }
+
                 return $permission;
             }, $group['permissions']);
         }
@@ -56,9 +63,6 @@ class Core
 
     /**
      * Check if a string is a translation key (contains ::)
-     *
-     * @param string $string
-     * @return bool
      */
     private function isTranslationKey(string $string): bool
     {
@@ -70,12 +74,10 @@ class Core
         return LaravelLocalization::getSupportedLanguagesKeys();
     }
 
-
     public function getCurrentLocaleName()
     {
         return LaravelLocalization::getCurrentLocaleName();
     }
-
 
     public function getCurrentLocale()
     {
@@ -92,17 +94,12 @@ class Core
         return LaravelLocalization::getCurrentLocaleDirection();
     }
 
-
-
-
     public function isGuestModeAllowed()
     {
 
-
         $mode = app(CoreConfigRepository::class)->where('key', 'mobile_app_guest_mode')->first();
 
-
-        if (!$mode) {
+        if (! $mode) {
             return false;
         }
 

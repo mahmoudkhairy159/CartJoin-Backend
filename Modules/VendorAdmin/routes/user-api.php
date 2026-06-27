@@ -1,19 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Modules\VendorAdmin\App\Http\Controllers\User\VendorAdminController;
-
-/*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
-*/
-
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('vendoradmins', VendorAdminController::class)->names('vendoradmin');
-});
+// VendorAdmin exposes no user (storefront) surface. The authenticated actor
+// for vendor management is the vendor portal (vendor-api guard) served from
+// vendor-api.php; platform administration lives under admin-api.php.

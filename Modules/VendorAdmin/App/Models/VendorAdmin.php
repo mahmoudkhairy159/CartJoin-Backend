@@ -8,12 +8,11 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Modules\Vendor\App\Models\Vendor;
-use Modules\Vendor\App\Models\VendorAdminOtp;
-use Modules\Vendor\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Filters\VendorAdminFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -132,5 +131,24 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     public function otps(): HasMany
     {
         return $this->hasMany(VendorAdminOtp::class, 'vendor_admin_id');
+    }
+
+    /**
+     * The admin's optional 1:1 profile.
+     */
+    public function profile(): HasOne
+    {
+        return $this->hasOne(VendorAdminProfile::class, 'admin_id');
+    }
+
+    /**
+     * The admin's single physical address (1:1 with vendor_admin_addresses).
+     *
+     * The unique(admin_id) index on vendor_admin_addresses enforces the 1:1 at
+     * the DB level; this HasOne keeps the model layer consistent with it.
+     */
+    public function address(): HasOne
+    {
+        return $this->hasOne(VendorAdminAddress::class, 'admin_id');
     }
 }

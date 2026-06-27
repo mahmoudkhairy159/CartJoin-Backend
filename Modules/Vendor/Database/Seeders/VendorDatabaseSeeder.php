@@ -11,6 +11,8 @@ class VendorDatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // $this->call([]);
+        $this->call([
+            VendorSeeder::class,
+        ]);
     }
 }

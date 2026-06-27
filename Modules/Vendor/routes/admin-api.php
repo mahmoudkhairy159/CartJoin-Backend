@@ -1,2 +1,44 @@
 <?php
 
+use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Controllers\Admin\TenantVendorController;
+use Modules\Vendor\App\Http\Controllers\Admin\VendorAddressController;
+use Modules\Vendor\App\Http\Controllers\Admin\VendorController;
+
+Route::prefix('v1')->name('admin-api.')->group(function () {
+
+    // Vendors routes
+    Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {
+        Route::get('', 'index')->name('index');
+        Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::post('/export', 'exportVendors')->name('export');
+        Route::post('/import', 'importVendors')->name('import');
+        Route::post('/import/validate', 'validateImportVendors')->name('import.validate');
+        Route::post('/', 'store')->name('store');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::put('/{id}/toggle-is-active', 'toggleIsActive')->name('toggle-is-active');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
+    // Tenant-Vendor marketplace association routes
+    Route::controller(TenantVendorController::class)->name('tenant-vendors.')->prefix('/tenant-vendors')->group(function () {
+        Route::get('', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+        Route::post('/{id}/approve', 'approve')->name('approve');
+        Route::post('/{id}/suspend', 'suspend')->name('suspend');
+        Route::post('/{id}/reject', 'reject')->name('reject');
+        Route::post('/{id}/pending', 'markPending')->name('pending');
+        Route::post('/{id}/commission', 'updateCommission')->name('commission');
+    });
+
+    // Vendor addresses routes (platform-admin CRUD)
+    Route::controller(VendorAddressController::class)->name('vendor-addresses.')->prefix('/vendor-addresses')->group(function () {
+        Route::get('', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
+});

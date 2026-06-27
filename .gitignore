@@ -44,6 +44,7 @@ node_modules/
 *.sw?
 # OS specific
 .DS_Store
+nul
 
 # Task files
 # tasks.json

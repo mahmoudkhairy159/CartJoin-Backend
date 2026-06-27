@@ -1,12 +1,24 @@
 <?php
 
+use App\Http\Middleware\SetApiLanguage;
+use App\Http\Middleware\SetTimezone;
+use Illuminate\Auth\AuthenticationException;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Routing\Route;
 use Illuminate\Support\Facades\DB;
-
+use Maatwebsite\Excel\ExcelServiceProvider;
+use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter;
+use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRoutes;
+use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath;
+use Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect;
+use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
+use Modules\Admin\App\Http\Middleware\CheckPermission;
+use PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider;
+use Prettus\Repository\Providers\RepositoryServiceProvider;
+use Symfony\Component\Routing\Exception\RouteNotFoundException;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -16,22 +28,23 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware) {
         $middleware->alias([
-            'localize' => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRoutes::class,
-            'localizationRedirect' => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter::class,
-            'localeSessionRedirect' => \Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect::class,
-            'localeCookieRedirect' => \Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect::class,
-            'localeViewPath' => \Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath::class,
-            'permission' => \Modules\Admin\App\Http\Middleware\CheckPermission::class,
-            'tenantPermission' => \Modules\TenantAdmin\App\Http\Middleware\CheckPermission::class,
+            'localize' => LaravelLocalizationRoutes::class,
+            'localizationRedirect' => LaravelLocalizationRedirectFilter::class,
+            'localeSessionRedirect' => LocaleSessionRedirect::class,
+            'localeCookieRedirect' => LocaleCookieRedirect::class,
+            'localeViewPath' => LaravelLocalizationViewPath::class,
+            'permission' => CheckPermission::class,
+            'tenantPermission' => Modules\TenantAdmin\App\Http\Middleware\CheckPermission::class,
+            'vendorPermission' => Modules\VendorAdmin\App\Http\Middleware\CheckPermission::class,
         ]);
         $middleware->api(prepend: [
-            \App\Http\Middleware\SetApiLanguage::class,
-            \App\Http\Middleware\SetTimezone::class,
+            SetApiLanguage::class,
+            SetTimezone::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
         // Handle authentication exceptions for API routes
-        $exceptions->render(function (Illuminate\Auth\AuthenticationException $e, $request) {
+        $exceptions->render(function (AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
@@ -54,7 +67,7 @@ return Application::configure(basePath: dirname(__DIR__))
         });
 
         // Handle route not found exceptions
-        $exceptions->render(function (Symfony\Component\Routing\Exception\RouteNotFoundException $e, $request) {
+        $exceptions->render(function (RouteNotFoundException $e, $request) {
             if ($request->expectsJson() || $request->is('api/*')) {
                 return response()->json([
                     'success' => false,
@@ -71,9 +84,9 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })->withProviders(
         [
-            Prettus\Repository\Providers\RepositoryServiceProvider::class,
-            Maatwebsite\Excel\ExcelServiceProvider::class,
-            PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider::class,
+            RepositoryServiceProvider::class,
+            ExcelServiceProvider::class,
+            LaravelServiceProvider::class,
         ]
     )->withSchedule(function (Schedule $schedule) {
 
@@ -88,7 +101,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $schedule
             ->call(function () {
-            DB::statement("PURGE BINARY LOGS BEFORE DATE_SUB(NOW(), INTERVAL 12 HOUR)");
-             })->hourly();
+                DB::statement('PURGE BINARY LOGS BEFORE DATE_SUB(NOW(), INTERVAL 12 HOUR)');
+            })->hourly();
     })
     ->create();

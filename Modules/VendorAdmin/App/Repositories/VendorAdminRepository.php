@@ -1,0 +1,92 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\VendorAdmin\App\Repositories;
+
+use Illuminate\Database\Eloquent\Builder;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+
+class VendorAdminRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return VendorAdmin::class;
+    }
+
+    /**
+     * No file fields on vendor_admins (no image/avatar column).
+     */
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * Get all vendor admins for a specific vendor with filtering/relations/sorting.
+     * Returns an unexecuted Builder so the caller can paginate.
+     */
+    public function getAllVendorAdmins(
+        int $vendorId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        array $withCount = []
+    ): Builder {
+        $query = $this->model->where('vendor_id', $vendorId)->filter($filters);
+
+        if (! empty($selected)) {
+            $query->select($selected);
+        }
+
+        if (! empty($with)) {
+            $query->with($with);
+        }
+
+        if (! empty($withCount)) {
+            $query->withCount($withCount);
+        }
+
+        if ($sortBy) {
+            $query->orderBy($sortBy, $sortDirection);
+        } else {
+            $query->orderBy('created_at', $sortDirection);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Find an admin by identity (email) for uniqueness/import lookups.
+     */
+    public function findByIdentity(string $identity): ?VendorAdmin
+    {
+        return $this->model->where('email', $identity)->first();
+    }
+
+    public function getVendorAdminsCountForExport(array $filters = []): int
+    {
+        $query = $this->model->newQuery();
+
+        if (! empty($filters)) {
+            $query = $this->filter($filters);
+        }
+
+        return $query->count();
+    }
+
+    public function toggleIsActive(int $id): bool
+    {
+        $admin = $this->model->findOrFail($id);
+
+        return $admin->update(['is_active' => ! $admin->is_active]);
+    }
+
+    public function deactivateAdmin(int $id): bool
+    {
+        return $this->update(['is_active' => 0], $id) !== false;
+    }
+}

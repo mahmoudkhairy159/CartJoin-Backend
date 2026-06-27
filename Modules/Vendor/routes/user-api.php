@@ -1,19 +1,22 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Controllers\User\VendorAddressController;
 use Modules\Vendor\App\Http\Controllers\User\VendorController;
 
-/*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
-*/
+Route::prefix('v1')->name('user-api.')->group(function () {
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('vendors', VendorController::class)->names('vendor');
+    // Storefront-facing read-only vendor browsing.
+    Route::controller(VendorController::class)->name('vendors.')->prefix('/vendors')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/slug/{slug}', 'getBySlug')->name('by-slug');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
+    // Storefront-facing read-only vendor addresses.
+    Route::controller(VendorAddressController::class)->name('vendor-addresses.')->prefix('/vendor-addresses')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
 });

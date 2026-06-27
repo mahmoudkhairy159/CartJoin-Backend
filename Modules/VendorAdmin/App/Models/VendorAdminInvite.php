@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Modules\Vendor\App\Models;
+namespace Modules\VendorAdmin\App\Models;
 
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Modules\Vendor\App\Filters\VendorAdminInviteFilter;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Filters\VendorAdminInviteFilter;
 
 class VendorAdminInvite extends Model
 {

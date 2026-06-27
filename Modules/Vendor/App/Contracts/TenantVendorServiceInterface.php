@@ -1,0 +1,45 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Vendor\App\Contracts;
+
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+
+interface TenantVendorServiceInterface extends BaseServiceInterface
+{
+    /**
+     * Approve a vendor onto a tenant's marketplace.
+     */
+    public function approve(int $id, ?int $approverId = null);
+
+    /**
+     * Suspend a previously approved vendor.
+     */
+    public function suspend(int $id);
+
+    /**
+     * Reject a pending vendor application.
+     */
+    public function reject(int $id);
+
+    /**
+     * Reset a vendor application back to pending.
+     */
+    public function markPending(int $id);
+
+    /**
+     * Update the commission percentage for a tenant-vendor association.
+     */
+    public function updateCommission(int $id, float $commissionPercentage);
+
+    /**
+     * Find a tenant-vendor association scoped to a tenant (404 on cross-tenant).
+     */
+    public function findOneByTenantId(int $tenantId, int $id, array $with = []);
+
+    /**
+     * List tenant-vendor associations scoped to a tenant.
+     */
+    public function listByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], array $withCount = [], ?string $sortBy = null, string $sortDirection = 'desc');
+}

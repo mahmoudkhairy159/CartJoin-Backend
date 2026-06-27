@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Modules\Vendor\App\Filters;
+namespace Modules\VendorAdmin\App\Filters;
 
 use EloquentFilter\ModelFilter;
 
