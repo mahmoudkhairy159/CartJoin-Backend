@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Services;
 
 use App\Support\ImportPreviewResponse;
+use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -25,11 +26,8 @@ use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class TenantAdminService extends BaseService implements TenantAdminServiceInterface
 {
+    use HandlesExcelImport;
     use UploadFileTrait;
-
-    private const IMPORT_ALLOWED_EXTENSIONS = ['xlsx', 'xls', 'csv'];
-
-    private const IMPORT_MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
@@ -231,15 +229,12 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($error = $this->validateImportFile($file)) {
-                return $error;
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            $filePath = $this->uploadFile($file, 'tenant_admin_imports', 'local');
-            if (! $filePath) {
-                return $this->failedUploadResponse();
-            }
-
+            $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
             ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
 
@@ -264,14 +259,12 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($error = $this->validateImportFile($file)) {
-                return $error;
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            $filePath = $this->uploadFile($file, 'tenant_admin_imports', 'local');
-            if (! $filePath) {
-                return $this->failedUploadResponse();
-            }
+            $filePath = $uploadResult['file_path'];
 
             try {
                 $import = new TenantAdminsImportPreview($chunkSize, $tenantId, $override);
@@ -316,41 +309,15 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $username;
     }
 
-    private function validateImportFile(UploadedFile $file): ?array
+    // ── HandlesExcelImport configuration ──
+
+    protected function importLangNamespace(): string
     {
-        if (! in_array(strtolower($file->getClientOriginalExtension()), self::IMPORT_ALLOWED_EXTENSIONS, true)) {
-            return [
-                'success' => false,
-                'message' => __('tenantadmin::app.import.invalid_file_type'),
-                'errors' => ['file' => [__('tenantadmin::app.import.invalid_file_type')]],
-            ];
-        }
-
-        if ($file->getSize() > self::IMPORT_MAX_FILE_SIZE) {
-            return [
-                'success' => false,
-                'message' => __('tenantadmin::app.import.file_too_large'),
-                'errors' => ['file' => [__('tenantadmin::app.import.file_too_large')]],
-            ];
-        }
-
-        return null;
+        return 'tenantadmin::app.import';
     }
 
-    private function failedUploadResponse(): array
+    protected function importStorageDirectory(): string
     {
-        return [
-            'success' => false,
-            'message' => __('tenantadmin::app.import.failed_to_upload'),
-            'errors' => ['file' => [__('tenantadmin::app.import.failed_to_upload')]],
-        ];
-    }
-
-    private function formatBytes(int $bytes): string
-    {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $i = $bytes > 0 ? (int) floor(log($bytes, 1024)) : 0;
-
-        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
+        return 'tenant_admin_imports';
     }
 }

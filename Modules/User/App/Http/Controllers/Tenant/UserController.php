@@ -1,14 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Http\Controllers\Tenant;
 
-use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
 use Modules\User\App\Http\Requests\Tenant\User\StoreUserRequest;
@@ -17,23 +18,29 @@ use Modules\User\App\resources\Tenant\User\UserCollection;
 use Modules\User\App\resources\Tenant\User\UserDropdownCollection;
 use Modules\User\App\resources\Tenant\User\UserDropdownResource;
 use Modules\User\App\resources\Tenant\User\UserResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class UserController extends Controller
+class UserController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $userService;
+    protected array $_config = [];
 
-    protected $_config;
+    /**
+     * Authenticated tenant admin's tenant_id. Derived from the resolved auth
+     * context, never the request body (Constitution Principle I).
+     */
+    protected ?int $tenantID;
 
-    protected $guard;
+    protected UserServiceInterface $userService;
 
     public function __construct(UserServiceInterface $userService)
     {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
+        $this->_config = request('_config') ?? [];
+        $this->tenantID = (int) Auth::guard($this->guard)->user()?->tenant_id ?: null;
         $this->userService = $userService;
 
         // Apply auth middleware per route
@@ -46,30 +53,81 @@ class UserController extends Controller
         $this->middleware(['tenantPermission:users.export'])->only(['exportUsers']);
     }
 
+    protected function getService(): UserServiceInterface
+    {
+        return $this->userService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return UserResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return UserCollection::class;
+    }
+
+    protected function indexWith(): array
+    {
+        return ['tenant'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['tenant'];
+    }
+
+    /**
+     * Force-scope every list to the authenticated tenant (Principle I).
+     */
+    protected function indexFilters(Request $request): array
+    {
+        return array_merge(
+            $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween', 'createdBy', 'updatedBy']),
+            ['tenantId' => $this->tenantID],
+        );
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('user::app.users.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('user::app.users.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('user::app.users.deleted-successfully');
+    }
+
+    /**
+     * Verify the record belongs to the authenticated tenant.
+     * Throws a message containing "not found" so the base handleNotFoundException()
+     * maps it to a 404 (never 403) — cross-tenant existence cannot be enumerated
+     * (Constitution Principle I).
+     */
+    protected function requireTenantOwnership(int $id): void
+    {
+        $user = $this->userService->findOneById($id);
+
+        if ((int) $user->tenant_id !== (int) $this->tenantID) {
+            throw new \Exception(__('basemodule::app.not-found'));
+        }
+    }
+
     public function listDropdown()
     {
         try {
-            $tenantId = (int) auth($this->guard)->user()->tenant_id;
-            $with = [];
-            $withCount = [];
             $selected = ['id', 'name', 'image'];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-            ]);
-            $filters['tenantId'] = $tenantId;
-
             $data = $this->userService->getAll(
-                $filters,
-                $with,
+                $this->indexFilters(request()),
+                [],
                 $selected,
-                withCount: $withCount,
+                withCount: [],
                 perPage: AdminDropdown::perPageFromRequestDefault(10)
             );
 
@@ -78,49 +136,27 @@ class UserController extends Controller
             }
 
             return $this->successResponse(UserDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Display a listing of the resource (scoped to the authenticated tenant).
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $with = [
-                'tenant',
-
-            ];
-            $withCount = [];
-            $selected = [];
-            $filters = request()->all();
-            $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getAllTenantUsers($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new UserCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleIndex($request);
     }
 
-    public function indexTenantUsers($tenantId)
+    /**
+     * List users for a specific tenant. Tenant admins may only target their
+     * own tenant — wrong-tenant requests return 404, never 403 (Principle I).
+     */
+    public function indexTenantUsers($tenantId): JsonResponse
     {
         try {
-            $authTenantId = auth($this->guard)->user()->tenant_id;
-            // Tenant isolation: a tenant admin may only list their own tenant's
-            // users. Wrong-tenant requests return 404, never 403 — see AGENTS.md.
-            if ((int) $tenantId !== (int) $authTenantId) {
+            if ((int) $tenantId !== (int) $this->tenantID) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -128,175 +164,72 @@ class UserController extends Controller
                 );
             }
 
-            $with = [
-                'tenant',
-
-            ];
-            $withCount = [];
-            $selected = [];
-            $filters = request()->only([
-                'search',
-                'status',
-                'blocked',
-                'tenantId',
-                'verified',
-                'createdBetween',
-                'createdBy',
-                'updatedBy',
-                'deletedBy',
-            ]);
-            $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getAllTenantUsers((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+            $filters = $this->indexFilters(request());
+            $perPage = (int) request()->get('per_page', 10);
+            $data = $this->userService->getAllTenantUsers(
+                (int) $tenantId,
+                $filters,
+                $this->indexWith(),
+                $this->indexSelected(),
+                withCount: $this->indexWithCount(),
+                perPage: $perPage
+            );
 
             return $this->successResponse(new UserCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function store(StoreUserRequest $request)
+    public function store(StoreUserRequest $request): JsonResponse
     {
         try {
             $data = $request->validated();
-            $data['tenant_id'] = auth($this->guard)->user()->tenant_id;
+            // tenant_id from auth context, never the body (Principle I).
+            $data['tenant_id'] = $this->tenantID;
             $created = $this->userService->createOne($data);
 
-            if ($created) {
+            if (! $created) {
                 return $this->messageResponse(
-                    __('user::app.users.created-successfully'),
-                    true,
-                    201
+                    __('user::app.users.created-failed'),
+                    false,
+                    400
                 );
             }
 
-            return $this->messageResponse(
-                __('user::app.users.created-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show($id): JsonResponse
     {
         try {
-            $with = [
-                'tenant',
+            $this->requireTenantOwnership((int) $id);
 
-            ];
-            $withCount = [];
-            $selected = [];
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $data = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
-
-            // Tenant isolation: wrong-tenant access returns 404, never 403.
-            if (! $data || $data->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->successResponse(new UserResource($data));
-        } catch (ModelNotFoundException $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.not-found'),
-                404
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleShow((int) $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Update the specified resource.
-     */
-    public function update(UpdateUserRequest $request, $id)
+    public function update(UpdateUserRequest $request, $id): JsonResponse
     {
         try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->findOneById($id);
+            $this->requireTenantOwnership((int) $id);
 
-            // Tenant isolation: wrong-tenant access returns 404, never 403.
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            $data = $request->validated();
-
-            $updated = $this->userService->updateOne($data, $id);
-
-            if ($updated) {
-                return $this->messageResponse(
-                    __('user::app.users.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('user::app.users.updated-failed'),
-                false,
-                400
-            );
-        } catch (ModelNotFoundException $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.not-found'),
-                404
-            );
-        } catch (Exception $e) {
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleUpdate($request, (int) $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Toggle user status.
-     */
-    public function toggleIsActive($id)
+    public function toggleIsActive($id): JsonResponse
     {
         try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->findOneById($id);
-
-            // Tenant isolation: wrong-tenant access returns 404, never 403.
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            $isActive = $this->userService->toggleIsActive($id);
+            $this->requireTenantOwnership((int) $id);
+            $isActive = $this->userService->toggleIsActive((int) $id);
 
             if (! $isActive) {
                 return $this->messageResponse(
@@ -311,184 +244,73 @@ class UserController extends Controller
                 true,
                 200
             );
-        } catch (ModelNotFoundException $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.not-found'),
-                404
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
+    public function destroy($id): JsonResponse
     {
         try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $user = $this->userService->findOneById($id);
+            $this->requireTenantOwnership((int) $id);
 
-            // Tenant isolation: wrong-tenant access returns 404, never 403.
-            if ($user->tenant_id !== $tenantId) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            $deleted = $this->userService->deleteOne($id);
-
-            if (! $deleted) {
-                return $this->messageResponse(
-                    __('user::app.users.deleted-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('user::app.users.deleted-successfully'),
-                true,
-                200
-            );
-        } catch (ModelNotFoundException $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.not-found'),
-                404
-            );
-        } catch (Exception $e) {
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleDestroy((int) $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     /**
      * Export users to Excel file and download directly.
      */
-    public function exportUsers()
+    public function exportUsers(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-            $filters = request()->all();
+        return $this->handleExport(1000);
+    }
 
-            // Force filter by tenant_id
-            $filters['tenantId'] = $tenantId;
-
-            $result = $this->userService->export(
-                $filters,
-                1000
-            );
-
-            // If result is an array, it means there was an error
-            if (is_array($result)) {
-                if (! $result['success']) {
-                    return $this->errorResponse(
-                        $result['errors'] ?? [],
-                        $result['message'],
-                        400
-                    );
-                }
-
-                return $this->successResponse(
-                    $result['data'],
-                    $result['message']
-                );
-            }
-
-            // If result is not an array, it's the file download response
-            return $result;
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+    /**
+     * Force-scope exports to the authenticated tenant (Principle I).
+     */
+    protected function exportFilters(Request $request): array
+    {
+        return array_merge($request->all(), ['tenantId' => $this->tenantID]);
     }
 
     /**
      * Import users from Excel file.
      */
-    public function importUsers(ImportUsersRequest $request)
+    public function importUsers(ImportUsersRequest $request): JsonResponse
     {
         try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-
-            // Pass tenant_id to the import service
             $result = $this->userService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $tenantId,
+                $this->tenantID,
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     /**
      * Validate user import without persisting (dry-run).
      */
-    public function validateImportUsers(ImportUsersRequest $request)
+    public function validateImportUsers(ImportUsersRequest $request): JsonResponse
     {
         try {
-            $tenantId = auth($this->guard)->user()->tenant_id;
-
             $result = $this->userService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $tenantId,
+                $this->tenantID,
                 $request->getOverride()
             );
 
-            if (! $result['success']) {
-                return $this->errorResponse(
-                    $result['errors'] ?? [],
-                    $result['message'],
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                $result['data'],
-                $result['message']
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 }

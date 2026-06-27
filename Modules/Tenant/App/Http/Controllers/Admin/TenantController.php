@@ -16,10 +16,9 @@ use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\StoreTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\UpdateTenantRequest;
 use Modules\Tenant\App\Http\Requests\Admin\WorkingHours\UpdateWorkingHoursRequest;
-
-use Modules\Tenant\App\resources\Admin\Tenant\TenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantDropdownCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantDropdownResource;
+use Modules\Tenant\App\resources\Admin\Tenant\TenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantResource;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -78,7 +77,8 @@ class TenantController extends BaseController
 
     protected function indexSelected(): array
     {
-        return ['id', 'code', 'image', 'type', 'status', 'created_at'];
+        // 'status' removed — column does not exist on tenants.
+        return ['id', 'code', 'image', 'type', 'is_active', 'created_at'];
     }
 
     protected function showWith(): array
@@ -98,7 +98,9 @@ class TenantController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'type', 'status', 'isActive']);
+        // NOTE: 'status' was removed — the tenants table has no status column
+        // (only is_active). Selecting/filtering it threw SQLSTATE column-not-found.
+        return $request->only(['search', 'type', 'isActive']);
     }
 
     protected function createdMessage(): string
@@ -290,6 +292,7 @@ class TenantController extends BaseController
             $result = $this->tenantService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
+                null,
                 $request->getOverride()
             );
 
@@ -308,6 +311,7 @@ class TenantController extends BaseController
             $result = $this->tenantService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
+                null,
                 $request->getOverride()
             );
 

@@ -6,7 +6,6 @@ namespace Modules\Admin\App\Repositories;
 
 use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
@@ -55,10 +54,6 @@ class AdminRepository extends CustomBaseRepository
             ->first();
     }
 
-
-
-
-
     /**
      * Block admin account
      */
@@ -81,80 +76,62 @@ class AdminRepository extends CustomBaseRepository
         return $this->update($data, $adminId) !== false;
     }
 
+    /**
+     * Toggle the admin's is_active flag (1 ⇄ 0).
+     * Required by AdminService::toggleIsActive() — was missing, which let the
+     * call fall through to Prettus's __call() magic and fail at runtime.
+     */
+    public function toggleIsActive(int $adminId): bool
+    {
+        $admin = $this->model->findOrFail($adminId);
+        $admin->is_active = $admin->is_active === 1 ? 0 : 1;
+
+        return (bool) $admin->save();
+    }
+
+    /**
+     * Map the request image upload to the model's image attribute.
+     * CustomBaseRepository::createOne/updateOne/deleteOne handle the actual
+     * upload, replace-on-update, and delete-on-destroy automatically.
+     */
+    protected function fileFields(): array
+    {
+        return ['image' => 'image'];
+    }
+
+    /**
+     * Delegate to the base implementation: it wraps in a transaction and
+     * resolves the image upload declared in fileFields() before creating.
+     */
     public function createOne(array $data)
     {
-        try {
-            DB::beginTransaction();
-
-            if (request()->hasFile('image')) {
-                $data['image'] = $this->uploadFile(request()->file('image'), Admin::FILES_DIRECTORY);
-            }
-
-            $created = $this->model->create($data);
-
-            DB::commit();
-
-            return $created;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
+        return parent::createOne($data);
     }
 
     public function updateOne(array $data, $id)
     {
-        try {
-            DB::beginTransaction();
-
-            $admin = $this->model->findOrFail($id);
-
-            // Handle password update
-            if (! isset($data['password']) || ! $data['password']) {
-                unset($data['password']);
-            }
-
-            // Reset login attempts if unblocked
-            if (isset($data['blocked']) && $data['blocked'] == 0) {
-                $data['login_attempts'] = 0;
-            }
-            if (request()->hasFile('image')) {
-                if ($admin->image) {
-                    $this->deleteFile($admin->image);
-                }
-                $data['image'] = $this->uploadFile(request()->file('image'), Admin::FILES_DIRECTORY);
-            }
-
-            $updated = $admin->update($data);
-
-            DB::commit();
-
-            return $updated;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
+        // Normalize admin-specific fields before the base handles files + update.
+        // The password mutator (Hash::make) runs on the model, so we must NOT
+        // pass an empty/null password through — it would overwrite the hash.
+        if (! isset($data['password']) || ! $data['password']) {
+            unset($data['password']);
         }
+
+        // Reset login attempts when an admin is unblocked.
+        if (isset($data['blocked']) && $data['blocked'] == 0) {
+            $data['login_attempts'] = 0;
+        }
+
+        return parent::updateOne($data, $id);
     }
 
+    /**
+     * Delegate to the base implementation: it wraps in a transaction and
+     * deletes any file declared in fileFields() before removing the record.
+     */
     public function deleteOne($id)
     {
-        try {
-            DB::beginTransaction();
-
-            $admin = $this->model->findOrFail($id);
-            if ($admin->image) {
-                $this->deleteFile($admin->image);
-            }
-            $deleted = $admin->delete();
-            DB::commit();
-
-            return $deleted;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
+        return parent::deleteOne($id);
     }
 
     public function deactivateAdmin(int $adminId): bool

@@ -264,6 +264,7 @@ class TenantBranchController extends BaseController
             $result = $this->branchService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
+                null,
                 $request->getOverride()
             );
 
@@ -282,6 +283,7 @@ class TenantBranchController extends BaseController
             $result = $this->branchService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
+                null,
                 $request->getOverride()
             );
 

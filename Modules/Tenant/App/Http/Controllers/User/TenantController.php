@@ -80,7 +80,8 @@ class TenantController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'type', 'status', 'isActive']);
+        // 'status' removed — tenants has is_active, no status column.
+        return $request->only(['search', 'type', 'isActive']);
     }
 
     /**

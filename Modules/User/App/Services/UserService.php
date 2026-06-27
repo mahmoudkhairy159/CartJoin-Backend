@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Services;
 
 use App\Support\ImportPreviewResponse;
+use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
@@ -26,11 +27,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserService extends BaseService implements UserServiceInterface
 {
+    use HandlesExcelImport;
     use UploadFileTrait;
-
-    private const ALLOWED_IMPORT_EXTENSIONS = ['xlsx', 'xls', 'csv'];
-
-    private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
     public function __construct(
         protected UserRepository $userRepository,
@@ -246,56 +244,15 @@ class UserService extends BaseService implements UserServiceInterface
         }
     }
 
-    // ── Private helpers ──
+    // ── HandlesExcelImport configuration ──
 
-    private function formatBytes(int $bytes): string
+    protected function importLangNamespace(): string
     {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $unitIndex = 0;
-
-        while ($bytes >= 1024 && $unitIndex < count($units) - 1) {
-            $bytes /= 1024;
-            $unitIndex++;
-        }
-
-        return round($bytes, 2).' '.$units[$unitIndex];
+        return 'user::app.import';
     }
 
-    /**
-     * Validate the import file type/size and move it to local storage.
-     * Shared by import() and validateImport() to avoid duplicating the checks.
-     */
-    private function validateAndUploadImportFile(UploadedFile $file): array
+    protected function importStorageDirectory(): string
     {
-        $fileExtension = strtolower($file->getClientOriginalExtension());
-        if (! in_array($fileExtension, self::ALLOWED_IMPORT_EXTENSIONS, true)) {
-            return [
-                'success' => false,
-                'message' => __('user::app.import.invalid_file_type'),
-                'errors' => ['file' => [__('user::app.import.invalid_file_type')]],
-            ];
-        }
-
-        if ($file->getSize() > self::MAX_IMPORT_FILE_SIZE_BYTES) {
-            return [
-                'success' => false,
-                'message' => __('user::app.import.file_too_large'),
-                'errors' => ['file' => [__('user::app.import.file_too_large')]],
-            ];
-        }
-
-        $filePath = $this->uploadFile($file, 'user_imports', 'local');
-        if (! $filePath) {
-            return [
-                'success' => false,
-                'message' => __('user::app.import.failed_to_upload'),
-                'errors' => ['file' => [__('user::app.import.failed_to_upload')]],
-            ];
-        }
-
-        return [
-            'success' => true,
-            'file_path' => $filePath,
-        ];
+        return 'user_imports';
     }
 }

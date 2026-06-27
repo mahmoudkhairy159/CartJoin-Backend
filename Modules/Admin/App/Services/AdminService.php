@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Services;
 
 use App\Support\ImportPreviewResponse;
+use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Http\UploadedFile;
@@ -22,11 +23,8 @@ use Modules\BaseModule\App\Services\BaseService;
 
 class AdminService extends BaseService implements AdminServiceInterface
 {
+    use HandlesExcelImport;
     use UploadFileTrait;
-
-    private const ALLOWED_IMPORT_EXTENSIONS = ['xlsx', 'xls', 'csv'];
-
-    private const MAX_IMPORT_FILE_SIZE_BYTES = 10 * 1024 * 1024;
 
     public function __construct(
         private readonly AdminRepository $adminRepository
@@ -143,47 +141,15 @@ class AdminService extends BaseService implements AdminServiceInterface
         }
     }
 
-    // ── Private helpers ──
+    // ── HandlesExcelImport configuration ──
 
-    private function formatBytes(int $bytes): string
+    protected function importLangNamespace(): string
     {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $i = floor(log($bytes, 1024));
-
-        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
+        return 'admin::app.import';
     }
 
-    private function validateAndUploadImportFile(UploadedFile $file): array
+    protected function importStorageDirectory(): string
     {
-        $fileExtension = strtolower($file->getClientOriginalExtension());
-        if (! in_array($fileExtension, self::ALLOWED_IMPORT_EXTENSIONS, true)) {
-            return [
-                'success' => false,
-                'message' => __('admin::app.import.invalid_file_type'),
-                'errors' => ['file' => [__('admin::app.import.invalid_file_type')]],
-            ];
-        }
-
-        if ($file->getSize() > self::MAX_IMPORT_FILE_SIZE_BYTES) {
-            return [
-                'success' => false,
-                'message' => __('admin::app.import.file_too_large'),
-                'errors' => ['file' => [__('admin::app.import.file_too_large')]],
-            ];
-        }
-
-        $filePath = $this->uploadFile($file, 'admin_imports', 'local');
-        if (! $filePath) {
-            return [
-                'success' => false,
-                'message' => __('admin::app.import.failed_to_upload'),
-                'errors' => ['file' => [__('admin::app.import.failed_to_upload')]],
-            ];
-        }
-
-        return [
-            'success' => true,
-            'file_path' => $filePath,
-        ];
+        return 'admin_imports';
     }
 }

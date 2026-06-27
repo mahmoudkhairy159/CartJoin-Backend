@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreTenantAdminRequest extends BaseFormRequest
@@ -13,9 +14,11 @@ class StoreTenantAdminRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $rules = [
-            'tenant_id' => ['required', 'exists:tenants,id'],
-            'role_id' => ['required', 'exists:tenant_roles,id'],
+        return [
+            // tenant_id is intentionally NOT accepted from the body — the
+            // controller derives it from the authenticated tenant admin
+            // (Constitution Principle I: tenant_id never comes from the request).
+            'role_id' => ['required', 'integer', Rule::exists('tenant_roles', 'id')],
             'name' => ['required', 'string', 'min:3', 'max:256'],
             'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username'],
             'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email'],
@@ -36,7 +39,5 @@ class StoreTenantAdminRequest extends BaseFormRequest
             'address.country_id' => ['nullable', 'integer'],
             'address.postal_code' => ['nullable', 'string', 'max:255'],
         ];
-
-        return $rules;
     }
 }

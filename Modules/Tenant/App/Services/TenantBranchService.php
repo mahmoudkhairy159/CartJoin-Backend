@@ -189,7 +189,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -224,7 +224,7 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);

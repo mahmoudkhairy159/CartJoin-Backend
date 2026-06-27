@@ -3,6 +3,7 @@
 namespace Modules\Tenant\App\Services;
 
 use App\Support\ImportPreviewResponse;
+use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -21,11 +22,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenantService extends BaseService implements TenantServiceInterface
 {
+    use HandlesExcelImport;
     use UploadFileTrait;
-
-    private const IMPORT_ALLOWED_EXTENSIONS = ['xlsx', 'xls', 'csv'];
-
-    private const IMPORT_MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     public function __construct(
         protected TenantRepository $tenantRepository,
@@ -35,8 +33,6 @@ class TenantService extends BaseService implements TenantServiceInterface
     }
 
     protected Tenant $model;
-
-
 
     public function updateWorkingHours(int $id, array $data)
     {
@@ -96,18 +92,15 @@ class TenantService extends BaseService implements TenantServiceInterface
     /**
      * Dispatch import tenants job.
      */
-    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($validationError = $this->validateImportFile($file)) {
-                return $validationError;
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            $filePath = $this->uploadImportFile($file, 'tenant_imports');
-            if (! $filePath) {
-                return $this->failedUploadResponse();
-            }
-
+            $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
             ImportTenantsJob::dispatch($filePath, $chunkSize, $jobId, $override);
 
@@ -129,17 +122,15 @@ class TenantService extends BaseService implements TenantServiceInterface
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($validationError = $this->validateImportFile($file)) {
-                return $validationError;
+            $uploadResult = $this->validateAndUploadImportFile($file);
+            if (! $uploadResult['success']) {
+                return $uploadResult;
             }
 
-            $filePath = $this->uploadImportFile($file, 'tenant_imports');
-            if (! $filePath) {
-                return $this->failedUploadResponse();
-            }
+            $filePath = $uploadResult['file_path'];
 
             try {
                 $import = new TenantsImportPreview($chunkSize, $override);
@@ -162,60 +153,20 @@ class TenantService extends BaseService implements TenantServiceInterface
         }
     }
 
-    private function formatBytes(int $bytes): string
-    {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $i = floor(log($bytes, 1024));
-
-        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
-    }
-
-    private function validateImportFile(UploadedFile $file): ?array
-    {
-        if (! in_array(strtolower($file->getClientOriginalExtension()), self::IMPORT_ALLOWED_EXTENSIONS)) {
-            return [
-                'success' => false,
-                'message' => __('tenant::app.import.invalid_file_type'),
-                'errors' => ['file' => [__('tenant::app.import.invalid_file_type')]],
-            ];
-        }
-
-        if ($file->getSize() > self::IMPORT_MAX_FILE_SIZE) {
-            return [
-                'success' => false,
-                'message' => __('tenant::app.import.file_too_large'),
-                'errors' => ['file' => [__('tenant::app.import.file_too_large')]],
-            ];
-        }
-
-        return null;
-    }
-
-    private function uploadImportFile(UploadedFile $file, string $directory): ?string
-    {
-        return $this->uploadFile($file, $directory, 'local');
-    }
-
-    private function failedUploadResponse(): array
-    {
-        return [
-            'success' => false,
-            'message' => __('tenant::app.import.failed_to_upload'),
-            'errors' => ['file' => [__('tenant::app.import.failed_to_upload')]],
-        ];
-    }
-
     public function toggleIsActive(int $id): bool
     {
         return $this->tenantRepository->toggleIsActive($id);
     }
 
-   
-   
+    // ── HandlesExcelImport configuration ──
 
- 
+    protected function importLangNamespace(): string
+    {
+        return 'tenant::app.import';
+    }
 
-   
-
-   
+    protected function importStorageDirectory(): string
+    {
+        return 'tenant_imports';
+    }
 }

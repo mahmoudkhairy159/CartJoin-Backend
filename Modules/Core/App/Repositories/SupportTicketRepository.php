@@ -13,9 +13,12 @@ class SupportTicketRepository extends CustomBaseRepository
     }
 
     /**
-     * Update a Support Ticket
+     * Update a Support Ticket.
+     * Signature kept compatible with CustomBaseRepository::updateOne($id) —
+     * the base declares `$id` untyped, so the override must not narrow it to
+     * `int` (a fatal LSP violation on PHP 8.x that prevents the app booting).
      */
-    public function updateOne(array $data, int $id)
+    public function updateOne(array $data, $id)
     {
         $ticket = $this->model->findOrFail($id);
         $ticket->update($data);

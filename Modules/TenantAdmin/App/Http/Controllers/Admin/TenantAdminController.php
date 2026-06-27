@@ -35,7 +35,7 @@ class TenantAdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenant-admins.show'])->only(['index', 'show', 'listDropdown', 'indexTenantAdmins']);
         $this->middleware(['permission:tenant-admins.create'])->only(['store']);
-        $this->middleware(['permission:tenant-admins.update'])->only(['update', 'show','restoreTenantAdminAccount']);
+        $this->middleware(['permission:tenant-admins.update'])->only(['update', 'show', 'restoreTenantAdminAccount']);
         $this->middleware(['permission:tenant-admins.destroy'])->only(['destroy', 'deactivateAdmin']);
         $this->middleware(['permission:tenant-admins.export'])->only(['exportTenantAdmins']);
         $this->middleware(['permission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins']);
@@ -58,7 +58,8 @@ class TenantAdminController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'tenantId', 'roleId', 'status', 'blocked', 'deletedByUser']);
+        // 'status' removed — tenant_admins has is_active/blocked, no status column.
+        return $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked', 'deletedByUser']);
     }
 
     protected function indexWith(): array
@@ -68,7 +69,8 @@ class TenantAdminController extends BaseController
 
     protected function indexSelected(): array
     {
-        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'status', 'blocked'];
+        // 'status' removed — column does not exist; is_active replaces it.
+        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
     }
 
     protected function showWith(): array
@@ -104,7 +106,7 @@ class TenantAdminController extends BaseController
     public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'tenantId', 'roleId', 'status', 'blocked']);
+            $filters = request()->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked']);
             $with = [];
             $selected = ['id', 'name', 'image'];
             $withCount = [];
@@ -127,8 +129,8 @@ class TenantAdminController extends BaseController
         try {
             $with = ['role'];
             $withCount = [];
-            $selected = ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'status', 'blocked'];
-            $filters = request()->only(['search', 'tenantId', 'roleId', 'status', 'blocked', 'deletedByUser']);
+            $selected = $this->indexSelected();
+            $filters = $this->indexFilters(request());
             $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
             $data = $this->tenantAdminService->listTenantAdmins($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 

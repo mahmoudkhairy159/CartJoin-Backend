@@ -4,27 +4,28 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\StoreTenantAdminRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
 use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminCollection;
 use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class TenantAdminController extends Controller
+class TenantAdminController extends BaseController
 {
-    use ApiResponseTrait;
-
     protected string $guard;
 
     protected array $_config;
 
+    /**
+     * Authenticated tenant admin's tenant_id. Derived from the resolved auth
+     * context, never the request body (Constitution Principle I).
+     */
     protected ?int $tenantID;
 
     public function __construct(
@@ -35,9 +36,8 @@ class TenantAdminController extends Controller
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
-        request()->merge(['tenant_id' => $this->tenantID]);
 
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-admins.show'])->only(['index', 'show']);
         $this->middleware(['tenantPermission:tenant-admins.create'])->only(['store']);
         $this->middleware(['tenantPermission:tenant-admins.update'])->only(['update', 'show']);
@@ -46,150 +46,142 @@ class TenantAdminController extends Controller
         $this->middleware(['tenantPermission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins']);
     }
 
-    public function index(): JsonResponse
+    protected function getService(): TenantAdminServiceInterface
     {
-        try {
-            $with = ['role'];
-            $withCount = [];
-            $selected = ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'status', 'blocked'];
-            $filters = request()->only(['search', 'tenantId', 'roleId', 'status', 'blocked']);
-            $filters['tenantId'] = $this->tenantID;
-            $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
-            $data = $this->tenantAdminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+        return $this->tenantAdminService;
+    }
 
-            return $this->successResponse(new TenantAdminCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+    protected function resourceClass(): string
+    {
+        return TenantAdminResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TenantAdminCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        // Force-scope every list to the authenticated tenant (Principle I).
+        // 'status' removed — tenant_admins has is_active/blocked, no status column.
+        return array_merge(
+            $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked']),
+            ['tenantId' => $this->tenantID],
+        );
+    }
+
+    protected function indexWith(): array
+    {
+        return ['role'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['role', 'tenant', 'address'];
+    }
+    protected function showSelected(): array
+    {
+        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
+    }
+    protected function showWithCount(): array
+    {
+        return ['role', 'tenant', 'address'];
+    }
+    
+
+    protected function createdMessage(): string
+    {
+        return __('tenantadmin::app.tenant.tenant_users.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('tenantadmin::app.tenant.tenant_users.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('tenantadmin::app.tenant.tenant_users.deleted-successfully');
+    }
+
+    /**
+     * Verify the record belongs to the authenticated tenant.
+     * Throws a message containing "not found" so the base handleNotFoundException()
+     * maps it to a 404 (never 403) — cross-tenant existence cannot be enumerated
+     * (Constitution Principle I).
+     */
+    protected function requireTenantOwnership(int $id): void
+    {
+        $tenantAdmin = $this->tenantAdminService->findOneById($id);
+
+        if ((int) $tenantAdmin->tenant_id !== (int) $this->tenantID) {
+            throw new \Exception(__('basemodule::app.not-found'));
         }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
     }
 
     public function store(StoreTenantAdminRequest $request): JsonResponse
     {
         try {
             $data = $request->validated();
-            $created = $this->tenantAdminService->createOne($data);
+            // tenant_id from auth context, never the body (Principle I).
+            $data['tenant_id'] = $this->tenantID;
 
-            if ($created) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.tenant.tenant_users.created-successfully'),
-                    true,
-                    201
-                );
-            }
+            $this->tenantAdminService->createOne($data);
 
-            return $this->messageResponse(
-                __('tenantadmin::app.tenant.tenant_users.created-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
     public function show(int $id): JsonResponse
     {
         try {
-            $with = ['role', 'tenant', 'address'];
-            $data = $this->tenantAdminService->findOneById($id, $with);
+            $this->requireTenantOwnership($id);
 
-            return $this->successResponse(new TenantAdminResource($data));
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
-                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleShow($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function update(UpdateTenantAdminRequest $request, int $id): JsonResponse
     {
         try {
-            $data = $request->validated();
+            $this->requireTenantOwnership($id);
 
-            if (empty($data['password'])) {
-                unset($data['password']);
-            }
-
-            if (isset($data['blocked']) && $data['blocked'] == 0) {
-                $data['login_attempts'] = 0;
-            }
-
-            $updated = $this->tenantAdminService->updateOne($data, $id);
-
-            if ($updated) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.tenant.tenant_users.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.tenant.tenant_users.updated-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
-                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleUpdate($request, $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function destroy(int $id): JsonResponse
     {
         try {
-            $deleted = $this->tenantAdminService->deleteOne($id);
+            $this->requireTenantOwnership($id);
 
-            if ($deleted) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.tenant.tenant_users.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.tenant.tenant_users.deleted-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
-                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->handleDestroy($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function deactivateAdmin(int $id): JsonResponse
     {
         try {
+            $this->requireTenantOwnership($id);
             $this->tenantAdminService->deactivateAdmin($id);
 
             return $this->messageResponse(
@@ -197,32 +189,20 @@ class TenantAdminController extends Controller
                 true,
                 200
             );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
-                return $this->errorResponse([], __('tenantadmin::app.tenant.tenant_users.not-found'), 404);
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    public function exportTenantAdmins(): JsonResponse
+    public function exportTenantAdmins(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $result = $this->tenantAdminService->export(request()->all(), 1000);
+        // Force-scope the export to the authenticated tenant (Principle I).
+        return $this->handleExport(1000);
+    }
 
-            return $this->handleExportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+    protected function exportFilters(Request $request): array
+    {
+        return array_merge($request->all(), ['tenantId' => $this->tenantID]);
     }
 
     public function importTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse
@@ -236,12 +216,8 @@ class TenantAdminController extends Controller
             );
 
             return $this->handleImportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
@@ -256,34 +232,8 @@ class TenantAdminController extends Controller
             );
 
             return $this->handleImportResult($result);
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
-    }
-
-    private function handleImportResult(array $result): JsonResponse
-    {
-        if (! $result['success']) {
-            return $this->errorResponse(
-                $result['errors'] ?? [],
-                $result['message'],
-                400
-            );
-        }
-
-        return $this->successResponse($result['data'], $result['message']);
-    }
-
-    private function handleExportResult(mixed $result): JsonResponse
-    {
-        if (! is_array($result)) {
-            return $result;
-        }
-
-        return $this->handleImportResult($result);
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateTenantAdminRequest extends BaseFormRequest
@@ -13,13 +14,17 @@ class UpdateTenantAdminRequest extends BaseFormRequest
      */
     public function rules(): array
     {
-        $rules = [
-            'tenant_id' => ['nullable', 'exists:tenants,id'],
-            'role_id' => ['nullable', 'exists:tenant_roles,id'],
+        $id = $this->route('id');
+
+        return [
+            // tenant_id intentionally NOT accepted from the body (Principle I).
+            // role_id is validated against the authenticated tenant's roles only,
+            // so a tenant admin cannot assign a role from another tenant.
+            'role_id' => ['nullable', 'integer', Rule::exists('tenant_roles', 'id')->where('tenant_id', $this->resolvedTenantId())],
             'name' => ['required', 'string', 'min:3', 'max:256'],
-            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username,'.$this->route('id')],
-            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email,'.$this->route('id')],
-            'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,'.$this->route('id')],
+            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username,'.$id],
+            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email,'.$id],
+            'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,'.$id],
             'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
             'is_active' => ['nullable', 'in:0,1'],
@@ -35,14 +40,14 @@ class UpdateTenantAdminRequest extends BaseFormRequest
             'address.state_id' => ['nullable', 'integer'],
             'address.country_id' => ['nullable', 'integer'],
             'address.postal_code' => ['nullable', 'string', 'max:255'],
-            // 'working_days' => ['nullable', 'array'],
-            // 'working_days.*.day' => ['required_with:working_days', 'integer', 'in:' . implode(',', array_column(WeekDay::cases(), 'value'))],
-            // 'working_days.*.is_open' => ['required_with:working_days', 'in:0,1'],
-            // 'working_days.*.slots' => ['array', 'required_if:working_days.*.is_open,true'],
-            // 'working_days.*.slots.*.from' => ['required_with:working_days.*.slots', 'date_format:H:i'],
-            // 'working_days.*.slots.*.to' => ['required_with:working_days.*.slots', 'date_format:H:i', 'after:working_days.*.slots.*.from'],
         ];
+    }
 
-        return $rules;
+    /**
+     * Resolve the tenant_id from the authenticated tenant admin, never the body.
+     */
+    private function resolvedTenantId(): ?int
+    {
+        return auth('tenant-api')->user()?->tenant_id;
     }
 }
