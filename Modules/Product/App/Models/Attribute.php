@@ -30,8 +30,6 @@ class Attribute extends Model
     ];
 
     protected $casts = [
-        'is_filterable' => 'boolean',
-        'is_required' => 'boolean',
         'sort_order' => 'integer',
     ];
 

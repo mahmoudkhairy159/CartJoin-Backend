@@ -42,11 +42,8 @@ class TenantSetting extends Model
 
     protected $casts = [
         'tax_percentage' => 'decimal:2',
-        'allow_guest_checkout' => 'boolean',
-        'vendor_marketplace_enabled' => 'boolean',
         'low_stock_threshold' => 'integer',
         'return_window_days' => 'integer',
-        'vendor_product_auto_publish' => 'boolean',
     ];
 
     protected $appends = [

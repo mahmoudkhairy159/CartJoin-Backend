@@ -30,7 +30,7 @@ class PaymentGateway extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
         'config' => 'array',
         'sort_order' => 'integer',
     ];

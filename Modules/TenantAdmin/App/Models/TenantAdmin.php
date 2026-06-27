@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Models;
 
 use App\Traits\UploadFileTrait;
@@ -27,14 +29,9 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     public const FILES_DIRECTORY = 'tenant_admins';
 
-    protected $appends = ['image_url'];
-
-    protected function getImageUrlAttribute()
-    {
-        return $this->image ? $this->getFileUrl($this->image) : null;
-    }
-
     protected $table = 'tenant_admins';
+
+    protected $appends = ['image_url'];
 
     protected $fillable = [
         'tenant_id',
@@ -61,11 +58,6 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'deleted_by_user_at',
     ];
 
-    /**
-     * The attributes that should be hidden for arrays.
-     *
-     * @var array
-     */
     protected $hidden = [
         'password',
         'remember_token',
@@ -77,39 +69,43 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'birth_date' => 'date',
         'last_login_at' => 'datetime',
         'last_failed_login_at' => 'datetime',
+        'deleted_by_user_at' => 'datetime',
         'login_attempts' => 'integer',
-        'is_owner' => 'boolean',
     ];
 
-    public function setPasswordAttribute($value)
+    protected static function boot(): void
     {
-        $this->attributes['password'] = Hash::make($value);
+        parent::boot();
+
+        static::bootTracksUserActions();
     }
 
-    /**
-     * Get the identifier that will be stored in the subject claim of the JWT.
-     *
-     * @return mixed
-     */
-    public function getJWTIdentifier()
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(TenantAdminFilter::class);
+    }
+
+    public function getJWTIdentifier(): mixed
     {
         return $this->getKey();
     }
 
-    /**
-     * Return a key value array, containing any custom claims to be added to the JWT.
-     *
-     * @return array
-     */
-    public function getJWTCustomClaims()
+    public function getJWTCustomClaims(): array
     {
         return [];
     }
 
-    public function modelFilter()
+    public function setPasswordAttribute(mixed $value): void
     {
-        return $this->provideFilter(TenantAdminFilter::class);
+        $this->attributes['password'] = Hash::make($value);
     }
+
+    public function getImageUrlAttribute(): ?string
+    {
+        return $this->image ? $this->getFileUrl($this->image) : null;
+    }
+
+    // ── Relations ──────────────────────────────────────────────────────────────
 
     public function tenant()
     {
@@ -121,37 +117,24 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         return $this->belongsTo(TenantRole::class, 'role_id');
     }
 
-    public function permissions()
+    public function profile(): HasOne
     {
-        return collect($this->role->permissions);
+        return $this->hasOne(TenantAdminProfile::class, 'admin_id');
     }
 
-    public function hasPermission($permission)
+    public function otps(): HasMany
     {
-        if ($this->role->permission_type == TenantRole::PERMISSION_TYPE_ALL) {
-            return true;
-        }
-        if ($this->role->permission_type == TenantRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
-            return false;
-        }
-        if (in_array($permission, $this->role->permissions)) {
-            return true;
-        }
-
-        return false;
+        return $this->hasMany(TenantOTP::class, 'admin_id');
     }
 
-    /**
-     * Get all working hours associated with this TenantAdmin through a polymorphic relationship
-     */
+    public function fcmTokens(): HasMany
+    {
+        return $this->hasMany(TenantAdminFcmToken::class);
+    }
+
     public function workingHours(): MorphMany
     {
         return $this->morphMany(WorkingHour::class, 'workable');
-    }
-
-    public function dayOff(): MorphMany
-    {
-        return $this->morphMany(WorkingHour::class, 'workable')->where('is_open', false);
     }
 
     public function workingDays(): MorphMany
@@ -159,38 +142,43 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         return $this->morphMany(WorkingHour::class, 'workable')->where('is_open', true);
     }
 
-    protected static function boot()
+    public function dayOff(): MorphMany
     {
-        parent::boot();
-
-        static::bootTracksUserActions();
+        return $this->morphMany(WorkingHour::class, 'workable')->where('is_open', false);
     }
 
-    /****************************  Notification  *************************************************/
-    public function routeNotificationForFcm()
-    {
+    // ── Permissions ─────────────────────────────────────────────────────────────
 
-        return $this->fcmTokens()->pluck('token')->toArray() ?? '';
+    public function permissions(): \Illuminate\Support\Collection
+    {
+        if (! $this->role) {
+            return collect([]);
+        }
+
+        return collect($this->role->permissions);
     }
 
-    public function fcmTokens()
+    public function hasPermission(string $permission): bool
     {
-        return $this->hasMany(TenantAdminFcmToken::class);
+        if (! $this->role) {
+            return false;
+        }
+
+        if ($this->role->permission_type === TenantRole::PERMISSION_TYPE_ALL) {
+            return true;
+        }
+
+        if ($this->role->permission_type === TenantRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+            return false;
+        }
+
+        return in_array($permission, $this->role->permissions, true);
     }
 
-    /**
-     * Get the profile associated with the admin.
-     */
-    public function profile(): HasOne
-    {
-        return $this->hasOne(TenantAdminProfile::class, 'admin_id');
-    }
+    // ── Notifications ──────────────────────────────────────────────────────────
 
-    /**
-     * Get the OTPs associated with the admin.
-     */
-    public function otps(): HasMany
+    public function routeNotificationForFcm(): array|string
     {
-        return $this->hasMany(TenantOTP::class, 'admin_id');
+        return $this->fcmTokens()->pluck('token')->toArray();
     }
 }

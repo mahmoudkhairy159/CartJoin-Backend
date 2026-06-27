@@ -25,8 +25,6 @@ class ShippingProvider extends Model
     ];
 
     protected $casts = [
-        'supports_labels' => 'boolean',
-        'supports_tracking' => 'boolean',
     ];
 
     public function modelFilter(): string

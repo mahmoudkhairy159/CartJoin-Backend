@@ -1,38 +1,41 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
 
 class PermissionsController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $_config;
+    protected string $guard;
 
-    protected $guard;
+    protected array $_config;
 
-    public function __construct()
-    {
-
+    public function __construct(
+        protected TenantPermissionServiceInterface $permissionService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
+        $this->_config = request('_config') ?? [];
 
-        $this->middleware(
-            ['auth:'.$this->guard]
-        );
-
-        $this->_config = request('_config');
+        $this->middleware(['auth:'.$this->guard]);
     }
 
-    public function index()
+    public function index(): JsonResponse
     {
         try {
-            return $this->successResponse(core()->getTenantACL(), '', 200);
+            $permissions = $this->permissionService->getAllPermissions();
+
+            return $this->successResponse($permissions, '', 200);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],

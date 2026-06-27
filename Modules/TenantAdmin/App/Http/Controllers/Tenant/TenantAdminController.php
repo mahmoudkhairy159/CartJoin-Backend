@@ -1,11 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
@@ -18,49 +21,41 @@ class TenantAdminController extends Controller
 {
     use ApiResponseTrait;
 
-    protected TenantAdminServiceInterface $tenantAdminService;
+    protected string $guard;
 
-    protected $_config;
+    protected array $_config;
 
-    protected $guard;
+    protected ?int $tenantID;
 
-    protected $tenantID;
-
-    public function __construct(TenantAdminServiceInterface $tenantAdminService)
-    {
-
+    public function __construct(
+        protected TenantAdminServiceInterface $tenantAdminService
+    ) {
         $this->guard = 'tenant-api';
-        if (! request()->has('token') || request()->input('token') === 'true') {
 
-        }
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->tenantAdminService = $tenantAdminService;
+        $this->_config = request('_config') ?? [];
         $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
         request()->merge(['tenant_id' => $this->tenantID]);
-        // permissions
-        $this->middleware('auth:'.$this->guard);
+
+        $this->middleware('auth:' . $this->guard);
         $this->middleware(['tenantPermission:tenant-admins.show'])->only(['index', 'show']);
-        $this->middleware(['tenantPermission:tenant-admins.create'])->only(['store', 'importTenantAdmins', 'validateImportTenantAdmins']);
-        $this->middleware(['tenantPermission:tenant-admins.update'])->only(['update']);
+        $this->middleware(['tenantPermission:tenant-admins.create'])->only(['store']);
+        $this->middleware(['tenantPermission:tenant-admins.update'])->only(['update', 'show']);
         $this->middleware(['tenantPermission:tenant-admins.destroy'])->only(['destroy', 'deactivateAdmin']);
         $this->middleware(['tenantPermission:tenant-admins.export'])->only(['exportTenantAdmins']);
+        $this->middleware(['tenantPermission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins']);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(): JsonResponse
     {
         try {
-            request()->merge(['tenantId' => $this->tenantID]);
             $with = ['role'];
             $withCount = [];
             $selected = ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'status', 'blocked'];
             $filters = request()->only(['search', 'tenantId', 'roleId', 'status', 'blocked']);
-            $perPage = request()->get('per_page', config('app.pagination.per_page'));
-            $data = $this->tenantAdminService->list($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-            $data = $this->tenantAdminService->list(request()->all(), $with);
+            $filters['tenantId'] = $this->tenantID;
+            $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
+            $data = $this->tenantAdminService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantAdminCollection($data));
         } catch (Exception $e) {
@@ -72,15 +67,11 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreTenantAdminRequest $request)
+    public function store(StoreTenantAdminRequest $request): JsonResponse
     {
         try {
-            request()->merge(['tenantId' => $this->tenantID]);
             $data = $request->validated();
-            $created = $this->tenantAdminService->create($data);
+            $created = $this->tenantAdminService->createOne($data);
 
             if ($created) {
                 return $this->messageResponse(
@@ -95,7 +86,6 @@ class TenantAdminController extends Controller
                 false,
                 400
             );
-
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -105,25 +95,18 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
         try {
-            request()->merge(['tenantId' => $this->tenantID]);
             $with = ['role', 'tenant'];
-            $data = $this->tenantAdminService->find((int) $id, $with);
-            if (! $data) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
+            $data = $this->tenantAdminService->findOneById($id, $with);
 
             return $this->successResponse(new TenantAdminResource($data));
         } catch (Exception $e) {
+            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+            }
+
             return $this->errorResponse(
                 [$e->getMessage()],
                 __('basemodule::app.something-went-wrong'),
@@ -132,27 +115,20 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateTenantAdminRequest $request, $id)
+    public function update(UpdateTenantAdminRequest $request, int $id): JsonResponse
     {
         try {
-            request()->merge(['tenantId' => $this->tenantID]);
-            $tenantAdmin = $this->tenantAdminService->find((int) $id);
-            if (! $tenantAdmin) {
-                return abort(404);
-            }
-
             $data = $request->validated();
 
-            if (! isset($data['password']) || ! $data['password']) {
+            if (empty($data['password'])) {
                 unset($data['password']);
             }
-            if ($data['blocked'] == 0) {
+
+            if (isset($data['blocked']) && $data['blocked'] == 0) {
                 $data['login_attempts'] = 0;
             }
-            $updated = $this->tenantAdminService->update((int) $id, $data);
+
+            $updated = $this->tenantAdminService->updateOne($data, $id);
 
             if ($updated) {
                 return $this->messageResponse(
@@ -168,12 +144,8 @@ class TenantAdminController extends Controller
                 400
             );
         } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
+            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
             return $this->errorResponse(
@@ -184,20 +156,10 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
+    public function destroy(int $id): JsonResponse
     {
         try {
-
-            request()->merge(['tenantId' => $this->tenantID]);
-
-            $tenantAdmin = $this->tenantAdminService->find((int) $id);
-            if (! $tenantAdmin) {
-                return abort(404);
-            }
-            $deleted = $this->tenantAdminService->delete((int) $id);
+            $deleted = $this->tenantAdminService->deleteOne($id);
 
             if ($deleted) {
                 return $this->messageResponse(
@@ -212,14 +174,9 @@ class TenantAdminController extends Controller
                 false,
                 400
             );
-
         } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
+            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
 
             return $this->errorResponse(
@@ -228,19 +185,35 @@ class TenantAdminController extends Controller
                 500
             );
         }
-
     }
 
-    /**
-     * Export tenant admins to Excel file and download directly.
-     */
-    public function exportTenantAdmins()
+    public function deactivateAdmin(int $id): JsonResponse
     {
         try {
-            $result = $this->tenantAdminService->export(
-                request()->all(),
-                1000
+            $this->tenantAdminService->deactivateAdmin($id);
+
+            return $this->messageResponse(
+                __('tenantadmin::app.tenant.tenant_users.deactivated-successfully'),
+                true,
+                200
             );
+        } catch (Exception $e) {
+            if ($e instanceof ModelNotFoundException || $e->getCode() === 404) {
+                return $this->errorResponse([], __('tenantadmin::app.tenant.tenant_users.not-found'), 404);
+            }
+
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.something-went-wrong'),
+                500
+            );
+        }
+    }
+
+    public function exportTenantAdmins(): JsonResponse
+    {
+        try {
+            $result = $this->tenantAdminService->export(request()->all(), 1000);
 
             return $this->handleExportResult($result);
         } catch (Exception $e) {
@@ -252,10 +225,7 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Import tenant admins from Excel/CSV file for this tenant.
-     */
-    public function importTenantAdmins(ImportTenantAdminsRequest $request)
+    public function importTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantAdminService->import(
@@ -275,10 +245,7 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * Validate tenant admin import without persisting (dry-run).
-     */
-    public function validateImportTenantAdmins(ImportTenantAdminsRequest $request)
+    public function validateImportTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse
     {
         try {
             $result = $this->tenantAdminService->validateImport(
@@ -298,45 +265,7 @@ class TenantAdminController extends Controller
         }
     }
 
-    /**
-     * deactivate the specified admin from storage.
-     */
-    public function deactivateAdmin(int $id)
-    {
-        try {
-            $deleted = $this->tenantAdminService->deactivateAdmin($id);
-
-            if ($deleted) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.tenant.tenant_users.deactivated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.tenant.tenant_users.deactivated-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            if ($e->getMessage() === 'Admin not found') {
-                return $this->errorResponse(
-                    [],
-                    __('tenantadmin::app.tenant.tenant_users.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function handleImportResult(array $result)
+    private function handleImportResult(array $result): JsonResponse
     {
         if (! $result['success']) {
             return $this->errorResponse(
@@ -346,13 +275,10 @@ class TenantAdminController extends Controller
             );
         }
 
-        return $this->successResponse(
-            $result['data'],
-            $result['message']
-        );
+        return $this->successResponse($result['data'], $result['message']);
     }
 
-    private function handleExportResult($result)
+    private function handleExportResult(mixed $result): JsonResponse
     {
         if (! is_array($result)) {
             return $result;

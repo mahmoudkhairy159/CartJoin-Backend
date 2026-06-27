@@ -26,7 +26,7 @@ class AdminFcmToken extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
         'last_used_at' => 'datetime',
         'expires_at' => 'datetime',
 

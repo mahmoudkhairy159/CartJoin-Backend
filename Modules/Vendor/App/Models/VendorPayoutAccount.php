@@ -27,7 +27,6 @@ class VendorPayoutAccount extends Model
     ];
 
     protected $casts = [
-        'is_verified' => 'boolean',
     ];
 
     public function modelFilter(): string

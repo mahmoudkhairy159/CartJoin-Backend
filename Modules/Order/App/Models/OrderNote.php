@@ -29,7 +29,6 @@ class OrderNote extends Model
     ];
 
     protected $casts = [
-        'is_internal' => 'boolean',
     ];
 
     public function modelFilter(): string

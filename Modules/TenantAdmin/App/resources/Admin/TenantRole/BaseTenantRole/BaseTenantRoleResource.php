@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\TenantAdmin\App\resources\Admin\TenantRoleRole;
+namespace Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRole;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 

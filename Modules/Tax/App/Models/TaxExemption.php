@@ -30,7 +30,7 @@ class TaxExemption extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
         'expires_at' => 'datetime',
     ];
 

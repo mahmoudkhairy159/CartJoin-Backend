@@ -1,230 +1,124 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use App\Support\AdminDropdown;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\StoreTenantRoleRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\UpdateTenantRoleRequest;
-use Modules\TenantAdmin\App\Models\TenantRole;
-use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
-use Modules\TenantAdmin\App\resources\Admin\TenantRoleRoleRoleCollection;
-use Modules\TenantAdmin\App\resources\Admin\TenantRoleRoleRoleResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRole\BaseTenantRoleResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
 
-class TenantRoleController extends Controller
+class TenantRoleController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $roleRepository;
+    protected array $_config;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(TenantRoleRepository $roleRepository)
-    {
+    public function __construct(
+        protected TenantRoleServiceInterface $tenantRoleService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->roleRepository = $roleRepository;
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tenant-roles.show'])->only(['index', 'show']);
+        $this->middleware(['permission:tenant-roles.show'])->only(['index', 'show', 'getAllWithoutPagination']);
         $this->middleware(['permission:tenant-roles.create'])->only(['store']);
-        $this->middleware(['permission:tenant-roles.update'])->only(['update']);
+        $this->middleware(['permission:tenant-roles.update'])->only(['update','show']);
         $this->middleware(['permission:tenant-roles.destroy'])->only(['destroy']);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    protected function getService(): TenantRoleServiceInterface
     {
-        try {
-            $perPage = request()->get('per_page', config('app.pagination.per_page'));
-            $filters = request()->only(['search']);
-            $with = [];
-            $selected = [];
-            $withCount = ['tenantAdmins'];
-            $data = $this->roleRepository->getAll($filters, $with, $selected, withCount: $withCount)->paginate($perPage);
-
-            return $this->successResponse(new BaseTenantRoleCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->tenantRoleService;
     }
 
-    public function getAllWithoutPagination()
+    protected function resourceClass(): string
+    {
+        return TenantRoleResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TenantRoleCollection::class;
+    }
+
+    protected function indexWithCount(): array
+    {
+        return ['tenantAdmins'];
+    }
+
+    protected function showWithCount(): array
+    {
+        return ['tenantAdmins'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('tenantadmin::app.admin.tenant-roles.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('tenantadmin::app.admin.tenant-roles.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('tenantadmin::app.admin.tenant-roles.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('basemodule::app.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function getAllWithoutPagination(): JsonResponse
     {
         try {
             $filters = request()->only(['search']);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
-            $data = $this->roleRepository->getAll($filters, $with, $selected, withCount: $withCount)->get();
+            $data = $this->tenantRoleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
 
             return $this->successResponse(BaseTenantRoleResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreTenantRoleRequest $request)
+    public function store(StoreTenantRoleRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $data['created_by'] = auth()->guard($this->guard)->id();
-            if ($data['permission_type'] == TenantRole::PERMISSION_TYPE_ALL) {
-                $data['permissions'] = null;
-            }
-            $created = $this->roleRepository->create($data);
-
-            if ($created) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.admin.tenant-roles.created-successfully'),
-                    true,
-                    201
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.admin.tenant-roles.created-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
-        try {
-            $data = $this->roleRepository->with(['translation', 'tenantAdmins'])->find($id);
-
-            return $this->successResponse(new TenantRoleResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleShow($id);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateTenantRoleRequest $request, $id)
+    public function update(UpdateTenantRoleRequest $request, int $id): JsonResponse
     {
-        try {
-            $role = $this->roleRepository->find($id);
-            if (! $role) {
-                return abort(404);
-            }
-
-            $data = $request->validated();
-            if ($data['permission_type'] == TenantRole::PERMISSION_TYPE_ALL) {
-                $data['permissions'] = null;
-            }
-            $data['updated_by'] = auth()->guard($this->guard)->id();
-            $updated = $this->roleRepository->update($data, $id);
-
-            if ($updated) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.admin.tenant-roles.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.admin.tenant-roles.updated-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleUpdate($request, $id);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
+    public function destroy(int $id): JsonResponse
     {
-        try {
-            $role = $this->roleRepository->find($id);
-            if (! $role) {
-                return abort(404);
-            }
-            $deleted = $this->roleRepository->delete($id);
-
-            if ($deleted) {
-                return $this->messageResponse(
-                    __('tenantadmin::app.admin.tenant-roles.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('tenantadmin::app.admin.tenant-roles.deleted-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleDestroy($id);
     }
 }

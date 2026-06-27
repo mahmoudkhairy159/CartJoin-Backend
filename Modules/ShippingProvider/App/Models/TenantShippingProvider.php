@@ -29,7 +29,7 @@ class TenantShippingProvider extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
     ];
 
     public function modelFilter(): string

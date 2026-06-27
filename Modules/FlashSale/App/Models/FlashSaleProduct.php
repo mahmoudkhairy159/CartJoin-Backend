@@ -34,7 +34,7 @@ class FlashSaleProduct extends Model
         'sale_price' => 'decimal:2',
         'stock_limit' => 'integer',
         'sold_count' => 'integer',
-        'is_active' => 'boolean',
+        
     ];
 
     public function modelFilter(): string

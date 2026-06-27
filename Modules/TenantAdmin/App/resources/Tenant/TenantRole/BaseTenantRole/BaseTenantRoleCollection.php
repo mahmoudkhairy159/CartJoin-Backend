@@ -1,6 +1,6 @@
 <?php
 
-namespace Modules\TenantAdmin\App\resources\Tenant\TenantRoleRole;
+namespace Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;

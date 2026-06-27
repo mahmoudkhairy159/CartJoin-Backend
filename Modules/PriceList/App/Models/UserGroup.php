@@ -30,7 +30,6 @@ class UserGroup extends Model
     ];
 
     protected $casts = [
-        'is_default' => 'boolean',
     ];
 
     public function modelFilter(): string

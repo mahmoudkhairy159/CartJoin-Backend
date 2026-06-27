@@ -1,0 +1,240 @@
+// Generates Admin-APIs.postman_collection.json from actual routes (Modules admin-api guard)
+// Run: node documentation/postman/_build_admin.cjs
+const fs = require('fs');
+const path = require('path');
+
+const JSON_HDR = { key: 'Accept', value: 'application/json' };
+const CT_HDR = { key: 'Content-Type', value: 'application/json' };
+
+function url(p, opts = {}) {
+  const segs = ['v1', ...p.split('/').filter(Boolean)];
+  const out = { raw: `{{adminUrl}}/${segs.join('/')}`, host: ['{{adminUrl}}'], path: segs };
+  if (opts.query) {
+    out.query = opts.query.map(([k, v, d]) => ({ key: k, value: v, disabled: !!d }));
+  }
+  if (opts.v) {
+    out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
+  }
+  return out;
+}
+function req(method, p, { body, query, v, formdata } = {}) {
+  const header = [JSON_HDR];
+  let bodyObj;
+  if (formdata) {
+    bodyObj = { mode: 'formdata', formdata };
+  } else if (body !== undefined) {
+    header.push(CT_HDR);
+    bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
+  }
+  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+}
+const item = (name, r) => ({ name, request: r });
+const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
+
+// file formdata helpers
+const imgFile = [{ key: 'image', type: 'file', src: [] }];
+const importFile = [{ key: 'file', type: 'file', src: [] }];
+
+const collection = {
+  info: {
+    name: 'Admin APIs',
+    description: [
+      'Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)',
+      '',
+      'Sources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,',
+      'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area.',
+      '',
+      'Auth: bearer token via {{adminToken}}.',
+      '',
+      'Field notes: login uses `identity` (email or username); reset/verify use `code` (not otp);',
+      'FCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale',
+      '(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules',
+      '(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under',
+      'tenant-api / vendor-api / user-api.'
+    ].join('\n'),
+    schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+  },
+  auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{adminToken}}', type: 'string' }] },
+  item: [
+    folder('Auth', [
+      item('Login', req('POST', 'auth/login', { body: { identity: '{{adminEmail}}', password: '{{adminPassword}}' } })),
+      item('Logout', req('POST', 'auth/logout')),
+      item('Refresh Token', req('POST', 'auth/refresh-token')),
+      item('Get Info', req('GET', 'auth/get-info')),
+      item('Update Info', req('POST', 'auth/update-info', { body: { name: '', username: '', email: '', phone: '' } })),
+      item('Update FCM Token', req('POST', 'me/update-fcm-token', { body: { token: '', device_id: '' } })),
+      item('Get FCM Token', req('GET', 'me/get-fcm-token')),
+      item('Forgot Password', req('POST', 'forgot-password', { body: { email: '{{adminEmail}}' } })),
+      item('Resend OTP Code', req('POST', 'resend-otp-code', { body: { email: '{{adminEmail}}' } })),
+      item('Verify OTP Code', req('POST', 'verify-otp-code', { body: { email: '{{adminEmail}}', code: '' } })),
+      item('Reset Password', req('POST', 'reset-password', { body: { email: '{{adminEmail}}', code: '', password: '', password_confirmation: '' } }))
+    ]),
+    folder('Permissions & Roles', [
+      item('List Permissions', req('GET', 'permissions')),
+      item('List Roles', req('GET', 'roles', { query: [['search', '', true]] })),
+      item('Roles Dropdown', req('GET', 'roles/list-dropdown')),
+      item('All Roles (no pagination)', req('GET', 'roles/list')),
+      item('Get Role', req('GET', 'roles/:id', { v: { id: '1' } })),
+      item('Create Role', req('POST', 'roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
+      item('Update Role', req('PUT', 'roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),
+      item('Delete Role', req('DELETE', 'roles/:id', { v: { id: '1' } }))
+    ]),
+    folder('Admins', [
+      item('List Admins', req('GET', 'admins', { query: [['search', '', true], ['isActive', '', true], ['roleId', '', true], ['blocked', '', true]] })),
+      item('Admins Dropdown', req('GET', 'admins/list-dropdown')),
+      item('Get Admin', req('GET', 'admins/:id', { v: { id: '1' } })),
+      item('Create Admin', req('POST', 'admins', { body: { name: '', username: '', email: '', phone: '+1234567890', birth_date: '', is_active: '1', blocked: '0', role_id: '1', password: '', password_confirmation: '' } })),
+      item('Update Admin', req('PUT', 'admins/:id', { v: { id: '1' }, body: { name: '', email: '', phone: '', is_active: '1', blocked: '0', role_id: '1' } })),
+      item('Delete Admin', req('DELETE', 'admins/:id', { v: { id: '1' } })),
+      item('Deactivate Admin', req('POST', 'admins/:id/deactivate', { v: { id: '1' } })),
+      item('Export Admins', req('POST', 'admins/export')),
+      item('Import Admins', req('POST', 'admins/import', { formdata: importFile })),
+      item('Validate Import Admins', req('POST', 'admins/import/validate', { formdata: importFile }))
+    ], 'StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image.'),
+    folder('Users', [
+      item('List Users', req('GET', 'users', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Users Dropdown', req('GET', 'users/list-dropdown')),
+      item('Tenant Users', req('GET', 'users/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get User', req('GET', 'users/:id', { v: { id: '1' } })),
+      item('Create User', req('POST', 'users', { body: { name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0', tenant_id: '1' } })),
+      item('Update User', req('PUT', 'users/:id', { v: { id: '1' }, body: { name: '', email: '', phone: '', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
+      item('Delete User', req('DELETE', 'users/:id', { v: { id: '1' } })),
+      item('Toggle User Active', req('POST', 'users/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Restore User Account', req('POST', 'users/:id/restore-account', { v: { id: '1' } })),
+      item('Export Users', req('POST', 'users/export')),
+      item('Import Users', req('POST', 'users/import', { formdata: importFile })),
+      item('Validate Import Users', req('POST', 'users/import/validate', { formdata: importFile }))
+    ], 'StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol).'),
+    folder('Tenants', [
+      item('List Tenants', req('GET', 'tenants', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Tenants Dropdown', req('GET', 'tenants/list-dropdown')),
+      item('Get Tenant', req('GET', 'tenants/:id', { v: { id: '1' } })),
+      item('Create Tenant', req('POST', 'tenants', { body: { 'en.name': '', code: '', type: '1', is_active: '1', email: '', phone: '+1234567890' } })),
+      item('Update Tenant', req('PUT', 'tenants/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', is_active: '1', email: '', phone: '' } })),
+      item('Delete Tenant', req('DELETE', 'tenants/:id', { v: { id: '1' } })),
+      item('Toggle Tenant Active', req('PUT', 'tenants/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Update Working Hours', req('PUT', 'tenants/update-working-hours/:id', { v: { id: '1' }, body: { working_days: [{ day: '1', is_open: '1', slots: [{ from: '09:00', to: '17:00' }] }] } })),
+      item('Update Owners', req('PUT', 'tenants/update-owners/:id', { v: { id: '1' }, body: { owner_ids: [1] } })),
+      item('Export Tenants', req('POST', 'tenants/export')),
+      item('Import Tenants', req('POST', 'tenants/import', { formdata: importFile })),
+      item('Validate Import Tenants', req('POST', 'tenants/import/validate', { formdata: importFile }))
+    ], 'StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum.'),
+    folder('Tenant Admins', [
+      item('List Tenant Admins', req('GET', 'tenant-admins', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Tenant Admins Dropdown', req('GET', 'tenant-admins/list-dropdown')),
+      item("Tenant's Admins", req('GET', 'tenant-admins/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get Tenant Admin', req('GET', 'tenant-admins/:id', { v: { id: '1' } })),
+      item('Create Tenant Admin', req('POST', 'tenant-admins', { body: { tenant_id: '1', role_id: '1', name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
+      item('Update Tenant Admin', req('PUT', 'tenant-admins/:id', { v: { id: '1' }, body: { role_id: '1', name: '', email: '', phone: '', is_active: '1', blocked: '0' } })),
+      item('Delete Tenant Admin', req('DELETE', 'tenant-admins/:id', { v: { id: '1' } })),
+      item('Deactivate Tenant Admin', req('POST', 'tenant-admins/:id/deactivate', { v: { id: '1' } })),
+      item('Restore Tenant Admin Account', req('POST', 'tenant-admins/:id/restore-account', { v: { id: '1' } })),
+      item('Export Tenant Admins', req('POST', 'tenant-admins/export')),
+      item('Import Tenant Admins', req('POST', 'tenant-admins/import', { formdata: importFile })),
+      item('Validate Import Tenant Admins', req('POST', 'tenant-admins/import/validate', { formdata: importFile }))
+    ]),
+    folder('Tenant Permissions & Roles', [
+      item('List Tenant Permissions', req('GET', 'tenant-permissions')),
+      item('List Tenant Roles', req('GET', 'tenant-roles')),
+      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all')),
+      item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
+      item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
+      item('Update Tenant Role', req('PUT', 'tenant-roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),
+      item('Delete Tenant Role', req('DELETE', 'tenant-roles/:id', { v: { id: '1' } }))
+    ]),
+    folder('Tenant Branches', [
+      item('List Tenant Branches', req('GET', 'tenant-branches')),
+      item('Tenant Branches Dropdown', req('GET', 'tenant-branches/list-dropdown')),
+      item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
+      item('Create Branch', req('POST', 'tenant-branches', { body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 }, phone: '', email: '' } })),
+      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 } } })),
+      item('Delete Branch', req('DELETE', 'tenant-branches/:id', { v: { id: '1' } })),
+      item('Export Tenant Branches', req('POST', 'tenant-branches/export')),
+      item('Import Tenant Branches', req('POST', 'tenant-branches/import', { formdata: importFile })),
+      item('Validate Import Branches', req('POST', 'tenant-branches/import/validate', { formdata: importFile }))
+    ]),
+    folder('Geo / Areas', [
+      item('List Countries', req('GET', 'countries')),
+      item('Countries Dropdown', req('GET', 'countries/list-dropdown')),
+      item('Get Country', req('GET', 'countries/:country', { v: { country: '1' } })),
+      item('Create Country', req('POST', 'countries', { body: { 'en.name': '', code: '', phone_code: '', longitude: '', latitude: '', is_active: '1' } })),
+      item('Update Country', req('PUT', 'countries/:country', { v: { country: '1' }, body: { 'en.name': '', code: '', is_active: '1' } })),
+      item('Delete Country', req('DELETE', 'countries/:country', { v: { country: '1' } })),
+      item('List States', req('GET', 'states')),
+      item('States Dropdown', req('GET', 'states/list-dropdown')),
+      item('States by Country', req('GET', 'states/country/:country_id', { v: { country_id: '1' } })),
+      item('Get State', req('GET', 'states/:state', { v: { state: '1' } })),
+      item('Create State', req('POST', 'states', { body: { 'en.name': '', country_id: '1', longitude: '', latitude: '', code: '', is_active: '1' } })),
+      item('Update State', req('PUT', 'states/:state', { v: { state: '1' }, body: { 'en.name': '', is_active: '1' } })),
+      item('Export States', req('POST', 'states/export')),
+      item('Delete State', req('DELETE', 'states/:state', { v: { state: '1' } })),
+      item('List Cities', req('GET', 'cities')),
+      item('Cities Dropdown', req('GET', 'cities/list-dropdown')),
+      item('Cities by Country', req('GET', 'cities/country/:country_id', { v: { country_id: '1' } })),
+      item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
+      item('Get City', req('GET', 'cities/:city', { v: { city: '1' } })),
+      item('Create City', req('POST', 'cities', { body: { 'en.name': '', country_id: '1', state_id: '1', longitude: '', latitude: '', is_active: '1' } })),
+      item('Update City', req('PUT', 'cities/:city', { v: { city: '1' }, body: { 'en.name': '', is_active: '1' } })),
+      item('Export Cities', req('POST', 'cities/export')),
+      item('Delete City', req('DELETE', 'cities/:city', { v: { city: '1' } }))
+    ]),
+    folder('Core (Dashboard, Config, Tags, Colors)', [
+      item('Dashboard', req('GET', 'dashboard')),
+      item('Get Configs', req('GET', 'configs')),
+      item('Update Configs', req('PUT', 'configs', { body: {} })),
+      item('Tenant Terms', req('GET', 'configs/tenant-terms')),
+      item('Client Terms', req('GET', 'configs/client-terms')),
+      item('List Tags', req('GET', 'tags')),
+      item('Tags Dropdown', req('GET', 'tags/list-dropdown')),
+      item('Get Tag', req('GET', 'tags/:id', { v: { id: '1' } })),
+      item('Create Tag', req('POST', 'tags', { body: { 'en.name': '' } })),
+      item('Update Tag', req('PUT', 'tags/:id', { v: { id: '1' }, body: { 'en.name': '' } })),
+      item('Delete Tag', req('DELETE', 'tags/:id', { v: { id: '1' } })),
+      item('List Colors', req('GET', 'colors')),
+      item('Colors Dropdown', req('GET', 'colors/list-dropdown')),
+      item('Create Color', req('POST', 'colors', { body: { name: '', hex: '#000000' } })),
+      item('Update Color', req('PUT', 'colors/:id', { v: { id: '1' }, body: { name: '', hex: '#000000' } })),
+      item('Delete Color', req('DELETE', 'colors/:id', { v: { id: '1' } }))
+    ], 'UpdateCoreConfigRequest validates keys dynamically against config(core_config).'),
+    folder('Contact Messages', [
+      item('List Contact Messages', req('GET', 'contact-messages')),
+      item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
+      item('Update Contact Status', req('PUT', 'contact-messages/:id/update-status', { v: { id: '1' }, body: { status: 'read', feedback: '' } })),
+      item('Delete Contact Message', req('DELETE', 'contact-messages/:id', { v: { id: '1' } })),
+      item('Contact Messages Report', req('GET', 'reports/contact-messages')),
+      item('Export Contact Messages Report', req('GET', 'reports/contact-messages/export'))
+    ]),
+    folder('Support Tickets', [
+      item('List Support Tickets', req('GET', 'support-tickets')),
+      item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
+      item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { status: 'closed' } }))
+    ]),
+    folder('Import Templates', [
+      item('List Import Templates', req('GET', 'import-templates')),
+      item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))
+    ]),
+    folder('Notifications', [
+      item('List Notifications', req('GET', 'notifications')),
+      item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
+      item('Update Notification', req('PUT', 'notifications/:id', { v: { id: '1' }, body: {} })),
+      item('Delete Notification', req('DELETE', 'notifications/:id', { v: { id: '1' } })),
+      item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
+      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
+      item('Statistics Overview', req('GET', 'notifications/statistics/overview')),
+      item('Test Notification', req('POST', 'notifications/test')),
+      item('Send Notification', req('POST', 'notifications/send-notification', { body: { user_type: '1', user_ids: [1], channels: ['database', 'email'], translations: [{ title: '', message: '' }] } })),
+      item('Resend Notification', req('POST', 'notifications/:id/resend', { v: { id: '1' } })),
+      item('My Notifications', req('GET', 'me/notifications')),
+      item('My Mark as Read', req('POST', 'me/notifications/:id/mark-as-read', { v: { id: '1' } })),
+      item('My Mark All as Read', req('POST', 'me/notifications/mark-all-as-read'))
+    ]),
+    folder('Presigned Upload', [
+      item('Generate Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
+    ], 'auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`.')
+  ]
+};
+
+const out = JSON.stringify(collection, null, 2);
+fs.writeFileSync(path.join(__dirname, 'Admin-APIs.postman_collection.json'), out + '\n');
+console.log('Admin collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

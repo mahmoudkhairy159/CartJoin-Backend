@@ -39,9 +39,6 @@ class StorefrontSettings extends Model
     ];
 
     protected $casts = [
-        'announcement_bar_enabled' => 'boolean',
-        'maintenance_mode' => 'boolean',
-        'cookie_consent_enabled' => 'boolean',
         'social_links' => 'array',
     ];
 

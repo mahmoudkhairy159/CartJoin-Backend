@@ -30,7 +30,6 @@ class ReturnItem extends Model
     protected $casts = [
         'quantity_requested' => 'integer',
         'quantity_received' => 'integer',
-        'restock' => 'boolean',
     ];
 
     public function modelFilter(): string

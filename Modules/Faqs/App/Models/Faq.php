@@ -40,7 +40,7 @@ class Faq extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
     ];
 
     public function modelFilter(): string

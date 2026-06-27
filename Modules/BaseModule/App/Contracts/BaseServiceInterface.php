@@ -46,16 +46,18 @@ interface BaseServiceInterface
     public function export(array $filters = [], int $chunkSize = 1000);
 
     /**
-     * Dispatch tenant import job.
+     * Dispatch import job.
+     * Implementations may add optional parameters (e.g. ?int $tenantId) after the base ones.
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array;
 
     /**
-     * Validate tenant import without persisting (dry-run).
+     * Validate import without persisting (dry-run).
+     * Implementations may add optional parameters (e.g. ?int $tenantId) after the base ones.
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array;
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array;
 }

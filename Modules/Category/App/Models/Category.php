@@ -54,7 +54,6 @@ class Category extends Model implements TranslatableContract
 
     protected $casts = [
         'sort_order' => 'integer',
-        'is_active' => 'boolean',
     ];
 
     public function modelFilter(): string

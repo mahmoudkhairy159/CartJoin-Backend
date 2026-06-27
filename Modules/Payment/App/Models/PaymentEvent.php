@@ -34,7 +34,6 @@ class PaymentEvent extends Model
 
     protected $casts = [
         'payload' => 'array',
-        'processed' => 'boolean',
         'processed_at' => 'datetime',
         'created_at' => 'datetime',
     ];

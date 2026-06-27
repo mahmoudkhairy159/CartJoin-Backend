@@ -26,8 +26,6 @@ class BranchVendorAccess extends Model
     ];
 
     protected $casts = [
-        'can_stock' => 'boolean',
-        'can_fulfill' => 'boolean',
     ];
 
     public function modelFilter(): string

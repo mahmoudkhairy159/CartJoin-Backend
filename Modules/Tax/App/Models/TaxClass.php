@@ -26,7 +26,6 @@ class TaxClass extends Model
     ];
 
     protected $casts = [
-        'is_default' => 'boolean',
     ];
 
     public function modelFilter(): string

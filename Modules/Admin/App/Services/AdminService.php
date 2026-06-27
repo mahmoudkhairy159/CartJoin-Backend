@@ -82,7 +82,7 @@ class AdminService extends BaseService implements AdminServiceInterface
         }
     }
 
-    public function import(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -112,7 +112,7 @@ class AdminService extends BaseService implements AdminServiceInterface
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, bool $override = true): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);

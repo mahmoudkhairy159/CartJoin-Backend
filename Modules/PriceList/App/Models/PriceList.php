@@ -32,7 +32,7 @@ class PriceList extends Model
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
+        
         'valid_from' => 'date',
         'valid_to' => 'date',
     ];

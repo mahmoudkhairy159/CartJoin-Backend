@@ -1,16 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Services;
 
 use App\Support\ImportPreviewResponse;
 use App\Traits\UploadFileTrait;
+use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Services\WorkingHoursService;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
@@ -29,51 +32,47 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     private const IMPORT_MAX_FILE_SIZE = 10 * 1024 * 1024;
 
     public function __construct(
-        protected TenantAdminRepository $tenantAdminRepository,
-        protected WorkingHoursService $workingHoursService
+        private readonly TenantAdminRepository $tenantAdminRepository,
+        private readonly WorkingHoursService $workingHoursService
     ) {}
 
-    /**
-     * List tenant admins with filters
-     *
-     * @param  int  $perPage
-     */
-    public function list(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
+    protected function getRepository(): CustomBaseRepository
     {
-        return $this->tenantAdminRepository
-            ->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)
-            ->paginate($perPage);
+        return $this->tenantAdminRepository;
     }
 
-    /**
-     * List tenant admins with filters
-     *
-     * @param  int  $tenantId
-     * @param  int  $perPage
-     */
-    public function listTenantAdmins($tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
-    {
+    public function listTenantAdmins(
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    ): LengthAwarePaginator {
         return $this->tenantAdminRepository
             ->getAllTenantAdmins($tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
             ->paginate($perPage);
     }
 
-    /**
-     * Create a new tenant admin
-     */
-    public function create(array $data): TenantAdmin
+    /** @throws Exception */
+    public function createOne(array $data): TenantAdmin
     {
         return DB::transaction(function () use ($data) {
-
-            // Generate username if not provided
             if (empty($data['username'])) {
                 $data['username'] = $this->generateUniqueUsername($data['name']);
             }
+
             if (request()->hasFile('image')) {
                 $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY);
             }
 
-            $tenantAdmin = $this->tenantAdminRepository->create($data);
+            $tenantAdmin = $this->tenantAdminRepository->createOne($data);
+
+            if (! $tenantAdmin) {
+                throw new Exception(__('basemodule::app.create-failed'));
+            }
 
             if (isset($data['working_days']) && is_array($data['working_days'])) {
                 $this->workingHoursService->createOrUpdate($tenantAdmin, $data['working_days']);
@@ -83,35 +82,20 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         });
     }
 
-    /**
-     * Find tenant admin by ID
-     */
-    public function find(int $id, array $with = [], array $selected = [], array $withCount = []): ?TenantAdmin
+    /** @throws Exception */
+    public function updateOne(array $data, int $id): bool
     {
-        return $this->tenantAdminRepository->getOneById($id, $with, $selected, $withCount);
-    }
-
-    /**
-     * Update tenant admin
-     */
-    public function update(int $id, array $data): TenantAdmin
-    {
-        return DB::transaction(function () use ($id, $data) {
-            // Find the tenant admin by ID
+        return DB::transaction(function () use ($data, $id) {
             $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
 
-            // Handle password update if provided
-            if (! isset($data['password']) || ! $data['password']) {
+            if (empty($data['password'])) {
                 unset($data['password']);
             }
 
-            // Handle image upload if provided
             if (request()->hasFile('image')) {
-                // Delete old image if exists
                 if ($tenantAdmin->image) {
                     $this->deleteFile($tenantAdmin->image);
                 }
-                // Upload new image
                 $data['image'] = $this->uploadFile(request()->file('image'), TenantAdmin::FILES_DIRECTORY);
             }
 
@@ -119,41 +103,65 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 $this->workingHoursService->createOrUpdate($tenantAdmin, $data['working_days']);
             }
 
-            // Update tenant admin and return result
-            return $this->tenantAdminRepository->update($data, $id);
+            $updated = $this->tenantAdminRepository->updateOne($data, $id);
+
+            if (! $updated) {
+                throw new Exception(__('basemodule::app.update-failed'));
+            }
+
+            return true;
         });
     }
 
-    /**
-     * Delete tenant admin
-     */
-    public function delete(int $id): bool
+    /** @throws Exception */
+    public function deleteOne(int $id): bool
     {
         return DB::transaction(function () use ($id) {
-            $tenantAdmin = $this->tenantAdminRepository->filter(request()->all())->findOrFail($id);
+            $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
 
             if ($tenantAdmin->image) {
                 $this->deleteFile($tenantAdmin->image);
             }
 
-            return $this->tenantAdminRepository->delete($id);
+            $deleted = $this->tenantAdminRepository->deleteOne($id);
+
+            if (! $deleted) {
+                throw new Exception(__('basemodule::app.delete-failed'));
+            }
+
+            return true;
         });
     }
 
-    /**
-     * Set FCM token for tenant admin
-     *
-     * @return mixed
-     */
-    public function setTenantAdminFcmToken(array $data)
+    public function setTenantAdminFcmToken(array $data): mixed
     {
         return $this->tenantAdminRepository->setTenantAdminFcmToken($data);
     }
 
-    public function export(array $filters = [], int $chunkSize = 1000)
+    public function deactivateAdmin(int $id): bool
+    {
+        return $this->tenantAdminRepository->deactivateAdmin($id);
+    }
+
+    public function toggleIsActive(int $id): bool
+    {
+        $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
+
+        if (! $tenantAdmin) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        return (bool) $this->tenantAdminRepository->updateOne(['is_active' => ! $tenantAdmin->is_active], $id);
+    }
+
+    public function restoreTenantAdminAccount(int $id): mixed
+    {
+        return $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000): mixed
     {
         try {
-            // Get estimated count for the export
             $estimatedCount = $this->tenantAdminRepository->getTenantAdminsCountForExport($filters);
 
             if ($estimatedCount === 0) {
@@ -164,17 +172,13 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ];
             }
 
-            // Create the export with chunking
             $export = new TenantAdminsExport($filters, $chunkSize);
-
-            // Generate filename
             $fileName = 'tenant_admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
-            // Return direct download
             return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('tenantadmin::app.export.failed_to_start'),
@@ -183,17 +187,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    /**
-     * Dispatch import tenant admins job.
-     */
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($validationError = $this->validateImportFile($file)) {
-                return $validationError;
+            if ($error = $this->validateImportFile($file)) {
+                return $error;
             }
 
-            $filePath = $this->uploadImportFile($file, 'tenant_admin_imports');
+            $filePath = $this->uploadFile($file, 'tenant_admin_imports', 'local');
             if (! $filePath) {
                 return $this->failedUploadResponse();
             }
@@ -210,7 +211,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                     'file_size' => $this->formatBytes($file->getSize()),
                 ],
             ];
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('tenantadmin::app.import.failed_to_start'),
@@ -222,11 +223,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         try {
-            if ($validationError = $this->validateImportFile($file)) {
-                return $validationError;
+            if ($error = $this->validateImportFile($file)) {
+                return $error;
             }
 
-            $filePath = $this->uploadImportFile($file, 'tenant_admin_imports');
+            $filePath = $this->uploadFile($file, 'tenant_admin_imports', 'local');
             if (! $filePath) {
                 return $this->failedUploadResponse();
             }
@@ -243,7 +244,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             } finally {
                 Storage::disk('local')->delete($filePath);
             }
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return [
                 'success' => false,
                 'message' => __('tenantadmin::app.import.failed_to_start'),
@@ -252,17 +253,31 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    private function formatBytes(int $bytes): string
+    private function generateUniqueUsername(string $name): string
     {
-        $units = ['B', 'KB', 'MB', 'GB'];
-        $i = $bytes > 0 ? floor(log($bytes, 1024)) : 0;
+        $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $name));
+        $baseUsername = preg_replace('/\s+/', '_', trim($baseUsername));
 
-        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
+        if (strlen($baseUsername) < 6) {
+            $baseUsername .= '_tenant_admin';
+        }
+
+        $baseUsername = substr($baseUsername, 0, 250);
+        $username = $baseUsername;
+        $counter = 1;
+
+        while ($this->tenantAdminRepository->findByIdentity($username)) {
+            $suffix = '_'.$counter;
+            $username = substr($baseUsername, 0, 256 - strlen($suffix)).$suffix;
+            $counter++;
+        }
+
+        return $username;
     }
 
     private function validateImportFile(UploadedFile $file): ?array
     {
-        if (! in_array(strtolower($file->getClientOriginalExtension()), self::IMPORT_ALLOWED_EXTENSIONS)) {
+        if (! in_array(strtolower($file->getClientOriginalExtension()), self::IMPORT_ALLOWED_EXTENSIONS, true)) {
             return [
                 'success' => false,
                 'message' => __('tenantadmin::app.import.invalid_file_type'),
@@ -281,11 +296,6 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return null;
     }
 
-    private function uploadImportFile(UploadedFile $file, string $directory): ?string
-    {
-        return $this->uploadFile($file, $directory, 'local');
-    }
-
     private function failedUploadResponse(): array
     {
         return [
@@ -295,103 +305,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         ];
     }
 
-    /**
-     * Generate a unique username based on the admin's name
-     */
-    private function generateUniqueUsername(string $name): string
+    private function formatBytes(int $bytes): string
     {
-        // Clean the name: remove special characters, convert to lowercase, replace spaces with underscores
-        $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $name));
-        $baseUsername = preg_replace('/\s+/', '_', trim($baseUsername));
+        $units = ['B', 'KB', 'MB', 'GB'];
+        $i = $bytes > 0 ? (int) floor(log($bytes, 1024)) : 0;
 
-        // Ensure minimum length of 6 characters
-        if (strlen($baseUsername) < 6) {
-            $baseUsername = $baseUsername.'_tenant_admin';
-        }
-
-        // Truncate to maximum 250 characters to leave room for suffix
-        $baseUsername = substr($baseUsername, 0, 250);
-
-        $username = $baseUsername;
-        $counter = 1;
-
-        // Keep generating until we find a unique username
-        while ($this->tenantAdminRepository->findByIdentity($username)) {
-            $suffix = '_'.$counter;
-            $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength).$suffix;
-            $counter++;
-        }
-
-        return $username;
-    }
-
-    public function deactivateAdmin(int $id): bool
-    {
-        return $this->tenantAdminRepository->deactivateAdmin($id);
-    }
-
-    public function toggleIsActive(int $id): bool
-    {
-        $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
-
-        if (! $tenantAdmin) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
-
-        return (bool) $this->tenantAdminRepository->update(['is_active' => ! $tenantAdmin->is_active], $id);
-    }
-
-    /**
-     * Restore tenant admin account.
-     */
-    public function restoreTenantAdminAccount(int $id)
-    {
-        return $this->tenantAdminRepository->restoreTenantAdminAccount($id);
-    }
-
-    // BaseServiceInterface delegates
-
-    public function getAll(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator
-    {
-        return $this->list($filters, $with, $selected, $sortBy, $sortDirection, $perPage, $withCount);
-    }
-
-    public function createOne(array $data): Model
-    {
-        return $this->create($data);
-    }
-
-    public function findOneById(int $id, array $with = [], array $selected = [], array $withCount = []): Model
-    {
-        $record = $this->find($id, $with, $selected, $withCount);
-
-        if (! $record) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
-
-        return $record;
-    }
-
-    public function updateOne(array $data, int $id): bool
-    {
-        $updated = $this->update($id, $data);
-
-        if (! $updated) {
-            throw new \Exception(__('basemodule::app.update-failed'));
-        }
-
-        return (bool) $updated;
-    }
-
-    public function deleteOne(int $id): bool
-    {
-        $deleted = $this->delete($id);
-
-        if (! $deleted) {
-            throw new \Exception(__('basemodule::app.delete-failed'));
-        }
-
-        return (bool) $deleted;
+        return round($bytes / (1024 ** $i), 2).' '.($units[$i] ?? 'B');
     }
 }

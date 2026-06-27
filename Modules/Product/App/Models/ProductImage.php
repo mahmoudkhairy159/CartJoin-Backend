@@ -32,7 +32,6 @@ class ProductImage extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
-        'is_primary' => 'boolean',
     ];
 
     protected $appends = ['url'];

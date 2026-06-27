@@ -35,7 +35,6 @@ class Review extends Model
 
     protected $casts = [
         'rating' => 'integer',
-        'is_verified_purchase' => 'boolean',
         'helpful_count' => 'integer',
     ];
 

@@ -42,7 +42,7 @@ class ProductVariant extends Model
         'compare_at_price' => 'decimal:2',
         'cost_price' => 'decimal:2',
         'weight' => 'decimal:3',
-        'is_active' => 'boolean',
+        
         'sort_order' => 'integer',
     ];
 

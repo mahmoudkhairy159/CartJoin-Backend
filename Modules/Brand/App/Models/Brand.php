@@ -50,7 +50,6 @@ class Brand extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
         'sort_order' => 'integer',
     ];
 

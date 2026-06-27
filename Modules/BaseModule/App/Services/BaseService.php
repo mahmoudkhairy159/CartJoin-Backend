@@ -88,14 +88,14 @@ abstract class BaseService implements BaseServiceInterface
         );
     }
 
-    public function import(UploadedFile $file, int $chunkSize = 500): array
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         throw new \BadMethodCallException(
             sprintf('%s must implement import().', static::class)
         );
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500): array
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
         throw new \BadMethodCallException(
             sprintf('%s must implement validateImport().', static::class)

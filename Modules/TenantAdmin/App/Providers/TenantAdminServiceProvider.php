@@ -5,7 +5,11 @@ namespace Modules\TenantAdmin\App\Providers;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
+use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Services\TenantAdminService;
+use Modules\TenantAdmin\App\Services\TenantPermissionService;
+use Modules\TenantAdmin\App\Services\TenantRoleService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -40,7 +44,14 @@ class TenantAdminServiceProvider extends ServiceProvider
     {
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
+        $this->registerServices();
+    }
+
+    protected function registerServices(): void
+    {
         $this->app->bind(TenantAdminServiceInterface::class, TenantAdminService::class);
+        $this->app->bind(TenantRoleServiceInterface::class, TenantRoleService::class);
+        $this->app->bind(TenantPermissionServiceInterface::class, TenantPermissionService::class);
 
     }
 

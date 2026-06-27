@@ -69,7 +69,6 @@ class Product extends Model implements TranslatableContract
 
     protected $casts = [
         'sort_order' => 'integer',
-        'is_featured' => 'boolean',
         'weight' => 'decimal:3',
         'width' => 'decimal:3',
         'height' => 'decimal:3',

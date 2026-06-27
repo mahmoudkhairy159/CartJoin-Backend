@@ -1,0 +1,154 @@
+// Generates Tenant-APIs.postman_collection.json from actual routes (tenant-api guard)
+// Run: node documentation/postman/_build_tenant.cjs
+const fs = require('fs');
+const path = require('path');
+
+const JSON_HDR = { key: 'Accept', value: 'application/json' };
+const CT_HDR = { key: 'Content-Type', value: 'application/json' };
+
+function url(p, opts = {}) {
+  const segs = ['v1', ...p.split('/').filter(Boolean)];
+  const out = { raw: `{{tenantUrl}}/${segs.join('/')}`, host: ['{{tenantUrl}}'], path: segs };
+  if (opts.query) out.query = opts.query.map(([k, v, d]) => ({ key: k, value: v, disabled: !!d }));
+  if (opts.v) out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
+  return out;
+}
+function req(method, p, { body, query, v, formdata } = {}) {
+  const header = [JSON_HDR];
+  let bodyObj;
+  if (formdata) bodyObj = { mode: 'formdata', formdata };
+  else if (body !== undefined) {
+    header.push(CT_HDR);
+    bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
+  }
+  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+}
+const item = (name, r) => ({ name, request: r });
+const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
+const importFile = [{ key: 'file', type: 'file', src: [] }];
+
+const collection = {
+  info: {
+    name: 'Tenant APIs',
+    description: [
+      'Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)',
+      '',
+      'Actor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant',
+      '(self-service store profile + branches + dealer-platform), Modules/TenantAdmin',
+      '(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),',
+      'Modules/Area (read), Modules/Notification.',
+      '',
+      'Auth: bearer token via {{tenantToken}}.',
+      '',
+      'Field notes: login uses `identity` (email or username); reset/verify use `code`;',
+      'change-password uses `old_password` + `password`/`password_confirmation`. tenant_id is',
+      'auto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce',
+      'CRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).'
+    ].join('\n'),
+    schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+  },
+  auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{tenantToken}}', type: 'string' }] },
+  item: [
+    folder('Auth', [
+      item('Login', req('POST', 'auth/login', { body: { identity: '{{tenantEmail}}', password: '{{tenantPassword}}' } })),
+      item('Logout', req('POST', 'auth/logout')),
+      item('Refresh Token', req('POST', 'auth/refresh-token')),
+      item('Get Info', req('GET', 'auth/get-info')),
+      item('Update Info', req('POST', 'auth/update-info', { body: { name: '', username: '', email: '', phone: '+1234567890', birth_date: '' } })),
+      item('Update FCM Token', req('POST', 'auth/update-fcm-token', { body: { token: '', device_id: '' } })),
+      item('Delete Account', req('DELETE', 'auth/account')),
+      item('Change Password', req('POST', 'change-password', { body: { old_password: '', password: '', password_confirmation: '' } })),
+      item('Forgot Password', req('POST', 'forgot-password', { body: { email: '{{tenantEmail}}' } })),
+      item('Resend OTP Code', req('POST', 'resend-otp-code', { body: { email: '{{tenantEmail}}' } })),
+      item('Verify OTP Code', req('POST', 'verify-otp-code', { body: { email: '{{tenantEmail}}', code: '' } })),
+      item('Reset Password', req('POST', 'reset-password', { body: { email: '{{tenantEmail}}', code: '', password: '', password_confirmation: '' } }))
+    ]),
+    folder('My Store (self-service)', [
+      item('Get My Store', req('GET', 'me')),
+      item('Update My Store', req('PUT', 'me', { body: { 'en.name': '', email: '', phone: '+1234567890' } })),
+      item('Update Working Hours', req('POST', 'me/update-working-hours', { body: { working_days: [{ day: '1', is_open: '1', slots: [{ from: '09:00', to: '17:00' }] }] } })),
+      item('Update Owners', req('POST', 'me/update-owners', { body: { owner_ids: [1] } }))
+    ], 'UpdateTenantRequest: {locale}.name, email, phone (+), image (multipart when uploading).'),
+    folder('Dealer Platform (other tenants)', [
+      item('List Other Tenants', req('GET', 'dealer-platform/tenants')),
+      item('Get Other Tenant', req('GET', 'dealer-platform/tenants/:id', { v: { id: '1' } }))
+    ]),
+    folder('Tenant Branches', [
+      item('List Tenant Branches', req('GET', 'tenant-branches')),
+      item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
+      item('Create Branch', req('POST', 'tenant-branches', { body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 }, phone: '', email: '' } })),
+      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 } } })),
+      item('Delete Branch', req('DELETE', 'tenant-branches/:id', { v: { id: '1' } }))
+    ], 'StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{address,latitude,longitude}, phone, email.'),
+    folder('Tenant Admins (staff)', [
+      item('List Tenant Admins', req('GET', 'tenant-admins', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Get Tenant Admin', req('GET', 'tenant-admins/:id', { v: { id: '1' } })),
+      item('Create Tenant Admin', req('POST', 'tenant-admins', { body: { tenant_id: '1', role_id: '1', name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
+      item('Update Tenant Admin', req('PUT', 'tenant-admins/:id', { v: { id: '1' }, body: { role_id: '1', name: '', email: '', phone: '', is_active: '1', blocked: '0' } })),
+      item('Delete Tenant Admin', req('DELETE', 'tenant-admins/:id', { v: { id: '1' } })),
+      item('Deactivate Tenant Admin', req('POST', 'tenant-admins/:id/deactivate', { v: { id: '1' } })),
+      item('Export Tenant Admins', req('POST', 'tenant-admins/export')),
+      item('Import Tenant Admins', req('POST', 'tenant-admins/import', { formdata: importFile })),
+      item('Validate Import Tenant Admins', req('POST', 'tenant-admins/import/validate', { formdata: importFile }))
+    ]),
+    folder('Tenant Roles & Permissions', [
+      item('List Permissions', req('GET', 'permissions')),
+      item('List Tenant Roles', req('GET', 'tenant-roles')),
+      item('Tenant Roles Dropdown', req('GET', 'tenant-roles/list-dropdown')),
+      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all')),
+      item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
+      item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
+      item('Update Tenant Role', req('PUT', 'tenant-roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),
+      item('Delete Tenant Role', req('DELETE', 'tenant-roles/:id', { v: { id: '1' } }))
+    ]),
+    folder('Users (tenant-scoped)', [
+      item('List Users', req('GET', 'users', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Users Dropdown', req('GET', 'users/list-dropdown')),
+      item('Tenant Users', req('GET', 'users/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get User', req('GET', 'users/:id', { v: { id: '1' } })),
+      item('Create User', req('POST', 'users', { body: { name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
+      item('Update User', req('PUT', 'users/:id', { v: { id: '1' }, body: { name: '', email: '', phone: '', is_active: '1', blocked: '0' } })),
+      item('Delete User', req('DELETE', 'users/:id', { v: { id: '1' } })),
+      item('Toggle User Active', req('POST', 'users/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Export Users', req('POST', 'users/export')),
+      item('Import Users', req('POST', 'users/import', { formdata: importFile })),
+      item('Validate Import Users', req('POST', 'users/import/validate', { formdata: importFile }))
+    ], 'tenant_id is injected from the authenticated tenant context; do NOT send it in the body.'),
+    folder('Core', [
+      item('Dashboard', req('GET', 'dashboard')),
+      item('Get Configs', req('GET', 'configs')),
+      item('Web Configs', req('GET', 'configs/web')),
+      item('Mobile Configs', req('GET', 'configs/mobile')),
+      item('Terms', req('GET', 'configs/terms')),
+      item('Client Terms', req('GET', 'configs/client-terms')),
+      item('List Colors', req('GET', 'colors')),
+      item('List Tags', req('GET', 'tags')),
+      item('List Import Templates', req('GET', 'import-templates')),
+      item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } })),
+      item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
+    ]),
+    folder('Geo / Areas (read)', [
+      item('List Countries', req('GET', 'countries')),
+      item('Get Country', req('GET', 'countries/:country', { v: { country: '1' } })),
+      item('States by Country', req('GET', 'states/country/:country_id', { v: { country_id: '1' } })),
+      item('Get State', req('GET', 'states/:id', { v: { id: '1' } })),
+      item('Cities by Country', req('GET', 'cities/country/:country_id', { v: { country_id: '1' } })),
+      item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
+      item('Get City', req('GET', 'cities/:id', { v: { id: '1' } }))
+    ]),
+    folder('Notifications', [
+      item('List Notifications', req('GET', 'notifications')),
+      item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
+      item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
+      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
+      item('List Topics', req('GET', 'notifications/topics')),
+      item('List Subscriptions', req('GET', 'notifications/subscriptions')),
+      item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
+      item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
+    ])
+  ]
+};
+
+fs.writeFileSync(path.join(__dirname, 'Tenant-APIs.postman_collection.json'), JSON.stringify(collection, null, 2) + '\n');
+console.log('Tenant collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

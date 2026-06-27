@@ -40,7 +40,6 @@ class StorefrontPage extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        'is_published' => 'boolean',
         'sort_order' => 'integer',
     ];
 

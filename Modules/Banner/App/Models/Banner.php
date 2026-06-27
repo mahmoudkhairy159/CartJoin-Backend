@@ -59,7 +59,6 @@ class Banner extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        'is_active' => 'boolean',
         'sort_order' => 'integer',
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',

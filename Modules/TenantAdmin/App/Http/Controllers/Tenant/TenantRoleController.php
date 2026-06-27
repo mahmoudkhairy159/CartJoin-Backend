@@ -1,56 +1,54 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
-use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleDropdownCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRoleRoleRoleResource;
+use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleDropdownCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleResource;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
 
 class TenantRoleController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $roleRepository;
+    protected string $guard;
 
-    protected $tenantId;
+    protected array $_config;
 
-    protected $_config;
+    protected ?int $tenantId;
 
-    protected $guard;
-
-    public function __construct(TenantRoleRepository $roleRepository)
-    {
+    public function __construct(
+        protected TenantRoleServiceInterface $tenantRoleService
+    ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->roleRepository = $roleRepository;
+        $this->_config = request('_config') ?? [];
         $this->tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
         request()->merge(['tenant_id' => $this->tenantId]);
-        // permissions
+
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-roles.show'])->only(['index', 'listDropdown', 'getAllWithoutPagination', 'show']);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(): JsonResponse
     {
         try {
-            $perPage = request()->get('per_page', config('app.pagination.per_page'));
+            $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
             $filters = request()->only(['search']);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
-            $data = $this->roleRepository->getAll($filters, $with, $selected, withCount: $withCount)->paginate($perPage);
+            $data = $this->tenantRoleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new BaseTenantRoleCollection($data));
         } catch (Exception $e) {
@@ -62,7 +60,7 @@ class TenantRoleController extends Controller
         }
     }
 
-    public function listDropdown()
+    public function listDropdown(): JsonResponse
     {
         try {
             $perPage = AdminDropdown::perPageFromRequestDefault(10);
@@ -70,7 +68,7 @@ class TenantRoleController extends Controller
             $with = [];
             $selected = ['id'];
             $withCount = [];
-            $data = $this->roleRepository->getAll($filters, $with, $selected, withCount: $withCount)->paginate($perPage);
+            $data = $this->tenantRoleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new BaseTenantRoleDropdownCollection($data));
         } catch (Exception $e) {
@@ -82,14 +80,14 @@ class TenantRoleController extends Controller
         }
     }
 
-    public function getAllWithoutPagination()
+    public function getAllWithoutPagination(): JsonResponse
     {
         try {
             $filters = request()->only(['search']);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
-            $data = $this->roleRepository->getAll($filters, $with, $selected, withCount: $withCount)->get();
+            $data = $this->tenantRoleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
 
             return $this->successResponse(BaseTenantRoleResource::collection($data));
         } catch (Exception $e) {
@@ -101,15 +99,12 @@ class TenantRoleController extends Controller
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
         try {
-            $data = $this->roleRepository->with(['tenantAdmins' => function ($query) {
+            $data = $this->tenantRoleService->findOneById($id, ['tenantAdmins' => function ($query) {
                 $query->where('tenant_id', auth()->guard($this->guard)->user()->tenant_id);
-            }])->find($id);
+            }]);
 
             return $this->successResponse(new TenantRoleResource($data));
         } catch (Exception $e) {

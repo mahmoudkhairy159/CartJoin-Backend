@@ -30,7 +30,6 @@ class TaxRate extends Model
 
     protected $casts = [
         'rate' => 'decimal:4',
-        'is_compound' => 'boolean',
         'priority' => 'integer',
     ];
 

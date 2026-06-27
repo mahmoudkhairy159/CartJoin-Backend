@@ -35,7 +35,6 @@ class SeoMetaOverride extends Model
     ];
 
     protected $casts = [
-        'noindex' => 'boolean',
     ];
 
     protected $appends = ['og_image_url'];

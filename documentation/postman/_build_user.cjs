@@ -1,0 +1,133 @@
+// Generates User-APIs.postman_collection.json from actual routes (Modules user-api guard)
+// Run: node documentation/postman/_build_user.js
+const fs = require('fs');
+const path = require('path');
+
+const JSON_HDR = { key: 'Accept', value: 'application/json' };
+const CT_HDR = { key: 'Content-Type', value: 'application/json' };
+
+function url(p, opts = {}) {
+  // p: path after {{userUrl}}/v1, e.g. "auth/login" -> segments ["v1","auth","login"]
+  const segs = ['v1', ...p.split('/').filter(Boolean)];
+  const out = { raw: `{{userUrl}}/${segs.join('/')}`, host: ['{{userUrl}}'], path: segs };
+  if (opts.query) {
+    out.query = opts.query.map(([k, v, disabled]) => ({ key: k, value: v, disabled: !!disabled }));
+    out.raw += '?' + opts.query.map(([k, v, d]) => d ? null : `${k}=${v}`).filter(Boolean).join('&');
+  }
+  if (opts.var) {
+    out.variable = Object.entries(opts.var).map(([k, v]) => ({ key: k, value: v }));
+  }
+  return out;
+}
+
+function req(method, p, { body, headers, query, v } = {}) {
+  const header = [JSON_HDR];
+  let bodyObj;
+  if (body !== undefined) {
+    header.push(CT_HDR);
+    bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
+  } else if (body === 'formdata') {
+    bodyObj = { mode: 'formdata', formdata: [{ key: 'image', type: 'file' }] };
+  }
+  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, var: v }) };
+}
+
+function item(name, r) { return { name, request: r }; }
+function folder(name, items, desc) {
+  const o = { name, item: items };
+  if (desc) o.description = desc;
+  return o;
+}
+
+const collection = {
+  info: {
+    name: 'User APIs',
+    description: [
+      'Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)',
+      '',
+      'Sources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,',
+      'Modules/Tenant (tenant-branches), Modules/Area (public read), Modules/ContactMessage,',
+      'Modules/SupportTicket.',
+      '',
+      'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
+      'reset-password, social-login, configs, tags, colors, countries/states/cities,',
+      'tenant-branches) do not require a token.',
+      '',
+      'Note: identity accepts email OR phone (phone is auto-merged into identity).',
+      'Verification & phone-change endpoints are registered but currently return 404 (disabled).',
+      '',
+      'Scope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,',
+      'products, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under',
+      'user-api. They are intentionally NOT included here because they have no wired controllers/',
+      'Form Requests yet and return errors. They will be added once each module is implemented.'
+    ].join('\n'),
+    schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+  },
+  auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{userToken}}', type: 'string' }] },
+  item: [
+    folder('Auth', [
+      item('Login', req('POST', 'auth/login', { body: { identity: '{{userEmail}}', password: '{{userPassword}}' } })),
+      item('Refresh Token', req('POST', 'auth/token/refresh')),
+      item('Logout', req('DELETE', 'auth/logout')),
+      item('Verify Phone / Email (disabled)', req('POST', 'auth/verification/verify', { body: { code: '' } })),
+      item('Resend Verification (disabled)', req('POST', 'auth/verification/resend')),
+      item('Forgot Password', req('POST', 'auth/forgot-password', { body: { identity: '{{userEmail}}' } })),
+      item('Resend Forgot Password Code', req('POST', 'auth/forgot-password/resend-code', { body: { identity: '{{userEmail}}' } })),
+      item('Verify Reset Password Code', req('POST', 'auth/reset-password/verify-code', { body: { identity: '{{userEmail}}', code: '' } })),
+      item('Reset Password', req('POST', 'auth/reset-password', { body: { identity: '{{userEmail}}', code: '', password: '', password_confirmation: '' } })),
+      item('Change Password', req('POST', 'auth/change-password', { body: { old_password: '', password: '', password_confirmation: '' } })),
+      item('Phone Change - Request OTP (disabled)', req('POST', 'auth/phone/change/request', { body: { phone: '' } })),
+      item('Phone Change - Confirm (disabled)', req('POST', 'auth/phone/change/confirm', { body: { code: '' } })),
+      item('Social Login', req('POST', 'auth/social-login', { body: { provider: 'google', provider_token: '', phone: '' } })),
+      item('Social Redirect', req('GET', 'auth/social/:provider/redirect', { v: { provider: 'google' } })),
+      item('Social Callback', req('GET', 'auth/social/:provider/callback', { v: { provider: 'google' } })),
+      item('Update FCM Token', req('POST', 'me/update-fcm-token', { body: { token: '', device_id: '' } })),
+      item('Delete Account', req('DELETE', 'me/account'))
+    ]),
+    folder('My Profile (Me)', [
+      item('Get My Profile', req('GET', 'me/get')),
+      item('Update Profile', req('POST', 'me/update', { body: { name: '', phone: '+1234567890' } })),
+      item('Update Profile Image', req('POST', 'me/update-image', { body: 'formdata' })),
+      item('Update Language', req('POST', 'me/update-language', { body: { language: 'en' } }))
+    ], 'auth:user-api protected. Fields: UpdateUserRequest{name,phone}, UpdateUserImageRequest{image}, UpdateUserLanguageRequest{language}.'),
+    folder('Notifications', [
+      item('List Notifications', req('GET', 'notifications', { query: [['read', '', true], ['channel', '', true], ['status', '', true], ['per_page', '20', false]] })),
+      item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
+      item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
+      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
+      item('List Topics', req('GET', 'notifications/topics')),
+      item('List Subscriptions', req('GET', 'notifications/subscriptions')),
+      item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
+      item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
+    ]),
+    folder('Contact & Support', [
+      item('Submit Contact Message', req('POST', 'contact-messages', { body: { name: '', email: '', phone: '', message: '' } })),
+      item('List Support Tickets', req('GET', 'support-tickets')),
+      item('Create Support Ticket', req('POST', 'support-tickets', { body: { description: '' }, headers: [] })),
+      item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
+      item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
+    ], 'Support ticket image is multipart; switch Content-Type to multipart/form-data and add an `image` file field when uploading.'),
+    folder('Storefront / Catalog (public)', [
+      item('List Tenant Branches', req('GET', 'tenant-branches')),
+      item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
+      item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
+      item('List Countries', req('GET', 'countries')),
+      item('Get Country', req('GET', 'countries/:country', { v: { country: '1' } })),
+      item('States by Country', req('GET', 'states/country/:country_id', { v: { country_id: '1' } })),
+      item('Get State', req('GET', 'states/:id', { v: { id: '1' } })),
+      item('Cities by Country', req('GET', 'cities/country/:country_id', { v: { country_id: '1' } })),
+      item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
+      item('Get City', req('GET', 'cities/:id', { v: { id: '1' } })),
+      item('App Configs', req('GET', 'configs')),
+      item('Web Configs', req('GET', 'configs/web')),
+      item('Mobile Configs', req('GET', 'configs/mobile')),
+      item('Terms', req('GET', 'configs/terms')),
+      item('List Tags', req('GET', 'tags')),
+      item('List Colors', req('GET', 'colors'))
+    ], 'Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config.')
+  ]
+};
+
+const out = JSON.stringify(collection, null, 2);
+fs.writeFileSync(path.join(__dirname, 'User-APIs.postman_collection.json'), out + '\n');
+console.log('User collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

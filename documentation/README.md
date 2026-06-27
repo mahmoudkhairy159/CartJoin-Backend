@@ -188,6 +188,31 @@ Detailed architecture and implementation plans (created before any module is bui
 
 ---
 
+## API & Postman
+
+The API surface is documented in [api-reference.md](api-reference.md).
+Importable Postman collections and environments live in
+[`postman/`](postman/):
+
+| Collection | Guard | Base prefix | Requests |
+|---|---|---|---|
+| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | `admin-api` | `/api/admin/v1/` | 146 |
+| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | `tenant-api` | `/api/tenant/v1/` | 78 |
+| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | `user-api` | `/api/user/v1/` | 50 |
+| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | `vendor-api` | `/api/vendor/v1/` | 9 (stubs) |
+
+Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
+`{{userUrl}}`, `{{vendorUrl}}` plus token/credential variables for Local, Dev,
+Staging, and Production. The collections are regenerated from the live route
+files via the `postman/_build_*.cjs` scripts.
+
+> **Scope note:** Only identity, geo, core, notification, and user-management
+> modules are implemented today. The 47 e-commerce CRUD modules are scaffolded
+> but ship empty route files — see [api-reference.md](api-reference.md)
+> "Planned API surface" for the intended contract.
+
+---
+
 ## Quick Reference
 
 | Topic | Canonical source |

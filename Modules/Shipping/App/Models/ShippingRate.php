@@ -35,7 +35,6 @@ class ShippingRate extends Model
         'min_weight' => 'decimal:3',
         'max_weight' => 'decimal:3',
         'rate' => 'decimal:2',
-        'is_free' => 'boolean',
     ];
 
     public function modelFilter(): string

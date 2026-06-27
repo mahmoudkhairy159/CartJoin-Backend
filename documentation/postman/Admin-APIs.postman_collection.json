@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Admin APIs",
-    "description": "Guard: admin-api | Base URL: {{adminUrl}}/v1\nSources: Modules/Auth, Modules/Admin, Modules/Tenant, Modules/User",
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area.\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -34,7 +34,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"{{adminEmail}}\", \"password\": \"{{adminPassword}}\"}",
+              "raw": "{\n  \"identity\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -139,7 +139,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "raw": "{\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -175,7 +175,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"fcmToken\": \"\"}",
+              "raw": "{\n  \"token\": \"\",\n  \"device_id\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -234,7 +234,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"{{adminEmail}}\"}",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -269,7 +269,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"{{adminEmail}}\"}",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -304,7 +304,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\"}",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -339,7 +339,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"email\": \"{{adminEmail}}\", \"otp\": \"\", \"password\": \"\", \"password_confirmation\": \"\"}",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -361,7 +361,7 @@
       ]
     },
     {
-      "name": "Permissions",
+      "name": "Permissions & Roles",
       "item": [
         {
           "name": "List Permissions",
@@ -384,12 +384,7 @@
               ]
             }
           }
-        }
-      ]
-    },
-    {
-      "name": "Roles",
-      "item": [
+        },
         {
           "name": "List Roles",
           "request": {
@@ -401,7 +396,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/roles?search=",
+              "raw": "{{adminUrl}}/v1/roles",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -510,7 +505,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"en.description\": \"\",\n  \"permission_type\": \"custom\",\n  \"permissions\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -545,7 +540,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"permission_type\": \"all\",\n  \"permissions\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -616,7 +611,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/admins?search=&isActive=&roleId=&roleName=&blocked=",
+              "raw": "{{adminUrl}}/v1/admins",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -637,11 +632,6 @@
                 },
                 {
                   "key": "roleId",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "roleName",
                   "value": "",
                   "disabled": true
                 },
@@ -722,7 +712,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"password_confirmation\": \"\", \"roleId\": null}",
+              "raw": "{\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"birth_date\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\",\n  \"role_id\": \"1\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -757,7 +747,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}",
+              "raw": "{\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\",\n  \"role_id\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -881,7 +871,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "description": "Excel/CSV file"
+                  "src": []
                 }
               ]
             },
@@ -914,7 +904,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "description": "Excel/CSV file"
+                  "src": []
                 }
               ]
             },
@@ -932,7 +922,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image."
     },
     {
       "name": "Users",
@@ -948,7 +939,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/users?search=&isActive=",
+              "raw": "{{adminUrl}}/v1/users",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -1054,66 +1045,6 @@
           }
         },
         {
-          "name": "User Profile",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/users/:id/profile",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "users",
-                ":id",
-                "profile"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Toggle User Active",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/users/:id/toggle-is-active",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "users",
-                ":id",
-                "toggle-is-active"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
           "name": "Create User",
           "request": {
             "method": "POST",
@@ -1129,7 +1060,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\", \"phone\": \"\", \"password\": \"\"}",
+              "raw": "{\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\",\n  \"tenant_id\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1164,7 +1095,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "raw": "{\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1209,6 +1140,36 @@
                 "v1",
                 "users",
                 ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle User Active",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                ":id",
+                "toggle-is-active"
               ],
               "variable": [
                 {
@@ -1287,7 +1248,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -1319,7 +1281,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -1337,7 +1300,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol)."
     },
     {
       "name": "Tenants",
@@ -1353,7 +1317,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/tenants?search=&isActive=",
+              "raw": "{{adminUrl}}/v1/tenants",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -1444,7 +1408,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"slug\": \"\", \"email\": \"\", \"phone\": \"\"}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"type\": \"1\",\n  \"is_active\": \"1\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1479,7 +1443,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\"}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"type\": \"1\",\n  \"is_active\": \"1\",\n  \"email\": \"\",\n  \"phone\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1580,7 +1544,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"workingHours\": []}",
+              "raw": "{\n  \"working_days\": [\n    {\n      \"day\": \"1\",\n      \"is_open\": \"1\",\n      \"slots\": [\n        {\n          \"from\": \"09:00\",\n          \"to\": \"17:00\"\n        }\n      ]\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1623,7 +1587,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"owner_ids\": [\n    1,\n    2\n  ]\n}",
+              "raw": "{\n  \"owner_ids\": [\n    1\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1647,8 +1611,7 @@
                   "value": "1"
                 }
               ]
-            },
-            "description": "Set which TenantAdmins are owners by providing their IDs. Resets all current owners for the tenant, then marks the specified admins as owners (is_owner = true)."
+            }
           }
         },
         {
@@ -1689,7 +1652,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -1721,7 +1685,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -1739,7 +1704,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum."
     },
     {
       "name": "Tenant Admins",
@@ -1755,7 +1721,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/tenant-admins?search=&isActive=",
+              "raw": "{{adminUrl}}/v1/tenant-admins",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -1876,7 +1842,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\", \"password\": \"\", \"tenantId\": null, \"roleId\": null}",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1911,7 +1877,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"email\": \"\", \"roleId\": null}",
+              "raw": "{\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2064,7 +2030,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -2096,7 +2063,8 @@
               "formdata": [
                 {
                   "key": "file",
-                  "type": "file"
+                  "type": "file",
+                  "src": []
                 }
               ]
             },
@@ -2117,7 +2085,7 @@
       ]
     },
     {
-      "name": "Tenant Permissions",
+      "name": "Tenant Permissions & Roles",
       "item": [
         {
           "name": "List Tenant Permissions",
@@ -2140,12 +2108,7 @@
               ]
             }
           }
-        }
-      ]
-    },
-    {
-      "name": "Tenant Roles",
-      "item": [
+        },
         {
           "name": "List Tenant Roles",
           "request": {
@@ -2236,7 +2199,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"en.description\": \"\",\n  \"permission_type\": \"custom\",\n  \"permissions\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2271,7 +2234,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"permissions\": []}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"permission_type\": \"all\",\n  \"permissions\": []\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2451,7 +2414,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\", \"tenantId\": null}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2486,7 +2449,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\"name\": \"\"}",
+              "raw": "{\n  \"en.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2563,8 +2526,1959 @@
               ]
             }
           }
+        },
+        {
+          "name": "Import Tenant Branches",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "import"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Validate Import Branches",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "import",
+                "validate"
+              ]
+            }
+          }
         }
       ]
+    },
+    {
+      "name": "Geo / Areas",
+      "item": [
+        {
+          "name": "List Countries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Countries Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Country",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Country",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Country",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List States",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states"
+              ]
+            }
+          }
+        },
+        {
+          "name": "States Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "States by Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/country/:country_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                "country",
+                ":country_id"
+              ],
+              "variable": [
+                {
+                  "key": "country_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create State",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/states",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update State",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export States",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete State",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Cities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities by Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/country/:country_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                "country",
+                ":country_id"
+              ],
+              "variable": [
+                {
+                  "key": "country_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities by State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/state/:state_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                "state",
+                ":state_id"
+              ],
+              "variable": [
+                {
+                  "key": "state_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get City",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create City",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update City",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Cities",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete City",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Core (Dashboard, Config, Tags, Colors)",
+      "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/dashboard",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Configs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Configs",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tenant Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs/tenant-terms",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs",
+                "tenant-terms"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs/client-terms",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs",
+                "client-terms"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Tags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tags Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tag",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Tag",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Tag",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Tag",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Colors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Colors Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Color",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Color",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Color",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "UpdateCoreConfigRequest validates keys dynamically against config(core_config)."
+    },
+    {
+      "name": "Contact Messages",
+      "item": [
+        {
+          "name": "List Contact Messages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/contact-messages",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "contact-messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Contact Message",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/contact-messages/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "contact-messages",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Contact Status",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"read\",\n  \"feedback\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/contact-messages/:id/update-status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "contact-messages",
+                ":id",
+                "update-status"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Contact Message",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/contact-messages/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "contact-messages",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Contact Messages Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/contact-messages",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "contact-messages"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Contact Messages Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/contact-messages/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "contact-messages",
+                "export"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Support Tickets",
+      "item": [
+        {
+          "name": "List Support Tickets",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/support-tickets",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "support-tickets"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Support Ticket",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/support-tickets/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "support-tickets",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Support Ticket",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"closed\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/support-tickets/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "support-tickets",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Import Templates",
+      "item": [
+        {
+          "name": "List Import Templates",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/import-templates",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "import-templates"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Import Template",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/import-templates/:key",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "import-templates",
+                ":key"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "users"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notifications",
+      "item": [
+        {
+          "name": "List Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Notification",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Notification",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Notification",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/:id/mark-as-read",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                ":id",
+                "mark-as-read"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark All as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/mark-all-as-read",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "mark-all-as-read"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Statistics Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/statistics/overview",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "statistics",
+                "overview"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Test Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/test",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "test"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Send Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_type\": \"1\",\n  \"user_ids\": [\n    1\n  ],\n  \"channels\": [\n    \"database\",\n    \"email\"\n  ],\n  \"translations\": [\n    {\n      \"title\": \"\",\n      \"message\": \"\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/send-notification",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                "send-notification"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resend Notification",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/notifications/:id/resend",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "notifications",
+                ":id",
+                "resend"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/me/notifications",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "notifications"
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Mark as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/me/notifications/:id/mark-as-read",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "notifications",
+                ":id",
+                "mark-as-read"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Mark All as Read",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/me/notifications/mark-all-as-read",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "notifications",
+                "mark-all-as-read"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Presigned Upload",
+      "item": [
+        {
+          "name": "Generate Presigned Upload",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"\",\n  \"model\": \"User\",\n  \"file_name\": \"\",\n  \"file_type\": \"image/png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/presigned-upload",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`."
     }
   ]
 }

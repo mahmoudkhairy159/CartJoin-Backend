@@ -51,7 +51,6 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     ];
 
     protected $casts = [
-        'is_owner' => 'boolean',
     ];
 
     public function setPasswordAttribute($value)

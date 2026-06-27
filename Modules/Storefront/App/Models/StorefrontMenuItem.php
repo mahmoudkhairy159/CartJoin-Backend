@@ -31,7 +31,7 @@ class StorefrontMenuItem extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
-        'is_active' => 'boolean',
+        
     ];
 
     public function modelFilter(): string

@@ -12,7 +12,7 @@ alwaysApply: false
 
 - **Strict types** — `declare(strict_types=1);`
 - **$fillable** or **$guarded** — Prefer `$fillable` for clarity
-- **$casts** — `'email_verified_at' => 'datetime'`, `'is_active' => 'boolean'`, `'meta' => 'array'`, enum casts: `'status' => InvoiceStatus::class`
+- **$casts** — `'email_verified_at' => 'datetime'`,  `'meta' => 'array'`, enum casts: `'status' => InvoiceStatus::class`
 - **$hidden** — Exclude `password`, `remember_token`, etc. from `toArray()`/JSON
 - **Relations** — `hasMany`, `belongsTo`, `belongsToMany`, `hasManyThrough` with proper foreign keys and inverse names
 - **Filterable Trait** — Add `use Filterable;` from `tucker-eric/eloquentfilter` for query filtering. See [filters-pattern.mdc](mdc:data-layer/filters-pattern.mdc)

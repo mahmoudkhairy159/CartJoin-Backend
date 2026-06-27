@@ -56,8 +56,7 @@ class Coupon extends Model implements TranslatableContract
         'value' => 'decimal:2',
         'min_order_amount' => 'decimal:2',
         'max_discount_amount' => 'decimal:2',
-        'is_active' => 'boolean',
-        'first_order_only' => 'boolean',
+        
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
     ];
