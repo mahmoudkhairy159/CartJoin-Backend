@@ -1,12 +1,12 @@
 <?php
 
-namespace Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole;
+namespace Modules\TenantAdmin\App\resources\Tenant\TenantRole;
 
 use Illuminate\Contracts\Support\Arrayable;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
-class BaseTenantRoleCollection extends ResourceCollection
+class TenantRoleCollection extends ResourceCollection
 {
     /**
      * Transform the resource collection into an array.

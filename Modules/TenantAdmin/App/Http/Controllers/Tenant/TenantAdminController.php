@@ -98,7 +98,7 @@ class TenantAdminController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $with = ['role', 'tenant'];
+            $with = ['role', 'tenant', 'address'];
             $data = $this->tenantAdminService->findOneById($id, $with);
 
             return $this->successResponse(new TenantAdminResource($data));

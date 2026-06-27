@@ -1,6 +1,8 @@
 <?php
 
-namespace Modules\TenantAdmin\App\Traits;
+declare(strict_types=1);
+
+namespace Modules\Auth\App\Traits;
 
 use Modules\TenantAdmin\App\Notifications\SendTenantAdminOtpNotification;
 use Modules\TenantAdmin\App\Repositories\TenantOtpRepository;

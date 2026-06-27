@@ -122,6 +122,17 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         return $this->hasOne(TenantAdminProfile::class, 'admin_id');
     }
 
+    /**
+     * The admin's single physical address (1:1 with tenant_admin_addresses).
+     *
+     * The unique(admin_id) index on tenant_admin_addresses enforces the 1:1 at
+     * the DB level; this HasOne keeps the model layer consistent with it.
+     */
+    public function address(): HasOne
+    {
+        return $this->hasOne(TenantAdminAddress::class, 'admin_id');
+    }
+
     public function otps(): HasMany
     {
         return $this->hasMany(TenantOTP::class, 'admin_id');

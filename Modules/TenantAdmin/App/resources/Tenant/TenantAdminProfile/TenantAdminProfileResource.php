@@ -25,7 +25,6 @@ class TenantAdminProfileResource extends JsonResource
             'gender' => $this->gender,
             'nationality' => $this->nationality,
             'national_id' => $this->national_id,
-            'address' => $this->address,
 
             // Relationships
             'admin' => $this->whenLoaded('admin', function () {

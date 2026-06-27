@@ -863,7 +863,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"tenant_id\": \"1\",\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\",\n  \"address\": {\n    \"type\": 1,\n    \"label\": \"\",\n    \"phone\": \"+1234567890\",\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0,\n    \"city_id\": null,\n    \"state_id\": null,\n    \"country_id\": null,\n    \"postal_code\": \"\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -898,7 +898,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
+              "raw": "{\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\",\n  \"address\": {\n    \"type\": 1,\n    \"label\": \"\",\n    \"phone\": \"+1234567890\",\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0,\n    \"city_id\": null,\n    \"state_id\": null,\n    \"country_id\": null,\n    \"postal_code\": \"\"\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1073,7 +1073,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "StoreTenantAdminRequest: tenant_id (auto-merged from tenant context), role_id, name, username, email, phone (+), password (+ rules), is_active, blocked. Optional nested address{type(1=Home,2=Work,3=Office,4=Other),label,phone,address,latitude,longitude,city_id,state_id,country_id,postal_code} persisted 1:1 on tenant_admin_addresses."
     },
     {
       "name": "Tenant Roles & Permissions",

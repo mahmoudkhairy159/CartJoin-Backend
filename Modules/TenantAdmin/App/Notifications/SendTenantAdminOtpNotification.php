@@ -27,7 +27,7 @@ class SendTenantAdminOtpNotification extends Notification implements ShouldQueue
     {
         return (new MailMessage)
             ->subject(__('tenantadmin::app.tenant.auth.otp.otp_email_subject'))
-            ->markdown('tenantadmin::emails.tenant_otp', [
+            ->markdown('auth::emails.tenant_otp', [
                 'otpCode' => $this->otpCode,
                 'minutes' => 5,
                 'logoUrl' => asset('logo.png'),

@@ -47,15 +47,7 @@ class TenantAdminRepository extends CustomBaseRepository
         return $query;
     }
 
-    public function deleteOne($id)
-    {
-        $model = $this->model->findOrFail($id);
-        if ($model->image) {
-            $this->model->deleteFile($model->image);
-        }
-
-        return $model->delete();
-    }
+  
 
     public function setTenantAdminFcmToken(array $data)
     {

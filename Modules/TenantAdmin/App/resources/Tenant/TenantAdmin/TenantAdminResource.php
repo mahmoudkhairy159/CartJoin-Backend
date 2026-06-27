@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\resources\Tenant\TenantAdmin;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdminAddress\TenantAdminAddressResource;
 use Modules\TenantAdmin\App\resources\Tenant\TenantAdminProfile\TenantAdminProfileResource;
 
 class TenantAdminResource extends JsonResource
@@ -37,6 +38,9 @@ class TenantAdminResource extends JsonResource
             'updated_at' => $this->updated_at,
             'profile' => $this->whenLoaded('profile', function () {
                 return new TenantAdminProfileResource($this->profile);
+            }),
+            'address' => $this->whenLoaded('address', function () {
+                return new TenantAdminAddressResource($this->address);
             }),
             'role' => $this->whenLoaded('role', function () {
                 return new TenantRoleResource($this->role);

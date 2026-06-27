@@ -30,6 +30,7 @@ return [
             'update' => 'Update a Tenant Admin',
             'destroy' => 'Delete a Tenant Admin',
             'export' => 'Export Tenant Admins',
+            'import' => 'Import Tenant Admins',
             'created-successfully' => 'Tenant Admin created successfully',
             'updated-successfully' => 'Tenant Admin updated successfully',
             'deleted-successfully' => 'Tenant Admin deleted successfully',
@@ -57,6 +58,7 @@ return [
             'update' => 'Update Employee',
             'destroy' => 'Delete Employee',
             'export' => 'Export Employees',
+            'import' => 'Import Employees',
         ],
 
         'tenant_users' => [

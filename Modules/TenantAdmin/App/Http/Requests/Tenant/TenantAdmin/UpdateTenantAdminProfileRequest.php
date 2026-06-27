@@ -22,7 +22,6 @@ class UpdateTenantAdminProfileRequest extends BaseFormRequest
             'gender' => ['nullable', 'string', 'in:male,female,other'],
             'nationality' => ['nullable', 'string', 'max:100'],
             'national_id' => ['nullable', 'string', 'max:50'],
-            'address' => ['nullable', 'string', 'max:500'],
         ];
     }
 
@@ -45,8 +44,6 @@ class UpdateTenantAdminProfileRequest extends BaseFormRequest
             'nationality.max' => 'Nationality cannot exceed 100 characters',
             'national_id.string' => 'National ID must be a string',
             'national_id.max' => 'National ID cannot exceed 50 characters',
-            'address.string' => 'Address must be a string',
-            'address.max' => 'Address cannot exceed 500 characters',
         ];
     }
 }

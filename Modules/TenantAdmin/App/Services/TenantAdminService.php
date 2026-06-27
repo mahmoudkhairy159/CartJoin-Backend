@@ -56,10 +56,33 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             ->paginate($perPage);
     }
 
+    /**
+     * Keys pulled out of the validated payload and written to tenant_admin_addresses.
+     */
+    private function addressFields(): array
+    {
+        return ['type', 'label', 'phone', 'address', 'latitude', 'longitude', 'city_id', 'state_id', 'country_id', 'postal_code'];
+    }
+
+    /**
+     * Pull the `address` sub-array out of the payload, returning the remaining
+     * admin-only data by reference and the address data by value.
+     */
+    private function extractAddressData(array &$data): array
+    {
+        $nested = is_array($data['address'] ?? null) ? $data['address'] : [];
+
+        unset($data['address']);
+
+        return array_intersect_key($nested, array_flip($this->addressFields()));
+    }
+
     /** @throws Exception */
     public function createOne(array $data): TenantAdmin
     {
-        return DB::transaction(function () use ($data) {
+        $addressData = $this->extractAddressData($data);
+
+        return DB::transaction(function () use ($data, $addressData) {
             if (empty($data['username'])) {
                 $data['username'] = $this->generateUniqueUsername($data['name']);
             }
@@ -74,18 +97,29 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 throw new Exception(__('basemodule::app.create-failed'));
             }
 
+            if ($addressData !== []) {
+                // Tenant isolation: tenant_id is copied from the owning admin,
+                // never the request body, so an address row can never escape its tenant.
+                $tenantAdmin->address()->create(array_merge(
+                    ['tenant_id' => $tenantAdmin->tenant_id],
+                    $addressData
+                ));
+            }
+
             if (isset($data['working_days']) && is_array($data['working_days'])) {
                 $this->workingHoursService->createOrUpdate($tenantAdmin, $data['working_days']);
             }
 
-            return $tenantAdmin;
+            return $tenantAdmin->fresh(['address']);
         });
     }
 
     /** @throws Exception */
     public function updateOne(array $data, int $id): bool
     {
-        return DB::transaction(function () use ($data, $id) {
+        $addressData = $this->extractAddressData($data);
+
+        return DB::transaction(function () use ($data, $addressData, $id) {
             $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
 
             if (empty($data['password'])) {
@@ -107,6 +141,13 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
             if (! $updated) {
                 throw new Exception(__('basemodule::app.update-failed'));
+            }
+
+            if ($addressData !== []) {
+                $tenantAdmin->address()->updateOrCreate(
+                    ['admin_id' => $tenantAdmin->id],
+                    array_merge(['tenant_id' => $tenantAdmin->tenant_id], $addressData)
+                );
             }
 
             return true;

@@ -27,7 +27,6 @@ class TenantAdminProfile extends Model
         'gender',
         'nationality',
         'national_id',
-        'address',
     ];
 
     public $timestamps = false;

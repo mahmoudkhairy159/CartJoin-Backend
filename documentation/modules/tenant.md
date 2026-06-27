@@ -22,7 +22,8 @@ Tenant owners are TenantAdmins with `is_owner = true`.
 | `TenantRole` | `tenant_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
 | `TenantRoleTranslation` | `tenant_role_translations` | `tenant_role_id`, `locale`, `name`, `description` |
 | `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `is_active`, `blocked`, `is_owner` |
-| `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id`, `address` |
+| `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id` |
+| `TenantAdminAddress` | `tenant_admin_addresses` | `tenant_id`, `admin_id`, `type`, `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code` |
 | `TenantAdminOtp` | `tenant_admin_o_t_ps` | `admin_id`, `otp`, `expires_at` |
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
 | `TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email` (physical address is a 1:1 `BranchAddress`) |
@@ -148,7 +149,30 @@ Unique: `(tenant_id, username)`, `(tenant_id, email)`, `(tenant_id, phone)`. Ind
 | `gender` | enum(male, female, other) | nullable |
 | `nationality` | varchar | nullable |
 | `national_id` | varchar | nullable |
-| `address` | varchar | nullable |
+
+---
+
+### `tenant_admin_addresses`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `admin_id` | bigint unsigned | FK → tenant_admins, cascade |
+| `type` | tinyint | `TenantAdminAddressType` enum; default `HOME` |
+| `label` | varchar | nullable |
+| `phone` | varchar | nullable |
+| `address` | varchar | — |
+| `latitude` | decimal(10,7) | nullable |
+| `longitude` | decimal(10,7) | nullable |
+| `city_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `state_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `country_id` | bigint unsigned | nullable (soft ref, no FK) |
+| `postal_code` | varchar | nullable |
+| `created_at` | timestamp | — |
+| `updated_at` | timestamp | — |
+
+Indexes: `INDEX(tenant_id, admin_id)`, `UNIQUE(admin_id)` (enforces the TenantAdmin → TenantAdminAddress 1:1), `INDEX(city_id)`, `INDEX(state_id)`, `INDEX(country_id)`
 
 ---
 

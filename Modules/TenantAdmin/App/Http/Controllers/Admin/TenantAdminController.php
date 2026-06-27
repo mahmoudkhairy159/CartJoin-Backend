@@ -73,7 +73,7 @@ class TenantAdminController extends BaseController
 
     protected function showWith(): array
     {
-        return ['role'];
+        return ['role', 'address'];
     }
 
     protected function createdMessage(): string

@@ -22,7 +22,6 @@ return new class extends Migration
             $table->enum('gender', ['male', 'female'])->nullable();
             $table->string('nationality')->nullable();
             $table->string('national_id')->nullable();
-            $table->string('address')->nullable(); // Full address information
 
             $table->unique('admin_id'); // One-to-one relationship
             $table->index('admin_id');

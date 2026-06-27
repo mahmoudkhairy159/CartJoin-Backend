@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Controllers\Admin;
 
-use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +11,6 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\StoreTenantRoleRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\UpdateTenantRoleRequest;
-use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRole\BaseTenantRoleResource;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
 
@@ -96,7 +94,7 @@ class TenantRoleController extends BaseController
             $withCount = ['tenantAdmins'];
             $data = $this->tenantRoleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
 
-            return $this->successResponse(BaseTenantRoleResource::collection($data));
+            return $this->successResponse(TenantRoleResource::collection($data));
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

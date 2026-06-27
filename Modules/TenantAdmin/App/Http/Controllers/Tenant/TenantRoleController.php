@@ -11,10 +11,9 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleDropdownCollection;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRole\BaseTenantRoleResource;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRoleDropdownCollection;
 
 class TenantRoleController extends Controller
 {
@@ -50,7 +49,7 @@ class TenantRoleController extends Controller
             $withCount = ['tenantAdmins'];
             $data = $this->tenantRoleService->getAll($filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
-            return $this->successResponse(new BaseTenantRoleCollection($data));
+            return $this->successResponse(new TenantRoleCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
@@ -89,7 +88,7 @@ class TenantRoleController extends Controller
             $withCount = ['tenantAdmins'];
             $data = $this->tenantRoleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
 
-            return $this->successResponse(BaseTenantRoleResource::collection($data));
+            return $this->successResponse(TenantRoleResource::collection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [],
