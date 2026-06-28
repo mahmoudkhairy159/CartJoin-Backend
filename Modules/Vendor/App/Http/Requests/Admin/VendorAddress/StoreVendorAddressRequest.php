@@ -15,7 +15,7 @@ class StoreVendorAddressRequest extends BaseFormRequest
         return [
             'vendor_id' => ['required', 'exists:vendors,id'],
             'tenant_id' => ['nullable', 'exists:tenants,id'],
-            'type' => ['nullable', Rule::in(VendorAddressType::getValues())],
+            'type' => ['nullable', 'integer', Rule::in(VendorAddressType::getValues())],
             'country_id' => ['nullable', 'integer'],
             'state_id' => ['nullable', 'integer'],
             'city_id' => ['nullable', 'integer'],

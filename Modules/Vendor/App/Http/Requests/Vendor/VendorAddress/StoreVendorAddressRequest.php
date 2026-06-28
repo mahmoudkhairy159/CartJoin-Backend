@@ -20,7 +20,7 @@ class StoreVendorAddressRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'type' => ['nullable', Rule::in(VendorAddressType::getValues())],
+            'type' => ['nullable', 'integer', Rule::in(VendorAddressType::getValues())],
             'country_id' => ['nullable', 'integer'],
             'state_id' => ['nullable', 'integer'],
             'city_id' => ['nullable', 'integer'],

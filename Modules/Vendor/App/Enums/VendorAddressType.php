@@ -5,15 +5,15 @@ namespace Modules\Vendor\App\Enums;
 /**
  * Address type for a vendor's physical locations.
  *
- * Mirrors the `vendor_addresses.type` enum column
- * (legal / warehouse / office / returns).
+ * Mirrors the `vendor_addresses.type` integer column
+ * (1 = legal / 2 = warehouse / 3 = office / 4 = returns).
  */
-enum VendorAddressType: string
+enum VendorAddressType: int
 {
-    case LEGAL = 'legal';
-    case WAREHOUSE = 'warehouse';
-    case OFFICE = 'office';
-    case RETURNS = 'returns';
+    case LEGAL = 1;
+    case WAREHOUSE = 2;
+    case OFFICE = 3;
+    case RETURNS = 4;
 
     /**
      * Get all enum values as an array.
@@ -45,7 +45,7 @@ enum VendorAddressType: string
     /**
      * Check if a value is a valid VendorAddressType value.
      */
-    public static function isValidValue(string $value): bool
+    public static function isValidValue(int $value): bool
     {
         return in_array($value, self::getValues(), true);
     }

@@ -17,7 +17,9 @@ return new class extends Migration
             // Optional tenant relationship (legal/warehouse address scoped to one tenant)
             $table->unsignedBigInteger('tenant_id')->nullable();
 
-            $table->enum('type', ['legal', 'warehouse', 'office', 'returns'])->default('office');
+            // Address type: 1=legal, 2=warehouse, 3=office, 4=returns
+            // @see \Modules\Vendor\App\Enums\VendorAddressType
+            $table->unsignedTinyInteger('type')->default(3);
 
             // Soft cross-module references to Area tables — no FK
             $table->unsignedBigInteger('country_id')->nullable();
