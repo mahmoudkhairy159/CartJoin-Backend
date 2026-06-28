@@ -1,100 +1,80 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Auth\App\Traits;
 
+use Carbon\Carbon;
+use Illuminate\Notifications\Notification;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
-use Modules\Auth\App\Notifications\Admin\SendAdminOtpNotification;
 use Modules\Auth\App\Notifications\Admin\SendAdminResetPasswordOtpNotification;
 
+/**
+ * Admin OTP adapter over the generic {@see OtpDispatchTrait}.
+ *
+ * Only the per-guard concerns live here: which repository to resolve and which
+ * notification to dispatch. All generate/store/resend/validate/purge logic
+ * comes from the trait.
+ */
 trait AdminOtpTrait
 {
-    const OTP_LENGTH = 6;
+    use OtpDispatchTrait;
 
-    const OTP_EXPIRATION_TIME = 5;
-
-    private static function generateOtp($length = 6)
+    private function adminOtpRepository(): AdminOtpRepository
     {
-        return rand(pow(10, $length - 1), pow(10, $length) - 1);
+        return app(AdminOtpRepository::class);
     }
 
-    private static function generateOtpExpiryDateTime($length = 5)
+    public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
     {
-        return now()->addMinutes($length);
+        $this->adminOtpRepository()->storeOtp($ownerId, $code, $expiry);
     }
 
-    public function checkAndSendOtpCode($admin)
+    public function getLatestOtpRecord(int $ownerId): ?object
     {
-        $existingOtp = app(AdminOtpRepository::class)->getValidOtp($admin->id);
-
-        if ($existingOtp) {
-            return $existingOtp->code;
-        }
-
-        return $this->sendOtpCode($admin);
+        return $this->adminOtpRepository()->getByAdminId($ownerId);
     }
 
-    public function checkAndSendResetPasswordOtpCode($admin)
+    public function hasValidOtpRecord(int $ownerId): bool
     {
-        $existingOtp = app(AdminOtpRepository::class)->getValidOtp($admin->id);
-
-        if ($existingOtp) {
-            return $existingOtp->code;
-        }
-
-        return $this->sendResetPasswordOtpCode($admin);
+        return $this->adminOtpRepository()->checkOtpCodeExpirationByAdminId($ownerId);
     }
 
-    public function sendOtpCode($admin)
+    public function deleteAllOtpRecords(int $ownerId): void
     {
-        $otpCode = $this::generateOtp(self::OTP_LENGTH);
-        $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
-
-        app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);
-        $admin->notify(new SendAdminOtpNotification($otpCode));
-
-        return $otpCode;
+        $this->adminOtpRepository()->deleteAllByAdminId($ownerId);
     }
 
-    public function sendResetPasswordOtpCode($admin)
+    public function otpResetNotification(string $code): Notification
     {
-        $otpCode = $this::generateOtp(self::OTP_LENGTH);
-        $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
-
-        app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);
-        $admin->notify(new SendAdminResetPasswordOtpNotification($otpCode));
-
-        return $otpCode;
+        return new SendAdminResetPasswordOtpNotification($code);
     }
 
-    public function isValidOtpCode($admin, $otpCode)
-    {
-        $otp = app(AdminOtpRepository::class)->getByAdminId($admin->id);
+    // ----- Public API kept compatible with existing callers ------------------
 
-        return $otp && $otp->otp == $otpCode;
+    public function checkAndSendResetPasswordOtpCode($admin): string
+    {
+        return $this->dispatchResetOtp($admin);
+    }
+
+    /**
+     * Note: deliberately NOT named resendOtpCode() — the host
+     * Admin\PasswordResetService already owns that method name with a
+     * (string $email) signature, so the trait would collide. Callers use
+     * resendResetOtp() directly via the generic trait.
+     */
+    public function isValidOtpCode($admin, $otpCode): bool
+    {
+        return $this->isValidDispatchOtpCode($admin, (string) $otpCode);
     }
 
     public function checkOtpCodeExpirationByAdminId(int $adminId): bool
     {
-        return app(AdminOtpRepository::class)->checkOtpCodeExpirationByAdminId($adminId);
+        return $this->hasActiveDispatchOtp($adminId);
     }
 
-    public function deleteAllOtps($adminId)
+    public function deleteAllOtps($adminId): void
     {
-        return app(AdminOtpRepository::class)->deleteAllByAdminId($adminId);
-    }
-
-    public function resendOtpCode($admin)
-    {
-        if (app(AdminOtpRepository::class)->getByAdminId($admin->id)) {
-            return false;
-        }
-
-        $otpCode = $this::generateOtp();
-        $expiryDateTime = $this::generateOtpExpiryDateTime();
-
-        app(AdminOtpRepository::class)->storeOtp($admin->id, $otpCode, $expiryDateTime);
-        $admin->notify(new SendAdminOtpNotification($otpCode));
-
-        return true;
+        $this->purgeDispatchOtps((int) $adminId);
     }
 }

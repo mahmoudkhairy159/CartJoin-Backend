@@ -4,13 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\Admin;
 
-use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
-use Modules\Auth\App\Notifications\Admin\SendAdminOtpNotification;
 use Modules\Auth\App\Traits\AdminOtpTrait;
 
 class PasswordResetService implements PasswordResetServiceInterface
@@ -45,15 +43,11 @@ class PasswordResetService implements PasswordResetServiceInterface
             throw new Exception(__('basemodule::app.not-found'), 404);
         }
 
-        if ($this->adminOtpRepository->getByAdminId($admin->id)) {
+        $resent = $this->resendResetOtp($admin);
+
+        if (! $resent) {
             throw new Exception(__('auth::app.admin.otp.cant_resend_otp_code'), 400);
         }
-
-        $otpCode = $this->generateOtp();
-        $expiryDateTime = $this->generateOtpExpiryDateTime();
-
-        $this->adminOtpRepository->storeOtp($admin->id, $otpCode, $expiryDateTime);
-        $admin->notify(new SendAdminOtpNotification($otpCode));
 
         return true;
     }
@@ -103,13 +97,19 @@ class PasswordResetService implements PasswordResetServiceInterface
         return $this->adminOtpRepository->checkOtpCodeExpirationByAdminId($adminId);
     }
 
-    private function generateOtp(int $length = 6): string
+    /**
+     * Return true when an active (non-expired) OTP exists for the admin
+     * identified by email. Resolves the admin through the repository so the
+     * controller never reaches into the DB layer directly.
+     */
+    public function hasActiveOtpByEmail(string $email): bool
     {
-        return (string) rand(pow(10, $length - 1), pow(10, $length) - 1);
-    }
+        $admin = $this->adminRepository->findByEmail($email);
 
-    private function generateOtpExpiryDateTime(int $minutes = 5): Carbon
-    {
-        return now()->addMinutes($minutes);
+        if (! $admin) {
+            return false;
+        }
+
+        return $this->adminOtpRepository->checkOtpCodeExpirationByAdminId($admin->id);
     }
 }

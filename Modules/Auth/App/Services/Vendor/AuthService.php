@@ -4,65 +4,161 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\Vendor;
 
+use Carbon\Carbon;
 use Exception;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
-/**
- * Stub implementation for Vendor-admin authentication.
- *
- * Vendor admins mirror the Tenant-admin auth pattern.
- * Fully implement once Modules\Vendor is scaffolded with
- * VendorAdmin model, VendorAdminRepository, and related notifications.
- */
 class AuthService implements AuthServiceInterface
 {
-    private string $guard = 'vendor-api';
+    public function __construct(
+        private readonly VendorAdminRepository $vendorAdminRepository,
+        private readonly string $guard = 'vendor-api'
+    ) {}
 
-    /** @throws Exception */
+    /**
+     * @throws Exception
+     */
     public function login(array $credentials): array
     {
-        throw new Exception(__('auth::app.vendor.not-implemented'), 501);
+        $vendorAdmin = $this->vendorAdminRepository->findByIdentity($credentials['identity']);
+
+        if ($vendorAdmin) {
+            $this->validateVendorAdminForLogin($vendorAdmin);
+        }
+
+        $authCredentials = [
+            'email' => $vendorAdmin ? $vendorAdmin->email : $credentials['identity'],
+            'password' => $credentials['password'],
+        ];
+
+        if (! $jwtToken = Auth::guard($this->guard)->attempt($authCredentials)) {
+            $this->handleFailedLogin($vendorAdmin);
+
+            throw new Exception(__('auth::app.vendor.login.invalid-credentials'), 401);
+        }
+
+        $vendorAdmin->update(['login_attempts' => 0, 'last_failed_login_at' => null]);
+
+        if ($vendorAdmin->blocked) {
+            Auth::guard($this->guard)->logout();
+            throw new Exception(__('auth::app.vendor.login.account-blocked'), 400);
+        }
+
+        if (! $vendorAdmin->is_active) {
+            Auth::guard($this->guard)->logout();
+            throw new Exception(__('auth::app.vendor.login.account-inactive'), 403);
+        }
+
+        return [
+            'vendor_admin' => $vendorAdmin,
+            'token' => $jwtToken,
+            'expires_in_minutes' => Auth::factory()->getTTL(),
+        ];
     }
 
-    public function getAuthenticatedVendorAdmin(): mixed
+    public function getAuthenticatedVendorAdmin(): VendorAdmin
     {
-        return auth($this->guard)->user();
+        return Auth::guard($this->guard)->user();
     }
 
-    /** @throws Exception */
-    public function updateProfile(array $data): mixed
+    /**
+     * @throws Exception
+     */
+    public function updateProfile(array $data): VendorAdmin
     {
-        throw new Exception(__('auth::app.vendor.not-implemented'), 501);
+        $vendorAdmin = $this->getAuthenticatedVendorAdmin();
+
+        if (! isset($data['password']) || ! $data['password']) {
+            unset($data['password']);
+        }
+
+        return $this->vendorAdminRepository->update($data, $vendorAdmin->id);
     }
 
-    /** @throws Exception */
-    public function updatePassword(mixed $admin, array $data): bool
+    /**
+     * @throws Exception
+     */
+    public function updatePassword(VendorAdmin $admin, array $data): bool
     {
-        throw new Exception(__('auth::app.vendor.not-implemented'), 501);
+        if (isset($data['old_password']) && ! Hash::check($data['old_password'], $admin->password)) {
+            throw new Exception(__('auth::app.vendor.password.old-password-incorrect'), 401);
+        }
+
+        return $this->vendorAdminRepository->updatePassword($admin, $data['password']);
     }
 
     public function logout(): void
     {
-        auth()->guard($this->guard)->logout();
+        Auth::guard($this->guard)->logout();
     }
 
     public function refreshToken(): array
     {
         return [
-            'token' => auth($this->guard)->refresh(),
-            'expires_in_minutes' => auth()->factory()->getTTL(),
+            'token' => Auth::guard($this->guard)->refresh(),
+            'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
 
-    /** @throws Exception */
     public function setFcmToken(array $data): mixed
     {
-        throw new Exception(__('auth::app.vendor.not-implemented'), 501);
+        return $this->vendorAdminRepository->setFcmToken($data);
     }
 
-    /** @throws Exception */
     public function deleteAccount(int $id): bool
     {
-        throw new Exception(__('auth::app.vendor.not-implemented'), 501);
+        $deleted = $this->vendorAdminRepository->deleteAccount($id);
+
+        if ($deleted) {
+            Auth::guard($this->guard)->logout();
+        }
+
+        return $deleted;
+    }
+
+    /**
+     * @throws Exception
+     */
+    private function validateVendorAdminForLogin(VendorAdmin $vendorAdmin): void
+    {
+        if ($vendorAdmin->blocked) {
+            throw new Exception(__('auth::app.vendor.login.account-blocked'), 400);
+        }
+
+        if ($vendorAdmin->deleted_by_user_at) {
+            throw new Exception(__('auth::app.vendor.account.delete-message'), 400);
+        }
+
+        if ($vendorAdmin->last_failed_login_at) {
+            $lastFailedLogin = Carbon::parse($vendorAdmin->last_failed_login_at);
+
+            if (
+                $vendorAdmin->login_attempts >= 3 &&
+                ! $vendorAdmin->blocked &&
+                $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
+            ) {
+                throw new Exception(__('auth::app.vendor.login.account-temporarily-blocked'), 429);
+            }
+        }
+    }
+
+    private function handleFailedLogin(?VendorAdmin $vendorAdmin): void
+    {
+        if (! $vendorAdmin) {
+            return;
+        }
+
+        $vendorAdmin->increment('login_attempts');
+        $vendorAdmin->last_failed_login_at = now();
+
+        if ($vendorAdmin->login_attempts >= 5) {
+            $vendorAdmin->blocked = 1;
+        }
+
+        $vendorAdmin->save();
     }
 }

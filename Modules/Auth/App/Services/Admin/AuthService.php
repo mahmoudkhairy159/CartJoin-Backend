@@ -7,6 +7,7 @@ namespace Modules\Auth\App\Services\Admin;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
@@ -84,10 +85,24 @@ class AuthService implements AuthServiceInterface
         Auth::guard($this->guard)->logout();
     }
 
+    /**
+     * Change the authenticated admin's password (requires old password).
+     *
+     * @throws Exception
+     */
+    public function updatePassword(Admin $admin, array $data): bool
+    {
+        if (isset($data['old_password']) && ! Hash::check($data['old_password'], $admin->password)) {
+            throw new Exception(__('auth::app.admin.password.old-password-incorrect'), 401);
+        }
+
+        return (bool) $this->adminRepository->updatePassword($admin->id, $data['password']);
+    }
+
     public function refreshToken(): array
     {
         return [
-            'access_token' => auth($this->guard)->refresh(),
+            'token' => auth($this->guard)->refresh(),
             'expires_in_minutes' => auth()->factory()->getTTL(),
         ];
     }
@@ -100,6 +115,20 @@ class AuthService implements AuthServiceInterface
     public function getFcmToken(): array
     {
         return $this->adminRepository->getFcmToken();
+    }
+
+    /**
+     * Deactivate (delete) the admin account and revoke the session.
+     */
+    public function deleteAccount(int $id): bool
+    {
+        $deactivated = $this->adminRepository->deactivateAdmin($id);
+
+        if ($deactivated) {
+            Auth::guard($this->guard)->logout();
+        }
+
+        return $deactivated;
     }
 
     /** @throws Exception */

@@ -67,6 +67,57 @@ class VendorAdminRepository extends CustomBaseRepository
         return $this->model->where('email', $identity)->first();
     }
 
+    /**
+     * Find a vendor admin by email (used by the password-reset flow).
+     */
+    public function findByEmail(string $email): ?VendorAdmin
+    {
+        return $this->model->where('email', $email)->first();
+    }
+
+    /**
+     * Update the vendor admin's password (Hash mutator runs on the model).
+     */
+    public function updatePassword(VendorAdmin $vendorAdmin, string $password): bool
+    {
+        return $vendorAdmin->update(['password' => $password]);
+    }
+
+    /**
+     * Persist an FCM token for the authenticated vendor admin.
+     */
+    public function setFcmToken(array $data): bool
+    {
+        $vendorAdmin = $this->model->findOrFail($data['vendor_admin_id'] ?? auth()->guard('vendor-api')->user()->id);
+
+        return $vendorAdmin->update(['fcm_token' => $data['token']]);
+    }
+
+    /**
+     * Soft-delete the vendor admin account (self-delete: sets deleted_by_user_at).
+     */
+    public function deleteAccount(int $id): bool
+    {
+        $model = $this->model->find($id);
+
+        if (! $model) {
+            return false;
+        }
+
+        return $model->update(['deleted_by_user_at' => now()]);
+    }
+
+    /**
+     * Restore a soft-deleted vendor admin account.
+     */
+    public function restoreAccount(int $id): VendorAdmin
+    {
+        $model = $this->model->findOrFail($id);
+        $model->update(['deleted_by_user_at' => null]);
+
+        return $model;
+    }
+
     public function getVendorAdminsCountForExport(array $filters = []): int
     {
         $query = $this->model->newQuery();

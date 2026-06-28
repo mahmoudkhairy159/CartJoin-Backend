@@ -6,12 +6,14 @@ namespace Modules\Auth\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\UserSocialLoginRequest;
 use Modules\User\App\Models\User;
+use Modules\User\App\resources\User\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class SocialAuthController extends Controller
@@ -24,15 +26,24 @@ class SocialAuthController extends Controller
 
     public function socialLogin(UserSocialLoginRequest $request): JsonResponse
     {
-        $result = $this->authService->socialLoginOrRegister(
-            $request->input('provider'),
-            $request->input('provider_token'),
-            $request->only(['device_id', 'device_type', 'phone'])
-        );
+        try {
+            $loginData = $this->authService->socialLoginOrRegister(
+                $request->input('provider'),
+                $request->input('provider_token'),
+                $request->only(['device_id', 'device_type', 'phone'])
+            );
 
-        return $result['success']
-            ? $this->successResponse($result['data'], $result['message'], $result['status'])
-            : $this->errorResponse($result['data'], $result['message'], $result['status']);
+            return $this->successResponse([
+                'user' => new UserResource($loginData['user']),
+                'token' => $loginData['token'],
+                'expires_in_minutes' => $loginData['expires_in_minutes'],
+            ], __('auth::app.user.login.success'), 200);
+        } catch (Exception $e) {
+            return match ($e->getCode()) {
+                422 => $this->errorResponse([], __('auth::app.user.social.invalid_token'), 422),
+                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
+            };
+        }
     }
 
     public function redirect(string $provider): mixed
@@ -71,7 +82,7 @@ class SocialAuthController extends Controller
                 'token' => $token,
                 'expires_in_minutes' => auth()->factory()->getTTL(),
             ]);
-        } catch (\Exception $e) {
+        } catch (Exception $e) {
             return response()->json(['error' => 'Social login failed.'], 401);
         }
     }

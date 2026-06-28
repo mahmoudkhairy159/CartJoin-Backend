@@ -6,6 +6,7 @@ namespace Modules\Auth\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
@@ -21,19 +22,31 @@ class ResetPasswordController extends Controller
 
     public function reset(ResetPasswordRequest $request): JsonResponse
     {
-        $result = $this->passwordResetService->resetPassword($request);
+        try {
+            $this->passwordResetService->resetPassword($request);
 
-        return $result['success']
-            ? $this->successResponse($result['data'], $result['message'], $result['status'])
-            : $this->errorResponse($result['data'], $result['message'], $result['status']);
+            return $this->successResponse([], __('auth::app.user.resetPassword.reset-successfully'));
+        } catch (Exception $e) {
+            return match ($e->getCode()) {
+                404 => $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.user.verification.invalid_otp'), 400),
+                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
+            };
+        }
     }
 
     public function verify(Request $request): JsonResponse
     {
-        $result = $this->passwordResetService->verifyOtp($request->only(['identity', 'code', 'phone']));
+        try {
+            $this->passwordResetService->verifyOtp($request->only(['identity', 'code', 'phone']));
 
-        return $result['success']
-            ? $this->successResponse($result['data'], $result['message'], $result['status'])
-            : $this->errorResponse($result['data'], $result['message'], $result['status']);
+            return $this->successResponse([], __('auth::app.user.otp.valid_otp'), 200);
+        } catch (Exception $e) {
+            return match ($e->getCode()) {
+                404 => $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404),
+                400 => $this->errorResponse([], __('auth::app.user.otp.invalid_otp'), 400),
+                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
+            };
+        }
     }
 }

@@ -25,13 +25,17 @@ interface PasswordResetServiceInterface
 
     /**
      * Verify the OTP and update the password.
+     *
+     * @throws \Exception
      */
-    public function resetPassword(ResetPasswordRequest $request): array;
+    public function resetPassword(ResetPasswordRequest $request): bool;
 
     /**
      * Check the OTP without consuming it (used before the reset step).
+     *
+     * @throws \Exception
      */
-    public function verifyOtp(array $data): array;
+    public function verifyOtp(array $data): bool;
 
     /**
      * Update the authenticated user's password (change-password flow).

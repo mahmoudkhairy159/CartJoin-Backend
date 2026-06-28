@@ -4,11 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Contracts\Vendor;
 
-/**
- * Vendor-admin authentication contract.
- * Vendor admins follow the same auth pattern as tenant admins.
- * Implement this once the VendorAdmin model and repository are available.
- */
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+
 interface AuthServiceInterface
 {
     /**
@@ -21,21 +18,21 @@ interface AuthServiceInterface
     /**
      * Return the currently authenticated vendor admin.
      */
-    public function getAuthenticatedVendorAdmin(): mixed;
+    public function getAuthenticatedVendorAdmin(): VendorAdmin;
 
     /**
      * Update the authenticated vendor admin's profile.
      *
      * @throws \Exception
      */
-    public function updateProfile(array $data): mixed;
+    public function updateProfile(array $data): VendorAdmin;
 
     /**
-     * Change the authenticated vendor admin's password.
+     * Change the authenticated vendor admin's password (requires old password).
      *
      * @throws \Exception
      */
-    public function updatePassword(mixed $admin, array $data): bool;
+    public function updatePassword(VendorAdmin $admin, array $data): bool;
 
     /**
      * Log the vendor admin out.

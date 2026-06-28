@@ -68,77 +68,79 @@ class PasswordResetService implements PasswordResetServiceInterface
         return true;
     }
 
-    public function resetPassword(ResetPasswordRequest $request): array
+    /**
+     * Verify the OTP and update the password.
+     *
+     * @throws Exception
+     */
+    public function resetPassword(ResetPasswordRequest $request): bool
     {
-        try {
-            $otpCode = $request->code;
-            $identity = trim((string) $request->identity);
-            $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-            $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
+        $otpCode = $request->code;
+        $identity = trim((string) $request->identity);
+        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
+        $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
-            $user = $isEmail
-                ? $this->userRepository->where('email', $identity)->first()
-                : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
+        $user = $isEmail
+            ? $this->userRepository->where('email', $identity)->first()
+            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
 
-            if (! $user) {
-                return ['success' => false, 'data' => [], 'message' => __('auth::app.user.resetPassword.not_found'), 'status' => 404];
-            }
-
-            $isValidOtp = $this->otpService->verifyOtp(
-                $user->id,
-                $otpCode,
-                OtpPurpose::PasswordReset->value,
-                $isEmail ? null : $normalizedPhone
-            );
-
-            if (! $isValidOtp) {
-                return ['success' => false, 'data' => [], 'message' => __('auth::app.user.verification.invalid_otp'), 'status' => 400];
-            }
-
-            $updated = $this->userRepository->updatePassword($user, $request->password);
-
-            if ($updated) {
-                $this->otpService->deleteAllByUserId($user->id);
-
-                return ['success' => true, 'data' => [], 'message' => __('auth::app.user.resetPassword.reset-successfully'), 'status' => 200];
-            }
-
-            return ['success' => false, 'data' => [], 'message' => __('auth::app.user.resetPassword.reset-failed'), 'status' => 400];
-        } catch (Exception $e) {
-            return ['success' => false, 'data' => [$e->getMessage()], 'message' => __('basemodule::app.something-went-wrong'), 'status' => 500];
+        if (! $user) {
+            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
         }
+
+        $isValidOtp = $this->otpService->verifyOtp(
+            $user->id,
+            $otpCode,
+            OtpPurpose::PasswordReset->value,
+            $isEmail ? null : $normalizedPhone
+        );
+
+        if (! $isValidOtp) {
+            throw new Exception(__('auth::app.user.verification.invalid_otp'), 400);
+        }
+
+        $updated = $this->userRepository->updatePassword($user, $request->password);
+
+        if (! $updated) {
+            throw new Exception(__('auth::app.user.resetPassword.reset-failed'), 400);
+        }
+
+        $this->otpService->deleteAllByUserId($user->id);
+
+        return true;
     }
 
-    public function verifyOtp(array $data): array
+    /**
+     * Check the OTP without consuming it (used before the reset step).
+     *
+     * @throws Exception
+     */
+    public function verifyOtp(array $data): bool
     {
-        try {
-            $identity = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
-            $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
-            $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
+        $identity = trim((string) ($data['identity'] ?? $data['phone'] ?? ''));
+        $isEmail = filter_var($identity, FILTER_VALIDATE_EMAIL) !== false;
+        $normalizedPhone = $isEmail ? null : PhoneNormalizer::normalizePhone($identity);
 
-            $user = $isEmail
-                ? $this->userRepository->where('email', $identity)->first()
-                : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
+        $user = $isEmail
+            ? $this->userRepository->where('email', $identity)->first()
+            : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
 
-            if (! $user) {
-                return ['success' => false, 'data' => [], 'message' => __('auth::app.user.resetPassword.not_found'), 'status' => 404];
-            }
-
-            $isValid = $this->otpService->checkOtp(
-                $user->id,
-                (string) $data['code'],
-                OtpPurpose::PasswordReset->value,
-                $isEmail ? null : $normalizedPhone
-            );
-
-            if (! $isValid) {
-                return ['success' => false, 'data' => [], 'message' => __('auth::app.user.otp.invalid_otp'), 'status' => 400];
-            }
-
-            return ['success' => true, 'data' => [], 'message' => __('auth::app.user.otp.valid_otp'), 'status' => 200];
-        } catch (Exception $e) {
-            return ['success' => false, 'data' => [$e->getMessage()], 'message' => __('basemodule::app.something-went-wrong'), 'status' => 500];
+        if (! $user) {
+            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
         }
+
+        $isValid = $this->otpService->checkOtp(
+            $user->id,
+            (string) $data['code'],
+            OtpPurpose::PasswordReset->value,
+            $isEmail ? null : $normalizedPhone
+        );
+
+        if (! $isValid) {
+            throw new Exception(__('auth::app.user.otp.invalid_otp'), 400);
+        }
+
+        return true;
     }
 
     /** @throws Exception */

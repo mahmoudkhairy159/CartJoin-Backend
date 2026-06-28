@@ -4,76 +4,77 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Traits;
 
+use Carbon\Carbon;
+use Illuminate\Notifications\Notification;
 use Modules\TenantAdmin\App\Notifications\SendTenantAdminOtpNotification;
 use Modules\TenantAdmin\App\Repositories\TenantOtpRepository;
 
+/**
+ * Tenant-admin OTP adapter over the generic {@see OtpDispatchTrait}.
+ *
+ * Only the per-guard concerns live here: which repository to resolve and which
+ * notification to dispatch. All generate/store/resend/validate/purge logic
+ * comes from the trait.
+ */
 trait TenantAdminOtpTrait
 {
-    const OTP_LENGTH = 6;
+    use OtpDispatchTrait;
 
-    const OTP_EXPIRATION_TIME = 5;
-
-    private static function generateOtp($length = 6)
+    private function tenantOtpRepository(): TenantOtpRepository
     {
-        return rand(pow(10, $length - 1), pow(10, $length) - 1);
+        return app(TenantOtpRepository::class);
     }
 
-    private static function generateOtpExpiryDateTime($length = 5)
+    public function storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
     {
-        return now()->addMinutes($length);
+        $this->tenantOtpRepository()->storeOtp($ownerId, $code, $expiry);
     }
 
-    public function checkAndSendOtpCode($tenantAdmin)
+    public function getLatestOtpRecord(int $ownerId): ?object
     {
-        $existingOtp = app(TenantOtpRepository::class)->getValidOtp($tenantAdmin->id);
-
-        if ($existingOtp) {
-            return $existingOtp->code;
-        }
-
-        return $this->sendOtpCode($tenantAdmin);
+        return $this->tenantOtpRepository()->getByTenantAdminId($ownerId);
     }
 
-    public function sendOtpCode($tenantAdmin)
+    public function hasValidOtpRecord(int $ownerId): bool
     {
-        $otpCode = $this::generateOtp(self::OTP_LENGTH);
-        $expiryDateTime = $this::generateOtpExpiryDateTime(self::OTP_EXPIRATION_TIME);
-
-        app(TenantOtpRepository::class)->storeOtp($tenantAdmin->id, $otpCode, $expiryDateTime);
-        $tenantAdmin->notify(new SendTenantAdminOtpNotification($otpCode));
-
-        return $otpCode;
+        return $this->tenantOtpRepository()->checkOtpCodeExpirationByTenantAdminId($ownerId);
     }
 
-    public function isValidOtpCode($tenantAdmin, $otpCode)
+    public function deleteAllOtpRecords(int $ownerId): void
     {
-        $otp = app(TenantOtpRepository::class)->getByTenantAdminId($tenantAdmin->id);
-
-        return $otp && $otp->otp == $otpCode;
+        $this->tenantOtpRepository()->deleteAllByTenantAdminId($ownerId);
     }
 
-    public function checkOtpCodeExpirationByTenantAdminId($tenantAdminId)
+    public function otpResetNotification(string $code): Notification
     {
-        return app(TenantOtpRepository::class)->CheckOtpCodeExpirationByTenantAdminId($tenantAdminId);
+        return new SendTenantAdminOtpNotification($code);
     }
 
-    public function deleteAllOtps($tenantAdminId)
+    // ----- Public API kept compatible with existing callers ------------------
+
+    public function checkAndSendOtpCode($tenantAdmin): string
     {
-        return app(TenantOtpRepository::class)->deleteAllByTenantAdminId($tenantAdminId);
+        return $this->dispatchResetOtp($tenantAdmin);
     }
 
-    public function resendOtpCode($tenantAdmin)
+    /**
+     * Note: deliberately NOT named resendOtpCode() — the host
+     * Tenant\PasswordResetService already owns that method name with a
+     * (string $email) signature, so the trait would collide. Callers use
+     * resendResetOtp() directly via the generic trait.
+     */
+    public function isValidOtpCode($tenantAdmin, $otpCode): bool
     {
-        if (app(TenantOtpRepository::class)->getByTenantAdminId($tenantAdmin->id)) {
-            return false;
-        }
+        return $this->isValidDispatchOtpCode($tenantAdmin, (string) $otpCode);
+    }
 
-        $otpCode = $this::generateOtp();
-        $expiryDateTime = $this::generateOtpExpiryDateTime();
+    public function checkOtpCodeExpirationByTenantAdminId($tenantAdminId): bool
+    {
+        return $this->hasActiveDispatchOtp((int) $tenantAdminId);
+    }
 
-        app(TenantOtpRepository::class)->storeOtp($tenantAdmin->id, $otpCode, $expiryDateTime);
-        $tenantAdmin->notify(new SendTenantAdminOtpNotification($otpCode));
-
-        return true;
+    public function deleteAllOtps($tenantAdminId): void
+    {
+        $this->purgeDispatchOtps((int) $tenantAdminId);
     }
 }

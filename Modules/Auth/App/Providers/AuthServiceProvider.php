@@ -4,12 +4,24 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Providers;
 
-use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
-use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
-use Modules\Auth\App\Contracts\User\OtpServiceInterface;
-use Modules\Auth\App\Services\Admin\AuthService;
-use Modules\Auth\App\Services\Admin\PasswordResetService;
-use Modules\Auth\App\Services\User\OtpService;
+use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
+use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface as AdminPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceInterface;
+use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface as TenantPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\User\AuthServiceInterface as UserAuthServiceInterface;
+use Modules\Auth\App\Contracts\User\OtpServiceInterface as UserOtpServiceInterface;
+use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface as UserPasswordResetServiceInterface;
+use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface as VendorAuthServiceInterface;
+use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface as VendorPasswordResetServiceInterface;
+use Modules\Auth\App\Services\Admin\AuthService as AdminAuthService;
+use Modules\Auth\App\Services\Admin\PasswordResetService as AdminPasswordResetService;
+use Modules\Auth\App\Services\Tenant\AuthService as TenantAuthService;
+use Modules\Auth\App\Services\Tenant\PasswordResetService as TenantPasswordResetService;
+use Modules\Auth\App\Services\User\AuthService as UserAuthService;
+use Modules\Auth\App\Services\User\OtpService as UserOtpService;
+use Modules\Auth\App\Services\User\PasswordResetService as UserPasswordResetService;
+use Modules\Auth\App\Services\Vendor\AuthService as VendorAuthService;
+use Modules\Auth\App\Services\Vendor\PasswordResetService as VendorPasswordResetService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class AuthServiceProvider extends ModuleServiceProvider
@@ -40,13 +52,13 @@ class AuthServiceProvider extends ModuleServiceProvider
     private function bindAdminAuth(): void
     {
         $this->app->bind(
-            AuthServiceInterface::class,
-            AuthService::class
+            AdminAuthServiceInterface::class,
+            AdminAuthService::class
         );
 
         $this->app->bind(
-            PasswordResetServiceInterface::class,
-            PasswordResetService::class
+            AdminPasswordResetServiceInterface::class,
+            AdminPasswordResetService::class
         );
     }
 
@@ -57,13 +69,13 @@ class AuthServiceProvider extends ModuleServiceProvider
     private function bindTenantAuth(): void
     {
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Tenant\AuthServiceInterface::class,
-            \Modules\Auth\App\Services\Tenant\AuthService::class
+            TenantAuthServiceInterface::class,
+            TenantAuthService::class
         );
 
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface::class,
-            \Modules\Auth\App\Services\Tenant\PasswordResetService::class
+            TenantPasswordResetServiceInterface::class,
+            TenantPasswordResetService::class
         );
     }
 
@@ -74,35 +86,35 @@ class AuthServiceProvider extends ModuleServiceProvider
     private function bindUserAuth(): void
     {
         $this->app->bind(
-            \Modules\Auth\App\Contracts\User\AuthServiceInterface::class,
-            \Modules\Auth\App\Services\User\AuthService::class
+            UserAuthServiceInterface::class,
+            UserAuthService::class
         );
 
         $this->app->bind(
-            \Modules\Auth\App\Contracts\User\PasswordResetServiceInterface::class,
-            \Modules\Auth\App\Services\User\PasswordResetService::class
+            UserPasswordResetServiceInterface::class,
+            UserPasswordResetService::class
         );
 
         $this->app->bind(
-            OtpServiceInterface::class,
-            OtpService::class
+            UserOtpServiceInterface::class,
+            UserOtpService::class
         );
     }
 
     // -------------------------------------------------------------------------
-    // Vendor guard (stubs — replace with real implementations when ready)
+    // Vendor guard
     // -------------------------------------------------------------------------
 
     private function bindVendorAuth(): void
     {
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Vendor\AuthServiceInterface::class,
-            \Modules\Auth\App\Services\Vendor\AuthService::class
+            VendorAuthServiceInterface::class,
+            VendorAuthService::class
         );
 
         $this->app->bind(
-            \Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface::class,
-            \Modules\Auth\App\Services\Vendor\PasswordResetService::class
+            VendorPasswordResetServiceInterface::class,
+            VendorPasswordResetService::class
         );
     }
 }

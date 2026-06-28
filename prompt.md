@@ -1,136 +1,129 @@
-# Task: Audit & Centralize Localization of All Response and Exception Messages
+# Auth Module — Full Analysis, Refactor & Completion Prompt
 
-## Context
+## Task
 
-This is a Laravel 12 modular monolith (`nwidart/laravel-modules`). The canonical shared lang file lives at:
-
-- `Modules/BaseModule/lang/en/app.php`
-- `Modules/BaseModule/lang/ar/app.php`
-
-Referenced via `__('basemodule::app.<key>')`.
-
-There is also a legacy/duplicate lang file at:
-
-- `resources/lang/en/app.php`
-- `resources/lang/ar/app.php`
-
-Referenced via `__('app.<key>')`.
-
-`BaseFormRequest` already correctly uses `__('basemodule::app.validation-error-message')`.  
-`BaseController` currently uses `__('app.*')` — the wrong (legacy) location.
+Perform a complete analysis, refactor, and feature-completion of the `Modules/Auth/` module.
+Use the **User auth controllers as the canonical template** and bring Admin, Tenant Admin, and Vendor Admin authentication to full parity with it.
+You have full access to remove, edit, enhance, and restructure any file inside `Modules/Auth/`.
 
 ---
 
-## Goals
+## Step 1 — Deep Analysis (read-only, produce a report first)
 
-### 1. Audit All Hardcoded or Non-Localized Messages
+Read **every file** in `Modules/Auth/` before touching anything.
+Also read the following cross-module files for context:
 
-Scan **all** of the following for raw string messages that are NOT using `__()`:
+- `Modules/VendorAdmin/App/Models/VendorAdmin.php`
+- `Modules/VendorAdmin/App/Repositories/VendorAdminRepository.php`
+- `Modules/VendorAdmin/App/resources/Vendor/VendorAdmin/VendorAdminResource.php`
+- `Modules/Admin/App/Models/Admin.php`
+- `Modules/TenantAdmin/App/Models/TenantAdmin.php`
+- `Modules/Auth/routes/user-api.php` and `Modules/Auth/routes/tenant-api.php` for route shape reference
 
-- `Modules/*/App/Http/Controllers/**/*.php`
-- `Modules/*/App/Services/**/*.php`
-- `Modules/*/App/Contracts/**/*.php` (interface docblocks are fine, but any `throw` messages)
-- `Modules/*/App/Http/Requests/**/*.php`
-- `app/Traits/ApiResponseTrait.php`
-- `app/Exceptions/`
+Then produce an **analysis report** that lists every inconsistency, gap, and code smell found.
+Cover at minimum:
 
-For each hardcoded string found, note:
-- The file path and line number
-- The raw string value
-- The appropriate `basemodule::app.*` key it should use (or a new key to add)
+1. **Login method naming** — User controller uses `login()`; Admin/Tenant use `create()`. Standardise to `login()` across all four guards and update routes.
+2. **Missing return type hints** — e.g. `Admin\AuthController::create()` has no `JsonResponse` return type. Audit every controller method.
+3. **Error-handling inconsistency** — `User\AuthService::login()` returns a `['success' => bool, 'data' => …]` result array instead of throwing exceptions as Admin and Tenant services do. Standardise on exception-throwing in services and clean `match($e->getCode())` mapping in controllers.
+4. **ServiceProvider binding conflict** — `AuthServiceInterface::class` (unqualified) is bound only to the Admin implementation; Tenant/User/Vendor use fully-qualified names. This is fragile. Fix all bindings to use fully-qualified class names consistently.
+5. **Vendor auth is entirely stubbed** — `AuthService`, `ForgotPasswordController`, and `ResetPasswordController` under Vendor all return 501. The `VendorAdmin` model and repository already exist and can be used immediately.
+6. **Missing Vendor controllers** — `Vendor\AuthController` and `Vendor\ForgotPasswordController` may be missing or empty. Verify and implement them fully.
+7. **Feature gaps per guard** — Admin has no `deleteAccount`; User has no dedicated `updateProfile` wired into the auth routes; Vendor has nothing working. Document the full gap matrix.
+8. **Inconsistent login response shape** — Tenant returns `['user' => …, 'token' => …]`; Admin wraps in `AdminResource` at the controller level and returns `['admin' => …, 'token' => …]`; User passes through `$result['data']`. Standardise to one shape across all guards.
+9. **OTP trait duplication** — `OtpTrait`, `AdminOtpTrait`, and `TenantAdminOtpTrait` do almost the same thing. Propose a single generic `OtpDispatchTrait` with a configurable notification class.
+10. **`declare(strict_types=1)` missing** from some trait files. Audit and add to every PHP file that is missing it.
+11. Any other smells, dead code, or structural issues found.
 
 ---
 
-### 2. Fix `BaseController` to Use the Canonical Lang File
+## Step 2 — Refactor Plan
 
-`Modules/BaseModule/App/Http/Controllers/BaseController.php` currently calls `__('app.*')`.  
-Change **all** `__('app.*')` calls in that file to `__('basemodule::app.*')`.
-
-Also verify every message method (`createdMessage`, `updatedMessage`, `deletedMessage`, `notFoundMessage`, `internalServerErrorResponse`, etc.) maps to a real key in `Modules/BaseModule/lang/en/app.php`.
+Based on the analysis, produce a concrete refactor plan **before writing any code**.
+Group proposed changes into logical commits following the project's conventional-commit format.
+Wait for approval before starting Step 3.
 
 ---
 
-### 3. Consolidate and Clean Up the Lang Files
+## Step 3 — Implementation
 
-**Step A — Merge and deduplicate:**
+Using the **User auth controllers as the canonical template**, implement every item in the plan so all four guards reach full feature parity.
 
-`resources/lang/en/app.php` and `resources/lang/ar/app.php` are near-duplicates of the BaseModule files but **missing** several keys (`blocked-successfully`, `unblocked-successfully`, `uploaded-successfully`, `upload-failed`, `restored-successfully`, `force-deleted-successfully`, `reordered-successfully`, `activated-successfully`, `deactivated-successfully`, `status-updated-successfully`).
+### Target feature matrix
 
-- Copy any keys that exist **only** in `resources/lang/` into `Modules/BaseModule/lang/` (both `en` and `ar`)
-- After migration, **delete** the content of `resources/lang/en/app.php` and `resources/lang/ar/app.php` and replace them with a single line that re-exports the BaseModule lang file (or leave a comment pointing to the canonical source), so there is **one source of truth**
+Implement everything marked ✗:
 
-**Step B — Review and enhance existing keys:**
+| Feature                          | User | Admin | Tenant | Vendor |
+|----------------------------------|------|-------|--------|--------|
+| Login (JWT)                      | ✓    | ✓     | ✓      | ✗      |
+| Logout                           | ✓    | ✓     | ✓      | ✗      |
+| Refresh token                    | ✓    | ✓     | ✓      | ✗      |
+| Get profile (`me`)               | ✓    | ✓     | ✓      | ✗      |
+| Update profile                   | —    | ✓     | ✓      | ✗      |
+| Change password (old + new)      | ✓    | ✗     | ✓      | ✗      |
+| Forgot password (OTP via email)  | ✓    | ✓     | ✓      | ✗      |
+| Resend OTP                       | ✓    | ✓     | ✓      | ✗      |
+| Verify OTP                       | ✓    | ✓     | ✓      | ✗      |
+| Reset password                   | ✓    | ✓     | ✓      | ✗      |
+| FCM token set                    | ✓    | ✓     | ✓      | ✗      |
+| Delete account (soft)            | ✓    | ✗     | ✓      | ✗      |
 
-Review `Modules/BaseModule/lang/en/app.php` and `Modules/BaseModule/lang/ar/app.php` for:
-- Duplicate keys (same key repeated)
-- Keys that are no longer used anywhere in the codebase (grep before removing)
-- Vague or inconsistent phrasing
-- Missing common messages that exist in multiple module files as hardcoded strings
+### Implementation rules
 
-**Step C — Add missing structural keys:**
+1. **User controllers are the canonical template.** Match their structure, exception-throw pattern, and error codes exactly.
+2. **Standardise the login method name** to `login()` on all controllers. Update all four route files accordingly.
+3. **Standardise login response shape** across all guards:
 
-Ensure the following groups are present and complete in both `en` and `ar`:
-
+```json
+{
+  "data": {
+    "user": {},
+    "token": "eyJ...",
+    "expires_in_minutes": 60
+  },
+  "success": true,
+  "statusCode": 200,
+  "message": "Logged in successfully."
+}
 ```
-validation      → validation-error-message
-crud            → created-successfully, updated-successfully, deleted-successfully,
-                  retrieved-successfully, imported-successfully, exported-successfully,
-                  restored-successfully, force-deleted-successfully, reordered-successfully
-status          → status-updated-successfully, activated-successfully, deactivated-successfully,
-                  blocked-successfully, unblocked-successfully
-file-upload     → uploaded-successfully, upload-failed
-auth            → login-successfully, logout-successfully, password-reset-successfully,
-                  password-changed-successfully, otp-sent-successfully, otp-verified-successfully,
-                  invalid-otp, expired-otp, token-refreshed-successfully
-errors          → something-went-wrong, not-found, unauthorized, unauthenticated, forbidden,
-                  too-many-requests
-```
 
-Add any missing keys with proper translations in both `en` and `ar`.
+The key inside `data` should match context: `user` / `admin` / `tenant_admin` / `vendor_admin`.
 
----
+4. **Services must throw typed exceptions.** Controllers catch and map with `match($e->getCode())`. No service should return a result-array envelope.
+5. **Vendor auth implementation** — use `VendorAdmin` model, `VendorAdminRepository`, and `VendorAdminResource` from `Modules/VendorAdmin/`. Mirror Tenant auth exactly — it is the closest analogue.
+6. Add `declare(strict_types=1)` to every PHP file that is missing it.
+7. Add `JsonResponse` return types to every controller method that is missing it.
+8. Fix `AuthServiceProvider` so **all four guards** bind their interfaces using fully-qualified class names — no unqualified aliases.
+9. Do **not** remove existing working functionality. Only add what is missing and fix what is inconsistent.
+10. After all changes, run `./vendor/bin/pint` to enforce code style.
 
-### 4. Replace All `__('app.*')` Calls With `__('basemodule::app.*')`
+### Files expected to be created or significantly modified
 
-Across the entire `Modules/` and `app/` directories, replace every occurrence of `__('app.` with `__('basemodule::app.` — **only where the key exists in BaseModule lang file**.
-
-For any `__('app.*')` call where the key is module-specific (not shared), leave it in the module's own lang file (`Modules/{Module}/lang/`) and use the module's namespace instead.
-
----
-
-### 5. Ensure Requests Use `BaseFormRequest`
-
-Every Form Request under `Modules/*/App/Http/Requests/**/*.php` must extend `Modules\BaseModule\App\Http\Requests\BaseFormRequest` (not `Illuminate\Foundation\Http\FormRequest` directly), so the centralized `failedValidation` with `basemodule::app.validation-error-message` is inherited automatically.
-
-Scan for any request that still extends `FormRequest` directly and update the `extends` clause.
-
-> **Do not change `rules()`, `messages()`, or `attributes()` in any request** — only fix the `extends` and remove any redundant `failedValidation` override that duplicates `BaseFormRequest`'s implementation.
+- `Modules/Auth/App/Http/Controllers/Vendor/AuthController.php` — implement fully
+- `Modules/Auth/App/Http/Controllers/Vendor/ForgotPasswordController.php` — implement fully
+- `Modules/Auth/App/Http/Controllers/Vendor/ResetPasswordController.php` — implement fully
+- `Modules/Auth/App/Services/Vendor/AuthService.php` — replace stub with full implementation
+- `Modules/Auth/App/Services/Vendor/PasswordResetService.php` — replace stub with full implementation
+- `Modules/Auth/App/Contracts/Vendor/AuthServiceInterface.php` — replace `mixed` return types with concrete `VendorAdmin` types
+- `Modules/Auth/App/Http/Requests/Vendor/` — create login, forgot-password, reset-password, verify-OTP request classes
+- `Modules/Auth/App/Notifications/Vendor/` — create OTP notification (mirror `Admin\SendAdminResetPasswordOtpNotification`)
+- `Modules/Auth/App/Http/Controllers/Admin/AuthController.php` — add `deleteAccount`, add `JsonResponse` types, rename `create` → `login`
+- `Modules/Auth/App/Http/Controllers/User/AuthController.php` — unify error handling to exception-throw pattern, add any missing return types
+- `Modules/Auth/App/Services/User/AuthService.php` — refactor `login()` to throw exceptions instead of returning result array
+- `Modules/Auth/App/Providers/AuthServiceProvider.php` — fix all bindings to fully-qualified names
+- `Modules/Auth/routes/vendor-api.php` — wire real routes
+- `Modules/Auth/routes/admin-api.php`, `tenant-api.php`, `user-api.php` — update method names where renamed
 
 ---
 
-### 6. Verify Module-Specific Lang Files Are Not Shadowing BaseModule
+## Hard Constraints (never violate)
 
-Some modules may have their own `lang/en/app.php` or `lang/ar/app.php`. If a module's lang file duplicates a key already in BaseModule, remove the duplicate from the module and use `__('basemodule::app.*')` instead. Only keep module-specific keys in the module's own lang file.
-
----
-
-## Execution Order
-
-1. **Audit first** — produce a full list of issues before making any changes.
-2. **Fix BaseController** (`__('app.*')` → `__('basemodule::app.*')`).
-3. **Consolidate lang files** — merge, deduplicate, add missing keys.
-4. **Replace all `__('app.*')`** across the codebase.
-5. **Fix `extends` in all Form Requests**.
-6. **Remove module-level duplicates** of BaseModule lang keys.
-7. **Final pass** — grep for any remaining hardcoded strings in response messages and exception throws.
-
----
-
-## Constraints
-
-- Use `declare(strict_types=1);` in all PHP files touched.
-- Do NOT change business logic, validation rules, or response structure — only message strings.
-- Do NOT remove any lang key without first confirming it is unused (grep the entire codebase).
-- Arabic translations must be reviewed for correctness, not just copied.
-- Follow existing key naming convention: `kebab-case` with grouping prefix where helpful.
-- All keys must exist in **both** `en` and `ar` files.
+- `tenant_id` must never come from the request body — it comes from the authenticated model's own relation.
+- Wrong-tenant requests return **404**, not 403.
+- The three JWT guards are `admin-api`, `tenant-api`, `vendor-api`, `user-api` — do not create new ones.
+- No business logic in controllers — controllers only delegate to service methods.
+- No business logic in `app/` — only shared traits and framework helpers live there.
+- `declare(strict_types=1)` in every PHP file.
+- All input validated via Form Request classes — no inline `$request->validate()` in controllers.
+- Follow the layered architecture: `Controller → ServiceInterface → Service → Repository → Model`.
+- Use `ApiResponseTrait` (`successResponse`, `errorResponse`, `messageResponse`) in every controller.

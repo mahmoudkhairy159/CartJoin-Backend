@@ -12,7 +12,6 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
-use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 
 class AuthService implements AuthServiceInterface
 {
@@ -65,9 +64,7 @@ class AuthService implements AuthServiceInterface
         }
 
         return [
-            'user' => new TenantAdminResource(
-                $tenantAdmin->load(['role', 'tenant', 'workingDays', 'dayOff'])
-            ),
+            'tenant_admin' => $tenantAdmin,
             'token' => $jwtToken,
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];

@@ -33,6 +33,14 @@ return [
             'retrieved_successfully' => 'Admin profile retrieved successfully.',
             'updated_successfully' => 'Profile updated successfully.',
         ],
+        'password' => [
+            'old-password-incorrect' => 'The old password you entered is incorrect.',
+            'updated' => 'Password updated successfully.',
+        ],
+        'account' => [
+            'delete-successfully' => 'Account deleted successfully.',
+            'delete-failed' => 'Failed to delete account.',
+        ],
         'token' => [
             'refresh_success' => 'Token refreshed successfully.',
         ],
@@ -179,13 +187,57 @@ return [
     ],
 
     // -------------------------------------------------------------------------
-    // Vendor guard (stubs — implement when Vendor module is ready)
+    // Vendor guard
     // -------------------------------------------------------------------------
     'vendor' => [
         'not-implemented' => 'Vendor authentication is not yet available.',
-        'auth' => [
-            'logout-success' => 'Logged out successfully.',
-            'token-refreshed' => 'Token refreshed successfully.',
+        'login' => [
+            'success' => 'Logged in successfully.',
+            'invalid-credentials' => 'Invalid email or password.',
+            'account-blocked' => 'Your account has been blocked.',
+            'account-inactive' => 'Your account is inactive.',
+            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+        ],
+        'profile' => [
+            'updated' => 'Profile updated successfully.',
+        ],
+        'password' => [
+            'old-password-incorrect' => 'The old password you entered is incorrect.',
+            'updated' => 'Password updated successfully.',
+        ],
+        'logout' => [
+            'success' => 'Logged out successfully.',
+        ],
+        'token' => [
+            'refreshed' => 'Token refreshed successfully.',
+        ],
+        'fcm-token' => [
+            'updated-successfully' => 'FCM token updated successfully.',
+            'updated-failed' => 'Unable to update FCM token. Please try again.',
+        ],
+        'account' => [
+            'delete-successfully' => 'Account deleted successfully.',
+            'delete-failed' => 'Failed to delete account.',
+            'delete-message' => 'Your account is marked for deletion. To restore it, please contact support.',
+        ],
+        'otp' => [
+            'already_sent_otp_code' => 'An OTP code has already been sent to your email.',
+            'otp_code_resend_successfully' => 'OTP code resent successfully.',
+            'cant_resend_otp_code' => 'You cannot resend the OTP code yet. Please wait a few minutes.',
+            'invalid_otp' => 'Invalid OTP code.',
+            'valid_otp' => 'OTP code is valid.',
+        ],
+        'forgotPassword' => [
+            'not_found' => 'No vendor admin account found with this email address.',
+            'admin_not_found' => 'No admin account found with this email address.',
+            'otp_code_email_sent_successfully' => 'Password reset OTP sent successfully.',
+        ],
+        'resetPassword' => [
+            'reset-successfully' => 'Password reset successfully.',
+            'reset-failed' => 'Unable to reset password. Please try again later.',
+            'email' => [
+                'subject' => 'Reset Your Password - OTP Code',
+            ],
         ],
     ],
 ];

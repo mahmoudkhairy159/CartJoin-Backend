@@ -28,6 +28,13 @@ interface AuthServiceInterface
     public function updateProfile(array $data): Admin;
 
     /**
+     * Change the authenticated admin's password (requires old password).
+     *
+     * @throws \Exception
+     */
+    public function updatePassword(Admin $admin, array $data): bool;
+
+    /**
      * Log the admin out.
      */
     public function logout(): void;
@@ -46,4 +53,9 @@ interface AuthServiceInterface
      * Retrieve stored FCM tokens for the authenticated admin.
      */
     public function getFcmToken(): array;
+
+    /**
+     * Deactivate (delete) the admin account and revoke the session.
+     */
+    public function deleteAccount(int $id): bool;
 }

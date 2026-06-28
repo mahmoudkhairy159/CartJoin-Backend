@@ -7,10 +7,12 @@ namespace Modules\Auth\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Http\Requests\Admin\UpdateFcmTokenRequest;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Http\Requests\Admin\AdminChangePasswordRequest;
 use Modules\Auth\App\Http\Requests\Admin\AdminLoginRequest;
 use Modules\Auth\App\Http\Requests\Admin\AuthUpdateAdminRequest;
 
@@ -24,10 +26,10 @@ class AuthController extends Controller
         protected AuthServiceInterface $authService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:'.$this->guard)->except('create');
+        $this->middleware('auth:'.$this->guard)->except('login');
     }
 
-    public function create(AdminLoginRequest $request)
+    public function login(AdminLoginRequest $request): JsonResponse
     {
         try {
             $loginData = $this->authService->login($request->only(['identity', 'password']));
@@ -36,7 +38,7 @@ class AuthController extends Controller
                 'admin' => new AdminResource($loginData['admin']),
                 'token' => $loginData['token'],
                 'expires_in_minutes' => $loginData['expires_in_minutes'],
-            ], __('auth::app.admin.login.success'), 201);
+            ], __('auth::app.admin.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 401 => $this->errorResponse(
@@ -52,7 +54,7 @@ class AuthController extends Controller
         }
     }
 
-    public function get()
+    public function get(): JsonResponse
     {
         try {
             return $this->successResponse(
@@ -64,7 +66,7 @@ class AuthController extends Controller
         }
     }
 
-    public function update(AuthUpdateAdminRequest $request)
+    public function update(AuthUpdateAdminRequest $request): JsonResponse
     {
         try {
             $admin = $this->authService->updateProfile(
@@ -80,7 +82,23 @@ class AuthController extends Controller
         }
     }
 
-    public function destroy()
+    public function updatePassword(AdminChangePasswordRequest $request): JsonResponse
+    {
+        try {
+            $this->authService->updatePassword(
+                $this->authService->getAuthenticatedAdmin(),
+                $request->validated()
+            );
+
+            return $this->successResponse([], __('auth::app.admin.password.updated'));
+        } catch (Exception $e) {
+            return $e->getCode() === 401
+                ? $this->errorResponse([], __('auth::app.admin.password.old-password-incorrect'), 401)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function destroy(): JsonResponse
     {
         try {
             $this->authService->logout();
@@ -91,20 +109,20 @@ class AuthController extends Controller
         }
     }
 
-    public function refresh()
+    public function refresh(): JsonResponse
     {
         try {
             return $this->successResponse(
                 $this->authService->refreshToken(),
                 __('auth::app.admin.token.refresh_success'),
-                201
+                200
             );
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
-    public function setFcmToken(UpdateFcmTokenRequest $request)
+    public function setFcmToken(UpdateFcmTokenRequest $request): JsonResponse
     {
         try {
             $updated = $this->authService->setFcmToken($request->validated());
@@ -117,13 +135,27 @@ class AuthController extends Controller
         }
     }
 
-    public function getFcmToken()
+    public function getFcmToken(): JsonResponse
     {
         try {
             return $this->successResponse(
                 $this->authService->getFcmToken(),
                 __('auth::app.admin.fcm-token.retrieved-successfully')
             );
+        } catch (Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function deleteAccount(): JsonResponse
+    {
+        try {
+            $id = auth()->guard($this->guard)->id();
+            $deleted = $this->authService->deleteAccount($id);
+
+            return $deleted
+                ? $this->messageResponse(__('auth::app.admin.account.delete-successfully'), true)
+                : $this->messageResponse(__('auth::app.admin.account.delete-failed'), false, 400);
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }

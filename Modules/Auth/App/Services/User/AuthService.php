@@ -12,7 +12,6 @@ use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
-use Modules\User\App\resources\User\User\UserResource;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class AuthService implements AuthServiceInterface
@@ -23,7 +22,11 @@ class AuthService implements AuthServiceInterface
         private readonly UserRepository $userRepository
     ) {}
 
-    /** @throws Exception */
+    /**
+     * Authenticate a user and return token data.
+     *
+     * @throws Exception
+     */
     public function login(array $credentials): array
     {
         $identity = (string) ($credentials['identity'] ?? '');
@@ -66,15 +69,9 @@ class AuthService implements AuthServiceInterface
         $this->validateUserStatus($user);
 
         return [
-            'success' => true,
-            'data' => [
-                'user' => new UserResource($user),
-                'token' => $jwtToken,
-                'expires_in_minutes' => Auth::factory()->getTTL(),
-                'verification_needed' => false,
-            ],
-            'message' => __('auth::app.user.login.success'),
-            'status' => 200,
+            'user' => $user,
+            'token' => $jwtToken,
+            'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
     }
 
@@ -96,53 +93,48 @@ class AuthService implements AuthServiceInterface
         ];
     }
 
+    /**
+     * Authenticate or register a user via an OAuth provider token.
+     *
+     * @throws Exception
+     */
     public function socialLoginOrRegister(string $provider, string $providerToken, array $deviceData = []): array
     {
         try {
             $socialUser = Socialite::driver($provider)->stateless()->userFromToken($providerToken);
-
-            $user = $this->userRepository->where('email', $socialUser->getEmail())->first();
-
-            if (! $user) {
-                $user = $this->userRepository->createOne([
-                    'name' => $socialUser->getName() ?? $socialUser->getNickname(),
-                    'email' => $socialUser->getEmail(),
-                    'email_verified_at' => now(),
-                    'password' => Str::random(16),
-                    'avatar' => $socialUser->getAvatar(),
-                    'is_active' => 1,
-                ]);
-            }
-
-            $user->authProviders()->updateOrCreate(
-                ['provider' => $provider, 'provider_id' => $socialUser->getId()],
-                [
-                    'provider_email' => $socialUser->getEmail(),
-                    'provider_token' => $socialUser->token,
-                    'provider_avatar' => $socialUser->getAvatar(),
-                ]
-            );
-
-            $jwtToken = JWTAuth::fromUser($user);
-
-            return [
-                'success' => true,
-                'data' => [
-                    'user' => new UserResource($user),
-                    'token' => $jwtToken,
-                    'expires_in_minutes' => Auth::factory()->getTTL(),
-                ],
-                'message' => __('auth::app.user.login.success'),
-                'status' => 200,
-            ];
         } catch (Exception $e) {
-            return [
-                'success' => false,
-                'data' => [],
-                'message' => __('auth::app.user.social.invalid_token'),
-                'status' => 422,
-            ];
+            throw new Exception(__('auth::app.user.social.invalid_token'), 422, $e);
         }
+
+        $user = $this->userRepository->where('email', $socialUser->getEmail())->first();
+
+        if (! $user) {
+            $user = $this->userRepository->createOne([
+                'name' => $socialUser->getName() ?? $socialUser->getNickname(),
+                'email' => $socialUser->getEmail(),
+                'email_verified_at' => now(),
+                'password' => Str::random(16),
+                'avatar' => $socialUser->getAvatar(),
+                'is_active' => 1,
+            ]);
+        }
+
+        $user->authProviders()->updateOrCreate(
+            ['provider' => $provider, 'provider_id' => $socialUser->getId()],
+            [
+                'provider_email' => $socialUser->getEmail(),
+                'provider_token' => $socialUser->token,
+                'provider_avatar' => $socialUser->getAvatar(),
+            ]
+        );
+
+        $jwtToken = JWTAuth::fromUser($user);
+
+        return [
+            'user' => $user,
+            'token' => $jwtToken,
+            'expires_in_minutes' => Auth::factory()->getTTL(),
+        ];
     }
 
     public function setFcmToken(array $data): mixed

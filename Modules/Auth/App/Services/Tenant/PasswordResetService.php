@@ -7,8 +7,8 @@ namespace Modules\Auth\App\Services\Tenant;
 use Exception;
 use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
-use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
+use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
@@ -41,7 +41,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             throw new Exception(__('auth::app.tenant.forgotPassword.not_found'), 404);
         }
 
-        $resent = $this->resendOtpCode($admin);
+        $resent = $this->resendResetOtp($admin);
 
         if (! $resent) {
             throw new Exception(__('auth::app.tenant.otp.cant_resend_otp_code'), 400);

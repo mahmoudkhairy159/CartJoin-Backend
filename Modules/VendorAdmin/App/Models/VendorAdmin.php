@@ -37,6 +37,12 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'password',
         'is_active',
         'is_owner',
+        'blocked',
+        'login_attempts',
+        'last_failed_login_at',
+        'last_login_at',
+        'deleted_by_user_at',
+        'fcm_token',
     ];
 
     /**
@@ -50,6 +56,10 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     ];
 
     protected $casts = [
+        'last_failed_login_at' => 'datetime',
+        'last_login_at' => 'datetime',
+        'deleted_by_user_at' => 'datetime',
+        'login_attempts' => 'integer',
     ];
 
     public function setPasswordAttribute($value)

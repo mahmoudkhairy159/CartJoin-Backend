@@ -15,17 +15,19 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
 
     // ----- Session -----
     Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {
-        Route::post('/login', 'create')->name('login');
+        Route::post('/login', 'login')->name('login');
         Route::post('/logout', 'destroy')->name('logout');
         Route::post('/refresh-token', 'refresh')->name('refresh-token');
         Route::post('/update-info', 'update')->name('update-info');
         Route::get('/get-info', 'get')->name('get-info');
     });
 
-    // ----- FCM token -----
+    // ----- Account management (password, FCM, delete) -----
     Route::controller(AuthController::class)->name('auth.')->prefix('/me')->group(function () {
+        Route::post('/change-password', 'updatePassword')->name('change-password');
         Route::post('/update-fcm-token', 'setFcmToken')->name('setFcmToken');
         Route::get('/get-fcm-token', 'getFcmToken')->name('getFcmToken');
+        Route::delete('/account', 'deleteAccount')->name('deleteAccount');
     });
 
     // ----- Forgot password -----

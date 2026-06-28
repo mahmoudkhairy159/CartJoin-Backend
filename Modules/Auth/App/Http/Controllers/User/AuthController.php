@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\LoginRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest;
+use Modules\User\App\resources\User\User\UserResource;
 
 class AuthController extends Controller
 {
@@ -30,21 +31,26 @@ class AuthController extends Controller
     /** User login */
     public function login(LoginRequest $request): JsonResponse
     {
-        $result = $this->authService->login($request->only(['identity', 'password']));
+        try {
+            $loginData = $this->authService->login($request->only(['identity', 'password']));
 
-        if ($result['success']) {
-            return $this->successResponse($result['data'], $result['message'], $result['status']);
+            return $this->successResponse([
+                'user' => new UserResource($loginData['user']),
+                'token' => $loginData['token'],
+                'expires_in_minutes' => $loginData['expires_in_minutes'],
+            ], __('auth::app.user.login.success'), 200);
+        } catch (Exception $e) {
+            return match ($e->getCode()) {
+                401 => $this->errorResponse(
+                    ['email' => [__('auth::app.user.login.invalid_credentials')]],
+                    __('auth::app.user.login.validation_error'),
+                    422
+                ),
+                400 => $this->errorResponse([], __('auth::app.user.login.account_blocked'), 400),
+                403 => $this->errorResponse([], __('auth::app.user.login.account_inactive'), 403),
+                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
+            };
         }
-
-        if ($result['status'] == 401) {
-            return $this->errorResponse(
-                ['email' => [__('auth::app.user.login.invalid_credentials')]],
-                __('auth::app.user.login.validation_error'),
-                422
-            );
-        }
-
-        return $this->errorResponse($result['data'], $result['message'], $result['status']);
     }
 
     /** Logout */
@@ -66,7 +72,7 @@ class AuthController extends Controller
             return $this->successResponse(
                 $this->authService->refreshToken(),
                 __('auth::app.user.token.refresh_success'),
-                201
+                200
             );
         } catch (Exception $e) {
             return $this->errorResponse([], __('auth::app.user.token.refresh_failed'), 500);

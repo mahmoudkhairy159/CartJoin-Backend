@@ -26,15 +26,19 @@ class AuthController extends Controller
         protected AuthServiceInterface $authService
     ) {
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:'.$this->guard)->except('create');
+        $this->middleware('auth:'.$this->guard)->except('login');
     }
 
-    public function create(TenantAdminLoginRequest $request): JsonResponse
+    public function login(TenantAdminLoginRequest $request): JsonResponse
     {
         try {
             $loginData = $this->authService->login($request->only(['identity', 'password']));
 
-            return $this->successResponse($loginData, __('auth::app.tenant.login.success'), 201);
+            return $this->successResponse([
+                'tenant_admin' => new TenantAdminResource($loginData['tenant_admin']),
+                'token' => $loginData['token'],
+                'expires_in_minutes' => $loginData['expires_in_minutes'],
+            ], __('auth::app.tenant.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
                 400 => $this->errorResponse([], __('auth::app.tenant.login.account-blocked'), 400),
@@ -106,7 +110,7 @@ class AuthController extends Controller
             return $this->successResponse(
                 $this->authService->refreshToken(),
                 __('auth::app.tenant.token.refreshed'),
-                201
+                200
             );
         } catch (Exception $e) {
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);

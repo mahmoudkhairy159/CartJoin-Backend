@@ -8,7 +8,6 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\DB;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
 use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordRequest;
 use Modules\Auth\App\Http\Requests\Admin\ForgotPasswordResentCodeRequest;
@@ -25,11 +24,8 @@ class ForgotPasswordController extends Controller
     {
         try {
             $email = $request->validated()['email'];
-            $activeOtp = $this->passwordResetService->checkOtpCodeExpirationByAdminId(
-                $this->resolveAdminIdByEmail($email)
-            );
 
-            if ($activeOtp) {
+            if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
                 return $this->errorResponse([], __('auth::app.admin.otp.already_sent_otp_code'), 400);
             }
 
@@ -47,11 +43,8 @@ class ForgotPasswordController extends Controller
     {
         try {
             $email = $request->validated()['email'];
-            $activeOtp = $this->passwordResetService->checkOtpCodeExpirationByAdminId(
-                $this->resolveAdminIdByEmail($email)
-            );
 
-            if ($activeOtp) {
+            if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
                 return $this->errorResponse([], __('auth::app.admin.otp.already_sent_otp_code'), 400);
             }
 
@@ -66,18 +59,11 @@ class ForgotPasswordController extends Controller
         }
     }
 
-    private function resolveAdminIdByEmail(string $email): int
-    {
-        $admin = DB::table('admins')->where('email', $email)->first();
-
-        return $admin ? (int) $admin->id : 0;
-    }
-
     private function handleException(Exception $e, array $codeMessages): JsonResponse
     {
         $code = $e->getCode();
         $message = $codeMessages[$code] ?? __('basemodule::app.something-went-wrong');
-        $status = in_array($code, [400, 404]) ? $code : 500;
+        $status = in_array($code, [400, 404], true) ? (int) $code : 500;
 
         return $this->errorResponse([], $message, $status);
     }

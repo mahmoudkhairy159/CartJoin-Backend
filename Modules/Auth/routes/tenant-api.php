@@ -15,7 +15,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // ----- Session -----
     Route::controller(AuthController::class)->name('auth.')->prefix('/auth')->group(function () {
-        Route::post('/login', 'create')->name('login');
+        Route::post('/login', 'login')->name('login');
         Route::post('/logout', 'destroy')->name('logout');
         Route::post('/refresh-token', 'refresh')->name('refresh-token');
         Route::post('/update-info', 'update')->name('update-info');
