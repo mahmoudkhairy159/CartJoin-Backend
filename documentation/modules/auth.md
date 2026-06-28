@@ -1,45 +1,141 @@
-﻿# Auth Module
+# Auth Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor's data. Vendors are global organizations that can be approved onto one or more tenants. All architecture, workflows, permissions, and module planning must respect these relationships.
 
-**Namespace**: Cross-cutting authentication across `Admin`, `Tenant`, `User`, and `Vendor`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
-**Priority**: P0 - required before commerce workflows
+**Namespace**: `Modules\Auth` — cross-cutting authentication for all four guards.
+**Guards** (all JWT, defined in `config/auth.php`):
+- `auth:admin-api` → provider `admins` → `Modules\Admin\App\Models\Admin`
+- `auth:tenant-api` → provider `tenant-admins` → `Modules\TenantAdmin\App\Models\TenantAdmin`
+- `auth:vendor-api` → provider `vendor-admins` → `Modules\VendorAdmin\App\Models\VendorAdmin`
+- `auth:user-api` → provider `users` → `Modules\User\App\Models\User`
+**Token driver**: `PHPOpenSourceSaver\JWTAuth` (JWT) — **not** Sanctum.
+**Route files**: `Modules/Auth/routes/{admin,tenant,vendor,user}-api.php` (one per guard).
+**Priority**: P0 — required before any commerce workflow.
 
 ## Responsibility
 
-Defines the authentication model for every actor in the marketplace. The current codebase distributes auth across active modules, but the architecture reference treats Auth as a cross-cutting capability that standardizes login, logout, token issuance, OTP, password reset, rate limiting, and guard-specific session context.
+Defines the authentication model for every actor in the marketplace: login,
+logout, token refresh, profile retrieval/update, change-password, OTP-based
+password reset, FCM token management, and account self-service (soft-delete).
+Each guard has a parallel set of controllers, services, contracts, and OTP
+artifacts so the four surfaces stay symmetric.
+
+## Layering & Conventions
+
+Every guard follows the same layered shape:
+
+```
+Controller → AuthServiceInterface → AuthService → Repository → Model
+              PasswordResetServiceInterface → PasswordResetService → OTP repository
+```
+
+- **Services throw typed exceptions** (`throw new Exception($msg, $code)`) using
+  HTTP-aligned codes (401 invalid credentials, 400 blocked, 403 inactive, 429
+  throttled, 404 not found). Controllers catch and map them with
+  `match($e->getCode())`. No service returns a result-array envelope.
+- **Controllers** wrap responses via `ApiResponseTrait` (`successResponse`,
+  `errorResponse`, `messageResponse`) and own resource wrapping
+  (`AdminResource`, `TenantAdminResource`, `VendorAdminResource`, `UserResource`).
+- **Form Requests** validate all input (no inline `$request->validate()`).
+- **`declare(strict_types=1)`** and `: JsonResponse` return types on every file.
+- **Login method is `login()`** on every controller (not `create()`).
 
 ## Guard Model
 
-| Actor | Guard | Provider | Tenant Context |
-|---|---|---|---|
-| Platform Admin | `auth:admin-api` | `admins` | None by default; explicit tenant selected for moderation |
-| Tenant Admin | `auth:tenant-api` | `tenant_admins` | Derived from authenticated tenant admin |
-| Vendor Admin | `auth:vendor-api` | `vendor_admins` | Required `tenant_id`, validated through `tenant_vendors` |
-| User | `auth:user-api` | `users` | Resolved from storefront domain/header and User session |
-| Public Visitor | none | none | Resolved storefront tenant only |
+| Actor | Guard | Provider | Login identity | tenant_id source |
+|---|---|---|---|---|
+| Platform Admin | `admin-api` | `admins` | email **or** username | none |
+| Tenant Admin | `tenant-api` | `tenant-admins` | email **or** username | the admin's own `tenant_id` |
+| Vendor Admin | `vendor-api` | `vendor-admins` | email | the admin's own `vendor_id` |
+| User | `user-api` | `users` | email **or** phone (config-driven) | storefront resolution |
 
-## Business Rules
+> `tenant_id`/`vendor_id` are **never** read from the request body — they come
+> from the authenticated model's own relation. Wrong-tenant/wrong-vendor
+> resource requests return **404, not 403**.
 
-- Vendor admins never authenticate through User or tenant-admin guards.
-- Vendor login requires tenant workspace selection and approval validation before token issuance.
-- Tokens must carry enough metadata to bind vendor sessions to a tenant workspace.
-- Auth endpoints are rate-limited per IP, credential identifier, tenant, and guard.
-- Password reset and OTP tables remain separated per actor type to avoid cross-guard account confusion.
+## Unified Login Response Shape
+
+All four guards return the same envelope on login/refresh (the `data` key name
+matches the actor):
+
+```json
+{
+  "data": {
+    "admin|tenant_admin|vendor_admin|user": { },
+    "token": "eyJ...",
+    "expires_in_minutes": 60
+  },
+  "success": true,
+  "statusCode": 200,
+  "message": "Logged in successfully."
+}
+```
+
+Refresh returns `{ "data": { "token": "...", "expires_in_minutes": 60 }, ... }`
+(the key is `token`, never `access_token`).
+
+## Feature Parity (implemented)
+
+| Feature | User | Admin | Tenant | Vendor |
+|---|---|---|---|---|
+| Login (JWT) | ✓ | ✓ | ✓ | ✓ |
+| Logout / Refresh / Get profile / Update profile | ✓ | ✓ | ✓ | ✓ |
+| Change password (old + new) | ✓ | ✓ | ✓ | ✓ |
+| Forgot password (OTP) / Resend / Verify / Reset | ✓ | ✓ | ✓ | ✓ |
+| FCM token set | ✓ | ✓ (+get) | ✓ | ✓ |
+| Delete account (soft) | ✓ | ✓ (deactivate) | ✓ | ✓ |
+
+## OTP Architecture
+
+OTP generation/storage/notify/resend/validate/purge is centralised in a generic
+**`OtpDispatchTrait`** (`Modules\Auth\App\Traits\OtpDispatchTrait`). Each guard
+ships a thin adapter trait that wires the trait to its concrete OTP repository
+and notification class:
+
+| Adapter trait | Repository | Reset OTP notification |
+|---|---|---|
+| `AdminOtpTrait` | `AdminOtpRepository` (`admin_otps`) | `SendAdminResetPasswordOtpNotification` |
+| `TenantAdminOtpTrait` | `TenantOtpRepository` (`tenant_admin_otps`) | `SendTenantAdminOtpNotification` |
+| `VendorAdminOtpTrait` | `VendorAdminOtpRepository` (`vendor_admin_otps`) | `SendVendorAdminResetPasswordOtpNotification` |
+| `OtpTrait` (User, purpose-based) | `OtpService` via `OtpServiceInterface` (`o_t_ps`) | `SendUserResetPasswordOtpNotification` |
+
+The User flow is structurally richer (purpose-scoped OTPs via `Otp_purpose`
+enum, dual email/phone delivery); the three admin-style guards share the
+simpler single-purpose reset-OTP pipeline from `OtpDispatchTrait`.
+
+## Bindings
+
+`AuthServiceProvider` binds every guard's interface to its implementation using
+**fully-qualified class names** (aliased imports), so there is no container
+collision risk:
+
+```php
+AdminAuthServiceInterface     → AdminAuthService
+AdminPasswordResetServiceInterface → AdminPasswordResetService
+UserAuthServiceInterface      → UserAuthService
+UserPasswordResetServiceInterface → UserPasswordResetService
+UserOtpServiceInterface       → UserOtpService
+TenantAuthServiceInterface    → TenantAuthService
+TenantPasswordResetServiceInterface → TenantPasswordResetService
+VendorAuthServiceInterface    → VendorAuthService
+VendorPasswordResetServiceInterface → VendorPasswordResetService
+```
 
 ## Security Controls
 
-- Use revocable tokens and short session lifetimes for privileged guards.
-- Store OTP values hashed, not plaintext.
-- Normalize email and phone identifiers before lookup.
-- Return generic auth errors to avoid account enumeration.
-- Emit audit events for login, logout, password reset, failed MFA, and tenant switching.
+- Use short-lived JWT tokens with refresh; TTL via `jwt.ttl`.
+- Normalize email/phone identifiers before lookup (`PhoneNormalizer` for User).
+- Return generic auth errors to avoid account enumeration (wrong identity and
+  wrong password both return 401 with the same message).
+- Throttle via per-model `login_attempts` / `last_failed_login_at` / `blocked`
+  columns (admin/tenant/vendor); block after 5 failed attempts.
+- Self-delete is soft (`deleted_by_user_at`) for tenant/vendor/user; admin
+  self-delete deactivates (`is_active = 0`).
+- OTP tables are separated per actor type to avoid cross-guard confusion.
 
 ## TODOs
 
-- [ ] Document `vendor-api.php` route registration for the `auth:vendor-api` guard.
-- [ ] Add `ResolveVendorTenantMiddleware` before any vendor service call.
-- [ ] Add guard-specific rate limiters and lockout telemetry.
-- [ ] Add auth smoke tests for every guard and tenant-isolation path.
+- [ ] Add `ResolveVendorTenantMiddleware` for per-request vendor-tenant validation.
+- [ ] Add guard-specific rate limiters (route-level `throttle:`) and lockout telemetry.
+- [ ] Promote vendor FCM storage from a single column to a `vendor_admin_fcm_tokens` relation table.
+- [ ] Add auth smoke tests for every guard and cross-tenant isolation path.

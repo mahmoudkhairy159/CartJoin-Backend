@@ -9,8 +9,10 @@
 **Priority**: P1 — required for marketplace operations
 
 > **Status (implemented):** Vendor-admin CRUD (with profile + address), vendor-role CRUD,
-> and the vendor permission catalog are fully built across the Admin and Vendor-portal
-> surfaces. Auth login is still a 501 stub in the `Auth` module (Feature 003).
+> the vendor permission catalog, **and full vendor-admin authentication** (login, OTP
+> password reset, profile, FCM, account self-service) are fully built across the Admin and
+> Vendor-portal surfaces. Vendor auth is implemented in the `Auth` module against the
+> `vendor-api` JWT guard.
 
 ---
 
@@ -45,7 +47,7 @@ live here:
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner` |
+| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `deleted_by_user_at`, `fcm_token` |
 | `VendorRole` | `vendor_roles` | `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
 | `VendorAdminOtp` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
 | `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by` (morph) |
@@ -64,6 +66,8 @@ live here:
 
 `vendor_admins` uses `is_active` (unsigned tinyint), **not** a `status` enum. There is no
 `username`, no audit morphs, and no `tenant_id` column (vendor admins are vendor-scoped).
+Self-delete sets `deleted_by_user_at` (not a hard delete); throttling uses `blocked` +
+`login_attempts` + `last_failed_login_at`, mirroring `tenant_admins`.
 
 ---
 
@@ -81,9 +85,21 @@ live here:
 | `password` | varchar | hashed |
 | `is_active` | unsigned tinyint | default `1` (NOT a `status` enum) |
 | `is_owner` | unsigned tinyint | default `0` |
+| `blocked` | unsigned tinyint | default `0` — set to 1 after 5 failed logins |
+| `login_attempts` | unsigned int | default `0` — failed-attempt counter |
+| `last_failed_login_at` | timestamp | nullable — used by throttle check |
+| `last_login_at` | timestamp | nullable — stamped on successful login |
+| `deleted_by_user_at` | timestamp | nullable — self-delete soft marker |
+| `fcm_token` | varchar | nullable — push token (single-column store) |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(vendor_id, is_active)`, `INDEX(role_id)`
+Indexes: `INDEX(vendor_id, is_active)`, `INDEX(role_id)`, `INDEX(blocked)`,
+`INDEX(deleted_by_user_at)`
+
+> The auth/throttling + soft-delete columns (`blocked`, `login_attempts`,
+> `last_failed_login_at`, `last_login_at`, `deleted_by_user_at`, `fcm_token`)
+> are added by migration `2026_06_28_000000_add_auth_columns_to_vendor_admins_table`
+> to bring vendor auth to full parity with the tenant-admin pattern.
 
 ---
 
@@ -277,6 +293,18 @@ GET    /vendor-permissions/                 vendor-permissions.index
 
 ### Vendor portal (`api/vendor/v1`, guard `vendor-api`, `vendorPermission:` middleware)
 ```
+# Auth (implemented in Modules/Auth; login/OTP reset/profile/FCM/account)
+POST   /auth/login                         { identity, password }
+POST   /auth/logout                        POST /auth/refresh-token
+GET    /auth/get-info                      POST /auth/update-info { name, email, password?, password_confirmation? }
+POST   /me/change-password                 { old_password, password, password_confirmation }
+POST   /me/update-fcm-token                { token }
+DELETE /me/account                         (soft-delete self)
+POST   /forgot-password                    { email }
+POST   /resend-otp-code                    { email }
+POST   /verify-otp-code                    { email, code }
+POST   /reset-password                     { email, code, password, password_confirmation }
+
 # Vendor staff (vendor-scoped CRUD; vendor_id from auth; 404 on cross-vendor)
 GET    /vendor-staff/                       vendor-staff.index
 POST   /vendor-staff/                       vendor-staff.store
@@ -308,7 +336,7 @@ Not yet implemented. Planned: `VendorAdminInvited`, `VendorAdminJoined`,
 
 ## TODOs
 
-- [ ] Implement vendor auth login/forgot/reset in the `Auth` module (Feature 003).
+- [x] Implement vendor auth login/forgot/reset in the `Auth` module (Feature 003) — done.
 - [ ] Invite acceptance flow with token hashing (`VendorAdminInvite`).
 - [ ] Audit log entries for staff and role changes.
 - [ ] Events + listeners for staff lifecycle.

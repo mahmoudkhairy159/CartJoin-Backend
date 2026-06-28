@@ -64,6 +64,8 @@ const collection = {
       item('Update Info', req('POST', 'auth/update-info', { body: { name: '', username: '', email: '', phone: '' } })),
       item('Update FCM Token', req('POST', 'me/update-fcm-token', { body: { token: '', device_id: '' } })),
       item('Get FCM Token', req('GET', 'me/get-fcm-token')),
+      item('Change Password', req('POST', 'me/change-password', { body: { old_password: '{{adminPassword}}', password: '{{adminNewPassword}}', password_confirmation: '{{adminNewPassword}}' } })),
+      item('Delete Account', req('DELETE', 'me/account')),
       item('Forgot Password', req('POST', 'forgot-password', { body: { email: '{{adminEmail}}' } })),
       item('Resend OTP Code', req('POST', 'resend-otp-code', { body: { email: '{{adminEmail}}' } })),
       item('Verify OTP Code', req('POST', 'verify-otp-code', { body: { email: '{{adminEmail}}', code: '' } })),

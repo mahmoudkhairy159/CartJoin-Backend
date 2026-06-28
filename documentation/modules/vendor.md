@@ -9,10 +9,11 @@
 **Priority**: P1 — core marketplace module; required for vendor and vendor-admin workflows
 
 > **Status (implemented):** Vendor CRUD, the `tenant_vendors` marketplace association
-> (approve/suspend/reject/commission), and the `vendor_addresses` sub-resource are fully
-> built across all four audience surfaces. Auth login is still a 501 stub in the `Auth`
-> module (Feature 003). Catalog/inventory/orders/payouts live in their own modules and are
-> tracked in the roadmap.
+> (approve/suspend/reject/commission), the `vendor_addresses` sub-resource, **and full
+> vendor-admin authentication** (login, OTP password reset, profile, FCM, account
+> self-service) are fully built across the four audience surfaces. Vendor auth is
+> implemented in the `Auth` module against the `vendor-api` JWT guard. Catalog/inventory/
+> orders/payouts live in their own modules and are tracked in the roadmap.
 
 ---
 
@@ -352,7 +353,8 @@ controller force-scopes every lookup to the authenticated tenant.
 
 ## Roadmap (NOT yet implemented in this module)
 
-- Vendor auth login/profile flows (currently 501 stubs in the `Auth` module — Feature 003).
+- Vendor multi-tenant workspace switching (`switch-tenant`, `my-tenants`) and per-request
+  `ResolveVendorTenantMiddleware` — vendor auth today is vendor-scoped only.
 - Catalog/inventory/orders/payouts endpoints (each lives in its own module).
 - `ResolveVendorTenantMiddleware` + `BelongsToTenant` global scope (Feature 001).
 - Events (`VendorApproved`, `VendorSuspended`, …) and listeners.

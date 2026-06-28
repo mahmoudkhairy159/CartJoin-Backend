@@ -8,11 +8,12 @@ route inventory. The Postman collections in [`postman/`](postman/) are the
 authoritative, importable copy of every implemented endpoint — this file is the
 human-readable companion.
 
-> **Implementation status (as of June 2026):** Only identity, geo, core,
-> notification, and user-management modules are implemented. The 47 e-commerce
-> CRUD modules (Product, Category, Order, Cart, etc.) are scaffolded but ship
-> **empty** route files. The "Planned API surface" section at the bottom lists
-> what those modules will expose once built.
+> **Implementation status (as of June 2026):** Identity (admin/tenant/user/vendor
+> auth + RBAC), geo, core, notification, user-management, and vendor-portal
+> modules are implemented. The 47 e-commerce CRUD modules (Product, Category,
+> Order, Cart, etc.) are scaffolded but ship **empty** route files. The
+> "Planned API surface" section at the bottom lists what those modules will
+> expose once built.
 
 ## How to read endpoints
 
@@ -34,10 +35,10 @@ human-readable companion.
 
 | Surface | Route File | Auth | Base Prefix | # Endpoints |
 |---|---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 146 |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 148 |
 | Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 78 |
 | User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 50 |
-| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 9 (stubs) |
+| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 12 |
 
 All four guards are JWT guards defined in `config/auth.php`. There is **no
 separate public surface**: unauthenticated storefront routes (configs, geo
@@ -73,8 +74,10 @@ POST   /auth/logout
 POST   /auth/refresh-token
 GET    /auth/get-info
 POST   /auth/update-info                   { name, username, email, phone, image?, birth_date? }
+POST   /me/change-password                 { old_password, password, password_confirmation }
 POST   /me/update-fcm-token                { token, device_id? }
 GET    /me/get-fcm-token
+DELETE /me/account                         (deactivate self)
 POST   /forgot-password                    { email }
 POST   /resend-otp-code                    { email }
 POST   /verify-otp-code                    { email, code }
@@ -380,22 +383,40 @@ GET    /tags                               GET /colors
 
 ## Vendor Admin API  `/api/vendor/v1/`
 
-> ⚠️ **STUB ONLY.** Only the `Auth` module registers vendor-api routes, and
-> every controller currently returns HTTP **501 "not-implemented"**. The
-> `vendor-api` guard is configured in `config/auth.php`, but the Vendor module
-> (VendorAdmin model) is not yet implemented. No Form Requests are bound, so
-> the body shapes below mirror the admin/tenant auth contract and may change.
+> Actor: vendor-admin. Source modules: `Auth` (session, OTP, profile, FCM,
+> account), `VendorAdmin` (staff, roles, permissions), `Vendor` (org profile,
+> addresses). Auth via `{{vendorToken}}`.
 
+### Auth (fully implemented)
 ```
-POST   /auth/login            { identity, password }
+POST   /auth/login                         { identity, password }
 POST   /auth/logout
 POST   /auth/refresh-token
-POST   /auth/update-info      { name, email }
 GET    /auth/get-info
-POST   /forgot-password       { email }
-POST   /resend-otp-code       { email }
-POST   /verify-otp-code       { email, code }
-POST   /reset-password        { email, code, password, password_confirmation }
+POST   /auth/update-info                   { name, email, password?, password_confirmation? }
+POST   /me/change-password                 { old_password, password, password_confirmation }
+POST   /me/update-fcm-token                { token }
+DELETE /me/account                         (soft-delete self)
+POST   /forgot-password                    { email }
+POST   /resend-otp-code                    { email }
+POST   /verify-otp-code                    { email, code }
+POST   /reset-password                     { email, code, password, password_confirmation }
+```
+
+### Vendor staff & roles (portal-scoped, `vendorPermission:` middleware)
+```
+GET    /vendor-staff                       GET /vendor-staff/{id}
+POST   /vendor-staff                       PUT /vendor-staff/{id}   DELETE /vendor-staff/{id}
+PUT    /vendor-staff/{id}/toggle-is-active
+POST   /vendor-staff/export                POST /vendor-staff/import   POST /vendor-staff/import/validate
+
+GET    /vendor-roles                       GET /vendor-roles/list-dropdown   GET /vendor-roles/{id}
+GET    /permissions
+
+GET    /vendor-addresses                   GET /vendor-addresses/{id}
+POST   /vendor-addresses                   PUT /vendor-addresses/{id}   DELETE /vendor-addresses/{id}
+
+GET    /vendors/me                         PUT /vendors/me              (org profile self-service)
 ```
 
 ---
@@ -406,10 +427,10 @@ Importable, environment-aware collections live in [`postman/`](postman/):
 
 | Collection | Guard | Requests |
 |---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | 146 |
+| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | 148 |
 | [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | 78 |
 | [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | 50 |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | 9 (stubs) |
+| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | 12 |
 
 Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
 `{{userUrl}}`, `{{vendorUrl}}` (pointing at `/api/admin`, `/api/tenant`,
@@ -449,6 +470,6 @@ route files for all four guards. They will be implemented per the roadmap in
 | 404 | Not found (also used for cross-tenant resource requests) |
 | 422 | Validation failure |
 | 429 | Rate limit exceeded |
-| 501 | Not implemented (vendor-api stubs) |
+| 501 | Not implemented (reserved for future endpoints) |
 | 502 | Payment gateway error |
 | 503 | Service temporarily unavailable |

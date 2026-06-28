@@ -1,14 +1,47 @@
-﻿# Authentication Workflow
+# Authentication Workflow
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and manage only their assigned vendor's data. Vendors are global organizations that can be approved onto one or more tenants. All architecture, workflows, permissions, and module planning must respect these relationships.
 
 ## Guards Summary
 
-| Guard | Model | Login Fields | Token |
-|---|---|---|---|
-| `admin` | `Admin` | email + password | Sanctum |
-| `tenant-admin` | `TenantAdmin` | email + password (tenant-scoped) | Sanctum |
-| `api` (User) | `User` | email + password, social, phone OTP | Sanctum |
+All four guards use **JWT** (`PHPOpenSourceSaver\JWTAuth`), defined in `config/auth.php` — **not** Sanctum.
+
+| Guard | Model | Provider | Login field | Identity resolution |
+|---|---|---|---|---|
+| `admin-api` | `Admin` | `admins` | `identity` | email **or** username |
+| `tenant-api` | `TenantAdmin` | `tenant-admins` | `identity` | email **or** username |
+| `vendor-api` | `VendorAdmin` | `vendor-admins` | `identity` | email |
+| `user-api` | `User` | `users` | `identity` | email **or** phone (config: `user_auth.user.phone_login_enabled`) |
+
+Every login endpoint is `POST /api/<guard>/v1/auth/login` with body
+`{ "identity": "...", "password": "..." }`. **`tenant_id`/`vendor_id` are never
+in the request body** — they come from the authenticated model's own relation.
+
+## Common login pipeline
+
+All four guards share the same shape (`User\AuthController` is the canonical
+template; Admin/Tenant/Vendor mirror it):
+
+```
+Controller::login(LoginRequest)
+  → AuthService::login($credentials)        // throws typed exceptions
+      ├─ resolve user by identity (email/username/phone)
+      ├─ pre-flight checks (blocked / deleted / throttle) → throw on fail
+      ├─ Auth::guard($guard)->attempt([...])  // JWT attempt
+      ├─ on fail: increment login_attempts, stamp last_failed_login_at
+      ├─ post-flight checks (blocked / inactive) → logout + throw
+      └─ return ['<actorKey>' => $model, 'token' => $jwt, 'expires_in_minutes' => TTL]
+  → Controller wraps in Resource + ApiResponseTrait::successResponse
+```
+
+Error codes thrown by services and mapped in the controller's `match($e->getCode())`:
+
+| Code | Meaning |
+|---|---|
+| 401 | Invalid credentials (identity not found OR wrong password — same message) |
+| 400 | Account blocked / soft-deleted |
+| 403 | Account inactive |
+| 429 | Temporarily blocked (too many failed attempts) |
 
 ## Platform Admin Login
 
@@ -17,159 +50,138 @@ sequenceDiagram
   participant Client
   participant AuthController
   participant AuthService
-  participant Admin
-  participant Sanctum
+  participant AdminRepository
+  participant JWT
 
-  Client->>AuthController: POST /api/admin/auth/login { email, password }
-  AuthController->>AuthService: login(credentials)
-  AuthService->>Admin: findByEmail(email)
-  AuthService->>Admin: verifyPassword(password)
-  AuthService->>Admin: checkStatus (must be active)
-  AuthService->>Sanctum: createToken(admin, 'admin-token')
-  AuthService-->>AuthController: AdminResource + token
-  AuthController-->>Client: 200 { data: { admin, token } }
+  Client->>AuthController: POST /api/admin/v1/auth/login { identity, password }
+  AuthController->>AuthService: login({ identity, password })
+  AuthService->>AdminRepository: findByIdentity(identity)
+  AuthService->>AuthService: validateAdminForLogin (blocked / throttle)
+  AuthService->>JWT: guard('admin-api')->attempt(email, password)
+  alt invalid
+    AuthService-->>AuthController: throw 401
+  else ok
+    AuthService-->>AuthController: { admin, token, expires_in_minutes }
+    AuthController-->>Client: 200 { data: { admin, token, expires_in_minutes } }
+  end
 ```
 
-Failures:
-- Email not found or wrong password → **401** (same message for both — no enumeration)
-- Admin is inactive/suspended → **403**
-- Too many attempts → **429**
+Admin throttling: `login_attempts >= 5` within 1 minute → 429 (temporarily
+blocked); `blocked = 1` set on the 5th failure → 400 until manually unblocked.
 
 ## Tenant Admin Login
 
 ```mermaid
 sequenceDiagram
   participant Client
-  participant ResolveTenant
   participant AuthController
   participant AuthService
-  participant TenantAdmin
+  participant TenantAdminRepository
 
-  Client->>ResolveTenant: POST /api/tenant/auth/login (+ X-Tenant-ID header or subdomain)
-  ResolveTenant->>ResolveTenant: Resolve tenant → tenancy()->initialize($tenant)
-  ResolveTenant->>AuthController: Forward request
-  AuthController->>AuthService: login(credentials, tenant_id)
-  AuthService->>TenantAdmin: findByEmail(email) WHERE tenant_id = ?
-  AuthService->>TenantAdmin: verifyPassword + checkStatus
-  AuthService-->>AuthController: TenantAdminResource + token
-  AuthController-->>Client: 200 { data: { admin, token } }
+  Client->>AuthController: POST /api/tenant/v1/auth/login { identity, password }
+  AuthController->>AuthService: login({ identity, password })
+  AuthService->>TenantAdminRepository: findByIdentity(identity)
+  AuthService->>AuthService: validate (blocked / deleted / throttle)
+  AuthService->>AuthService: guard('tenant-api')->attempt(...)
+  AuthService-->>AuthController: { tenant_admin, token, expires_in_minutes }
+  AuthController-->>Client: 200 { data: { tenant_admin, token, expires_in_minutes } }
 ```
 
-Key difference: tenant must be resolved before authentication so the query
-is scoped to `tenant_admins.tenant_id`.
+The tenant context is the admin's own `tenant_id` — **no** tenant resolution
+middleware runs before login, and **no** `tenant_id` is sent in the body. Wrong
+identity / wrong password both return 401 (no enumeration).
 
 ## Vendor Admin Login
 
 ```mermaid
 sequenceDiagram
   participant Client
-  participant VendorAuthController
-  participant VendorAuthService
-  participant VendorAdmin
-  participant TenantVendor
-  participant Sanctum
-
-  Client->>VendorAuthController: POST /api/vendor/auth/login { email, password, tenant_id }
-  VendorAuthController->>VendorAuthService: login(credentials, tenant_id)
-
-  VendorAuthService->>VendorAdmin: findByEmail(email)
-  VendorAuthService->>VendorAdmin: verifyPassword + checkStatus = active
-
-  VendorAuthService->>TenantVendor: exists WHERE vendor_id = ? AND tenant_id = ? AND status = approved
-  TenantVendor-->>VendorAuthService: approved / not found
-
-  alt not approved
-    VendorAuthService-->>Client: 403 Vendor not approved for this tenant
-  else approved
-    VendorAuthService->>Sanctum: createToken(vendorAdmin, 'vendor-token', meta: tenant_id)
-    VendorAuthService-->>VendorAuthController: VendorAdminResource + token
-    VendorAuthController-->>Client: 200 { data: { vendor_admin, token } }
-  end
-```
-
-### Switching Tenant Workspace
-
-```mermaid
-sequenceDiagram
-  participant Client
-  participant VendorAuthController
-  participant TenantVendor
-
-  Client->>VendorAuthController: POST /api/vendor/auth/switch-tenant { tenant_id } (with current token)
-  VendorAuthController->>TenantVendor: validate approved for new tenant
-  VendorAuthController->>Sanctum: createToken(vendorAdmin, 'vendor-token', meta: new_tenant_id)
-  VendorAuthController-->>Client: 200 { new_token }
-```
-
-Vendor admin can hold **multiple simultaneous tokens** for different tenants.
-Each token is scoped to exactly one tenant workspace.
-
-### Per-Request Vendor Tenant Validation
-
-Every `auth:vendor-api` request runs `ResolveVendorTenantMiddleware`:
-```php
-$vendorAdmin = auth('vendor')->user();
-$tenantId    = request()->header('X-Tenant-ID');
-
-TenantVendor::query()
-    ->where('vendor_id', $vendorAdmin->vendor_id)
-    ->where('tenant_id', $tenantId)
-    ->where('status', 'approved')
-    ->firstOrFail();  // 403 if not found
-
-tenancy()->initialize(Tenant::findOrFail($tenantId));
-```
-
-## User Login & Registration
-
-```mermaid
-sequenceDiagram
-  participant Client
-  participant ResolveTenant
   participant AuthController
   participant AuthService
-  participant User
-  participant Sanctum
+  participant VendorAdminRepository
 
-  Client->>ResolveTenant: POST /api/user/auth/login
-  ResolveTenant->>ResolveTenant: Resolve tenant
-  AuthController->>AuthService: login(credentials, tenant_id)
-  AuthService->>User: findByEmailAndTenant(email, tenant_id)
-  AuthService->>User: verifyPassword + checkStatus
-  AuthService->>Sanctum: createToken(user, 'user-token')
-  AuthService-->>AuthController: UserResource + token
-  AuthController-->>Client: 200 { data: { user, token } }
+  Client->>AuthController: POST /api/vendor/v1/auth/login { identity, password }
+  AuthController->>AuthService: login({ identity, password })
+  AuthService->>VendorAdminRepository: findByIdentity(identity)
+  AuthService->>AuthService: validateVendorAdminForLogin (blocked / deleted / throttle)
+  AuthService->>AuthService: guard('vendor-api')->attempt(email, password)
+  AuthService-->>AuthController: { vendor_admin, token, expires_in_minutes }
+  AuthController-->>Client: 200 { data: { vendor_admin, token, expires_in_minutes } }
 ```
 
-Registration creates a `User` record with `tenant_id = tenant('id')`.
+Vendor admin is **vendor-scoped**, not tenant-scoped: the `vendor_id` comes from
+the model's own relation. Throttling mirrors tenant (`login_attempts >= 3`
+within 5 min → 429; `>= 5` → `blocked`). Self-delete sets `deleted_by_user_at`.
+
+## User Login
+
+```mermaid
+sequenceDiagram
+  participant Client
+  participant AuthController
+  participant AuthService
+  participant UserRepository
+
+  Client->>AuthController: POST /api/user/v1/auth/login { identity, password }
+  AuthController->>AuthService: login({ identity, password })
+  AuthService->>AuthService: normalize identity (PhoneNormalizer)
+  AuthService->>UserRepository: findByIdentity(email|phone)
+  AuthService->>AuthService: guard('user-api')->attempt(phone|email, password)
+  AuthService-->>AuthController: { user, token, expires_in_minutes }
+  AuthController-->>Client: 200 { data: { user, token, expires_in_minutes } }
+```
+
+User login is the only guard supporting phone login (gated by
+`user_auth.user.phone_login_enabled` / `dual_login_enabled`). Social login
+(`POST /auth/social-login`) and phone-change flows exist on the user guard only.
 
 ## OTP & Password Reset
 
-```
-POST /api/admin/auth/forgot-password   { email }
-  → Generate OTP, store in admin_o_t_ps (expires 10 min)
-  → Email OTP to admin
+Same shape on all four guards (OTP stores are per-actor: `admin_otps`,
+`tenant_admin_otps`, `vendor_admin_otps`, `o_t_ps`):
 
-POST /api/admin/auth/reset-password    { email, otp, password, password_confirmation }
-  → Verify OTP (not expired, not used)
-  → Update admin password
-  → Invalidate all existing tokens
+```
+POST /<guard>/v1/forgot-password   { email }   (user: { identity })
+  → AuthService::sendForgotPasswordOtp → OtpDispatchTrait generates 6-digit code,
+    stores via the guard's OTP repository, notifies via the guard's reset-OTP class.
+  → returns 200 (always — never reveal whether email exists)
+
+POST /<guard>/v1/resend-otp-code   { email }
+POST /<guard>/v1/verify-otp-code   { email, code }     (non-consuming check)
+POST /<guard>/v1/reset-password    { email, code, password, password_confirmation }
+  → verify OTP, set new password, purge all OTPs for the actor
 ```
 
-Same flow for tenant admin and User password reset on their respective routes.
+OTP lifecycle: 6-digit code, 5-minute expiry, single use, invalidated on reset.
+Admin / tenant / vendor OTPs flow through the generic `OtpDispatchTrait`; the
+user guard uses its purpose-scoped `OtpService` (`Otp_purpose` enum) because it
+also powers phone verification and phone-change.
+
+## Account self-service (auth required)
+
+| Action | Admin | Tenant | Vendor | User |
+|---|---|---|---|---|
+| Get profile | `GET /auth/get-info` | `GET /auth/get-info` | `GET /auth/get-info` | `GET /me/get` |
+| Update profile | `POST /auth/update-info` | `POST /auth/update-info` | `POST /auth/update-info` | `POST /me/update` |
+| Change password | `POST /me/change-password` | `POST /change-password` | `POST /me/change-password` | `POST /auth/change-password` |
+| FCM token | `POST /me/update-fcm-token` | `POST /auth/update-fcm-token` | `POST /me/update-fcm-token` | `POST /me/update-fcm-token` |
+| Delete account | `DELETE /me/account` (deactivate) | `DELETE /auth/account` (soft) | `DELETE /me/account` (soft) | `DELETE /me/account` (soft) |
+
+All require `old_password` for change-password; soft-delete sets
+`deleted_by_user_at` (tenant/vendor/user) or `is_active = 0` (admin).
 
 ## Token Strategy
 
-- Access tokens have no built-in Sanctum expiry by default. Implement expiry
-  via `tokenable` timestamps or a custom middleware that checks `created_at`.
-- Recommended token TTL: **24 hours** for admins, **7 days** for Users.
-- On logout: `$user->currentAccessToken()->delete()`.
-- On password reset: `$user->tokens()->delete()` (invalidate all sessions).
+- JWT tokens via `PHPOpenSourceSaver\JWTAuth`; TTL from `config('jwt.ttl')` (minutes).
+- Login returns `expires_in_minutes`; refresh returns a fresh `{ token, expires_in_minutes }`.
+- Logout: `Auth::guard($guard)->logout()` (blacklists the current JWT).
+- Refresh: `POST /<guard>/v1/auth/refresh-token` (or `/auth/token/refresh` on user).
 
 ## Security Rules
 
-- Rate limit login endpoints: `throttle:5,1` (5 attempts per minute per IP)
-- Rate limit OTP endpoints: `throttle:3,10` (3 attempts per 10 minutes per IP)
-- Never reveal whether an email address exists in reset/forgot-password responses
-- All OTPs are single-use and expire in 10 minutes
-- Store OTP hashed, not plain text
+- Throttle is model-driven (`login_attempts` + `last_failed_login_at` + `blocked`)
+  for admin/tenant/vendor; add route-level `throttle:` middleware for IP limiting.
+- Login errors never reveal whether the identity exists (401 for both
+  not-found and wrong-password).
+- All OTPs are single-use, 5-minute expiry, hashed/protected by expiry check.
+- `tenant_id` / `vendor_id` never come from the request body.

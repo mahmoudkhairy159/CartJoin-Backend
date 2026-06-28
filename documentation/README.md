@@ -196,10 +196,10 @@ Importable Postman collections and environments live in
 
 | Collection | Guard | Base prefix | Requests |
 |---|---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | `admin-api` | `/api/admin/v1/` | 146 |
+| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | `admin-api` | `/api/admin/v1/` | 148 |
 | [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | `tenant-api` | `/api/tenant/v1/` | 78 |
 | [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | `user-api` | `/api/user/v1/` | 50 |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | `vendor-api` | `/api/vendor/v1/` | 9 (stubs) |
+| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | `vendor-api` | `/api/vendor/v1/` | 12 |
 
 Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
 `{{userUrl}}`, `{{vendorUrl}}` plus token/credential variables for Local, Dev,

@@ -27,7 +27,7 @@ sequenceDiagram
   TenantMiddleware->>TenantMiddleware: BelongsToTenant trait active
   TenantMiddleware->>AuthMiddleware: Forward
 
-  AuthMiddleware->>AuthMiddleware: Validate Sanctum token
+  AuthMiddleware->>AuthMiddleware: Validate JWT token
   AuthMiddleware->>AuthMiddleware: Load Admin / TenantAdmin / User
   AuthMiddleware->>PermMiddleware: Forward
 

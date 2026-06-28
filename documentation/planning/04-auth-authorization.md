@@ -4,22 +4,23 @@
 
 ## Authentication Guards
 
-The project uses **four dedicated Laravel guards** — one per actor type.
+The project uses **four dedicated Laravel guards** — one per actor type. All
+four are **JWT** guards (`PHPOpenSourceSaver\JWTAuth`), **not** Sanctum.
 
 | Guard | Model | Table | Token Driver |
 |---|---|---|---|
-| `admin` | `Admin` | `admins` | Sanctum |
-| `tenant-admin` | `TenantAdmin` | `tenant_admins` | Sanctum |
-| `vendor` | `VendorAdmin` | `vendor_admins` | Sanctum |
-| `api` (User) | `User` | `users` | Sanctum |
+| `admin-api` | `Admin` | `admins` | JWT |
+| `tenant-api` | `TenantAdmin` | `tenant_admins` | JWT |
+| `vendor-api` | `VendorAdmin` | `vendor_admins` | JWT |
+| `user-api` | `User` | `users` | JWT |
 
 ```php
-// config/auth.php
+// config/auth.php (implemented)
 'guards' => [
-    'admin'        => ['driver' => 'sanctum', 'provider' => 'admins'],
-    'tenant-admin' => ['driver' => 'sanctum', 'provider' => 'tenant_admins'],
-    'vendor'       => ['driver' => 'sanctum', 'provider' => 'vendor_admins'],
-    'api'          => ['driver' => 'sanctum', 'provider' => 'users'],
+    'admin-api'  => ['driver' => 'jwt', 'provider' => 'admins'],
+    'tenant-api' => ['driver' => 'jwt', 'provider' => 'tenant-admins'],
+    'vendor-api' => ['driver' => 'jwt', 'provider' => 'vendor-admins'],
+    'user-api'   => ['driver' => 'jwt', 'provider' => 'users'],
 ],
 ```
 
@@ -29,43 +30,45 @@ Middleware aliases:
 - `auth:vendor-api` — vendor admin routes
 - `auth:user-api` — User routes
 
+> **Implementation status:** All four guards' authentication (login, logout,
+> refresh, profile, change-password, OTP password reset, FCM, account
+> self-service) is fully implemented in `Modules\Auth`. The vendor multi-tenant
+> workspace switching and per-request `ResolveVendorTenantMiddleware` described
+> below are **planned but not yet built** — vendor auth today is vendor-scoped
+> (`vendor_id` from the model), not tenant-scoped.
+
 ---
 
 ## Authentication Flow per Actor
 
 ### Platform Admin
-- Login via email + password (`/api/admin/auth/login`)
-- Optional OTP 2FA
-- Sanctum token issued — no tenant context needed
-- Password reset via email OTP
-- Rate limit: `throttle:5,1` on login, `throttle:3,10` on OTP
+- Login via `{ identity, password }` (`POST /api/admin/v1/auth/login`); `identity`
+  is email **or** username.
+- JWT issued — no tenant context.
+- Throttling via `login_attempts`/`last_failed_login_at`/`blocked` (block after 5 fails).
+- Password reset via email OTP; change-password via old+new; account self-delete deactivates.
 
 ### Tenant Admin
-- Login via email + password (`/api/tenant/auth/login`)
-- Tenant context resolved from `X-Tenant-ID` header, subdomain, or custom domain **before** authentication
-- Query scoped: `tenant_admins WHERE email = ? AND tenant_id = ?`
-- Sanctum token issued with implicit tenant binding
-- Password reset via email
+- Login via `{ identity, password }` (`POST /api/tenant/v1/auth/login`); `identity`
+  is email **or** username.
+- **No tenant resolution middleware runs before login** — the tenant context is the
+  admin's own `tenant_id` column. `tenant_id` is never in the request body.
+- JWT issued; throttling mirrors admin.
+- Password reset via email OTP; change-password; soft-delete (`deleted_by_user_at`).
 
-### Vendor Admin *(new dedicated guard)*
-- Login via email + password + `tenant_id` (`/api/vendor/auth/login`)
-- Authentication is **two-step**:
-  1. Verify `vendor_admins.email + password + status = active`
-  2. Verify `tenant_vendors.vendor_id + tenant_id + status = approved`
-     (vendor must be approved on the requested tenant)
-- Sanctum token issued with tenant context embedded
-- Vendor admin can hold multiple active tokens for different tenants simultaneously
-- Switch tenant context: `POST /api/vendor/auth/switch-tenant { tenant_id }`
-- Password reset via email
+### Vendor Admin *(dedicated guard — implemented)*
+- Login via `{ identity, password }` (`POST /api/vendor/v1/auth/login`); `identity` is email.
+- **Vendor-scoped**, not tenant-scoped: `vendor_id` comes from the model's own relation.
+  The multi-tenant `tenant_id`-in-payload + `tenant_vendors` approval-at-login flow
+  described further below is **planned, not yet built**.
+- JWT issued; throttling mirrors tenant (`>=3` fails/5min → 429; `>=5` → blocked).
+- Password reset via email OTP; change-password; soft-delete (`deleted_by_user_at`).
 
 ### User (User)
-- Register and login via email + password (`/api/user/auth/login`)
-- Social login via OAuth providers (stored in `user_auth_providers`)
-- Phone OTP login (optional)
-- Tenant context resolved before authentication
-- Query scoped: `users WHERE email = ? AND tenant_id = ?`
-- Sanctum token issued
-- Password reset via email OTP
+- Login via `{ identity, password }` (`POST /api/user/v1/auth/login`); `identity`
+  is email **or** phone (phone login gated by `user_auth.user.phone_login_enabled`).
+- Social login via OAuth providers (stored in `user_auth_providers`).
+- JWT issued; password reset via email/phone OTP; change-password; soft-delete.
 
 ---
 
@@ -184,6 +187,11 @@ api → tenancy initialization middleware → throttle
 ---
 
 ## Vendor Multi-Tenant Context Management
+
+> ⚠️ **Planned, not yet implemented.** Vendor auth today is vendor-scoped only
+> (`vendor_id` from the model). The `tenant_id`-in-payload login, `switch-tenant`,
+> `my-tenants`, and per-request `ResolveVendorTenantMiddleware` flows below are
+> the intended future design for when vendors operate across multiple tenants.
 
 A vendor admin can be active on multiple tenants. The flow:
 
