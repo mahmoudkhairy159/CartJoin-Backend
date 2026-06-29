@@ -445,7 +445,7 @@
           }
         },
         {
-          "name": "All Vendor Roles (no pagination)",
+          "name": "Vendor Roles Dropdown",
           "request": {
             "method": "GET",
             "header": [
@@ -455,14 +455,14 @@
               }
             ],
             "url": {
-              "raw": "{{vendorUrl}}/v1/vendor-roles/list",
+              "raw": "{{vendorUrl}}/v1/vendor-roles/list-dropdown",
               "host": [
                 "{{vendorUrl}}"
               ],
               "path": [
                 "v1",
                 "vendor-roles",
-                "list"
+                "list-dropdown"
               ]
             }
           }

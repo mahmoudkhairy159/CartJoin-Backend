@@ -2942,12 +2942,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries",
+              "raw": "{{adminUrl}}/v1/area/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
               ]
             }
@@ -2964,12 +2965,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/countries/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 "list-dropdown"
               ]
@@ -2987,12 +2989,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 ":country"
               ],
@@ -3029,12 +3032,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/countries",
+              "raw": "{{adminUrl}}/v1/area/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
               ]
             }
@@ -3064,12 +3068,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 ":country"
               ],
@@ -3093,12 +3098,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 ":country"
               ],
@@ -3122,12 +3128,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states",
+              "raw": "{{adminUrl}}/v1/area/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states"
               ]
             }
@@ -3144,12 +3151,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/states/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "list-dropdown"
               ]
@@ -3167,12 +3175,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/country/:country_id",
+              "raw": "{{adminUrl}}/v1/area/states/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -3197,12 +3206,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 ":state"
               ],
@@ -3239,12 +3249,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/states",
+              "raw": "{{adminUrl}}/v1/area/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states"
               ]
             }
@@ -3274,12 +3285,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 ":state"
               ],
@@ -3295,7 +3307,7 @@
         {
           "name": "Export States",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
               {
                 "key": "Accept",
@@ -3303,12 +3315,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/export",
+              "raw": "{{adminUrl}}/v1/area/states/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "export"
               ]
@@ -3326,12 +3339,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 ":state"
               ],
@@ -3355,12 +3369,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities",
+              "raw": "{{adminUrl}}/v1/area/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities"
               ]
             }
@@ -3377,12 +3392,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/cities/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "list-dropdown"
               ]
@@ -3400,12 +3416,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/country/:country_id",
+              "raw": "{{adminUrl}}/v1/area/cities/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -3430,12 +3447,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/state/:state_id",
+              "raw": "{{adminUrl}}/v1/area/cities/state/:state_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -3460,12 +3478,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 ":city"
               ],
@@ -3502,12 +3521,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/cities",
+              "raw": "{{adminUrl}}/v1/area/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities"
               ]
             }
@@ -3537,12 +3557,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 ":city"
               ],
@@ -3558,7 +3579,7 @@
         {
           "name": "Export Cities",
           "request": {
-            "method": "POST",
+            "method": "GET",
             "header": [
               {
                 "key": "Accept",
@@ -3566,12 +3587,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/export",
+              "raw": "{{adminUrl}}/v1/area/cities/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "export"
               ]
@@ -3589,12 +3611,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 ":city"
               ],

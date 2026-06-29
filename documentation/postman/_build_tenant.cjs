@@ -97,11 +97,8 @@ const collection = {
       item('List Tenant Roles', req('GET', 'tenant-roles')),
       item('Tenant Roles Dropdown', req('GET', 'tenant-roles/list-dropdown')),
       item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all')),
-      item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
-      item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
-      item('Update Tenant Role', req('PUT', 'tenant-roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),
-      item('Delete Tenant Role', req('DELETE', 'tenant-roles/:id', { v: { id: '1' } }))
-    ]),
+      item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } }))
+    ], 'Tenant surface is read-only for roles — create/update/delete live on the admin surface only.'),
     folder('Users (tenant-scoped)', [
       item('List Users', req('GET', 'users', { query: [['search', '', true], ['isActive', '', true]] })),
       item('Users Dropdown', req('GET', 'users/list-dropdown')),
@@ -129,13 +126,13 @@ const collection = {
       item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
     ]),
     folder('Geo / Areas (read)', [
-      item('List Countries', req('GET', 'countries')),
-      item('Get Country', req('GET', 'countries/:country', { v: { country: '1' } })),
-      item('States by Country', req('GET', 'states/country/:country_id', { v: { country_id: '1' } })),
-      item('Get State', req('GET', 'states/:id', { v: { id: '1' } })),
-      item('Cities by Country', req('GET', 'cities/country/:country_id', { v: { country_id: '1' } })),
-      item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
-      item('Get City', req('GET', 'cities/:id', { v: { id: '1' } }))
+      item('List Countries', req('GET', 'area/countries')),
+      item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
+      item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
+      item('Get State', req('GET', 'area/states/:id', { v: { id: '1' } })),
+      item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
+      item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
+      item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } }))
     ]),
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),

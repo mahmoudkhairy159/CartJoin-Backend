@@ -1196,114 +1196,9 @@
               ]
             }
           }
-        },
-        {
-          "name": "Create Tenant Role",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"en.description\": \"\",\n  \"permission_type\": \"custom\",\n  \"permissions\": []\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{tenantUrl}}/v1/tenant-roles",
-              "host": [
-                "{{tenantUrl}}"
-              ],
-              "path": [
-                "v1",
-                "tenant-roles"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Update Tenant Role",
-          "request": {
-            "method": "PUT",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"permission_type\": \"all\",\n  \"permissions\": []\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            },
-            "url": {
-              "raw": "{{tenantUrl}}/v1/tenant-roles/:id",
-              "host": [
-                "{{tenantUrl}}"
-              ],
-              "path": [
-                "v1",
-                "tenant-roles",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Delete Tenant Role",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{tenantUrl}}/v1/tenant-roles/:id",
-              "host": [
-                "{{tenantUrl}}"
-              ],
-              "path": [
-                "v1",
-                "tenant-roles",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
         }
-      ]
+      ],
+      "description": "Tenant surface is read-only for roles — create/update/delete live on the admin surface only."
     },
     {
       "name": "Users (tenant-scoped)",
@@ -1938,12 +1833,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/countries",
+              "raw": "{{tenantUrl}}/v1/area/countries",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
               ]
             }
@@ -1960,18 +1856,19 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/countries/:country",
+              "raw": "{{tenantUrl}}/v1/area/countries/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
-                ":country"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "country",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -1989,12 +1886,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/states/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/area/states/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -2019,12 +1917,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/states/:id",
+              "raw": "{{tenantUrl}}/v1/area/states/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 ":id"
               ],
@@ -2048,12 +1947,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/area/cities/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -2078,12 +1978,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/state/:state_id",
+              "raw": "{{tenantUrl}}/v1/area/cities/state/:state_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -2108,12 +2009,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/:id",
+              "raw": "{{tenantUrl}}/v1/area/cities/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 ":id"
               ],

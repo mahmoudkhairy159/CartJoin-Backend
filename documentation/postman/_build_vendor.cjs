@@ -69,7 +69,7 @@ const collection = {
     folder('Permissions & Vendor Roles', [
       item('List Permissions', req('GET', 'permissions')),
       item('List Vendor Roles', req('GET', 'vendor-roles')),
-      item('All Vendor Roles (no pagination)', req('GET', 'vendor-roles/list')),
+      item('Vendor Roles Dropdown', req('GET', 'vendor-roles/list-dropdown')),
       item('Get Vendor Role', req('GET', 'vendor-roles/:id', { v: { id: '1' } }))
     ]),
     folder('Vendor Staff', [
