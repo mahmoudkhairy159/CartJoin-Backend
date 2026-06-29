@@ -1,18 +1,11 @@
 {
   "info": {
+    "_postman_id": "7387ddd6-a8bc-42a7-8f5d-0faf6412e51f",
     "name": "Tenant APIs",
     "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification.\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{tenantToken}}",
-        "type": "string"
-      }
-    ]
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "31990953",
+    "_collection_link": "https://go.postman.co/collection/31990953-7387ddd6-a8bc-42a7-8f5d-0faf6412e51f?source=collection_link"
   },
   "item": [
     {
@@ -52,7 +45,8 @@
                 "login"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Logout",
@@ -75,7 +69,8 @@
                 "logout"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Refresh Token",
@@ -98,7 +93,8 @@
                 "refresh-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Info",
@@ -121,7 +117,8 @@
                 "get-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Info",
@@ -157,7 +154,8 @@
                 "update-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update FCM Token",
@@ -193,7 +191,8 @@
                 "update-fcm-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Account",
@@ -216,7 +215,8 @@
                 "account"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Change Password",
@@ -251,7 +251,8 @@
                 "change-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Forgot Password",
@@ -286,7 +287,8 @@
                 "forgot-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend OTP Code",
@@ -321,7 +323,8 @@
                 "resend-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify OTP Code",
@@ -356,7 +359,8 @@
                 "verify-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset Password",
@@ -391,7 +395,8 @@
                 "reset-password"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -418,7 +423,8 @@
                 "me"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update My Store",
@@ -453,7 +459,8 @@
                 "me"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Working Hours",
@@ -489,7 +496,8 @@
                 "update-working-hours"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Owners",
@@ -525,7 +533,8 @@
                 "update-owners"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "UpdateTenantRequest: {locale}.name, email, phone (+), image (multipart when uploading)."
@@ -554,7 +563,8 @@
                 "tenants"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Other Tenant",
@@ -584,7 +594,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -611,7 +622,8 @@
                 "tenant-branches"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Branches by Tenant",
@@ -641,7 +653,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Branch",
@@ -670,7 +683,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Branch",
@@ -705,7 +719,8 @@
                 "tenant-branches"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Branch",
@@ -747,7 +762,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Branch",
@@ -776,7 +792,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{address,latitude,longitude}, phone, email."
@@ -816,7 +833,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant Admin",
@@ -845,7 +863,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Tenant Admin",
@@ -880,7 +899,8 @@
                 "tenant-admins"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Tenant Admin",
@@ -922,7 +942,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Tenant Admin",
@@ -951,7 +972,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Deactivate Tenant Admin",
@@ -981,7 +1003,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Tenant Admins",
@@ -1004,7 +1027,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Tenant Admins",
@@ -1022,7 +1046,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1037,7 +1061,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Tenant Admins",
@@ -1055,7 +1080,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1071,7 +1096,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -1098,7 +1124,8 @@
                 "permissions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Tenant Roles",
@@ -1120,7 +1147,8 @@
                 "tenant-roles"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Roles Dropdown",
@@ -1143,7 +1171,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "All Tenant Roles (no pagination)",
@@ -1166,7 +1195,8 @@
                 "all"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant Role",
@@ -1195,7 +1225,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Tenant surface is read-only for roles — create/update/delete live on the admin surface only."
@@ -1235,7 +1266,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Users Dropdown",
@@ -1258,7 +1290,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Users",
@@ -1288,7 +1321,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get User",
@@ -1317,7 +1351,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create User",
@@ -1352,7 +1387,8 @@
                 "users"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update User",
@@ -1394,7 +1430,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete User",
@@ -1423,7 +1460,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Toggle User Active",
@@ -1453,7 +1491,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Users",
@@ -1476,7 +1515,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Users",
@@ -1494,7 +1534,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1509,7 +1549,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Users",
@@ -1527,7 +1568,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1543,7 +1584,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "tenant_id is injected from the authenticated tenant context; do NOT send it in the body."
@@ -1571,7 +1613,8 @@
                 "dashboard"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Configs",
@@ -1593,7 +1636,8 @@
                 "configs"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Web Configs",
@@ -1616,7 +1660,8 @@
                 "web"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mobile Configs",
@@ -1639,7 +1684,8 @@
                 "mobile"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Terms",
@@ -1662,7 +1708,8 @@
                 "terms"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Client Terms",
@@ -1685,7 +1732,8 @@
                 "client-terms"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Colors",
@@ -1707,7 +1755,8 @@
                 "colors"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Tags",
@@ -1729,7 +1778,8 @@
                 "tags"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Import Templates",
@@ -1751,7 +1801,8 @@
                 "import-templates"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Download Import Template",
@@ -1780,7 +1831,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Presigned Upload",
@@ -1815,7 +1867,8 @@
                 "presigned-upload"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -1843,7 +1896,8 @@
                 "countries"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Country",
@@ -1873,7 +1927,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "States by Country",
@@ -1904,7 +1959,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get State",
@@ -1934,7 +1990,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by Country",
@@ -1965,7 +2022,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by State",
@@ -1996,7 +2054,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get City",
@@ -2026,7 +2085,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -2065,7 +2125,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Currencies Dropdown",
@@ -2088,7 +2149,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Currency",
@@ -2117,7 +2179,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Platform-level ISO 4217 reference data (global, not tenant-scoped). Read-only here; tenants browse ACTIVE currencies to pick their store currency via tenant_settings.currency_id. Non-admin surfaces force isActive=1."
@@ -2162,7 +2225,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant-Vendor",
@@ -2191,7 +2255,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Approve Vendor",
@@ -2234,7 +2299,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Suspend Vendor",
@@ -2277,7 +2343,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reject Vendor",
@@ -2320,7 +2387,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset to Pending",
@@ -2363,7 +2431,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Commission",
@@ -2406,7 +2475,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404 on cross-tenant). status int enum: 1=pending, 2=approved, 3=suspended, 4=rejected; state-machine-guarded (422 invalid-transition). No tenant store — onboarding is admin-owned."
@@ -2456,7 +2526,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Address",
@@ -2485,7 +2556,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Tenant-scoped read-only. An address is visible if its tenant_id matches OR its vendor is approved on the tenant via tenant_vendors."
@@ -2535,7 +2607,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Payout Account",
@@ -2564,7 +2637,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Tenant-scoped read-only (404 on cross-tenant). external_account_reference is ALWAYS masked on the tenant surface (settlement reference only)."
@@ -2592,7 +2666,8 @@
                 "notifications"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Notification",
@@ -2621,7 +2696,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark as Read",
@@ -2651,7 +2727,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark All as Read",
@@ -2674,7 +2751,8 @@
                 "mark-all-as-read"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Topics",
@@ -2697,7 +2775,8 @@
                 "topics"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Subscriptions",
@@ -2720,7 +2799,8 @@
                 "subscriptions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Subscribe to Topic",
@@ -2757,7 +2837,8 @@
                 "subscribe"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Unsubscribe from Topic",
@@ -2794,9 +2875,20 @@
                 "unsubscribe"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{tenantToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

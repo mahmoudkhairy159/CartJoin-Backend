@@ -1,18 +1,11 @@
 {
   "info": {
+    "_postman_id": "f7282841-a498-4738-854c-157f9c68f962",
     "name": "Admin APIs",
     "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{adminToken}}",
-        "type": "string"
-      }
-    ]
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "31990953",
+    "_collection_link": "https://go.postman.co/collection/31990953-f7282841-a498-4738-854c-157f9c68f962?source=collection_link"
   },
   "item": [
     {
@@ -52,7 +45,8 @@
                 "login"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Logout",
@@ -75,7 +69,8 @@
                 "logout"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Refresh Token",
@@ -98,7 +93,8 @@
                 "refresh-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Info",
@@ -121,7 +117,8 @@
                 "get-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Info",
@@ -157,7 +154,8 @@
                 "update-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update FCM Token",
@@ -193,7 +191,8 @@
                 "update-fcm-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get FCM Token",
@@ -216,7 +215,8 @@
                 "get-fcm-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Change Password",
@@ -252,7 +252,8 @@
                 "change-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Account",
@@ -275,7 +276,8 @@
                 "account"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Forgot Password",
@@ -310,7 +312,8 @@
                 "forgot-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend OTP Code",
@@ -345,7 +348,8 @@
                 "resend-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify OTP Code",
@@ -380,7 +384,8 @@
                 "verify-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset Password",
@@ -415,7 +420,8 @@
                 "reset-password"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -442,7 +448,8 @@
                 "permissions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Roles",
@@ -471,7 +478,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Roles Dropdown",
@@ -494,7 +502,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "All Roles (no pagination)",
@@ -517,7 +526,8 @@
                 "list"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Role",
@@ -546,7 +556,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Role",
@@ -581,7 +592,8 @@
                 "roles"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Role",
@@ -623,7 +635,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Role",
@@ -652,7 +665,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -701,7 +715,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Admins Dropdown",
@@ -724,7 +739,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Admin",
@@ -753,7 +769,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Admin",
@@ -788,7 +805,8 @@
                 "admins"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Admin",
@@ -830,7 +848,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Admin",
@@ -859,7 +878,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Deactivate Admin",
@@ -889,7 +909,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Admins",
@@ -912,7 +933,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Admins",
@@ -930,7 +952,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -945,7 +967,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Admins",
@@ -963,7 +986,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -979,7 +1002,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image."
@@ -1019,7 +1043,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Users Dropdown",
@@ -1042,7 +1067,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Users",
@@ -1072,7 +1098,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get User",
@@ -1101,7 +1128,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create User",
@@ -1136,7 +1164,8 @@
                 "users"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update User",
@@ -1178,7 +1207,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete User",
@@ -1207,7 +1237,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Toggle User Active",
@@ -1237,7 +1268,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Restore User Account",
@@ -1267,7 +1299,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Users",
@@ -1290,7 +1323,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Users",
@@ -1308,7 +1342,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1323,7 +1357,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Users",
@@ -1341,7 +1376,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1357,7 +1392,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol)."
@@ -1397,7 +1433,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenants Dropdown",
@@ -1420,7 +1457,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant",
@@ -1449,7 +1487,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Tenant",
@@ -1484,7 +1523,8 @@
                 "tenants"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Tenant",
@@ -1526,7 +1566,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Tenant",
@@ -1555,7 +1596,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Toggle Tenant Active",
@@ -1585,7 +1627,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Working Hours",
@@ -1628,7 +1671,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Owners",
@@ -1671,7 +1715,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Tenants",
@@ -1694,7 +1739,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Tenants",
@@ -1712,7 +1758,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1727,7 +1773,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Tenants",
@@ -1745,7 +1792,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1761,7 +1808,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum."
@@ -1801,7 +1849,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Admins Dropdown",
@@ -1824,7 +1873,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant's Admins",
@@ -1854,7 +1904,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant Admin",
@@ -1883,7 +1934,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Tenant Admin",
@@ -1918,7 +1970,8 @@
                 "tenant-admins"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Tenant Admin",
@@ -1960,7 +2013,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Tenant Admin",
@@ -1989,7 +2043,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Deactivate Tenant Admin",
@@ -2019,7 +2074,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Restore Tenant Admin Account",
@@ -2049,7 +2105,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Tenant Admins",
@@ -2072,7 +2129,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Tenant Admins",
@@ -2090,7 +2148,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -2105,7 +2163,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Tenant Admins",
@@ -2123,7 +2182,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -2139,7 +2198,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -2166,7 +2226,8 @@
                 "tenant-permissions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Tenant Roles",
@@ -2188,7 +2249,8 @@
                 "tenant-roles"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "All Tenant Roles (no pagination)",
@@ -2211,7 +2273,8 @@
                 "all"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant Role",
@@ -2240,7 +2303,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Tenant Role",
@@ -2275,7 +2339,8 @@
                 "tenant-roles"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Tenant Role",
@@ -2317,7 +2382,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Tenant Role",
@@ -2346,7 +2412,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -2373,7 +2440,8 @@
                 "tenant-branches"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Branches Dropdown",
@@ -2396,7 +2464,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Branches by Tenant",
@@ -2426,7 +2495,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Branch",
@@ -2455,7 +2525,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Branch",
@@ -2490,7 +2561,8 @@
                 "tenant-branches"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Branch",
@@ -2532,7 +2604,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Branch",
@@ -2561,7 +2634,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Tenant Branches",
@@ -2584,7 +2658,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Tenant Branches",
@@ -2602,7 +2677,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -2617,7 +2692,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Branches",
@@ -2635,7 +2711,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -2651,7 +2727,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -2705,7 +2782,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Currencies Dropdown",
@@ -2728,7 +2806,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Currency",
@@ -2757,7 +2836,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Currency",
@@ -2792,7 +2872,8 @@
                 "currencies"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Currency",
@@ -2834,7 +2915,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Currency",
@@ -2863,7 +2945,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Activate Currency",
@@ -2893,7 +2976,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Deactivate Currency",
@@ -2923,7 +3007,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row."
@@ -2952,7 +3037,8 @@
                 "countries"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Countries Dropdown",
@@ -2976,7 +3062,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Country",
@@ -3006,7 +3093,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Country",
@@ -3042,7 +3130,8 @@
                 "countries"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Country",
@@ -3085,7 +3174,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Country",
@@ -3115,7 +3205,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List States",
@@ -3138,7 +3229,8 @@
                 "states"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "States Dropdown",
@@ -3162,7 +3254,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "States by Country",
@@ -3193,7 +3286,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get State",
@@ -3223,7 +3317,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create State",
@@ -3259,7 +3354,8 @@
                 "states"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update State",
@@ -3302,7 +3398,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export States",
@@ -3326,7 +3423,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete State",
@@ -3356,7 +3454,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Cities",
@@ -3379,7 +3478,8 @@
                 "cities"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities Dropdown",
@@ -3403,7 +3503,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by Country",
@@ -3434,7 +3535,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by State",
@@ -3465,7 +3567,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get City",
@@ -3495,7 +3598,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create City",
@@ -3531,7 +3635,8 @@
                 "cities"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update City",
@@ -3574,7 +3679,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Cities",
@@ -3598,7 +3704,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete City",
@@ -3628,7 +3735,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -3655,7 +3763,8 @@
                 "dashboard"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Configs",
@@ -3677,7 +3786,8 @@
                 "configs"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Configs",
@@ -3712,7 +3822,8 @@
                 "configs"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tenant Terms",
@@ -3735,7 +3846,8 @@
                 "tenant-terms"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Client Terms",
@@ -3758,7 +3870,8 @@
                 "client-terms"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Tags",
@@ -3780,7 +3893,8 @@
                 "tags"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Tags Dropdown",
@@ -3803,7 +3917,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tag",
@@ -3832,7 +3947,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Tag",
@@ -3867,7 +3983,8 @@
                 "tags"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Tag",
@@ -3909,7 +4026,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Tag",
@@ -3938,7 +4056,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Colors",
@@ -3960,7 +4079,8 @@
                 "colors"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Colors Dropdown",
@@ -3983,7 +4103,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Color",
@@ -4018,7 +4139,8 @@
                 "colors"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Color",
@@ -4060,7 +4182,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Color",
@@ -4089,7 +4212,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "UpdateCoreConfigRequest validates keys dynamically against config(core_config)."
@@ -4117,7 +4241,8 @@
                 "contact-messages"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Contact Message",
@@ -4146,7 +4271,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Contact Status",
@@ -4189,7 +4315,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Contact Message",
@@ -4218,7 +4345,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Contact Messages Report",
@@ -4241,7 +4369,8 @@
                 "contact-messages"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Contact Messages Report",
@@ -4265,7 +4394,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -4292,7 +4422,8 @@
                 "support-tickets"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Support Ticket",
@@ -4321,7 +4452,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Support Ticket",
@@ -4363,7 +4495,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -4390,7 +4523,8 @@
                 "import-templates"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Download Import Template",
@@ -4419,7 +4553,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -4446,7 +4581,8 @@
                 "notifications"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Notification",
@@ -4475,7 +4611,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Notification",
@@ -4517,7 +4654,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Notification",
@@ -4546,7 +4684,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark as Read",
@@ -4576,7 +4715,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark All as Read",
@@ -4599,7 +4739,8 @@
                 "mark-all-as-read"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Statistics Overview",
@@ -4623,7 +4764,8 @@
                 "overview"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Test Notification",
@@ -4646,7 +4788,8 @@
                 "test"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Send Notification",
@@ -4682,7 +4825,8 @@
                 "send-notification"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend Notification",
@@ -4712,7 +4856,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "My Notifications",
@@ -4735,7 +4880,8 @@
                 "notifications"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "My Mark as Read",
@@ -4766,7 +4912,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "My Mark All as Read",
@@ -4790,7 +4937,8 @@
                 "mark-all-as-read"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -4829,7 +4977,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Vendors Dropdown",
@@ -4852,7 +5001,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor",
@@ -4881,7 +5031,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor",
@@ -4916,7 +5067,8 @@
                 "vendors"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor",
@@ -4958,7 +5110,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor",
@@ -4987,7 +5140,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Toggle Vendor Active",
@@ -5017,7 +5171,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Vendors",
@@ -5040,7 +5195,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Vendors",
@@ -5058,7 +5214,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -5073,7 +5229,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Vendors",
@@ -5091,7 +5248,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -5107,7 +5264,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted."
@@ -5157,7 +5315,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Onboard Vendor onto Tenant",
@@ -5192,7 +5351,8 @@
                 "tenant-vendors"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tenant-Vendor",
@@ -5221,7 +5381,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Approve Vendor",
@@ -5264,7 +5425,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Suspend Vendor",
@@ -5307,7 +5469,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reject Vendor",
@@ -5350,7 +5513,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset to Pending",
@@ -5393,7 +5557,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Commission",
@@ -5436,7 +5601,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "status is an int enum: 1=pending, 2=approved, 3=suspended, 4=rejected. Transitions are state-machine-guarded (422 invalid-transition). Onboarding defaults to pending; duplicate (tenant_id, vendor_id) → 422."
@@ -5486,7 +5652,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Upload Vendor Document",
@@ -5519,7 +5686,7 @@
                 {
                   "key": "path",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -5533,7 +5700,8 @@
                 "vendor-documents"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Document",
@@ -5562,7 +5730,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Document",
@@ -5604,7 +5773,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Document",
@@ -5633,7 +5803,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Approve Vendor Document",
@@ -5676,7 +5847,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reject Vendor Document",
@@ -5719,7 +5891,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreVendorDocumentRequest: vendor_id, type (VendorDocumentType enum: trade_license|tax_certificate|bank_statement|identity_document|other), path (file: pdf/jpg/jpeg/png/webp, max 15MB), status? (pending|approved|rejected). File upload handled in service."
@@ -5774,7 +5947,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor Payout Account",
@@ -5809,7 +5983,8 @@
                 "vendor-payout-accounts"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Payout Account",
@@ -5838,7 +6013,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Payout Account",
@@ -5880,7 +6056,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Payout Account",
@@ -5909,7 +6086,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify Payout Account",
@@ -5939,7 +6117,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Unverify Payout Account",
@@ -5969,7 +6148,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreVendorPayoutAccountRequest: vendor_id, tenant_id, provider, external_account_reference, is_verified?. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
@@ -6024,7 +6204,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor Address",
@@ -6059,7 +6240,8 @@
                 "vendor-addresses"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Address",
@@ -6101,7 +6283,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Address",
@@ -6130,7 +6313,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Address",
@@ -6159,7 +6343,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "StoreVendorAddressRequest: vendor_id, tenant_id?, type (VendorAddressType int: 1=legal|2=warehouse|3=office|4=returns), area refs, address lines, phone."
@@ -6200,10 +6385,21 @@
                 "presigned-upload"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`."
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

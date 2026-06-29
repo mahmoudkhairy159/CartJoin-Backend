@@ -1,18 +1,11 @@
 {
   "info": {
+    "_postman_id": "0961439d-a383-4828-9da9-032679b8e334",
     "name": "User APIs",
     "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket.\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{userToken}}",
-        "type": "string"
-      }
-    ]
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "31990953",
+    "_collection_link": "https://go.postman.co/collection/31990953-0961439d-a383-4828-9da9-032679b8e334?source=collection_link"
   },
   "item": [
     {
@@ -52,7 +45,8 @@
                 "login"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Refresh Token",
@@ -76,7 +70,8 @@
                 "refresh"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Logout",
@@ -99,7 +94,8 @@
                 "logout"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify Phone / Email (disabled)",
@@ -136,7 +132,8 @@
                 "verify"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend Verification (disabled)",
@@ -160,7 +157,8 @@
                 "resend"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Forgot Password",
@@ -196,7 +194,8 @@
                 "forgot-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend Forgot Password Code",
@@ -233,7 +232,8 @@
                 "resend-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify Reset Password Code",
@@ -270,7 +270,8 @@
                 "verify-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset Password",
@@ -306,7 +307,8 @@
                 "reset-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Change Password",
@@ -342,7 +344,8 @@
                 "change-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Phone Change - Request OTP (disabled)",
@@ -380,7 +383,8 @@
                 "request"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Phone Change - Confirm (disabled)",
@@ -418,7 +422,8 @@
                 "confirm"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Social Login",
@@ -454,7 +459,8 @@
                 "social-login"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Social Redirect",
@@ -485,7 +491,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Social Callback",
@@ -516,7 +523,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update FCM Token",
@@ -552,7 +560,8 @@
                 "update-fcm-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Account",
@@ -575,7 +584,8 @@
                 "account"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -603,7 +613,8 @@
                 "get"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Profile",
@@ -639,7 +650,8 @@
                 "update"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Profile Image",
@@ -675,7 +687,8 @@
                 "update-image"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Language",
@@ -711,10 +724,100 @@
                 "update-language"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "auth:user-api protected. Fields: UpdateUserRequest{name,phone}, UpdateUserImageRequest{image}, UpdateUserLanguageRequest{language}."
+    },
+    {
+      "name": "Tenant Branches",
+      "item": [
+        {
+          "name": "List Tenant Branches",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/tenant-branches",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Branches by Tenant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/tenant-branches/tenant/:tenantId",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "tenant",
+                ":tenantId"
+              ],
+              "variable": [
+                {
+                  "key": "tenantId",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Get Branch",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/tenant-branches/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
     },
     {
       "name": "Notifications",
@@ -756,12 +859,12 @@
                 },
                 {
                   "key": "per_page",
-                  "value": "20",
-                  "disabled": false
+                  "value": "20"
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Notification",
@@ -790,7 +893,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark as Read",
@@ -820,7 +924,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Mark All as Read",
@@ -843,7 +948,8 @@
                 "mark-all-as-read"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Topics",
@@ -866,7 +972,8 @@
                 "topics"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Subscriptions",
@@ -889,7 +996,8 @@
                 "subscriptions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Subscribe to Topic",
@@ -926,7 +1034,8 @@
                 "subscribe"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Unsubscribe from Topic",
@@ -963,7 +1072,8 @@
                 "unsubscribe"
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -1003,7 +1113,8 @@
                 "contact-messages"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Support Tickets",
@@ -1025,7 +1136,8 @@
                 "support-tickets"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Support Ticket",
@@ -1060,7 +1172,8 @@
                 "support-tickets"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Support Ticket",
@@ -1089,7 +1202,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Presigned Upload",
@@ -1124,16 +1238,17 @@
                 "presigned-upload"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Support ticket image is multipart; switch Content-Type to multipart/form-data and add an `image` file field when uploading."
     },
     {
-      "name": "Storefront / Catalog (public)",
+      "name": "Core",
       "item": [
         {
-          "name": "List Tenant Branches",
+          "name": "App Configs",
           "request": {
             "method": "GET",
             "header": [
@@ -1143,19 +1258,20 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/tenant-branches",
+              "raw": "{{userUrl}}/v1/configs",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
-                "tenant-branches"
+                "configs"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
-          "name": "Branches by Tenant",
+          "name": "Web Configs",
           "request": {
             "method": "GET",
             "header": [
@@ -1165,27 +1281,21 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/tenant-branches/tenant/:tenantId",
+              "raw": "{{userUrl}}/v1/configs/web",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
-                "tenant-branches",
-                "tenant",
-                ":tenantId"
-              ],
-              "variable": [
-                {
-                  "key": "tenantId",
-                  "value": "1"
-                }
+                "configs",
+                "web"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
-          "name": "Get Branch",
+          "name": "Mobile Configs",
           "request": {
             "method": "GET",
             "header": [
@@ -1195,24 +1305,95 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/tenant-branches/:id",
+              "raw": "{{userUrl}}/v1/configs/mobile",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
-                "tenant-branches",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
+                "configs",
+                "mobile"
               ]
             }
-          }
+          },
+          "response": []
         },
+        {
+          "name": "Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/configs/terms",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs",
+                "terms"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Tags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/tags",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "List Colors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/colors",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ]
+            }
+          },
+          "response": []
+        }
+      ],
+      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config."
+    },
+    {
+      "name": "Geo / Areas",
+      "item": [
         {
           "name": "List Countries",
           "request": {
@@ -1234,7 +1415,8 @@
                 "countries"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Country",
@@ -1264,7 +1446,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "States by Country",
@@ -1295,7 +1478,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get State",
@@ -1325,7 +1509,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by Country",
@@ -1356,7 +1541,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Cities by State",
@@ -1387,7 +1573,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get City",
@@ -1417,30 +1604,14 @@
                 }
               ]
             }
-          }
-        },
-        {
-          "name": "List Currencies",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/currencies",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "currencies"
-              ]
-            }
-          }
-        },
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Currencies",
+      "item": [
         {
           "name": "Get Currency",
           "request": {
@@ -1468,10 +1639,11 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
-          "name": "App Configs",
+          "name": "List Currencies",
           "request": {
             "method": "GET",
             "header": [
@@ -1481,132 +1653,29 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/configs",
+              "raw": "{{userUrl}}/v1/currencies",
               "host": [
                 "{{userUrl}}"
               ],
               "path": [
                 "v1",
-                "configs"
+                "currencies"
               ]
             }
-          }
-        },
-        {
-          "name": "Web Configs",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/configs/web",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "configs",
-                "web"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Mobile Configs",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/configs/mobile",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "configs",
-                "mobile"
-              ]
-            }
-          }
-        },
-        {
-          "name": "Terms",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/configs/terms",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "configs",
-                "terms"
-              ]
-            }
-          }
-        },
-        {
-          "name": "List Tags",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/tags",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "tags"
-              ]
-            }
-          }
-        },
-        {
-          "name": "List Colors",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{userUrl}}/v1/colors",
-              "host": [
-                "{{userUrl}}"
-              ],
-              "path": [
-                "v1",
-                "colors"
-              ]
-            }
-          }
+          },
+          "response": []
         }
-      ],
-      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config."
+      ]
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{userToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

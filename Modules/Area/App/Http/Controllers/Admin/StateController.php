@@ -134,7 +134,17 @@ class StateController extends BaseController
 
     public function store(StoreStateRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $data = $request->validated();
+            $this->stateService->createOne($data);
+
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::statesCacheKey((int) $data['country_id']));
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     public function show(int $id): JsonResponse
@@ -144,7 +154,23 @@ class StateController extends BaseController
 
     public function update(UpdateStateRequest $request, int $id): JsonResponse
     {
-        return $this->handleUpdate($request, $id);
+        try {
+            $state = $this->stateService->findOneById($id);
+            $this->stateService->updateOne($request->validated(), $id);
+
+            $oldCountryId = (int) $state->country_id;
+            $newCountryId = (int) $request->validated()['country_id'];
+
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::statesCacheKey($oldCountryId));
+            if ($newCountryId !== $oldCountryId) {
+                $this->deleteCache(CacheKeysType::statesCacheKey($newCountryId));
+            }
+
+            return $this->messageResponse($this->updatedMessage(), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     public function destroy(int $id): JsonResponse

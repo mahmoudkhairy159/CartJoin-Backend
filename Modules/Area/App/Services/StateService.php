@@ -6,6 +6,7 @@ namespace Modules\Area\App\Services;
 
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Area\App\Contracts\StateServiceInterface;
 use Modules\Area\App\Exports\StatesExport;
@@ -23,6 +24,20 @@ class StateService extends BaseService implements StateServiceInterface
     protected function getRepository(): CustomBaseRepository
     {
         return $this->stateRepository;
+    }
+
+    public function createOne(array $data): Model
+    {
+        $data['created_by'] = auth('admin-api')->id();
+
+        return parent::createOne($data);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        $data['updated_by'] = auth('admin-api')->id();
+
+        return parent::updateOne($data, $id);
     }
 
     public function toggleIsActive(int $id): bool

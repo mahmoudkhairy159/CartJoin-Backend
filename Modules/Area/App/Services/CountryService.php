@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Area\App\Services;
 
 use Exception;
+use Illuminate\Database\Eloquent\Model;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Exports\CountriesExport;
@@ -22,6 +23,20 @@ class CountryService extends BaseService implements CountryServiceInterface
     protected function getRepository(): CustomBaseRepository
     {
         return $this->countryRepository;
+    }
+
+    public function createOne(array $data): Model
+    {
+        $data['created_by'] = auth('admin-api')->id();
+
+        return parent::createOne($data);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        $data['updated_by'] = auth('admin-api')->id();
+
+        return parent::updateOne($data, $id);
     }
 
     public function toggleIsActive(int $id): bool

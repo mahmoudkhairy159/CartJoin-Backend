@@ -119,7 +119,10 @@ class CountryController extends BaseController
 
     public function store(StoreCountryRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        $response = $this->handleStore($request);
+        $this->deleteCache(CacheKeysType::CITIES_CACHE);
+
+        return $response;
     }
 
     public function show(int $id): JsonResponse
@@ -129,7 +132,10 @@ class CountryController extends BaseController
 
     public function update(UpdateCountryRequest $request, int $id): JsonResponse
     {
-        return $this->handleUpdate($request, $id);
+        $response = $this->handleUpdate($request, $id);
+        $this->deleteCache(CacheKeysType::CITIES_CACHE);
+
+        return $response;
     }
 
     public function destroy(int $id): JsonResponse
