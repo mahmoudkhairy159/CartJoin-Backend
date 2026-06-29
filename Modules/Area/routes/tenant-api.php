@@ -7,34 +7,35 @@ use Modules\Area\App\Http\Controllers\Tenant\StateController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | Tenant API Routes — Area Module
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Read-only geographic reference data for authenticated tenant admins.
+    | All results are scoped to active records only.
     |
 */
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // Countries routes
-    Route::apiResource('countries', CountryController::class)->only(['index', 'show']);
-    // Countries routes
+    Route::controller(CountryController::class)->prefix('area/countries')->name('area.countries.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+    });
 
     // States routes
-    Route::controller(StateController::class)->name('states.')->prefix('/states')->group(function () {
+    Route::controller(StateController::class)->prefix('area/states')->name('area.states.')->group(function () {
+        Route::get('/', 'index')->name('index');
         Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
         Route::get('/{id}', 'show')->name('show');
     });
-    // States routes
 
-    // cities routes
-    Route::controller(CityController::class)->name('cities.')->prefix('/cities')->group(function () {
+    // Cities routes
+    Route::controller(CityController::class)->prefix('area/cities')->name('area.cities.')->group(function () {
+        Route::get('/', 'index')->name('index');
         Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
         Route::get('/state/{state_id}', 'getByStateId')->name('getByStateId');
         Route::get('/{id}', 'show')->name('show');
     });
-    // cities routes
 
 });

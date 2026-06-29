@@ -1,70 +1,63 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Repositories;
 
 use App\Support\AdminDropdown;
-use App\Traits\SoftDeletableTrait;
 use App\Types\CacheKeysType;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
 use Modules\Area\App\Models\State;
-use Prettus\Repository\Eloquent\BaseRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-class StateRepository extends BaseRepository
+class StateRepository extends CustomBaseRepository
 {
-    use SoftDeletableTrait;
-
-    public $retrievedData = [
-        'id',
-        'country_id',
-        'code',
-        'is_active',
-        'created_at',
-        'updated_at',
-    ];
-
-    public function model()
+    public function model(): string
     {
         return State::class;
     }
 
-    public function getAll()
+    public function fileFields(): array
     {
-        return $this->model
-            ->with('country')
-            ->select($this->retrievedData)
-            ->filter(request()->all())
-            ->orderBy('created_at', 'asc');
+        return [];
     }
 
-    public function queryForExport(array $filters = [])
+    public function queryForExport(array $filters = []): Builder
     {
         return $this->model
             ->with('translations', 'country.translations')
-            ->select($this->retrievedData)
+            ->select('id', 'country_id', 'code', 'is_active', 'created_at', 'updated_at')
             ->filter($filters)
             ->orderBy('id', 'asc');
     }
 
     public function getStatesCountForExport(array $filters = []): int
     {
-        return $this->model
-            ->newQuery()
-            ->filter($filters)
-            ->count();
+        return $this->model->newQuery()->filter($filters)->count();
     }
 
-    public function getCachedActiveStatesByCountryId($country_id)
+    public function getCachedActiveStatesByCountryId(int $countryId)
     {
-        return Cache::remember(CacheKeysType::statesCacheKey($country_id), now()->addDays(5), function () use ($country_id) {
-            return $this->getStatesByCountryId($country_id);
+        return Cache::remember(CacheKeysType::statesCacheKey($countryId), now()->addDays(5), function () use ($countryId) {
+            return $this->getActiveStatesByCountryId($countryId)->get();
         });
     }
 
-    public function getStatesByCountryId($country_id)
+    public function getActiveStatesByCountryId(int $countryId): Builder
     {
         return $this->model
-            ->select($this->retrievedData)
-            ->where('country_id', $country_id)
+            ->select('id', 'country_id', 'code', 'is_active', 'created_at', 'updated_at')
+            ->where('country_id', $countryId)
+            ->where('is_active', 1)
+            ->orderBy('created_at', 'asc');
+    }
+
+    public function getStatesByCountryId(int $countryId): Builder
+    {
+        return $this->model
+            ->select('id', 'country_id', 'code', 'is_active', 'created_at', 'updated_at')
+            ->where('country_id', $countryId)
             ->filter(request()->all())
             ->orderBy('created_at', 'asc');
     }
@@ -73,10 +66,17 @@ class StateRepository extends BaseRepository
     {
         return AdminDropdown::resolve(
             $this->model
-                ->select($this->retrievedData)
+                ->select('id', 'country_id', 'code', 'is_active', 'created_at', 'updated_at')
                 ->filter($filters)
                 ->orderBy('created_at', 'asc'),
             $perPage
         );
+    }
+
+    public function toggleIsActive(int $id): bool
+    {
+        $state = $this->model->findOrFail($id);
+
+        return $state->update(['is_active' => ! $state->is_active]);
     }
 }

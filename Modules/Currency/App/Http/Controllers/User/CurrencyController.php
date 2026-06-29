@@ -1,56 +1,87 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Currency\App\Http\Controllers\User;
 
-use App\Http\Controllers\Controller;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\resources\User\Currency\CurrencyCollection;
+use Modules\Currency\App\resources\User\Currency\CurrencyResource;
 
-class CurrencyController extends Controller
+/**
+ * Storefront-facing (user-api guard) read-only access to the global currency
+ * catalog.
+ *
+ * Customers see only active currencies and their display fields. Currency is
+ * global reference data, so there is no tenant scope to apply.
+ */
+class CurrencyController extends BaseController
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        return view('currency::index');
+    protected string $guard;
+
+    protected array $_config;
+
+    public function __construct(
+        protected CurrencyServiceInterface $currencyService
+    ) {
+        $this->guard = 'user-api';
+
+        Auth::setDefaultDriver($this->guard);
+        $this->_config = request('_config') ?? [];
+
+        $this->middleware('auth:'.$this->guard);
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    protected function getService(): CurrencyServiceInterface
     {
-        return view('currency::create');
+        return $this->currencyService;
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    protected function resourceClass(): string
     {
-        return view('currency::show');
+        return CurrencyResource::class;
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
+    protected function collectionClass(): string
     {
-        return view('currency::edit');
+        return CurrencyCollection::class;
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
+    protected function indexFilters(Request $request): array
+    {
+        // Storefront only ever sees active currencies.
+        return array_merge(
+            $request->only(['search', 'code']),
+            ['isActive' => 1],
+        );
+    }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
+    protected function indexWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('currency::app.tenant.currencies.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
 }

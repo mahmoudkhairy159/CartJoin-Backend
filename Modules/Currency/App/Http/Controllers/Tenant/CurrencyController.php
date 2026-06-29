@@ -1,0 +1,105 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Currency\App\Http\Controllers\Tenant;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\resources\Admin\Currency\CurrencyDropdownCollection;
+use Modules\Currency\App\resources\Tenant\Currency\CurrencyCollection;
+use Modules\Currency\App\resources\Tenant\Currency\CurrencyResource;
+
+/**
+ * Tenant-admin (tenant-api guard) read-only access to the global currency
+ * catalog.
+ *
+ * Tenant admins browse active currencies to pick their store's currency via
+ * tenant_settings.currency_id. Currency is global reference data — there is no
+ * tenant_id to scope by, and tenants never mutate these rows.
+ */
+class CurrencyController extends BaseController
+{
+    protected string $guard;
+
+    protected array $_config;
+
+    public function __construct(
+        protected CurrencyServiceInterface $currencyService
+    ) {
+        $this->guard = 'tenant-api';
+
+        Auth::setDefaultDriver($this->guard);
+        $this->_config = request('_config') ?? [];
+
+        $this->middleware('auth:'.$this->guard);
+        $this->middleware(['tenantPermission:currencies.show'])->only(['index', 'show', 'listDropdown']);
+    }
+
+    protected function getService(): CurrencyServiceInterface
+    {
+        return $this->currencyService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return CurrencyResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return CurrencyCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        // Tenants only ever see active currencies.
+        return array_merge(
+            $request->only(['search', 'code']),
+            ['isActive' => 1],
+        );
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('currency::app.tenant.currencies.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
+    {
+        try {
+            $data = $this->currencyService->listDropdown(
+                filters: ['isActive' => 1],
+                selected: ['id', 'code', 'symbol'],
+                perPage: (int) request()->get('per_page', 10),
+            );
+
+            return $this->successResponse(new CurrencyDropdownCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
+}

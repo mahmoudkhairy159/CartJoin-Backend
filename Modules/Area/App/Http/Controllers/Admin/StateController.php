@@ -1,324 +1,186 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
-use App\Traits\ApiResponseTrait;
 use App\Types\CacheKeysType;
-use Exception;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Maatwebsite\Excel\Excel as ExcelFormat;
-use Maatwebsite\Excel\Facades\Excel;
-use Modules\Area\App\Exports\StatesExport;
+use Modules\Area\App\Contracts\StateServiceInterface;
 use Modules\Area\App\Http\Requests\Admin\State\StoreStateRequest;
 use Modules\Area\App\Http\Requests\Admin\State\UpdateStateRequest;
-use Modules\Area\App\Repositories\StateRepository;
 use Modules\Area\App\resources\Admin\State\StateCollection;
 use Modules\Area\App\resources\Admin\State\StateDropdownCollection;
-use Modules\Area\App\resources\Admin\State\StateDropdownResource;
 use Modules\Area\App\resources\Admin\State\StateResource;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class StateController extends Controller
+class StateController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $stateRepository;
+    protected array $_config;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(StateRepository $stateRepository)
-    {
+    public function __construct(
+        protected StateServiceInterface $stateService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->stateRepository = $stateRepository;
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:states.show'])->only(['index', 'show', 'getByCountryId']);
+        $this->middleware(['permission:states.show'])->only(['index', 'show', 'listDropdown', 'getByCountryId']);
         $this->middleware(['permission:states.create'])->only(['store']);
-        $this->middleware(['permission:states.update'])->only(['update']);
+        $this->middleware(['permission:states.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['permission:states.destroy'])->only(['destroy']);
         $this->middleware(['permission:states.export'])->only(['exportStates']);
     }
 
-    public function listDropdown()
+    protected function getService(): StateServiceInterface
+    {
+        return $this->stateService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return StateResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return StateCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'isActive', 'code', 'countryId']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations', 'country'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'country_id', 'code', 'is_active', 'created_at'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations', 'country'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('area::app.states.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('area::app.states.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('area::app.states.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('area::app.states.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->all();
-            $data = $this->stateRepository->listForDropdown($filters, AdminDropdown::perPageFromIndex());
-
-            if ($data instanceof LengthAwarePaginator) {
-                return $this->successResponse(new StateDropdownCollection($data));
-            }
-
-            return $this->successResponse(StateDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
+            $filters = request()->only(['search', 'isActive', 'countryId']);
+            $data = $this->stateService->getAll(
+                $filters,
+                with: [],
+                selected: ['id', 'country_id', 'code', 'is_active'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
+
+            return $this->successResponse(new StateDropdownCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function getByCountryId(int $countryId): JsonResponse
     {
         try {
-            $data = $this->stateRepository->getAll()->paginate();
-            if (! $data) {
-                return $this->messageResponse(
-                    __('basemodule::app.not-found'),
-                    false,
-                    404
-                );
-            }
+            $data = $this->stateService->getByCountryId(
+                $countryId,
+                with: ['translations'],
+                perPage: (int) request()->get('per_page', 10),
+            );
 
             return $this->successResponse(new StateCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function getByCountryId($country_id)
+    public function store(StoreStateRequest $request): JsonResponse
+    {
+        return $this->handleStore($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
+
+    public function update(UpdateStateRequest $request, int $id): JsonResponse
+    {
+        return $this->handleUpdate($request, $id);
+    }
+
+    public function destroy(int $id): JsonResponse
     {
         try {
-            $data = $this->stateRepository->getStatesByCountryId($country_id)->get();
+            $state = $this->stateService->findOneById($id);
+            $this->stateService->deleteOne($id);
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::statesCacheKey($state->country_id));
 
-            return $this->successResponse(StateResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Export states to Excel file and download directly.
-     */
-    public function exportStates()
+    public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $result = $this->downloadStatesExport(
-                request()->all(),
-                1000
-            );
-
-            if (is_array($result)) {
-                if (! $result['success']) {
-                    return $this->errorResponse(
-                        $result['errors'] ?? [],
-                        $result['message'],
-                        400
-                    );
-                }
-
-                return $this->successResponse(
-                    $result['data'],
-                    $result['message']
-                );
-            }
-
-            return $result;
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreStateRequest $request)
-    {
-        try {
-            $data = $request->validated();
-            $data['created_by'] = auth()->guard($this->guard)->id();
-            $created = $this->stateRepository->create($data);
-
-            if ($created) {
-                $this->clearStatesCache();
-                $this->clearStatesByCountyIdCache($created->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.states.created-successfully'),
-                    true,
-                    201
-                );
-            }
+            $state = $this->stateService->findOneById($id);
+            $this->stateService->toggleIsActive($id);
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::statesCacheKey($state->country_id));
 
             return $this->messageResponse(
-                __('area::app.states.created-failed'),
-                false,
-                400
+                __('area::app.states.is-active-updated-successfully'),
+                true,
+                200
             );
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function exportStates(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $data = $this->stateRepository->findOrFail($id);
-
-            return $this->successResponse(new StateResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateStateRequest $request, $id)
-    {
-        try {
-            $state = $this->stateRepository->findOrFail($id);
-            $data = $request->validated();
-            $data['updated_by'] = auth()->guard($this->guard)->id();
-            $updated = $this->stateRepository->update($data, $id);
-
-            if ($updated) {
-                $this->clearStatesCache();
-                $this->clearStatesByCountyIdCache($state->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.states.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.states.updated-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
-    {
-        try {
-            $state = $this->stateRepository->findOrFail($id);
-            $deleted = $this->stateRepository->delete($id);
-            if ($deleted) {
-                $this->clearStatesCache();
-                $this->clearStatesByCountyIdCache($state->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.states.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.states.deleted-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function clearStatesCache()
-    {
-        $this->deleteCache(CacheKeysType::CITIES_CACHE);
-    }
-
-    private function clearStatesByCountyIdCache($country_id)
-    {
-        $this->deleteCache(CacheKeysType::statesCacheKey($country_id));
-    }
-
-    private function downloadStatesExport(array $filters = [], int $chunkSize = 1000)
-    {
-        try {
-            $estimatedCount = $this->stateRepository->getStatesCountForExport($filters);
-
-            if ($estimatedCount === 0) {
-                return [
-                    'success' => false,
-                    'message' => __('area::app.export.no_states_found'),
-                    'data' => ['estimated_count' => 0],
-                ];
-            }
-
-            $export = new StatesExport($filters, $chunkSize);
-            $fileName = 'states_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
-
-            return Excel::download($export, $fileName, ExcelFormat::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ]);
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('area::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
-        }
+        return $this->handleExport(1000);
     }
 }

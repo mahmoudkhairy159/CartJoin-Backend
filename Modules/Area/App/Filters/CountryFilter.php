@@ -26,4 +26,9 @@ class CountryFilter extends ModelFilter
             return $q->whereTranslationLike('name', "%$name%");
         });
     }
+
+    public function isActive($value)
+    {
+        return $this->where('is_active', (int) $value);
+    }
 }

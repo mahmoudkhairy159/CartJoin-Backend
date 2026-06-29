@@ -1,7 +1,7 @@
 {
     "info": {
         "name": "User APIs",
-        "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/ContactMessage,\nModules/SupportTicket.\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, countries/states/cities,\ntenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
+        "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/ContactMessage,\nModules/SupportTicket.\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries, area/states, area/cities,\ntenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
     },
     "auth": {
@@ -1224,13 +1224,98 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/countries",
+                            "raw": "{{userUrl}}/v1/area/countries?per_page=20",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "countries"
+                            ],
+                            "query": [
+                                {
+                                    "key": "per_page",
+                                    "value": "20"
+                                },
+                                {
+                                    "key": "search",
+                                    "value": "",
+                                    "disabled": true
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "List States",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{userUrl}}/v1/area/states?per_page=20",
+                            "host": [
+                                "{{userUrl}}"
+                            ],
+                            "path": [
+                                "v1",
+                                "area",
+                                "states"
+                            ],
+                            "query": [
+                                {
+                                    "key": "per_page",
+                                    "value": "20"
+                                },
+                                {
+                                    "key": "country_id",
+                                    "value": "",
+                                    "disabled": true
+                                }
+                            ]
+                        }
+                    }
+                },
+                {
+                    "name": "List Cities",
+                    "request": {
+                        "method": "GET",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            }
+                        ],
+                        "url": {
+                            "raw": "{{userUrl}}/v1/area/cities?per_page=20",
+                            "host": [
+                                "{{userUrl}}"
+                            ],
+                            "path": [
+                                "v1",
+                                "area",
+                                "cities"
+                            ],
+                            "query": [
+                                {
+                                    "key": "per_page",
+                                    "value": "20"
+                                },
+                                {
+                                    "key": "country_id",
+                                    "value": "",
+                                    "disabled": true
+                                },
+                                {
+                                    "key": "state_id",
+                                    "value": "",
+                                    "disabled": true
+                                }
                             ]
                         }
                     }
@@ -1246,12 +1331,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/countries/:country",
+                            "raw": "{{userUrl}}/v1/area/countries/:country",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "countries",
                                 ":country"
                             ],
@@ -1275,12 +1361,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/states/country/:country_id",
+                            "raw": "{{userUrl}}/v1/area/states/country/:country_id",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "states",
                                 "country",
                                 ":country_id"
@@ -1305,12 +1392,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/states/:id",
+                            "raw": "{{userUrl}}/v1/area/states/:id",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "states",
                                 ":id"
                             ],
@@ -1334,12 +1422,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/cities/country/:country_id",
+                            "raw": "{{userUrl}}/v1/area/cities/country/:country_id",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "cities",
                                 "country",
                                 ":country_id"
@@ -1364,12 +1453,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/cities/state/:state_id",
+                            "raw": "{{userUrl}}/v1/area/cities/state/:state_id",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "cities",
                                 "state",
                                 ":state_id"
@@ -1394,12 +1484,13 @@
                             }
                         ],
                         "url": {
-                            "raw": "{{userUrl}}/v1/cities/:id",
+                            "raw": "{{userUrl}}/v1/area/cities/:id",
                             "host": [
                                 "{{userUrl}}"
                             ],
                             "path": [
                                 "v1",
+                                "area",
                                 "cities",
                                 ":id"
                             ],
@@ -1548,7 +1639,7 @@
                     }
                 }
             ],
-            "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config."
+            "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config. Geographic routes are prefixed area/ (e.g. area/countries, area/states, area/cities)."
         }
     ]
 }

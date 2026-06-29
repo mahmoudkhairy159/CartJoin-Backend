@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Area\App\Services;
+
+use Exception;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Exports\CountriesExport;
+use Modules\Area\App\Repositories\CountryRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class CountryService extends BaseService implements CountryServiceInterface
+{
+    public function __construct(
+        protected CountryRepository $countryRepository
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->countryRepository;
+    }
+
+    public function toggleIsActive(int $id): bool
+    {
+        return $this->countryRepository->toggleIsActive($id);
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
+    {
+        try {
+            $count = $this->countryRepository->countForExport($filters);
+
+            if ($count === 0) {
+                return [
+                    'success' => false,
+                    'message' => __('area::app.export.no_countries_found'),
+                    'data' => ['estimated_count' => 0],
+                ];
+            }
+
+            $export = new CountriesExport($filters, $chunkSize);
+            $fileName = 'countries_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ]);
+        } catch (Exception $e) {
+            return [
+                'success' => false,
+                'message' => __('area::app.export.failed_to_start'),
+                'errors' => [$e->getMessage()],
+            ];
+        }
+    }
+}

@@ -33,4 +33,9 @@ class StateFilter extends ModelFilter
             return $q->where('country_id', $countryId);
         });
     }
+
+    public function isActive($value)
+    {
+        return $this->where('is_active', (int) $value);
+    }
 }

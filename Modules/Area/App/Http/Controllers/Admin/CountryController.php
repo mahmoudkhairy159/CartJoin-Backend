@@ -1,227 +1,162 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
+use App\Support\AdminDropdown;
 use App\Types\CacheKeysType;
-use Exception;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Http\Requests\Admin\Country\StoreCountryRequest;
 use Modules\Area\App\Http\Requests\Admin\Country\UpdateCountryRequest;
-use Modules\Area\App\Repositories\CountryRepository;
+use Modules\Area\App\resources\Admin\Country\CountryCollection;
 use Modules\Area\App\resources\Admin\Country\CountryDropdownCollection;
-use Modules\Area\App\resources\Admin\Country\CountryDropdownResource;
 use Modules\Area\App\resources\Admin\Country\CountryResource;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class CountryController extends Controller
+class CountryController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $countryRepository;
+    protected array $_config;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(CountryRepository $countryRepository)
-    {
+    public function __construct(
+        protected CountryServiceInterface $countryService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->countryRepository = $countryRepository;
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:countries.show'])->only(['index', 'show']);
+        $this->middleware(['permission:countries.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:countries.create'])->only(['store']);
-        $this->middleware(['permission:countries.update'])->only(['update']);
+        $this->middleware(['permission:countries.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['permission:countries.destroy'])->only(['destroy']);
+        $this->middleware(['permission:countries.export'])->only(['exportCountries']);
     }
 
-    public function listDropdown()
+    protected function getService(): CountryServiceInterface
+    {
+        return $this->countryService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return CountryResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return CountryCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'isActive', 'code']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'code', 'phone_code', 'is_active', 'created_at'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('area::app.countries.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('area::app.countries.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('area::app.countries.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('area::app.countries.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->all();
-            $data = $this->countryRepository->listForDropdown($filters, null);
-
-            if ($data instanceof LengthAwarePaginator) {
-                return $this->successResponse(new CountryDropdownCollection($data));
-            }
-
-            return $this->successResponse(CountryDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
+            $filters = request()->only(['search', 'isActive']);
+            $data = $this->countryService->getAll(
+                $filters,
+                with: [],
+                selected: ['id', 'code', 'phone_code', 'is_active'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
+
+            return $this->successResponse(new CountryDropdownCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**Introduction
-    Issues
-    Changelog
-    FAQ
-
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function store(StoreCountryRequest $request): JsonResponse
     {
-        try {
-            $data = $this->countryRepository->getAll()->get();
-
-            return $this->successResponse(CountryResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreCountryRequest $request)
+    public function show(int $id): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $data['created_by'] = auth()->guard($this->guard)->id();
-            $created = $this->countryRepository->create($data);
-
-            if ($created) {
-                $this->clearCountriesCache();
-
-                return $this->messageResponse(
-                    __('area::app.countries.created-successfully'),
-                    true,
-                    201
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.countries.created-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleShow($id);
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function update(UpdateCountryRequest $request, int $id): JsonResponse
     {
-        try {
-            $data = $this->countryRepository->findOrFail($id);
-
-            return $this->successResponse(new CountryResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleUpdate($request, $id);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateCountryRequest $request, $id)
-    {
-        try {
-            $country = $this->countryRepository->findOrFail($id);
-            $data = $request->validated();
-            $data['updated_by'] = auth()->guard($this->guard)->id();
-            $updated = $this->countryRepository->update($data, $id);
-
-            if ($updated) {
-                $this->clearCountriesCache();
-
-                return $this->messageResponse(
-                    __('area::app.countries.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.countries.updated-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
-    {
-        try {
-            $deleted = $this->countryRepository->delete($id);
-            if ($deleted) {
-                $this->clearCountriesCache();
-
-                return $this->messageResponse(
-                    __('area::app.countries.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.countries.deleted-failed'),
-                false,
-                400
-            );
-
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function clearCountriesCache()
+    public function destroy(int $id): JsonResponse
     {
         $this->deleteCache(CacheKeysType::CITIES_CACHE);
+
+        return $this->handleDestroy($id);
+    }
+
+    public function toggleIsActive(int $id): JsonResponse
+    {
+        try {
+            $this->countryService->toggleIsActive($id);
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+
+            return $this->messageResponse(
+                __('area::app.countries.is-active-updated-successfully'),
+                true,
+                200
+            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function exportCountries(): JsonResponse|BinaryFileResponse
+    {
+        return $this->handleExport(1000);
     }
 }

@@ -1,80 +1,56 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
-use App\Types\CacheKeysType;
-use Exception;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\Area\App\Repositories\CountryRepository;
+use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\resources\User\Country\CountryCollection;
 use Modules\Area\App\resources\User\Country\CountryResource;
 
 class CountryController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $countryRepository;
+    protected string $guard;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(CountryRepository $countryRepository)
-    {
-
+    public function __construct(
+        protected CountryServiceInterface $countryService
+    ) {
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->countryRepository = $countryRepository;
-        // permissions
-        // $this->middleware('auth:' . $this->guard);
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
         try {
-            $currentLocale = core()->getCurrentLocale();
-            $data = app(CacheKeysType::getCountriesCacheKeys()[$currentLocale]);
-            // $data =  $this->countryRepository->getAllActive();
-            if (! $data) {
-                return $this->messageResponse(
-                    __('basemodule::app.not-found'),
-                    false,
-                    404
-                );
-            }
-
-            return $this->successResponse(CountryResource::collection($data));
-        } catch (Exception $e) {
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
+            $data = $this->countryService->getAll(
+                ['isActive' => 1],
+                with: ['translations'],
+                selected: ['id', 'code', 'phone_code', 'is_active'],
+                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
+
+            return $this->successResponse(new CountryCollection($data));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
         try {
-            $data = $this->countryRepository->find($id);
+            $country = $this->countryService->findOneById($id, with: ['translations']);
 
-            return $this->successResponse(new CountryResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->successResponse(new CountryResource($country));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('area::app.countries.not-found'), 404);
         }
     }
 }

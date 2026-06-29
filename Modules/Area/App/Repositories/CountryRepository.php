@@ -1,42 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Repositories;
 
 use App\Support\AdminDropdown;
-use App\Traits\SoftDeletableTrait;
 use Modules\Area\App\Models\Country;
-use Prettus\Repository\Eloquent\BaseRepository;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-class CountryRepository extends BaseRepository
+class CountryRepository extends CustomBaseRepository
 {
-    use SoftDeletableTrait;
-
-    public $retrievedData = [
-        'countries.id',
-        'code',
-        'phone_code',
-        'is_active',
-        'created_at',
-        'updated_at',
-    ];
-
-    public function model()
+    public function model(): string
     {
         return Country::class;
     }
 
-    public function getAll()
+    public function fileFields(): array
     {
-        return $this->model
-            ->select($this->retrievedData)
-            ->filter(request()->all())
-            ->orderBy('created_at', 'asc');
+        return [];
     }
 
-    public function getAllActive($locale)
+    public function getAllActive(string $locale)
     {
         return $this->model
-            ->select($this->retrievedData)
+            ->select('countries.id', 'code', 'phone_code', 'is_active', 'created_at', 'updated_at')
             ->active()
             ->join('country_translations', 'country_translations.country_id', '=', 'countries.id')
             ->where('country_translations.locale', $locale)
@@ -48,11 +35,18 @@ class CountryRepository extends BaseRepository
     {
         return AdminDropdown::resolve(
             $this->model
-                ->select($this->retrievedData)
+                ->select('countries.id', 'code', 'phone_code', 'is_active', 'created_at', 'updated_at')
                 ->active()
                 ->filter($filters)
                 ->orderBy('created_at', 'asc'),
             $perPage
         );
+    }
+
+    public function toggleIsActive(int $id): bool
+    {
+        $country = $this->model->findOrFail($id);
+
+        return $country->update(['is_active' => ! $country->is_active]);
     }
 }

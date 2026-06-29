@@ -7,43 +7,55 @@ use Modules\Area\App\Http\Controllers\Admin\StateController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | Admin API Routes — Area Module
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
 */
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
     // Countries routes
-    Route::controller(CountryController::class)->prefix('countries')->as('countries.')->group(function () {
+    Route::controller(CountryController::class)->prefix('area/countries')->name('area.countries.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::get('/export', 'exportCountries')->name('export');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });
-    Route::apiResource('countries', CountryController::class);
-    // Countries routes
+    Route::apiResource('area/countries', CountryController::class)->names([
+        'index' => 'area.countries.index',
+        'store' => 'area.countries.store',
+        'show' => 'area.countries.show',
+        'update' => 'area.countries.update',
+        'destroy' => 'area.countries.destroy',
+    ]);
 
     // States routes
-    Route::get('/states/country/{country_id}', [StateController::class, 'getByCountryId'])->name('states.getByCountryId');
-    Route::controller(StateController::class)->prefix('states')->as('states.')->group(function () {
-        Route::post('/export', 'exportStates')->name('export');
+    Route::controller(StateController::class)->prefix('area/states')->name('area.states.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::get('/export', 'exportStates')->name('export');
+        Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });
-    Route::apiResource('states', StateController::class);
-    // States routes
+    Route::apiResource('area/states', StateController::class)->names([
+        'index' => 'area.states.index',
+        'store' => 'area.states.store',
+        'show' => 'area.states.show',
+        'update' => 'area.states.update',
+        'destroy' => 'area.states.destroy',
+    ]);
 
     // Cities routes
-    Route::controller(CityController::class)->name('cities.')->prefix('/cities')->group(function () {
-        Route::post('/export', 'exportCities')->name('export');
+    Route::controller(CityController::class)->prefix('area/cities')->name('area.cities.')->group(function () {
+        Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::get('/export', 'exportCities')->name('export');
         Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
         Route::get('/state/{state_id}', 'getByStateId')->name('getByStateId');
+        Route::patch('/{id}/toggle-is-active', 'toggleIsActive')->name('toggleIsActive');
     });
-    Route::controller(CityController::class)->prefix('cities')->as('cities.')->group(function () {
-        Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
-    });
-    Route::apiResource('cities', CityController::class);
-    // Cities routes
+    Route::apiResource('area/cities', CityController::class)->names([
+        'index' => 'area.cities.index',
+        'store' => 'area.cities.store',
+        'show' => 'area.cities.show',
+        'update' => 'area.cities.update',
+        'destroy' => 'area.cities.destroy',
+    ]);
 
 });

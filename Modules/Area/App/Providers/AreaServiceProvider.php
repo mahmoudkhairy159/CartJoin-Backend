@@ -4,6 +4,12 @@ namespace Modules\Area\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Area\App\Contracts\CityServiceInterface;
+use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Contracts\StateServiceInterface;
+use Modules\Area\App\Services\CityService;
+use Modules\Area\App\Services\CountryService;
+use Modules\Area\App\Services\StateService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
@@ -36,6 +42,14 @@ class AreaServiceProvider extends ServiceProvider
     {
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
+        $this->registerServices();
+    }
+
+    protected function registerServices(): void
+    {
+        $this->app->bind(CountryServiceInterface::class, CountryService::class);
+        $this->app->bind(StateServiceInterface::class, StateService::class);
+        $this->app->bind(CityServiceInterface::class, CityService::class);
     }
 
     /**

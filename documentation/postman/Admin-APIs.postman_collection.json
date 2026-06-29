@@ -2657,6 +2657,7 @@
     },
     {
       "name": "Geo / Areas",
+      "description": "Full CRUD + export + toggle for countries, states, and cities. All paths prefixed area/. Translatable name via {locale}.name format.",
       "item": [
         {
           "name": "List Countries",
@@ -2669,12 +2670,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries",
+              "raw": "{{adminUrl}}/v1/area/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
               ]
             }
@@ -2691,15 +2693,41 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/countries/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 "list-dropdown"
               ]
+            }
+          }
+        },
+        {
+          "name": "Export Countries",
+          "request": {
+            "method": "GET",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/export",
+              "host": ["{{adminUrl}}"],
+              "path": ["v1", "area", "countries", "export"]
+            }
+          }
+        },
+        {
+          "name": "Toggle Country Active",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/:id/toggle-is-active",
+              "host": ["{{adminUrl}}"],
+              "path": ["v1", "area", "countries", ":id", "toggle-is-active"],
+              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -2714,18 +2742,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
-                ":country"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "country",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -2756,12 +2785,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/countries",
+              "raw": "{{adminUrl}}/v1/area/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
               ]
             }
@@ -2791,18 +2821,19 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
-                ":country"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "country",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -2820,18 +2851,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/countries/:country",
+              "raw": "{{adminUrl}}/v1/area/countries/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
-                ":country"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "country",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -2849,12 +2881,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states",
+              "raw": "{{adminUrl}}/v1/area/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states"
               ]
             }
@@ -2871,12 +2904,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/states/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "list-dropdown"
               ]
@@ -2894,12 +2928,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/country/:country_id",
+              "raw": "{{adminUrl}}/v1/area/states/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -2924,18 +2959,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
-                ":state"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "state",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -2966,12 +3002,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/states",
+              "raw": "{{adminUrl}}/v1/area/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states"
               ]
             }
@@ -3001,18 +3038,19 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
-                ":state"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "state",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -3030,15 +3068,29 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/export",
+              "raw": "{{adminUrl}}/v1/area/states/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "export"
               ]
+            }
+          }
+        },
+        {
+          "name": "Toggle State Active",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/:id/toggle-is-active",
+              "host": ["{{adminUrl}}"],
+              "path": ["v1", "area", "states", ":id", "toggle-is-active"],
+              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -3053,18 +3105,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/states/:state",
+              "raw": "{{adminUrl}}/v1/area/states/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
-                ":state"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "state",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -3082,12 +3135,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities",
+              "raw": "{{adminUrl}}/v1/area/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities"
               ]
             }
@@ -3104,12 +3158,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/list-dropdown",
+              "raw": "{{adminUrl}}/v1/area/cities/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "list-dropdown"
               ]
@@ -3127,12 +3182,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/country/:country_id",
+              "raw": "{{adminUrl}}/v1/area/cities/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -3157,12 +3213,13 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/state/:state_id",
+              "raw": "{{adminUrl}}/v1/area/cities/state/:state_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -3187,18 +3244,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
-                ":city"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "city",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -3229,12 +3287,13 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/cities",
+              "raw": "{{adminUrl}}/v1/area/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities"
               ]
             }
@@ -3264,18 +3323,19 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
-                ":city"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "city",
+                  "key": "id",
                   "value": "1"
                 }
               ]
@@ -3293,15 +3353,29 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/export",
+              "raw": "{{adminUrl}}/v1/area/cities/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "export"
               ]
+            }
+          }
+        },
+        {
+          "name": "Toggle City Active",
+          "request": {
+            "method": "PATCH",
+            "header": [{"key": "Accept", "value": "application/json"}],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/:id/toggle-is-active",
+              "host": ["{{adminUrl}}"],
+              "path": ["v1", "area", "cities", ":id", "toggle-is-active"],
+              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -3316,18 +3390,19 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/cities/:city",
+              "raw": "{{adminUrl}}/v1/area/cities/:id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
-                ":city"
+                ":id"
               ],
               "variable": [
                 {
-                  "key": "city",
+                  "key": "id",
                   "value": "1"
                 }
               ]

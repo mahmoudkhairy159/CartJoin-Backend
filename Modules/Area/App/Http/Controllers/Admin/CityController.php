@@ -1,336 +1,201 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
-use App\Traits\ApiResponseTrait;
 use App\Types\CacheKeysType;
-use Exception;
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Maatwebsite\Excel\Excel as ExcelFormat;
-use Maatwebsite\Excel\Facades\Excel;
-use Modules\Area\App\Exports\CitiesExport;
+use Modules\Area\App\Contracts\CityServiceInterface;
 use Modules\Area\App\Http\Requests\Admin\City\StoreCityRequest;
 use Modules\Area\App\Http\Requests\Admin\City\UpdateCityRequest;
-use Modules\Area\App\Repositories\CityRepository;
 use Modules\Area\App\resources\Admin\City\CityCollection;
 use Modules\Area\App\resources\Admin\City\CityDropdownCollection;
-use Modules\Area\App\resources\Admin\City\CityDropdownResource;
 use Modules\Area\App\resources\Admin\City\CityResource;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class CityController extends Controller
+class CityController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $cityRepository;
+    protected array $_config;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(CityRepository $cityRepository)
-    {
+    public function __construct(
+        protected CityServiceInterface $cityService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->cityRepository = $cityRepository;
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:cities.show'])->only(['index', 'show', 'getByCountryId', 'getByStateId']);
+        $this->middleware(['permission:cities.show'])->only(['index', 'show', 'listDropdown', 'getByCountryId', 'getByStateId']);
         $this->middleware(['permission:cities.create'])->only(['store']);
-        $this->middleware(['permission:cities.update'])->only(['update']);
+        $this->middleware(['permission:cities.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['permission:cities.destroy'])->only(['destroy']);
         $this->middleware(['permission:cities.export'])->only(['exportCities']);
     }
 
-    public function listDropdown()
+    protected function getService(): CityServiceInterface
+    {
+        return $this->cityService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return CityResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return CityCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'isActive', 'countryId', 'stateId']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations', 'state', 'country'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'state_id', 'country_id', 'longitude', 'latitude', 'is_active', 'created_at'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations', 'state', 'country'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('area::app.cities.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('area::app.cities.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('area::app.cities.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('area::app.cities.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->all();
-            $data = $this->cityRepository->listForDropdown($filters, AdminDropdown::perPageFromIndex());
-
-            if ($data instanceof LengthAwarePaginator) {
-                return $this->successResponse(new CityDropdownCollection($data));
-            }
-
-            return $this->successResponse(CityDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
+            $filters = request()->only(['search', 'isActive', 'countryId', 'stateId']);
+            $data = $this->cityService->getAll(
+                $filters,
+                with: [],
+                selected: ['id', 'state_id', 'country_id', 'is_active'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
             );
+
+            return $this->successResponse(new CityDropdownCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    public function getByCountryId(int $countryId): JsonResponse
     {
         try {
-            $data = $this->cityRepository->getAll()->paginate();
-            if (! $data) {
-                return $this->messageResponse(
-                    __('basemodule::app.not-found'),
-                    false,
-                    404
-                );
-            }
+            $data = $this->cityService->getByCountryId(
+                $countryId,
+                with: ['translations', 'state'],
+                perPage: (int) request()->get('per_page', 10),
+            );
 
             return $this->successResponse(new CityCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function getByStateId($city_id)
+    public function getByStateId(int $stateId): JsonResponse
     {
         try {
-            $data = $this->cityRepository->getCitiesByStateId($city_id)->get();
-
-            return $this->successResponse(CityResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
+            $data = $this->cityService->getByStateId(
+                $stateId,
+                with: ['translations', 'country'],
+                perPage: (int) request()->get('per_page', 10),
             );
-        }
-    }
-
-    public function getByCountryId($country_id)
-    {
-        try {
-            $data = $this->cityRepository->getCitiesByCountryId($country_id)->paginate();
 
             return $this->successResponse(new CityCollection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Export cities to Excel file and download directly.
-     */
-    public function exportCities()
+    public function store(StoreCityRequest $request): JsonResponse
+    {
+        return $this->handleStore($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
+
+    public function update(UpdateCityRequest $request, int $id): JsonResponse
+    {
+        return $this->handleUpdate($request, $id);
+    }
+
+    public function destroy(int $id): JsonResponse
     {
         try {
-            $result = $this->downloadCitiesExport(
-                request()->all(),
-                1000
-            );
+            $city = $this->cityService->findOneById($id);
+            $this->cityService->deleteOne($id);
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::citiesCacheKey($city->country_id));
 
-            if (is_array($result)) {
-                if (! $result['success']) {
-                    return $this->errorResponse(
-                        $result['errors'] ?? [],
-                        $result['message'],
-                        400
-                    );
-                }
-
-                return $this->successResponse(
-                    $result['data'],
-                    $result['message']
-                );
-            }
-
-            return $result;
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreCityRequest $request)
+    public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $data['created_by'] = auth()->guard($this->guard)->id();
-            $created = $this->cityRepository->create($data);
-
-            if ($created) {
-                $this->clearCitiesCache();
-                $this->clearCitiesByCountyIdCache($created->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.cities.created-successfully'),
-                    true,
-                    201
-                );
-            }
+            $city = $this->cityService->findOneById($id);
+            $this->cityService->toggleIsActive($id);
+            $this->deleteCache(CacheKeysType::CITIES_CACHE);
+            $this->deleteCache(CacheKeysType::citiesCacheKey($city->country_id));
 
             return $this->messageResponse(
-                __('area::app.cities.created-failed'),
-                false,
-                400
+                __('area::app.cities.is-active-updated-successfully'),
+                true,
+                200
             );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
         }
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function exportCities(): JsonResponse|BinaryFileResponse
     {
-        try {
-            $data = $this->cityRepository->findOrFail($id);
-
-            return $this->successResponse(new CityResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateCityRequest $request, $id)
-    {
-        try {
-            $city = $this->cityRepository->findOrFail($id);
-            $data = $request->validated();
-            $data['updated_by'] = auth()->guard($this->guard)->id();
-            $updated = $this->cityRepository->update($data, $id);
-
-            if ($updated) {
-                $this->clearCitiesCache();
-                $this->clearCitiesByCountyIdCache($city->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.cities.updated-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.cities.updated-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
-    {
-        try {
-            $city = $this->cityRepository->findOrFail($id);
-            $deleted = $this->cityRepository->delete($id);
-            if ($deleted) {
-                $this->clearCitiesCache();
-                $this->clearCitiesByCountyIdCache($city->country_id);
-
-                return $this->messageResponse(
-                    __('area::app.cities.deleted-successfully'),
-                    true,
-                    200
-                );
-            }
-
-            return $this->messageResponse(
-                __('area::app.cities.deleted-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    private function clearCitiesCache()
-    {
-        $this->deleteCache(CacheKeysType::CITIES_CACHE);
-    }
-
-    private function clearCitiesByCountyIdCache($country_id)
-    {
-        $this->deleteCache(CacheKeysType::citiesCacheKey($country_id));
-    }
-
-    private function downloadCitiesExport(array $filters = [], int $chunkSize = 1000)
-    {
-        try {
-            $estimatedCount = $this->cityRepository->getCitiesCountForExport($filters);
-
-            if ($estimatedCount === 0) {
-                return [
-                    'success' => false,
-                    'message' => __('area::app.export.no_cities_found'),
-                    'data' => ['estimated_count' => 0],
-                ];
-            }
-
-            $export = new CitiesExport($filters, $chunkSize);
-            $fileName = 'cities_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
-
-            return Excel::download($export, $fileName, ExcelFormat::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ]);
-        } catch (Exception $e) {
-            return [
-                'success' => false,
-                'message' => __('area::app.export.failed_to_start'),
-                'errors' => [$e->getMessage()],
-            ];
-        }
+        return $this->handleExport(1000);
     }
 }

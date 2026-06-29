@@ -1938,13 +1938,103 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/countries",
+              "raw": "{{tenantUrl}}/v1/area/countries?per_page=20",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "20"
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "1",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List States",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/area/states?per_page=20",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "20"
+                },
+                {
+                  "key": "country_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Cities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/area/cities?per_page=20",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "20"
+                },
+                {
+                  "key": "country_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "state_id",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -1960,12 +2050,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/countries/:country",
+              "raw": "{{tenantUrl}}/v1/area/countries/:country",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "countries",
                 ":country"
               ],
@@ -1989,12 +2080,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/states/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/area/states/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -2019,12 +2111,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/states/:id",
+              "raw": "{{tenantUrl}}/v1/area/states/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "states",
                 ":id"
               ],
@@ -2048,12 +2141,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/area/cities/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -2078,12 +2172,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/state/:state_id",
+              "raw": "{{tenantUrl}}/v1/area/cities/state/:state_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -2108,12 +2203,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/cities/:id",
+              "raw": "{{tenantUrl}}/v1/area/cities/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
+                "area",
                 "cities",
                 ":id"
               ],

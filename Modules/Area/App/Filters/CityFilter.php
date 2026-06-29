@@ -33,4 +33,9 @@ class CityFilter extends ModelFilter
             return $q->where('state_id', $stateId);
         });
     }
+
+    public function isActive($value)
+    {
+        return $this->where('is_active', (int) $value);
+    }
 }
