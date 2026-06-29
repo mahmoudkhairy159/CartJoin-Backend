@@ -34,6 +34,7 @@ const folder = (name, items, description) => ({ name, item: items, ...(descripti
 // file formdata helpers
 const imgFile = [{ key: 'image', type: 'file', src: [] }];
 const importFile = [{ key: 'file', type: 'file', src: [] }];
+const docFile = [{ key: 'path', type: 'file', src: [] }];
 
 const collection = {
   info: {
@@ -231,6 +232,53 @@ const collection = {
       item('My Mark as Read', req('POST', 'me/notifications/:id/mark-as-read', { v: { id: '1' } })),
       item('My Mark All as Read', req('POST', 'me/notifications/mark-all-as-read'))
     ]),
+    folder('Vendors', [
+      item('List Vendors', req('GET', 'vendors', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Vendors Dropdown', req('GET', 'vendors/list-dropdown')),
+      item('Get Vendor', req('GET', 'vendors/:id', { v: { id: '1' } })),
+      item('Create Vendor', req('POST', 'vendors', { body: { 'en.name': '', 'en.description': '', slug: '', email: '', phone: '+1234567890', website: '', is_active: '1' } })),
+      item('Update Vendor', req('PUT', 'vendors/:id', { v: { id: '1' }, body: { 'en.name': '', email: '', phone: '', website: '', is_active: '1' } })),
+      item('Delete Vendor', req('DELETE', 'vendors/:id', { v: { id: '1' } })),
+      item('Toggle Vendor Active', req('PUT', 'vendors/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Export Vendors', req('POST', 'vendors/export')),
+      item('Import Vendors', req('POST', 'vendors/import', { formdata: importFile })),
+      item('Validate Import Vendors', req('POST', 'vendors/import/validate', { formdata: importFile }))
+    ], 'StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted.'),
+    folder('Tenant-Vendors', [
+      item('List Tenant-Vendors', req('GET', 'tenant-vendors', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true]] })),
+      item('Onboard Vendor onto Tenant', req('POST', 'tenant-vendors', { body: { tenant_id: '1', vendor_id: '1', commission_percentage: '0', notes: '' } })),
+      item('Get Tenant-Vendor', req('GET', 'tenant-vendors/:id', { v: { id: '1' } })),
+      item('Approve Vendor', req('POST', 'tenant-vendors/:id/approve', { v: { id: '1' }, body: { status: '2', notes: '' } })),
+      item('Suspend Vendor', req('POST', 'tenant-vendors/:id/suspend', { v: { id: '1' }, body: { status: '3', notes: '' } })),
+      item('Reject Vendor', req('POST', 'tenant-vendors/:id/reject', { v: { id: '1' }, body: { status: '4', notes: '' } })),
+      item('Reset to Pending', req('POST', 'tenant-vendors/:id/pending', { v: { id: '1' }, body: { status: '1', notes: '' } })),
+      item('Update Commission', req('POST', 'tenant-vendors/:id/commission', { v: { id: '1' }, body: { commission_percentage: '10.00' } }))
+    ], 'status is an int enum: 1=pending, 2=approved, 3=suspended, 4=rejected. Transitions are state-machine-guarded (422 invalid-transition). Onboarding defaults to pending; duplicate (tenant_id, vendor_id) → 422.'),
+    folder('Vendor Documents', [
+      item('List Vendor Documents', req('GET', 'vendor-documents', { query: [['search', '', true], ['vendorId', '', true], ['type', '', true], ['status', '', true]] })),
+      item('Upload Vendor Document', req('POST', 'vendor-documents', { formdata: [{ key: 'vendor_id', value: '1', type: 'text' }, { key: 'type', value: 'trade_license', type: 'text' }, { key: 'status', value: 'pending', type: 'text' }, ...docFile] })),
+      item('Get Vendor Document', req('GET', 'vendor-documents/:id', { v: { id: '1' } })),
+      item('Update Vendor Document', req('PUT', 'vendor-documents/:id', { v: { id: '1' }, body: { type: 'tax_certificate', status: 'approved' } })),
+      item('Delete Vendor Document', req('DELETE', 'vendor-documents/:id', { v: { id: '1' } })),
+      item('Approve Vendor Document', req('POST', 'vendor-documents/:id/approve', { v: { id: '1' }, body: { status: 'approved' } })),
+      item('Reject Vendor Document', req('POST', 'vendor-documents/:id/reject', { v: { id: '1' }, body: { status: 'rejected' } }))
+    ], 'StoreVendorDocumentRequest: vendor_id, type (VendorDocumentType enum: trade_license|tax_certificate|bank_statement|identity_document|other), path (file: pdf/jpg/jpeg/png/webp, max 15MB), status? (pending|approved|rejected). File upload handled in service.'),
+    folder('Vendor Payout Accounts', [
+      item('List Vendor Payout Accounts', req('GET', 'vendor-payout-accounts', { query: [['search', '', true], ['vendorId', '', true], ['tenantId', '', true], ['provider', '', true], ['isVerified', '', true]] })),
+      item('Create Vendor Payout Account', req('POST', 'vendor-payout-accounts', { body: { vendor_id: '1', tenant_id: '1', provider: 'stripe_connect', external_account_reference: 'acct_12345', is_verified: '0' } })),
+      item('Get Vendor Payout Account', req('GET', 'vendor-payout-accounts/:id', { v: { id: '1' } })),
+      item('Update Vendor Payout Account', req('PUT', 'vendor-payout-accounts/:id', { v: { id: '1' }, body: { provider: 'bank_transfer', external_account_reference: 'GB29NWBK60161331926819', is_verified: '1' } })),
+      item('Delete Vendor Payout Account', req('DELETE', 'vendor-payout-accounts/:id', { v: { id: '1' } })),
+      item('Verify Payout Account', req('POST', 'vendor-payout-accounts/:id/verify', { v: { id: '1' } })),
+      item('Unverify Payout Account', req('POST', 'vendor-payout-accounts/:id/unverify', { v: { id: '1' } }))
+    ], 'StoreVendorPayoutAccountRequest: vendor_id, tenant_id, provider, external_account_reference, is_verified?. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.'),
+    folder('Vendor Addresses', [
+      item('List Vendor Addresses', req('GET', 'vendor-addresses', { query: [['search', '', true], ['vendorId', '', true], ['tenantId', '', true], ['type', '', true], ['countryId', '', true]] })),
+      item('Create Vendor Address', req('POST', 'vendor-addresses', { body: { vendor_id: '1', tenant_id: '1', type: '3', country_id: '1', state_id: '1', city_id: '1', line1: '', line2: '', postal_code: '', phone: '' } })),
+      item('Update Vendor Address', req('PUT', 'vendor-addresses/:id', { v: { id: '1' }, body: { vendor_id: '1', tenant_id: '1', type: '3', line1: '', postal_code: '' } })),
+      item('Delete Vendor Address', req('DELETE', 'vendor-addresses/:id', { v: { id: '1' } })),
+      item('Get Vendor Address', req('GET', 'vendor-addresses/:id', { v: { id: '1' } }))
+    ], 'StoreVendorAddressRequest: vendor_id, tenant_id?, type (VendorAddressType int: 1=legal|2=warehouse|3=office|4=returns), area refs, address lines, phone.'),
     folder('Presigned Upload', [
       item('Generate Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
     ], 'auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`.')

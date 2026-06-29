@@ -9,11 +9,13 @@
 **Priority**: P1 — core marketplace module; required for vendor and vendor-admin workflows
 
 > **Status (implemented):** Vendor CRUD, the `tenant_vendors` marketplace association
-> (approve/suspend/reject/commission), the `vendor_addresses` sub-resource, **and full
-> vendor-admin authentication** (login, OTP password reset, profile, FCM, account
-> self-service) are fully built across the four audience surfaces. Vendor auth is
-> implemented in the `Auth` module against the `vendor-api` JWT guard. Catalog/inventory/
-> orders/payouts live in their own modules and are tracked in the roadmap.
+> (onboard + approve/suspend/reject/mark-pending/commission with a guarded status state
+> machine), the `vendor_addresses` sub-resource, the `vendor_documents` verification flow,
+> and the `vendor_payout_accounts` sub-resource are fully built across the three relevant
+> audience surfaces (admin / vendor-portal / tenant). **Full vendor-admin authentication**
+> (login, OTP password reset, profile, FCM, account self-service) is implemented in the
+> `Auth` module against the `vendor-api` JWT guard. Catalog/inventory/orders live in their
+> own modules and are tracked in the roadmap.
 
 ---
 
@@ -51,7 +53,10 @@ cannot enumerate which other vendors exist), mirroring Constitution Principle I.
 ### `is_active`, not `status`
 The `vendors` table uses an `is_active` (unsigned tinyint) column, **not** a `status`
 enum. The same applies to `vendor_admins`. The `tenant_vendors` pivot **does** use a
-`status` enum (`pending|approved|suspended|rejected`).
+`status` column — an `unsignedTinyInteger` persisted as
+`1=pending, 2=approved, 3=suspended, 4=rejected` (see the `TenantVendorStatus` int-backed
+enum, cast on the `TenantVendor` model). `vendor_documents.status` is the only remaining
+string enum column (`pending|approved|rejected`).
 
 ---
 
@@ -85,8 +90,10 @@ Every entity follows the shared base layer (`Modules\BaseModule`):
 | `VendorServiceInterface` | `VendorService` |
 | `TenantVendorServiceInterface` | `TenantVendorService` |
 | `VendorAddressServiceInterface` | `VendorAddressService` |
+| `VendorDocumentServiceInterface` | `VendorDocumentService` |
+| `VendorPayoutAccountServiceInterface` | `VendorPayoutAccountService` |
 
-All three are bound in `VendorServiceProvider::registerServices()`.
+All five are bound in `VendorServiceProvider::registerServices()`.
 
 ### Key Service Methods
 
@@ -97,15 +104,38 @@ All three are bound in `VendorServiceProvider::registerServices()`.
 - `toggleIsActive(int $id): bool`
 - `export/import/validateImport` — Excel import/export with a queued `ImportVendorsJob`
 
-**`TenantVendorService`** — status machine + commission
-- `approve(int $id, ?int $approverId = null)` — sets `status=approved`, records `approved_by_id`/`approved_at`
-- `suspend(int $id)` / `reject(int $id)` / `markPending(int $id)`
-- `updateCommission(int $id, float $commissionPercentage)`
-- `findOneByTenantId/listByTenantId` — tenant-scoped reads (404 on cross-tenant)
+**`TenantVendorService`** — status machine + commission + onboarding
+- `createOne(array $data)` — onboards a vendor onto a tenant (admin `store`); status forced
+  to `pending` (`approved_by_id`/`approved_at` null until an approve action); composite
+  unique `(tenant_id, vendor_id)` violation → 422 (`duplicate-association`)
+- `approve(int $id, ?int $approverId = null)` — transitions to `approved`, records `approved_by_id`/`approved_at`, persists `notes` when supplied
+- `suspend(int $id)` / `reject(int $id)` / `markPending(int $id)` — each routes through the
+  guarded state machine; illegal transitions throw `InvalidTenantVendorTransitionException`
+  (mapped to 422 `invalid-transition`)
+- `updateCommission(int $id, float $commissionPercentage)` — wrapped in `DB::transaction`
+- `findOneByTenantId/listByTenantId` — tenant-scoped reads (404 on cross-tenant).
+  `listByTenantId` exposes `with`/`perPage` as named-callable parameters.
+
+**`VendorDocumentService`** — verification document upload (`UploadFileTrait`)
+- `createOne/createForVendor` — uploads `path` to `VendorDocument::FILES_DIRECTORY` (`vendor-documents`) in a transaction; `createForVendor` forces `vendor_id` from the authenticated vendor
+- `updateOne` — replaces + deletes the old file when a new one is uploaded
+- `deleteOne` — removes the uploaded file
+- `approve(int $id)` / `reject(int $id)` — admin-only status flip
+- `findOneByVendorId/listByTenantId` — vendor-scoped reads (404 on cross-vendor)
+
+**`VendorPayoutAccountService`** — payout-account CRUD + verification
+- `createOne/createForVendor` — composite unique `(vendor_id, tenant_id)` race protected:
+  catches `QueryException` SQLSTATE 23000 → `DuplicatePayoutAccountException` (422 `duplicate-account`)
+- `updateOne/updateForVendor` — same unique protection; vendor variants force `vendor_id`
+  and strip `is_verified`, and make `tenant_id` immutable
+- `deleteOne/deleteForVendor` — vendor-scoped delete
+- `verify(int $id)` / `unverify(int $id)` — admin-only `is_verified` flip
+- `findOneByVendorId/listByVendorId` + `findOneByTenantId/listByTenantId` — vendor- and
+  tenant-scoped reads (404 on cross-scope)
 
 **`VendorAddressService`** — vendor address sub-resource
 - `listByVendorId/findOneByVendorId` — vendor-portal scope
-- `listByTenantId/findOneByTenantId` — tenant scope (includes an address if its `tenant_id` matches **or** its vendor is `approved` on the tenant via `tenant_vendors`)
+- `listByTenantId/findOneByTenantId` — tenant scope (includes an address if its `tenant_id` matches **or** its vendor is `approved` on the tenant via `tenant_vendors`; resolves the `approved` value via `TenantVendorStatus::fromKey('approved')`)
 
 ---
 
@@ -152,7 +182,7 @@ Unique: `(vendor_id, locale)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `vendor_id` | bigint unsigned | FK → vendors, cascade |
-| `status` | enum(pending, approved, suspended, rejected) | default `pending` |
+| `status` | unsigned tinyint | `1=pending, 2=approved, 3=suspended, 4=rejected`; default `1`; cast to `TenantVendorStatus` |
 | `commission_percentage` | decimal(5,2) | default `0` |
 | `approved_by_id` | bigint unsigned | nullable |
 | `approved_at` | timestamp | nullable |
@@ -169,12 +199,14 @@ Unique: `(tenant_id, vendor_id)`. Indexes: `INDEX(tenant_id, status)`, `INDEX(ve
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `vendor_id` | bigint unsigned | FK → vendors, cascade |
-| `type` | varchar | — |
-| `path` | varchar | — |
-| `status` | enum(pending, approved, rejected) | default `pending` |
+| `type` | varchar | whitelist validated against `VendorDocumentType` enum |
+| `path` | varchar | relative path under the `vendor-documents` disk |
+| `status` | enum(pending, approved, rejected) | default `pending`; admin-only — vendor portal cannot set it |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(vendor_id)`
+Indexes: `INDEX(vendor_id)`. The model appends a `url` accessor (`getFileUrl(path)`) and
+exposes a `vendor()` relation. `type` is validated by the `VendorDocumentType` backed enum
+(`trade_license, tax_certificate, bank_statement, identity_document, other`).
 
 ---
 
@@ -186,8 +218,8 @@ Indexes: `INDEX(vendor_id)`
 | `vendor_id` | bigint unsigned | FK → vendors, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `provider` | varchar | — |
-| `external_account_reference` | text | — |
-| `is_verified` | unsigned tinyint | default `0` |
+| `external_account_reference` | text | masked in list responses, full on single `show` (tenant surface always masked) |
+| `is_verified` | unsigned tinyint | default `0`; cast to `boolean` on the model; admin-only |
 | `created_at` / `updated_at` | timestamp | — |
 
 Unique: `(vendor_id, tenant_id)`. Indexes: `INDEX(tenant_id)`
@@ -218,13 +250,21 @@ Indexes: `INDEX(vendor_id)`, `INDEX(tenant_id, vendor_id)`
 
 ## RBAC (config/acl.php)
 
-The Vendor module contributes two groups to the global **admin** ACL tree
+The Vendor module contributes four groups to the global **admin** ACL tree
 (merged into `config('acl')`, surfaced by `core()->getACL()`):
 
 ```
-vendors      (sort 53): vendors.show | create | update | destroy | export | import
-tenant-vendors (sort 54): tenant-vendors.show | approve | suspend | reject | commission-update
+vendors              (sort 53): vendors.show | create | update | destroy | export | import
+tenant-vendors       (sort 54): tenant-vendors.show | create | approve | suspend | pending | reject | commission-update
+vendor-documents     (sort 55): vendor-documents.show | create | update | destroy | approve | reject
+vendor-payout-accounts (sort 56): vendor-payout-accounts.show | create | update | destroy | verify
 ```
+
+The `tenant-vendors.create` and `tenant-vendors.pending` keys are newly added (Feature 3
+audit). Permission keys function across surfaces without registry registration: the
+`vendorPermission:` / `tenantPermission:` middlewares match the key strings against the
+stored role permissions, so the vendor-portal and tenant surfaces reuse the same keys
+(e.g. `vendor-documents.show`, `vendor-payout-accounts.show`).
 
 There is no vendor-portal ACL in this module — vendor-portal permissions
 (`my-vendor.*`, `vendor-staff.*`, `vendor-roles.*`) live in the `VendorAdmin`
@@ -254,6 +294,7 @@ POST   /vendors/import/validate         vendors.import.validate
 ### Tenant–Vendor association (Admin surface)
 ```
 GET    /tenant-vendors                  tenant-vendors.index
+POST   /tenant-vendors                  tenant-vendors.store          (onboard vendor onto tenant; status forced pending)
 GET    /tenant-vendors/{id}             tenant-vendors.show
 POST   /tenant-vendors/{id}/approve     tenant-vendors.approve
 POST   /tenant-vendors/{id}/suspend     tenant-vendors.suspend
@@ -271,6 +312,28 @@ DELETE /vendor-addresses/{id}           vendor-addresses.destroy
 GET    /vendor-addresses/{id}           vendor-addresses.show
 ```
 
+### Vendor documents (Admin surface — full CRUD + approve/reject)
+```
+GET    /vendor-documents                vendor-documents.index
+POST   /vendor-documents                vendor-documents.store        (multipart `path` file)
+GET    /vendor-documents/{id}           vendor-documents.show
+PUT    /vendor-documents/{id}           vendor-documents.update
+DELETE /vendor-documents/{id}           vendor-documents.destroy
+POST   /vendor-documents/{id}/approve   vendor-documents.approve
+POST   /vendor-documents/{id}/reject    vendor-documents.reject
+```
+
+### Vendor payout accounts (Admin surface — full CRUD + verify/unverify)
+```
+GET    /vendor-payout-accounts               vendor-payout-accounts.index
+POST   /vendor-payout-accounts               vendor-payout-accounts.store
+GET    /vendor-payout-accounts/{id}          vendor-payout-accounts.show
+PUT    /vendor-payout-accounts/{id}          vendor-payout-accounts.update
+DELETE /vendor-payout-accounts/{id}          vendor-payout-accounts.destroy
+POST   /vendor-payout-accounts/{id}/verify   vendor-payout-accounts.verify
+POST   /vendor-payout-accounts/{id}/unverify vendor-payout-accounts.unverify
+```
+
 ### Tenant surface (`api/tenant/v1`, guard `tenant-api`, `tenantPermission:` middleware)
 ```
 # Tenant–Vendor association (force-scoped to authenticated tenant; 404 on cross-tenant)
@@ -285,6 +348,10 @@ POST   /tenant-vendors/{id}/commission  tenant-vendors.commission
 # Vendor addresses (tenant-scoped read-only)
 GET    /vendor-addresses                vendor-addresses.index
 GET    /vendor-addresses/{id}           vendor-addresses.show
+
+# Vendor payout accounts (tenant-scoped read-only; reference always masked)
+GET    /vendor-payout-accounts/         vendor-payout-accounts.index
+GET    /vendor-payout-accounts/{id}     vendor-payout-accounts.show
 ```
 
 ### Vendor portal (`api/vendor/v1`, guard `vendor-api`, `vendorPermission:` middleware)
@@ -299,6 +366,18 @@ POST   /vendor-addresses/               vendor-addresses.store
 PUT    /vendor-addresses/{id}           vendor-addresses.update
 DELETE /vendor-addresses/{id}           vendor-addresses.destroy
 GET    /vendor-addresses/{id}           vendor-addresses.show
+
+# Self-service documents (index/show/store only; status defaults pending, read-only)
+GET    /vendor-documents/               vendor-documents.index
+POST   /vendor-documents/               vendor-documents.store        (multipart `path` file)
+GET    /vendor-documents/{id}           vendor-documents.show
+
+# Self-service payout accounts (CRUD scoped to own vendor_id; is_verified stripped)
+GET    /vendor-payout-accounts/         vendor-payout-accounts.index
+POST   /vendor-payout-accounts/         vendor-payout-accounts.store
+GET    /vendor-payout-accounts/{id}     vendor-payout-accounts.show
+PUT    /vendor-payout-accounts/{id}     vendor-payout-accounts.update
+DELETE /vendor-payout-accounts/{id}     vendor-payout-accounts.destroy
 ```
 
 ### User storefront (`api/user/v1`, guard `user-api`, auth-only)
@@ -316,21 +395,28 @@ GET    /vendor-addresses/{id}           vendor-addresses.show
 ## Tenant–Vendor Status Machine
 
 ```
-pending
-  ├── approved   (admin or tenant admin approves)
-  └── rejected   (admin or tenant admin rejects)
+pending   (1)
+  ├── approved   (2)   (admin or tenant admin approves)
+  └── rejected   (4)   (admin or tenant admin rejects)
 
-approved
-  └── suspended  (hides the vendor's catalog on that tenant)
+approved  (2)
+  └── suspended  (3)   (hides the vendor's catalog on that tenant)
 
-suspended
-  ├── approved   (reactivated)
-  └── pending    (reset)
+suspended (3)
+  ├── approved   (2)   (reactivated)
+  └── pending    (1)   (reset)
 ```
+
+The legal edges are encoded in `TenantVendorStatus::canTransitionTo()` — the single
+source of truth. `TenantVendorService::transition()` validates every move against it;
+an illegal transition (e.g. re-approving an already-`approved` association, rejecting a
+`suspended` one, or a self-transition) throws `InvalidTenantVendorTransitionException`,
+which both controllers map to **HTTP 422** (`invalid-transition`). `notes` is persisted
+on every status action when supplied.
 
 Both the platform admin (`Admin/TenantVendorController`) and the tenant admin
 (`Tenant/TenantVendorController`) can drive the same transitions; the tenant
-controller force-scopes every lookup to the authenticated tenant.
+controller force-scopes every lookup to the authenticated tenant (404 on cross-tenant).
 
 ---
 

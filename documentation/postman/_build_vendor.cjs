@@ -1,0 +1,112 @@
+// Generates Vendor-APIs.postman_collection.json from actual routes (vendor-api guard)
+// Run: node documentation/postman/_build_vendor.cjs
+const fs = require('fs');
+const path = require('path');
+
+const JSON_HDR = { key: 'Accept', value: 'application/json' };
+const CT_HDR = { key: 'Content-Type', value: 'application/json' };
+
+function url(p, opts = {}) {
+  const segs = ['v1', ...p.split('/').filter(Boolean)];
+  const out = { raw: `{{vendorUrl}}/${segs.join('/')}`, host: ['{{vendorUrl}}'], path: segs };
+  if (opts.query) out.query = opts.query.map(([k, v, d]) => ({ key: k, value: v, disabled: !!d }));
+  if (opts.v) out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
+  return out;
+}
+function req(method, p, { body, query, v, formdata } = {}) {
+  const header = [JSON_HDR];
+  let bodyObj;
+  if (formdata) bodyObj = { mode: 'formdata', formdata };
+  else if (body !== undefined) {
+    header.push(CT_HDR);
+    bodyObj = { mode: 'raw', raw: typeof body === 'string' ? body : JSON.stringify(body, null, 2), options: { raw: { language: 'json' } } };
+  }
+  return { method, header, ...(bodyObj ? { body: bodyObj } : {}), url: url(p, { query, v }) };
+}
+const item = (name, r) => ({ name, request: r });
+const folder = (name, items, description) => ({ name, item: items, ...(description ? { description } : {}) });
+const docFile = [{ key: 'path', type: 'file', src: [] }];
+const importFile = [{ key: 'file', type: 'file', src: [] }];
+
+const collection = {
+  info: {
+    name: 'Vendor APIs',
+    description: [
+      'Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)',
+      '',
+      'Actor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth',
+      '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
+      'Modules/Vendor (org profile, addresses, documents, payout accounts).',
+      '',
+      'Auth: bearer token via {{vendorToken}}.',
+      '',
+      'Field notes: login uses `identity` (email or username); reset/verify use `code`;',
+      'change-password uses `old_password` + `password`/`password_confirmation`. Every query is',
+      'force-scoped to the authenticated vendor admin\'s vendor_id (resolved from auth context, never',
+      'the body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status',
+      'is admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked',
+      'in list responses and full on single `show`.'
+    ].join('\n'),
+    schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
+  },
+  auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{vendorToken}}', type: 'string' }] },
+  item: [
+    folder('Auth', [
+      item('Login', req('POST', 'auth/login', { body: { identity: '{{vendorEmail}}', password: '{{vendorPassword}}' } })),
+      item('Logout', req('POST', 'auth/logout')),
+      item('Refresh Token', req('POST', 'auth/refresh-token')),
+      item('Get Info', req('GET', 'auth/get-info')),
+      item('Update Info', req('POST', 'auth/update-info', { body: { name: '', email: '', password: '', password_confirmation: '' } })),
+      item('Change Password', req('POST', 'me/change-password', { body: { old_password: '{{vendorPassword}}', password: '{{vendorNewPassword}}', password_confirmation: '{{vendorNewPassword}}' } })),
+      item('Update FCM Token', req('POST', 'me/update-fcm-token', { body: { token: '' } })),
+      item('Delete Account', req('DELETE', 'me/account')),
+      item('Forgot Password', req('POST', 'forgot-password', { body: { email: '{{vendorEmail}}' } })),
+      item('Resend OTP Code', req('POST', 'resend-otp-code', { body: { email: '{{vendorEmail}}' } })),
+      item('Verify OTP Code', req('POST', 'verify-otp-code', { body: { email: '{{vendorEmail}}', code: '' } })),
+      item('Reset Password', req('POST', 'reset-password', { body: { email: '{{vendorEmail}}', code: '', password: '', password_confirmation: '' } }))
+    ], 'Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model).'),
+    folder('Permissions & Vendor Roles', [
+      item('List Permissions', req('GET', 'permissions')),
+      item('List Vendor Roles', req('GET', 'vendor-roles')),
+      item('All Vendor Roles (no pagination)', req('GET', 'vendor-roles/list')),
+      item('Get Vendor Role', req('GET', 'vendor-roles/:id', { v: { id: '1' } }))
+    ]),
+    folder('Vendor Staff', [
+      item('List Vendor Staff', req('GET', 'vendor-staff', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Get Vendor Staff', req('GET', 'vendor-staff/:id', { v: { id: '1' } })),
+      item('Create Vendor Staff', req('POST', 'vendor-staff', { body: { role_id: '1', name: '', username: '', email: '', phone: '+1234567890', password: '', password_confirmation: '', is_active: '1', blocked: '0' } })),
+      item('Update Vendor Staff', req('PUT', 'vendor-staff/:id', { v: { id: '1' }, body: { role_id: '1', name: '', email: '', phone: '', is_active: '1', blocked: '0' } })),
+      item('Delete Vendor Staff', req('DELETE', 'vendor-staff/:id', { v: { id: '1' } })),
+      item('Toggle Staff Active', req('PUT', 'vendor-staff/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Export Vendor Staff', req('POST', 'vendor-staff/export')),
+      item('Import Vendor Staff', req('POST', 'vendor-staff/import', { formdata: importFile })),
+      item('Validate Import Vendor Staff', req('POST', 'vendor-staff/import/validate', { formdata: importFile }))
+    ], 'Portal-scoped via vendorPermission: middleware; force-scoped to the authenticated vendor organization.'),
+    folder('Vendor Org Profile', [
+      item('Get My Vendor Profile', req('GET', 'vendors/me')),
+      item('Update My Vendor Profile', req('PUT', 'vendors/me', { body: { 'en.name': '', 'en.description': '', phone: '+1234567890', website: '' } }))
+    ], 'Self-service org profile. vendor_id resolved from auth context.'),
+    folder('Vendor Addresses', [
+      item('List Vendor Addresses', req('GET', 'vendor-addresses', { query: [['search', '', true], ['type', '', true], ['countryId', '', true]] })),
+      item('Create Vendor Address', req('POST', 'vendor-addresses', { body: { type: '3', country_id: '1', state_id: '1', city_id: '1', line1: '', line2: '', postal_code: '', phone: '' } })),
+      item('Update Vendor Address', req('PUT', 'vendor-addresses/:id', { v: { id: '1' }, body: { type: '3', line1: '', postal_code: '' } })),
+      item('Delete Vendor Address', req('DELETE', 'vendor-addresses/:id', { v: { id: '1' } })),
+      item('Get Vendor Address', req('GET', 'vendor-addresses/:id', { v: { id: '1' } }))
+    ], 'Self-service addresses. vendor_id from auth (never body, immutable). vendor_admin_addresses are a separate 1:1 concern (vendor-admin personal addresses).'),
+    folder('Vendor Documents', [
+      item('List Vendor Documents', req('GET', 'vendor-documents', { query: [['search', '', true], ['type', '', true], ['status', '', true]] })),
+      item('Upload Vendor Document', req('POST', 'vendor-documents', { formdata: [{ key: 'type', value: 'trade_license', type: 'text' }, ...docFile] })),
+      item('Get Vendor Document', req('GET', 'vendor-documents/:id', { v: { id: '1' } }))
+    ], 'Index/show/store only. vendor_id forced from auth; status defaults to `pending` and is READ-ONLY here (admin verifies). type ∈ VendorDocumentType (trade_license|tax_certificate|bank_statement|identity_document|other). path is a file (pdf/jpg/jpeg/png/webp, max 15MB).'),
+    folder('Vendor Payout Accounts', [
+      item('List Vendor Payout Accounts', req('GET', 'vendor-payout-accounts', { query: [['search', '', true], ['tenantId', '', true], ['provider', '', true], ['isVerified', '', true]] })),
+      item('Create Vendor Payout Account', req('POST', 'vendor-payout-accounts', { body: { tenant_id: '1', provider: 'stripe_connect', external_account_reference: 'acct_12345' } })),
+      item('Get Vendor Payout Account', req('GET', 'vendor-payout-accounts/:id', { v: { id: '1' } })),
+      item('Update Vendor Payout Account', req('PUT', 'vendor-payout-accounts/:id', { v: { id: '1' }, body: { provider: 'bank_transfer', external_account_reference: 'GB29NWBK60161331926819' } })),
+      item('Delete Vendor Payout Account', req('DELETE', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
+    ], 'CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.')
+  ]
+};
+
+fs.writeFileSync(path.join(__dirname, 'Vendor-APIs.postman_collection.json'), JSON.stringify(collection, null, 2) + '\n');
+console.log('Vendor collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

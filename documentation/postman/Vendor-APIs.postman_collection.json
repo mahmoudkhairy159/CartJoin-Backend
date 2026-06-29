@@ -1,401 +1,1338 @@
 {
-    "info": {
-        "name": "Vendor APIs",
-        "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nSources: Modules/Auth (vendor-api). The Auth module owns all vendor-auth routes;\nadditional vendor-facing modules (VendorStaff, VendorAddress, VendorRoles) also\nregister vendor-api routes.\n\nAuth (login, OTP reset, profile, FCM, account) is fully implemented against the\nvendor-api JWT guard, backed by the VendorAdmin model.",
-        "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-    },
-    "auth": {
-        "type": "bearer",
-        "bearer": [
-            {
-                "key": "token",
-                "value": "{{vendorToken}}",
-                "type": "string"
-            }
-        ]
-    },
-    "item": [
-        {
-            "name": "Auth",
-            "description": "Vendor-admin authentication, password reset (OTP), profile, FCM, and account management. All endpoints are live (no longer 501 stubs).",
-            "item": [
-                {
-                    "name": "Login",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/auth/login",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "auth",
-                                "login"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"identity\": \"{{vendorEmail}}\",\n  \"password\": \"{{vendorPassword}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Logout",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/auth/logout",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "auth",
-                                "logout"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Refresh Token",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/auth/refresh-token",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "auth",
-                                "refresh-token"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Get Info",
-                    "request": {
-                        "method": "GET",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/auth/get-info",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "auth",
-                                "get-info"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Update Info",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/auth/update-info",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "auth",
-                                "update-info"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"name\": \"\",\n  \"email\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Change Password",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/me/change-password",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "me",
-                                "change-password"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"old_password\": \"{{vendorPassword}}\",\n  \"password\": \"{{vendorNewPassword}}\",\n  \"password_confirmation\": \"{{vendorNewPassword}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Update FCM Token",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/me/update-fcm-token",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "me",
-                                "update-fcm-token"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"token\": \"\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Delete Account",
-                    "request": {
-                        "method": "DELETE",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/me/account",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "me",
-                                "account"
-                            ]
-                        }
-                    }
-                },
-                {
-                    "name": "Forgot Password",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/forgot-password",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "forgot-password"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"email\": \"{{vendorEmail}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Resend OTP Code",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/resend-otp-code",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "resend-otp-code"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"email\": \"{{vendorEmail}}\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Verify OTP Code",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/verify-otp-code",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "verify-otp-code"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"email\": \"{{vendorEmail}}\",\n  \"code\": \"\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                },
-                {
-                    "name": "Reset Password",
-                    "request": {
-                        "method": "POST",
-                        "header": [
-                            {
-                                "key": "Accept",
-                                "value": "application/json"
-                            },
-                            {
-                                "key": "Content-Type",
-                                "value": "application/json"
-                            }
-                        ],
-                        "url": {
-                            "raw": "{{vendorUrl}}/v1/reset-password",
-                            "host": [
-                                "{{vendorUrl}}"
-                            ],
-                            "path": [
-                                "v1",
-                                "reset-password"
-                            ]
-                        },
-                        "body": {
-                            "mode": "raw",
-                            "raw": "{\n  \"email\": \"{{vendorEmail}}\",\n  \"code\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
-                            "options": {
-                                "raw": {
-                                    "language": "json"
-                                }
-                            }
-                        }
-                    }
-                }
-            ]
-        }
+  "info": {
+    "name": "Vendor APIs",
+    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{vendorToken}}",
+        "type": "string"
+      }
     ]
+  },
+  "item": [
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Login",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"identity\": \"{{vendorEmail}}\",\n  \"password\": \"{{vendorPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/auth/login",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "login"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/auth/logout",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "logout"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Refresh Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/auth/refresh-token",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "refresh-token"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Info",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/auth/get-info",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "get-info"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Info",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"email\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/auth/update-info",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "auth",
+                "update-info"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"old_password\": \"{{vendorPassword}}\",\n  \"password\": \"{{vendorNewPassword}}\",\n  \"password_confirmation\": \"{{vendorNewPassword}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/me/change-password",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "change-password"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update FCM Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/me/update-fcm-token",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "update-fcm-token"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/me/account",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "me",
+                "account"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{vendorEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/forgot-password",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "forgot-password"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Resend OTP Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{vendorEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/resend-otp-code",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "resend-otp-code"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Verify OTP Code",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{vendorEmail}}\",\n  \"code\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/verify-otp-code",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "verify-otp-code"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{vendorEmail}}\",\n  \"code\": \"\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/reset-password",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reset-password"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model)."
+    },
+    {
+      "name": "Permissions & Vendor Roles",
+      "item": [
+        {
+          "name": "List Permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/permissions",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "permissions"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Vendor Roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-roles",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles"
+              ]
+            }
+          }
+        },
+        {
+          "name": "All Vendor Roles (no pagination)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-roles/list",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                "list"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Role",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-roles/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Vendor Staff",
+      "item": [
+        {
+          "name": "List Vendor Staff",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Staff",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vendor Staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"username\": \"\",\n  \"email\": \"\",\n  \"phone\": \"+1234567890\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Vendor Staff",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role_id\": \"1\",\n  \"name\": \"\",\n  \"email\": \"\",\n  \"phone\": \"\",\n  \"is_active\": \"1\",\n  \"blocked\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Vendor Staff",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Staff Active",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/:id/toggle-is-active",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Vendor Staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/export",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import Vendor Staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/import",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                "import"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Validate Import Vendor Staff",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-staff/import/validate",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-staff",
+                "import",
+                "validate"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Portal-scoped via vendorPermission: middleware; force-scoped to the authenticated vendor organization."
+    },
+    {
+      "name": "Vendor Org Profile",
+      "item": [
+        {
+          "name": "Get My Vendor Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendors/me",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendors",
+                "me"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update My Vendor Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"en.description\": \"\",\n  \"phone\": \"+1234567890\",\n  \"website\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendors/me",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendors",
+                "me"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Self-service org profile. vendor_id resolved from auth context."
+    },
+    {
+      "name": "Vendor Addresses",
+      "item": [
+        {
+          "name": "List Vendor Addresses",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-addresses",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-addresses"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vendor Address",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"3\",\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"city_id\": \"1\",\n  \"line1\": \"\",\n  \"line2\": \"\",\n  \"postal_code\": \"\",\n  \"phone\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-addresses",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-addresses"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Vendor Address",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"3\",\n  \"line1\": \"\",\n  \"postal_code\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-addresses/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-addresses",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Vendor Address",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-addresses/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-addresses",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Address",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-addresses/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-addresses",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Self-service addresses. vendor_id from auth (never body, immutable). vendor_admin_addresses are a separate 1:1 concern (vendor-admin personal addresses)."
+    },
+    {
+      "name": "Vendor Documents",
+      "item": [
+        {
+          "name": "List Vendor Documents",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-documents",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-documents"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Upload Vendor Document",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "type",
+                  "value": "trade_license",
+                  "type": "text"
+                },
+                {
+                  "key": "path",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-documents",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-documents"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Document",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-documents/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-documents",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Index/show/store only. vendor_id forced from auth; status defaults to `pending` and is READ-ONLY here (admin verifies). type ∈ VendorDocumentType (trade_license|tax_certificate|bank_statement|identity_document|other). path is a file (pdf/jpg/jpeg/png/webp, max 15MB)."
+    },
+    {
+      "name": "Vendor Payout Accounts",
+      "item": [
+        {
+          "name": "List Vendor Payout Accounts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-payout-accounts",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-payout-accounts"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "provider",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isVerified",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vendor Payout Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"provider\": \"stripe_connect\",\n  \"external_account_reference\": \"acct_12345\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-payout-accounts",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-payout-accounts"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Payout Account",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-payout-accounts/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-payout-accounts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Vendor Payout Account",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"provider\": \"bank_transfer\",\n  \"external_account_reference\": \"GB29NWBK60161331926819\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-payout-accounts/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-payout-accounts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Vendor Payout Account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/vendor-payout-accounts/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-payout-accounts",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
+    }
+  ]
 }

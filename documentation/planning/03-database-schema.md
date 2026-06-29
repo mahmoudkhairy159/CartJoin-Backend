@@ -195,7 +195,7 @@ id, vendor_admin_id, otp (hashed), type, expires_at
 #### `tenant_vendors` *(many-to-many: vendor ↔ tenant)*
 ```
 id, tenant_id, vendor_id,
-status (pending|approved|suspended|rejected),
+status (unsignedTinyInteger: 1=pending|2=approved|3=suspended|4=rejected, default 1),
 commission_percentage (decimal 5,2),
 approved_by_id (FK tenant_admins, nullable),
 approved_at (nullable),
@@ -205,6 +205,9 @@ UNIQUE(tenant_id, vendor_id)
 INDEX(tenant_id, status)
 INDEX(vendor_id, status)
 ```
+> *Implemented:* `status` is cast on the `TenantVendor` model to the int-backed
+> `TenantVendorStatus` enum; legal transitions are state-machine-guarded (422 on illegal
+> edges). Composite `UNIQUE(tenant_id, vendor_id)` double-onboarding → 422.
 
 #### `vendor_roles`
 ```
@@ -218,17 +221,27 @@ vendor_admin_id, vendor_role_id
 
 #### `vendor_documents`
 ```
-id, vendor_id, type, file_path, status, created_at, updated_at
+id, vendor_id, type (validated against VendorDocumentType enum),
+path (relative path under the vendor-documents disk),
+status (enum pending|approved|rejected, default pending, admin-only),
+created_at, updated_at
+INDEX(vendor_id)
 ```
+> *Implemented:* model appends a `url` accessor and a `vendor()` relation. Vendor-portal
+> uploads force `vendor_id` from auth and cannot set `status` (defaults `pending`).
 
 #### `vendor_payout_accounts` *(per vendor per tenant)*
 ```
 id, vendor_id, tenant_id,
 provider (stripe_connect|bank_transfer|etc),
-external_account_reference (encrypted), is_verified (unsignedTinyInteger, default 0),
+external_account_reference (masked in lists, full on single show),
+is_verified (unsignedTinyInteger, default 0, cast to boolean, admin-only),
 created_at, updated_at
 UNIQUE(vendor_id, tenant_id)
+INDEX(tenant_id)
 ```
+> *Implemented:* duplicate `(vendor_id, tenant_id)` returns 422 (`duplicate-account`),
+> including under a validation/insert race. Tenant surface always masks the reference.
 
 #### `products`
 ```

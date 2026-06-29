@@ -44,6 +44,19 @@ branch operating schedule and per-vendor branch access.
 `core_configs`, `colors`, `color_translations`, `tags`, `contact_messages`,
 `support_tickets`, `working_hours`, `working_hour_slots`
 
+### Vendor tables (implemented)
+`vendors`, `vendor_translations`, `tenant_vendors`, `vendor_documents`,
+`vendor_payout_accounts`, `vendor_addresses`
+
+> **Status column convention:** `tenant_vendors.status` is an `unsignedTinyInteger`
+> persisted as `1=pending, 2=approved, 3=suspended, 4=rejected` (default `1`), cast on the
+> model to the `TenantVendorStatus` int-backed enum — **not** a string enum. The state
+> machine is enforced in `TenantVendorService` (illegal transitions → 422).
+> `vendor_documents.status` is the only remaining string enum (`pending|approved|rejected`).
+> `vendor_payout_accounts` is unique on `(vendor_id, tenant_id)`; `is_verified` is cast to
+> boolean. The vendor identity tables (`vendors`, `vendor_admins`) deliberately carry **no**
+> `tenant_id` — tenant access lives in `tenant_vendors`.
+
 ### Notification tables
 `notification_topics`, `notification_subscriptions`, `notifications`,
 `notification_users`, `notification_translations`
@@ -59,6 +72,7 @@ branch operating schedule and per-vendor branch access.
 `vendor_admin_profiles`, `vendor_admin_addresses`,
 `tenant_vendors`, `vendor_documents`, `vendor_payout_accounts`,
 `vendor_addresses`,
+> *Note: the vendor tables above are already implemented — see "Vendor tables (implemented)".*
 `products`, `product_translations`, `product_category`, `product_images`,
 `product_variants`, `product_variant_attributes`, `product_prices`,
 `price_lists`, `user_groups`, `user_group_members`
@@ -114,6 +128,8 @@ branch operating schedule and per-vendor branch access.
 - **Payment events store raw webhook payloads** — idempotency_key UNIQUE prevents duplicate processing
 - **Shipment events track every status transition** — independent from order and payment changes
 - **Vendor identity is global** — `vendors` and `vendor_admins` do not carry `tenant_id`; tenant access lives in `tenant_vendors`
+- **`tenant_vendors` status is an int enum** — `status` is `unsignedTinyInteger` (`1=pending, 2=approved, 3=suspended, 4=rejected`), cast to `TenantVendorStatus`; transitions are state-machine-guarded (422 on illegal edges)
+- **Payout accounts are per (vendor, tenant)** — `vendor_payout_accounts` is `UNIQUE(vendor_id, tenant_id)`; duplicates return 422, and `external_account_reference` is masked in list responses
 - **Marketplace finance is append-only** — commissions, settlements, payouts, wallet entries, and adjustments are never silently rewritten
 - **Media and imports are tenant-scoped when attached to tenant data** — vendor uploads also validate `vendor_id` and current tenant
 

@@ -24,12 +24,14 @@
 - **Vendors are global organizations** with no `tenant_id`. A vendor can associate with multiple tenants via `tenant_vendors` pivot.
 - **Vendor admins** use the dedicated `auth:vendor-api` guard with their own `vendor_admins` table. They are NOT Users and NOT tenant admins.
 - A vendor admin can manage multiple tenants. Each request is scoped by `X-Tenant-ID` header, validated against an approved `tenant_vendors` row.
-- A vendor's products are storefront-visible on a tenant only when `tenant_vendors.status = approved`.
-- A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global status.
-- A platform admin can suspend a vendor globally (`vendors.status = suspended`), removing visibility from all tenants simultaneously.
+- A vendor's products are storefront-visible on a tenant only when `tenant_vendors.status = approved` (status int `2`).
+- A tenant admin controls vendor approval, suspension, and commission per `tenant_vendors` row — independent of the vendor's global active flag.
+- A platform admin can deactivate a vendor globally (`vendors.is_active = 0`), removing visibility from all tenants simultaneously. (Note: `vendors` uses `is_active`, **not** a `status` column — only the `tenant_vendors` pivot carries a status, an int enum: `1=pending, 2=approved, 3=suspended, 4=rejected`.)
+- `tenant_vendors` status transitions are state-machine-guarded (`pending→approved|rejected`, `approved→suspended`, `suspended→approved|pending`); illegal transitions return **422**, never silently no-op.
+- `vendor_documents` status (`pending|approved|rejected`) is admin-only — the vendor portal uploads documents but cannot set their verification status.
 - Vendor products require tenant admin approval before publication when `tenant_settings.vendor_product_auto_publish = false`.
 - A vendor admin can never approve their own vendor application on any tenant.
-- `vendor_payout_accounts` is scoped per `(vendor_id, tenant_id)` — different payout configs per tenant relationship.
+- `vendor_payout_accounts` is scoped per `(vendor_id, tenant_id)` — different payout configs per tenant relationship. The pair is unique; a duplicate (even under a validation/insert race) returns **422**. The settlement reference is masked in list responses and on the tenant read-only surface; `is_verified` is admin-only.
 - Vendor admin data queries are always dual-scoped: `WHERE vendor_id = auth.vendor_id AND tenant_id = current_tenant`.
 
 ## Catalog Rules

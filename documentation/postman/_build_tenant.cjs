@@ -137,6 +137,23 @@ const collection = {
       item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'cities/:id', { v: { id: '1' } }))
     ]),
+    folder('Tenant-Vendors (marketplace association)', [
+      item('List Tenant-Vendors', req('GET', 'tenant-vendors', { query: [['search', '', true], ['status', '', true], ['vendorId', '', true]] })),
+      item('Get Tenant-Vendor', req('GET', 'tenant-vendors/:id', { v: { id: '1' } })),
+      item('Approve Vendor', req('POST', 'tenant-vendors/:id/approve', { v: { id: '1' }, body: { status: '2', notes: '' } })),
+      item('Suspend Vendor', req('POST', 'tenant-vendors/:id/suspend', { v: { id: '1' }, body: { status: '3', notes: '' } })),
+      item('Reject Vendor', req('POST', 'tenant-vendors/:id/reject', { v: { id: '1' }, body: { status: '4', notes: '' } })),
+      item('Reset to Pending', req('POST', 'tenant-vendors/:id/pending', { v: { id: '1' }, body: { status: '1', notes: '' } })),
+      item('Update Commission', req('POST', 'tenant-vendors/:id/commission', { v: { id: '1' }, body: { commission_percentage: '10.00' } }))
+    ], 'Force-scoped to the authenticated tenant (404 on cross-tenant). status int enum: 1=pending, 2=approved, 3=suspended, 4=rejected; state-machine-guarded (422 invalid-transition). No tenant store — onboarding is admin-owned.'),
+    folder('Vendor Addresses (read-only)', [
+      item('List Vendor Addresses', req('GET', 'vendor-addresses', { query: [['search', '', true], ['vendorId', '', true], ['type', '', true], ['countryId', '', true]] })),
+      item('Get Vendor Address', req('GET', 'vendor-addresses/:id', { v: { id: '1' } }))
+    ], 'Tenant-scoped read-only. An address is visible if its tenant_id matches OR its vendor is approved on the tenant via tenant_vendors.'),
+    folder('Vendor Payout Accounts (read-only)', [
+      item('List Vendor Payout Accounts', req('GET', 'vendor-payout-accounts', { query: [['search', '', true], ['vendorId', '', true], ['provider', '', true], ['isVerified', '', true]] })),
+      item('Get Vendor Payout Account', req('GET', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
+    ], 'Tenant-scoped read-only (404 on cross-tenant). external_account_reference is ALWAYS masked on the tenant surface (settlement reference only).'),
     folder('Notifications', [
       item('List Notifications', req('GET', 'notifications')),
       item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),

@@ -35,10 +35,10 @@ human-readable companion.
 
 | Surface | Route File | Auth | Base Prefix | # Endpoints |
 |---|---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 148 |
-| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 78 |
-| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 50 |
-| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 12 |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 203 |
+| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 86 |
+| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 276 |
+| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 40 |
 
 All four guards are JWT guards defined in `config/auth.php`. There is **no
 separate public surface**: unauthenticated storefront routes (configs, geo
@@ -222,6 +222,45 @@ POST   /notifications/{id}/resend
 GET    /me/notifications                   POST /me/notifications/{id}/mark-as-read   POST /me/notifications/mark-all-as-read
 ```
 
+### Vendor domain (global marketplace management — `permission:` middleware)
+```
+# Vendors (org entities)
+GET    /vendors                            ?search=&isActive=
+GET    /vendors/list-dropdown
+POST   /vendors                            { {locale}.name, {locale}.description?, slug?, email, phone?, website?, logo?, is_active? }
+PUT    /vendors/{id}                       DELETE /vendors/{id}          GET /vendors/{id}
+PUT    /vendors/{id}/toggle-is-active      POST /vendors/export          POST /vendors/import   POST /vendors/import/validate
+
+# Tenant–Vendor association (onboard + status state machine)
+POST   /tenant-vendors                     { tenant_id, vendor_id, commission_percentage?, notes? }   (status forced to pending)
+GET    /tenant-vendors                     ?search=&status=&tenantId=&vendorId=
+GET    /tenant-vendors/{id}
+POST   /tenant-vendors/{id}/approve        { status, notes? }   POST /tenant-vendors/{id}/suspend   POST /tenant-vendors/{id}/reject
+POST   /tenant-vendors/{id}/pending        POST /tenant-vendors/{id}/commission   { commission_percentage }
+
+# Vendor documents (verification files — full CRUD + approve/reject)
+GET    /vendor-documents                   ?search=&vendorId=&type=&status=
+POST   /vendor-documents                   { vendor_id, type, path (file), status? }   (multipart)
+GET    /vendor-documents/{id}              PUT /vendor-documents/{id}   DELETE /vendor-documents/{id}
+POST   /vendor-documents/{id}/approve      POST /vendor-documents/{id}/reject
+
+# Vendor payout accounts (per vendor per tenant — full CRUD + verify/unverify)
+GET    /vendor-payout-accounts             ?search=&vendorId=&tenantId=&provider=&isVerified=
+POST   /vendor-payout-accounts             { vendor_id, tenant_id, provider, external_account_reference, is_verified? }
+GET    /vendor-payout-accounts/{id}        PUT /vendor-payout-accounts/{id}   DELETE /vendor-payout-accounts/{id}
+POST   /vendor-payout-accounts/{id}/verify  POST /vendor-payout-accounts/{id}/unverify
+
+# Vendor addresses (full CRUD)
+GET    /vendor-addresses                   ?search=&vendorId=&tenantId=&type=&countryId=
+POST   /vendor-addresses                   { vendor_id, tenant_id?, type?, country_id?, state_id?, city_id?, line1?, line2?, postal_code?, phone? }
+PUT    /vendor-addresses/{id}              DELETE /vendor-addresses/{id}   GET /vendor-addresses/{id}
+```
+> **Status enum:** tenant-vendors `status` is an int (`1=pending, 2=approved, 3=suspended,
+> 4=rejected`). Status transitions are state-machine-guarded — invalid edges return 422
+> (`invalid-transition`). Payout-account `(vendor_id, tenant_id)` is unique — duplicates
+> return 422 (`duplicate-account`). `external_account_reference` is masked in list responses,
+> full on single `show`.
+
 ---
 
 ## Tenant API  `/api/tenant/v1/`
@@ -294,6 +333,26 @@ DELETE /users/{id}
 POST   /users/{id}/toggle-is-active        POST /users/export      POST /users/import   POST /users/import/validate
 ```
 > **Tenant isolation:** wrong-tenant resource requests return **404, never 403**.
+
+### Vendor domain (tenant-scoped, `tenantPermission:` middleware)
+```
+# Tenant–Vendor association (force-scoped to the authenticated tenant)
+GET    /tenant-vendors                     ?search=&status=&vendorId=
+GET    /tenant-vendors/{id}
+POST   /tenant-vendors/{id}/approve        { status, notes? }   POST /tenant-vendors/{id}/suspend   POST /tenant-vendors/{id}/reject
+POST   /tenant-vendors/{id}/pending        POST /tenant-vendors/{id}/commission   { commission_percentage }
+
+# Vendor addresses (tenant-scoped read-only)
+GET    /vendor-addresses                   ?search=&vendorId=&type=&countryId=
+GET    /vendor-addresses/{id}
+
+# Vendor payout accounts (tenant-scoped read-only; reference always masked)
+GET    /vendor-payout-accounts             ?search=&vendorId=&provider=&isVerified=
+GET    /vendor-payout-accounts/{id}
+```
+> Status transitions here are governed by the same state machine as the admin surface;
+> invalid edges return **422**. The tenant surface has **no** tenant-vendor `store`
+> (onboarding is admin-owned).
 
 ### Core, Geo (read), Notifications
 ```
@@ -413,24 +472,53 @@ POST   /vendor-staff/export                POST /vendor-staff/import   POST /ven
 GET    /vendor-roles                       GET /vendor-roles/list-dropdown   GET /vendor-roles/{id}
 GET    /permissions
 
+GET    /vendors/me                         PUT /vendors/me              (org profile self-service)
+
+# Self-service addresses (vendor_id from auth; 404 on cross-vendor)
 GET    /vendor-addresses                   GET /vendor-addresses/{id}
 POST   /vendor-addresses                   PUT /vendor-addresses/{id}   DELETE /vendor-addresses/{id}
 
-GET    /vendors/me                         PUT /vendors/me              (org profile self-service)
+# Self-service documents (index/show/store only; status defaults pending, read-only)
+GET    /vendor-documents                   ?type=&status=
+POST   /vendor-documents                   { type, path (file) }   (multipart)
+GET    /vendor-documents/{id}
+
+# Self-service payout accounts (CRUD scoped to own vendor_id; is_verified stripped)
+GET    /vendor-payout-accounts             ?tenantId=&provider=&isVerified=
+POST   /vendor-payout-accounts             { tenant_id, provider, external_account_reference }
+GET    /vendor-payout-accounts/{id}        PUT /vendor-payout-accounts/{id}   DELETE /vendor-payout-accounts/{id}
 ```
+> Vendor isolation: wrong-vendor requests return **404, never 403**. The portal cannot
+> mutate document `status` or payout `is_verified` (admin-only), and cannot change a
+> payout account's `tenant_id` (immutable). Payout `external_account_reference` is masked
+> in list responses, full on single `show`. Duplicate `(vendor_id, tenant_id)` returns 422.
 
 ---
 
 ## Postman Collections
 
-Importable, environment-aware collections live in [`postman/`](postman/):
+Importable, environment-aware collections live in [`postman/`](postman/). Each is
+generated by a build script — re-run after route changes with
+`node documentation/postman/_build_<surface>.cjs`. The collection request counts are a
+curated subset; `php artisan route:list` is the authoritative inventory.
 
-| Collection | Guard | Requests |
-|---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | 148 |
-| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | 78 |
-| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | 50 |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | 12 |
+| Collection | Guard | Generator | Requests |
+|---|---|---|---|
+| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | `_build_admin.cjs` | 185 |
+| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | `_build_tenant.cjs` | 89 |
+| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | `_build_user.cjs` | — |
+| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | `_build_vendor.cjs` | 40 |
+
+The Admin, Tenant, and Vendor collections include the full vendor domain: vendors,
+tenant-vendors (onboard + status state machine + commission), vendor-documents,
+vendor-payout-accounts, and vendor-addresses — with request bodies reflecting the int
+status enum (`1=pending, 2=approved, 3=suspended, 4=rejected`), multipart `path` file
+uploads for documents, and masking/422 notes on payout accounts.
+
+> **User collection:** the vendor-documents / vendor-payout-accounts / tenant-vendors
+> work added **no** `user-api` routes, so the User collection was not modified. (The
+> storefront `vendors` / `vendor-addresses` read endpoints on `user-api` are pre-existing
+> and out of scope for this change.)
 
 Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
 `{{userUrl}}`, `{{vendorUrl}}` (pointing at `/api/admin`, `/api/tenant`,
@@ -467,8 +555,8 @@ route files for all four guards. They will be implemented per the roadmap in
 | 201 | Created |
 | 401 | Unauthenticated |
 | 403 | Forbidden (insufficient permissions) |
-| 404 | Not found (also used for cross-tenant resource requests) |
-| 422 | Validation failure |
+| 404 | Not found (also used for cross-tenant/cross-vendor resource requests) |
+| 422 | Validation failure (also returned for illegal status transitions and duplicate unique pairs, e.g. `invalid-transition`, `duplicate-account`) |
 | 429 | Rate limit exceeded |
 | 501 | Not implemented (reserved for future endpoints) |
 | 502 | Payment gateway error |
