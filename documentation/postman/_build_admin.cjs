@@ -43,7 +43,8 @@ const collection = {
       'Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)',
       '',
       'Sources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,',
-      'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area.',
+      'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,',
+      'Modules/Currency (global ISO 4217 currency catalog).',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
@@ -157,6 +158,16 @@ const collection = {
       item('Import Tenant Branches', req('POST', 'tenant-branches/import', { formdata: importFile })),
       item('Validate Import Branches', req('POST', 'tenant-branches/import/validate', { formdata: importFile }))
     ]),
+    folder('Currencies', [
+      item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true], ['isActive', '', true], ['createdBy', '', true], ['updatedBy', '', true]] })),
+      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),
+      item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } })),
+      item('Create Currency', req('POST', 'currencies', { body: { 'en.name': '', 'ar.name': '', code: 'USD', symbol: '$', exchange_rate: '1.000000', is_active: '1' } })),
+      item('Update Currency', req('PUT', 'currencies/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', code: 'USD', symbol: '$', exchange_rate: '1.000000', is_active: '1' } })),
+      item('Delete Currency', req('DELETE', 'currencies/:id', { v: { id: '1' } })),
+      item('Activate Currency', req('POST', 'currencies/:id/activate', { v: { id: '1' } })),
+      item('Deactivate Currency', req('POST', 'currencies/:id/deactivate', { v: { id: '1' } }))
+    ], 'Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row.'),
     folder('Geo / Areas', [
       item('List Countries', req('GET', 'countries')),
       item('Countries Dropdown', req('GET', 'countries/list-dropdown')),

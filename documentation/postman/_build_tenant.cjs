@@ -36,7 +36,7 @@ const collection = {
       'Actor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant',
       '(self-service store profile + branches + dealer-platform), Modules/TenantAdmin',
       '(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),',
-      'Modules/Area (read), Modules/Notification.',
+      'Modules/Area (read), Modules/Currency (read), Modules/Notification.',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
@@ -137,6 +137,11 @@ const collection = {
       item('Cities by State', req('GET', 'cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'cities/:id', { v: { id: '1' } }))
     ]),
+    folder('Currencies (read-only)', [
+      item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
+      item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),
+      item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
+    ], 'Platform-level ISO 4217 reference data (global, not tenant-scoped). Read-only here; tenants browse ACTIVE currencies to pick their store currency via tenant_settings.currency_id. Non-admin surfaces force isActive=1.'),
     folder('Tenant-Vendors (marketplace association)', [
       item('List Tenant-Vendors', req('GET', 'tenant-vendors', { query: [['search', '', true], ['status', '', true], ['vendorId', '', true]] })),
       item('Get Tenant-Vendor', req('GET', 'tenant-vendors/:id', { v: { id: '1' } })),

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tenant APIs",
-    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Notification.\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
+    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification.\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1938,103 +1938,13 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/countries?per_page=20",
+              "raw": "{{tenantUrl}}/v1/countries",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries"
-              ],
-              "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
-                {
-                  "key": "search",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "isActive",
-                  "value": "1",
-                  "disabled": false
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "List States",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{tenantUrl}}/v1/area/states?per_page=20",
-              "host": [
-                "{{tenantUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "states"
-              ],
-              "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
-                {
-                  "key": "country_id",
-                  "value": "",
-                  "disabled": true
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "List Cities",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{tenantUrl}}/v1/area/cities?per_page=20",
-              "host": [
-                "{{tenantUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities"
-              ],
-              "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
-                {
-                  "key": "country_id",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "state_id",
-                  "value": "",
-                  "disabled": true
-                }
               ]
             }
           }
@@ -2050,13 +1960,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/countries/:country",
+              "raw": "{{tenantUrl}}/v1/countries/:country",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries",
                 ":country"
               ],
@@ -2080,13 +1989,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/states/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/states/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -2111,13 +2019,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/states/:id",
+              "raw": "{{tenantUrl}}/v1/states/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
                 ":id"
               ],
@@ -2141,13 +2048,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/cities/country/:country_id",
+              "raw": "{{tenantUrl}}/v1/cities/country/:country_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -2172,13 +2078,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/cities/state/:state_id",
+              "raw": "{{tenantUrl}}/v1/cities/state/:state_id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -2203,13 +2108,12 @@
               }
             ],
             "url": {
-              "raw": "{{tenantUrl}}/v1/area/cities/:id",
+              "raw": "{{tenantUrl}}/v1/cities/:id",
               "host": [
                 "{{tenantUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 ":id"
               ],
@@ -2223,6 +2127,98 @@
           }
         }
       ]
+    },
+    {
+      "name": "Currencies (read-only)",
+      "item": [
+        {
+          "name": "List Currencies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/currencies",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Currencies Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/currencies/list-dropdown",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Currency",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/currencies/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-level ISO 4217 reference data (global, not tenant-scoped). Read-only here; tenants browse ACTIVE currencies to pick their store currency via tenant_settings.currency_id. Non-admin surfaces force isActive=1."
     },
     {
       "name": "Tenant-Vendors (marketplace association)",

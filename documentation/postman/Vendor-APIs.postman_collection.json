@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vendor APIs",
-    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
+    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context).\n\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1335,11 +1335,10 @@
       "description": "CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
     },
     {
-      "name": "Geo / Areas (read)",
-      "description": "Read-only geographic reference data. All results filtered to active records. Paths prefixed area/ under vendor-api guard.",
+      "name": "Currencies (read-only)",
       "item": [
         {
-          "name": "List Countries",
+          "name": "List Currencies",
           "request": {
             "method": "GET",
             "header": [
@@ -1349,91 +1348,22 @@
               }
             ],
             "url": {
-              "raw": "{{vendorUrl}}/v1/area/countries?per_page=20",
+              "raw": "{{vendorUrl}}/v1/currencies",
               "host": [
                 "{{vendorUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
-                "countries"
+                "currencies"
               ],
               "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
                 {
                   "key": "search",
                   "value": "",
                   "disabled": true
                 },
                 {
-                  "key": "isActive",
-                  "value": "1",
-                  "disabled": false
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Get Country",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/countries/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "countries",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "List States",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/states?per_page=20",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "states"
-              ],
-              "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
-                {
-                  "key": "country_id",
+                  "key": "code",
                   "value": "",
                   "disabled": true
                 }
@@ -1442,7 +1372,7 @@
           }
         },
         {
-          "name": "States by Country",
+          "name": "Get Currency",
           "request": {
             "method": "GET",
             "header": [
@@ -1452,176 +1382,13 @@
               }
             ],
             "url": {
-              "raw": "{{vendorUrl}}/v1/area/states/country/:country_id",
+              "raw": "{{vendorUrl}}/v1/currencies/:id",
               "host": [
                 "{{vendorUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
-                "states",
-                "country",
-                ":country_id"
-              ],
-              "variable": [
-                {
-                  "key": "country_id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Get State",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/states/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "states",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "List Cities",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities?per_page=20",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities"
-              ],
-              "query": [
-                {
-                  "key": "per_page",
-                  "value": "20"
-                },
-                {
-                  "key": "country_id",
-                  "value": "",
-                  "disabled": true
-                },
-                {
-                  "key": "state_id",
-                  "value": "",
-                  "disabled": true
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Cities by Country",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/country/:country_id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
-                "country",
-                ":country_id"
-              ],
-              "variable": [
-                {
-                  "key": "country_id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Cities by State",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/state/:state_id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
-                "state",
-                ":state_id"
-              ],
-              "variable": [
-                {
-                  "key": "state_id",
-                  "value": "1"
-                }
-              ]
-            }
-          }
-        },
-        {
-          "name": "Get City",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
+                "currencies",
                 ":id"
               ],
               "variable": [
@@ -1633,7 +1400,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1."
     }
   ]
 }

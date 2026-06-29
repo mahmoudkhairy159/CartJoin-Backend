@@ -18,6 +18,7 @@ storefronts on shared infrastructure.
 | Admin | `Modules\Admin` | `Admin`, `Role`, `AdminService`, `RoleService`, `PermissionService` |
 | Area | `Modules\Area` | `Country`, `State`, `City` (all with translations) |
 | Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `ContactMessage`, `SupportTicket`, `WorkingHour` |
+| Currency | `Modules\Currency` | `Currency`, `CurrencyTranslation`, `CurrencyService` (global ISO 4217 catalog; Admin CRUD + read-only tenant/vendor/user) |
 | Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels |
 | Tenant | `Modules\Tenant` | `Tenant`, `TenantAdmin`, `TenantBranch`, `TenantRole` |
 | User | `Modules\User` | `User`, `UserAuthProvider` |
@@ -38,7 +39,7 @@ Phase 8 (Analytics):    CommerceReport, Dashboard
 Phase 9 (Post-order):   Review, Return
 Phase 10 (Rewards):     GiftCard, Loyalty, StoreCreditWallet
 Phase 11 (Advanced):    PriceList + Product extensions
-Phase 12 (i18n):        Currency
+Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
 Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
                         MarketplaceOperations, Subscription
 Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN

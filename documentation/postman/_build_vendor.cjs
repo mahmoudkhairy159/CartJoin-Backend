@@ -36,7 +36,8 @@ const collection = {
       '',
       'Actor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth',
       '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
-      'Modules/Vendor (org profile, addresses, documents, payout accounts).',
+      'Modules/Vendor (org profile, addresses, documents, payout accounts),',
+      'Modules/Currency (read-only pricing/FX context).',,
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -104,7 +105,11 @@ const collection = {
       item('Get Vendor Payout Account', req('GET', 'vendor-payout-accounts/:id', { v: { id: '1' } })),
       item('Update Vendor Payout Account', req('PUT', 'vendor-payout-accounts/:id', { v: { id: '1' }, body: { provider: 'bank_transfer', external_account_reference: 'GB29NWBK60161331926819' } })),
       item('Delete Vendor Payout Account', req('DELETE', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
-    ], 'CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.')
+    ], 'CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.'),
+    folder('Currencies (read-only)', [
+      item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
+      item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
+    ], 'Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1.')
   ]
 };
 

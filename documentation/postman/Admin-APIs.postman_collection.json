@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Admin APIs",
-    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area.\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -2656,8 +2656,280 @@
       ]
     },
     {
+      "name": "Currencies",
+      "item": [
+        {
+          "name": "List Currencies",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "createdBy",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "updatedBy",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Currencies Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Currency",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Currency",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"code\": \"USD\",\n  \"symbol\": \"$\",\n  \"exchange_rate\": \"1.000000\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Currency",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"code\": \"USD\",\n  \"symbol\": \"$\",\n  \"exchange_rate\": \"1.000000\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Currency",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Activate Currency",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/:id/activate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id",
+                "activate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Deactivate Currency",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/currencies/:id/deactivate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "currencies",
+                ":id",
+                "deactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row."
+    },
+    {
       "name": "Geo / Areas",
-      "description": "Full CRUD + export + toggle for countries, states, and cities. All paths prefixed area/. Translatable name via {locale}.name format.",
       "item": [
         {
           "name": "List Countries",
@@ -2670,13 +2942,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries",
+              "raw": "{{adminUrl}}/v1/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries"
               ]
             }
@@ -2693,41 +2964,15 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/list-dropdown",
+              "raw": "{{adminUrl}}/v1/countries/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries",
                 "list-dropdown"
               ]
-            }
-          }
-        },
-        {
-          "name": "Export Countries",
-          "request": {
-            "method": "GET",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/export",
-              "host": ["{{adminUrl}}"],
-              "path": ["v1", "area", "countries", "export"]
-            }
-          }
-        },
-        {
-          "name": "Toggle Country Active",
-          "request": {
-            "method": "PATCH",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/:id/toggle-is-active",
-              "host": ["{{adminUrl}}"],
-              "path": ["v1", "area", "countries", ":id", "toggle-is-active"],
-              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -2742,19 +2987,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/:id",
+              "raw": "{{adminUrl}}/v1/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries",
-                ":id"
+                ":country"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "country",
                   "value": "1"
                 }
               ]
@@ -2785,13 +3029,12 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries",
+              "raw": "{{adminUrl}}/v1/countries",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries"
               ]
             }
@@ -2821,19 +3064,18 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/:id",
+              "raw": "{{adminUrl}}/v1/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries",
-                ":id"
+                ":country"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "country",
                   "value": "1"
                 }
               ]
@@ -2851,19 +3093,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/countries/:id",
+              "raw": "{{adminUrl}}/v1/countries/:country",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "countries",
-                ":id"
+                ":country"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "country",
                   "value": "1"
                 }
               ]
@@ -2881,13 +3122,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states",
+              "raw": "{{adminUrl}}/v1/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states"
               ]
             }
@@ -2904,13 +3144,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/list-dropdown",
+              "raw": "{{adminUrl}}/v1/states/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
                 "list-dropdown"
               ]
@@ -2928,13 +3167,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/country/:country_id",
+              "raw": "{{adminUrl}}/v1/states/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
                 "country",
                 ":country_id"
@@ -2959,19 +3197,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/:id",
+              "raw": "{{adminUrl}}/v1/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
-                ":id"
+                ":state"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "state",
                   "value": "1"
                 }
               ]
@@ -3002,13 +3239,12 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states",
+              "raw": "{{adminUrl}}/v1/states",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states"
               ]
             }
@@ -3038,19 +3274,18 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/:id",
+              "raw": "{{adminUrl}}/v1/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
-                ":id"
+                ":state"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "state",
                   "value": "1"
                 }
               ]
@@ -3068,29 +3303,15 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/export",
+              "raw": "{{adminUrl}}/v1/states/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
                 "export"
               ]
-            }
-          }
-        },
-        {
-          "name": "Toggle State Active",
-          "request": {
-            "method": "PATCH",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {
-              "raw": "{{adminUrl}}/v1/area/states/:id/toggle-is-active",
-              "host": ["{{adminUrl}}"],
-              "path": ["v1", "area", "states", ":id", "toggle-is-active"],
-              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -3105,19 +3326,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/states/:id",
+              "raw": "{{adminUrl}}/v1/states/:state",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "states",
-                ":id"
+                ":state"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "state",
                   "value": "1"
                 }
               ]
@@ -3135,13 +3355,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities",
+              "raw": "{{adminUrl}}/v1/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities"
               ]
             }
@@ -3158,13 +3377,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/list-dropdown",
+              "raw": "{{adminUrl}}/v1/cities/list-dropdown",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "list-dropdown"
               ]
@@ -3182,13 +3400,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/country/:country_id",
+              "raw": "{{adminUrl}}/v1/cities/country/:country_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "country",
                 ":country_id"
@@ -3213,13 +3430,12 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/state/:state_id",
+              "raw": "{{adminUrl}}/v1/cities/state/:state_id",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "state",
                 ":state_id"
@@ -3244,19 +3460,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/:id",
+              "raw": "{{adminUrl}}/v1/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
-                ":id"
+                ":city"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "city",
                   "value": "1"
                 }
               ]
@@ -3287,13 +3502,12 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities",
+              "raw": "{{adminUrl}}/v1/cities",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities"
               ]
             }
@@ -3323,19 +3537,18 @@
               }
             },
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/:id",
+              "raw": "{{adminUrl}}/v1/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
-                ":id"
+                ":city"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "city",
                   "value": "1"
                 }
               ]
@@ -3353,29 +3566,15 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/export",
+              "raw": "{{adminUrl}}/v1/cities/export",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
                 "export"
               ]
-            }
-          }
-        },
-        {
-          "name": "Toggle City Active",
-          "request": {
-            "method": "PATCH",
-            "header": [{"key": "Accept", "value": "application/json"}],
-            "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/:id/toggle-is-active",
-              "host": ["{{adminUrl}}"],
-              "path": ["v1", "area", "cities", ":id", "toggle-is-active"],
-              "variable": [{"key": "id", "value": "1"}]
             }
           }
         },
@@ -3390,19 +3589,18 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/area/cities/:id",
+              "raw": "{{adminUrl}}/v1/cities/:city",
               "host": [
                 "{{adminUrl}}"
               ],
               "path": [
                 "v1",
-                "area",
                 "cities",
-                ":id"
+                ":city"
               ],
               "variable": [
                 {
-                  "key": "id",
+                  "key": "city",
                   "value": "1"
                 }
               ]
