@@ -33,7 +33,7 @@ class TenantWebhook extends Model
 
     protected $casts = [
         'events' => 'array',
-        
+
         'last_triggered_at' => 'datetime',
         'last_status_code' => 'integer',
     ];

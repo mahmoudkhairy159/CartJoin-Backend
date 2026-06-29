@@ -2,21 +2,20 @@
 
 namespace Modules\Core\App\Services;
 
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\Core\App\Contracts\ColorInterface;
 use Modules\Core\App\Models\Color;
 use Modules\Core\App\Repositories\ColorRepository;
 
 class ColorService implements ColorInterface
 {
-
-    public function __construct(protected ColorRepository $colorRepository,) {}
+    public function __construct(protected ColorRepository $colorRepository) {}
 
     /**
      * List colors with filters
      *
-     * @param array $filters
-     * @param array $with
-     * @return \Illuminate\Database\Eloquent\Collection
+     * @return Collection
      */
     public function index(array $filters, array $with = [])
     {
@@ -28,9 +27,6 @@ class ColorService implements ColorInterface
 
     /**
      * Store new color
-     *
-     * @param array $data
-     * @return Color
      */
     public function store(array $data): Color
     {
@@ -40,31 +36,30 @@ class ColorService implements ColorInterface
     /**
      * Update color
      *
-     * @param int $id
-     * @param array $data
      * @return void
      */
     public function update(int $id, array $data)
     {
         $color = $this->colorRepository->find($id);
         if (! $color) {
-            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            throw new ModelNotFoundException;
         }
+
         return $this->colorRepository->update($data, $id);
     }
 
     /**
      * Delete color
      *
-     * @param int $id
      * @return void
      */
     public function delete(int $id)
     {
         $color = $this->colorRepository->find($id);
         if (! $color) {
-            throw new \Illuminate\Database\Eloquent\ModelNotFoundException();
+            throw new ModelNotFoundException;
         }
+
         return $this->colorRepository->delete($id);
     }
 }

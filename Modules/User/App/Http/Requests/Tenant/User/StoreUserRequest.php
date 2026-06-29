@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Tenant\User;
 
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreUserRequest extends BaseFormRequest
@@ -34,7 +33,6 @@ class StoreUserRequest extends BaseFormRequest
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'image' => ['nullable', 'file', 'mimes:jpg,jpeg,png,gif', 'max:10240'],
-
 
         ];
     }

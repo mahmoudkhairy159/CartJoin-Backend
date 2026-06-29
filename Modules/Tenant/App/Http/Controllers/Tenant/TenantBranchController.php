@@ -72,19 +72,23 @@ class TenantBranchController extends BaseController
     {
         return ['createdBy', 'updatedBy'];
     }
+
     protected function indexSelected(): array
     {
         return ['id', 'tenant_id'];
 
     }
+
     protected function showWith(): array
     {
         return ['address', 'createdBy', 'updatedBy'];
     }
+
     protected function showSelected(): array
     {
         return ['id', 'tenant_id'];
     }
+
     protected function showWithCount(): array
     {
         return ['createdBy', 'updatedBy'];

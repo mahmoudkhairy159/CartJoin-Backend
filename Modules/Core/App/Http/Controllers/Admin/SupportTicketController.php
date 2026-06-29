@@ -24,7 +24,7 @@ class SupportTicketController extends Controller
     public function __construct(SupportTicketServiceInterface $supportTicketService)
     {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->supportTicketService = $supportTicketService;

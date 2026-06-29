@@ -6,7 +6,6 @@ namespace App\Http\Middleware;
 
 use Closure;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Config;
 use Symfony\Component\HttpFoundation\Response;
 
 class SetTimezone
@@ -18,7 +17,7 @@ class SetTimezone
      * - Header: X-Timezone (e.g., 'Asia/Dubai', 'America/New_York')
      * - Or fallback to authenticated user's timezone if available
      *
-     * @param  \Closure(\Illuminate\Http\Request): (\Symfony\Component\HttpFoundation\Response)  $next
+     * @param  Closure(Request): (Response)  $next
      */
     public function handle(Request $request, Closure $next): Response
     {
@@ -48,6 +47,7 @@ class SetTimezone
     {
         try {
             new \DateTimeZone($timezone);
+
             return true;
         } catch (\Exception $e) {
             return false;

@@ -29,10 +29,10 @@ class CountrySeeder extends Seeder
                         ['code' => $country['iso2']],
                         [
                             'phone_code' => $country['phone_code'],
-                            'longitude'  => $country['longitude'],
-                            'latitude'   => $country['latitude'],
-                            'ar'         => ['name' => $country['translations']['ar'] ?? $country['name']],
-                            'en'         => ['name' => $country['translations']['en'] ?? $country['name']],
+                            'longitude' => $country['longitude'],
+                            'latitude' => $country['latitude'],
+                            'ar' => ['name' => $country['translations']['ar'] ?? $country['name']],
+                            'en' => ['name' => $country['translations']['en'] ?? $country['name']],
                         ]
                     );
                 }
@@ -43,5 +43,4 @@ class CountrySeeder extends Seeder
             'Rows in countries' => Country::count(),
         ]);
     }
-
 }

@@ -16,29 +16,29 @@ return [
     | CRUD Operations
     |--------------------------------------------------------------------------
     */
-    'created-successfully'       => 'تم الإنشاء بنجاح',
-    'updated-successfully'       => 'تم التحديث بنجاح',
-    'deleted-successfully'       => 'تم الحذف بنجاح',
-    'retrieved-successfully'     => 'تم الاسترداد بنجاح',
-    'imported-successfully'      => 'تم الاستيراد بنجاح',
-    'exported-successfully'      => 'تم التصدير بنجاح',
-    'restored-successfully'      => 'تم الاستعادة بنجاح',
+    'created-successfully' => 'تم الإنشاء بنجاح',
+    'updated-successfully' => 'تم التحديث بنجاح',
+    'deleted-successfully' => 'تم الحذف بنجاح',
+    'retrieved-successfully' => 'تم الاسترداد بنجاح',
+    'imported-successfully' => 'تم الاستيراد بنجاح',
+    'exported-successfully' => 'تم التصدير بنجاح',
+    'restored-successfully' => 'تم الاستعادة بنجاح',
     'force-deleted-successfully' => 'تم الحذف النهائي بنجاح',
-    'reordered-successfully'     => 'تم إعادة الترتيب بنجاح',
-    'create-failed'              => 'فشل في الإنشاء',
-    'update-failed'              => 'فشل في التحديث',
-    'delete-failed'              => 'فشل في الحذف',
+    'reordered-successfully' => 'تم إعادة الترتيب بنجاح',
+    'create-failed' => 'فشل في الإنشاء',
+    'update-failed' => 'فشل في التحديث',
+    'delete-failed' => 'فشل في الحذف',
 
     /*
     |--------------------------------------------------------------------------
     | Status Operations
     |--------------------------------------------------------------------------
     */
-    'status-updated-successfully'  => 'تم تحديث الحالة بنجاح',
-    'activated-successfully'       => 'تم التفعيل بنجاح',
-    'deactivated-successfully'     => 'تم إلغاء التفعيل بنجاح',
-    'blocked-successfully'         => 'تم الحظر بنجاح',
-    'unblocked-successfully'       => 'تم إلغاء الحظر بنجاح',
+    'status-updated-successfully' => 'تم تحديث الحالة بنجاح',
+    'activated-successfully' => 'تم التفعيل بنجاح',
+    'deactivated-successfully' => 'تم إلغاء التفعيل بنجاح',
+    'blocked-successfully' => 'تم الحظر بنجاح',
+    'unblocked-successfully' => 'تم إلغاء الحظر بنجاح',
 
     /*
     |--------------------------------------------------------------------------
@@ -46,34 +46,34 @@ return [
     |--------------------------------------------------------------------------
     */
     'uploaded-successfully' => 'تم الرفع بنجاح',
-    'upload-failed'         => 'فشل الرفع',
+    'upload-failed' => 'فشل الرفع',
 
     /*
     |--------------------------------------------------------------------------
     | Authentication
     |--------------------------------------------------------------------------
     */
-    'login-successfully'             => 'تم تسجيل الدخول بنجاح',
-    'logout-successfully'            => 'تم تسجيل الخروج بنجاح',
-    'password-reset-successfully'    => 'تم إعادة تعيين كلمة المرور بنجاح',
-    'password-changed-successfully'  => 'تم تغيير كلمة المرور بنجاح',
-    'otp-sent-successfully'          => 'تم إرسال رمز التحقق بنجاح',
-    'otp-verified-successfully'      => 'تم التحقق من رمز التحقق بنجاح',
-    'invalid-otp'                    => 'رمز التحقق غير صالح',
-    'expired-otp'                    => 'انتهت صلاحية رمز التحقق',
-    'token-refreshed-successfully'   => 'تم تحديث الرمز بنجاح',
+    'login-successfully' => 'تم تسجيل الدخول بنجاح',
+    'logout-successfully' => 'تم تسجيل الخروج بنجاح',
+    'password-reset-successfully' => 'تم إعادة تعيين كلمة المرور بنجاح',
+    'password-changed-successfully' => 'تم تغيير كلمة المرور بنجاح',
+    'otp-sent-successfully' => 'تم إرسال رمز التحقق بنجاح',
+    'otp-verified-successfully' => 'تم التحقق من رمز التحقق بنجاح',
+    'invalid-otp' => 'رمز التحقق غير صالح',
+    'expired-otp' => 'انتهت صلاحية رمز التحقق',
+    'token-refreshed-successfully' => 'تم تحديث الرمز بنجاح',
 
     /*
     |--------------------------------------------------------------------------
     | Common Error Messages
     |--------------------------------------------------------------------------
     */
-    'something-went-wrong'  => 'حدث خطأ ما',
-    'not-found'             => 'غير موجود',
-    'route-not-found'       => 'المسار غير موجود',
-    'unauthorized'          => 'غير مصرح لك',
-    'unauthenticated'       => 'غير مصرح لك بالدخول',
-    'forbidden'             => 'ممنوع',
-    'too-many-requests'     => 'طلبات كثيرة جدا',
+    'something-went-wrong' => 'حدث خطأ ما',
+    'not-found' => 'غير موجود',
+    'route-not-found' => 'المسار غير موجود',
+    'unauthorized' => 'غير مصرح لك',
+    'unauthenticated' => 'غير مصرح لك بالدخول',
+    'forbidden' => 'ممنوع',
+    'too-many-requests' => 'طلبات كثيرة جدا',
 
 ];

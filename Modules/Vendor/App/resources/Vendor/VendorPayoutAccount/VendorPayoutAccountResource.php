@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Vendor\App\resources\Vendor\VendorPayoutAccount;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Single-record resource for the vendor-portal `show` response. Exposes the
+ * full `external_account_reference`; lists use the masked collection.
+ * `tenant_id` is read-only (the vendor owns the account once created).
+ */
+class VendorPayoutAccountResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'vendor_id' => $this->vendor_id,
+            'tenant_id' => $this->tenant_id,
+            'provider' => $this->provider,
+            'external_account_reference' => $this->external_account_reference,
+            'is_verified' => $this->is_verified,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+
+            'tenant' => $this->whenLoaded('tenant', function () {
+                return [
+                    'id' => $this->tenant->id,
+                    'name' => $this->tenant->name,
+                ];
+            }),
+        ];
+    }
+}

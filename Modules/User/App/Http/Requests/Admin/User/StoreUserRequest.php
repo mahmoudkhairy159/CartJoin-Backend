@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\User\App\Http\Requests\Admin\User;
 
 use App\Support\PhoneNormalizer;
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreUserRequest extends BaseFormRequest

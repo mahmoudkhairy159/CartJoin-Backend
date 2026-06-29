@@ -33,7 +33,7 @@ class NavigationMenuItem extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
-        
+
     ];
 
     public function modelFilter(): string

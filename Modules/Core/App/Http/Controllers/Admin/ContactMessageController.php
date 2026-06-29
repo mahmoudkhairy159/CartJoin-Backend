@@ -2,10 +2,9 @@
 
 namespace Modules\Core\App\Http\Controllers\Admin;
 
-
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Http\Requests\Admin\Contacts\UpdateContactStatusRequest;
 use Modules\Core\App\Repositories\ContactMessageRepository;
@@ -14,26 +13,24 @@ use Modules\Core\App\resources\Admin\ContactMessage\ContactMessageResource;
 
 class ContactMessageController extends Controller
 {
-
     use ApiResponseTrait;
-
 
     protected $contactMessageRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(ContactMessageRepository $contactMessageRepository)
     {
 
-
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->contactMessageRepository = $contactMessageRepository;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:contact-messages.show'])->only(['index', 'show']);
         $this->middleware(['permission:contact-messages.create'])->only(['store']);
         $this->middleware(['permission:contact-messages.update'])->only(['update']);
@@ -46,6 +43,7 @@ class ContactMessageController extends Controller
             $data = $this->contactMessageRepository
                 ->filter(request()->all())
                 ->orderBy('id', 'desc')->paginate(request()->limit ?? 15);
+
             return $this->successResponse(new ContactMessageCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -55,6 +53,7 @@ class ContactMessageController extends Controller
             );
         }
     }
+
     /**
      * Update the specified resource in storage.
      */
@@ -62,7 +61,7 @@ class ContactMessageController extends Controller
     {
         try {
             $contactMessage = $this->contactMessageRepository->find($id);
-            if (!$contactMessage) {
+            if (! $contactMessage) {
                 return abort(404);
             }
 
@@ -71,15 +70,16 @@ class ContactMessageController extends Controller
 
             $updated = $this->contactMessageRepository->update($data, $id);
 
-            if (!$updated) {
+            if (! $updated) {
                 return $this->messageResponse(
-                    __("core::app.contact-messages.updated-failed"),
+                    __('core::app.contact-messages.updated-failed'),
                     false,
                     400
                 );
             }
+
             return $this->messageResponse(
-                __("core::app.contact-messages.updated-successfully"),
+                __('core::app.contact-messages.updated-successfully'),
                 true,
                 200
             );
@@ -112,7 +112,6 @@ class ContactMessageController extends Controller
         }
     }
 
-
     /**
      * Remove the specified resource from storage.
      */
@@ -120,21 +119,21 @@ class ContactMessageController extends Controller
     {
         try {
             $contactMessage = $this->contactMessageRepository->find($id);
-            if (!$contactMessage) {
+            if (! $contactMessage) {
                 return abort(404);
             }
             $deleted = $this->contactMessageRepository->delete($id);
 
-            if (!$deleted) {
+            if (! $deleted) {
                 return $this->messageResponse(
-                    __("core::app.contact-messages.deleted-failed"),
+                    __('core::app.contact-messages.deleted-failed'),
                     false,
                     400
                 );
             }
 
             return $this->messageResponse(
-                __("core::app.contact-messages.deleted-successfully"),
+                __('core::app.contact-messages.deleted-successfully'),
                 true,
                 200
             );

@@ -12,8 +12,6 @@ class TenantRepository extends CustomBaseRepository
         return Tenant::class;
     }
 
- 
-
     /**
      * Find admin by code
      */

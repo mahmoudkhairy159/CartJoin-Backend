@@ -4,7 +4,6 @@ namespace Modules\Tenant\App\resources\Tenant\TenantBranch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Tenant\App\resources\Admin\BranchAddress\BranchAddressResource;
-use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 
 class TenantBranchResource extends JsonResource
 {
@@ -14,14 +13,14 @@ class TenantBranchResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'               => $this->id,
-            'tenant_id'        => $this->tenant_id,
-            'name'             => $this->name,
-            'slug'             => $this->slug,
-            'address'          => $this->whenLoaded('address', function () {
+            'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
+            'name' => $this->name,
+            'slug' => $this->slug,
+            'address' => $this->whenLoaded('address', function () {
                 return new BranchAddressResource($this->address);
             }),
-            'tenant'           => $this->whenLoaded('tenant', function() {
+            'tenant' => $this->whenLoaded('tenant', function () {
                 return [
                     'id' => $this->tenant->id,
                     'name' => $this->tenant->name,
@@ -31,10 +30,10 @@ class TenantBranchResource extends JsonResource
                     'image_url' => $this->tenant->image_url,
                 ];
             }),
-            'phone'            => $this->phone,
-            'email'            => $this->email,
-            'created_at'       => $this->created_at,
-            'updated_at'       => $this->updated_at,
+            'phone' => $this->phone,
+            'email' => $this->email,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
         ];
     }
 }

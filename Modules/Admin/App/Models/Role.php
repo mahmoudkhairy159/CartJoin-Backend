@@ -9,12 +9,14 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Admin\App\Filters\RolesFilter;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
+
 class Role extends Model implements TranslatableContract
 {
     use Filterable;
     use HasFactory;
-    use Translatable;
     use TracksUserActionsTrait;
+    use Translatable;
+
     /**
      * The attributes that are translatable.
      *

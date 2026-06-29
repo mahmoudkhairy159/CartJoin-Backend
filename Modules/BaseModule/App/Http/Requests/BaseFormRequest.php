@@ -18,8 +18,8 @@ abstract class BaseFormRequest extends FormRequest
     protected function failedValidation(Validator $validator): void
     {
         throw new HttpResponseException(response()->json([
-            'errors'     => $validator->errors(),
-            'message'    => __('basemodule::app.validation-error-message'),
+            'errors' => $validator->errors(),
+            'message' => __('basemodule::app.validation-error-message'),
             'statusCode' => 422,
         ], 422));
     }

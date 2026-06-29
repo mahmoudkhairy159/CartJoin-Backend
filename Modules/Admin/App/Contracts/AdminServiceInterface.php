@@ -14,5 +14,4 @@ interface AdminServiceInterface extends BaseServiceInterface
     public function block(int $adminId): bool;
 
     public function toggleIsActive(int $adminId): bool;
-
 }

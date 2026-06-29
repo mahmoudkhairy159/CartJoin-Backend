@@ -13,7 +13,9 @@ class SystemMaintenance
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public string $message;
+
     public ?\DateTime $startTime;
+
     public ?\DateTime $endTime;
 
     /**

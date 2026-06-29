@@ -2,8 +2,8 @@
 
 namespace Modules\Commission\App\Providers;
 
-use Nwidart\Modules\Support\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
+use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CommissionServiceProvider extends ModuleServiceProvider
 {
@@ -37,7 +37,7 @@ class CommissionServiceProvider extends ModuleServiceProvider
     /**
      * Define module schedules.
      *
-     * @param $schedule
+     * @param  $schedule
      */
     // protected function configureSchedules(Schedule $schedule): void
     // {

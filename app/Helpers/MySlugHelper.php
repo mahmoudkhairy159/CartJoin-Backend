@@ -2,7 +2,6 @@
 
 namespace App\Helpers;
 
-
 class MySlugHelper
 {
     public static function slug($string, $separator = '-')
@@ -57,17 +56,18 @@ class MySlugHelper
             '/Ĳ/' => 'IJ',
             '/ĳ/' => 'ij',
             '/Œ/' => 'OE',
-            '/ƒ/' => 'f'
+            '/ƒ/' => 'f',
         ];
 
         $quotedReplacement = preg_quote($separator, '/');
-        $merge = array(
+        $merge = [
             '/[^\s\p{Zs}\p{Ll}\p{Lm}\p{Lo}\p{Lt}\p{Lu}\p{Nd}]/mu' => ' ',
             '/[\s\p{Zs}]+/mu' => $separator,
             sprintf('/^[%s]+|[%s]+$/', $quotedReplacement, $quotedReplacement) => '',
-        );
+        ];
         $map = $_transliteration + $merge;
         unset($_transliteration);
+
         return mb_strtolower(preg_replace(array_keys($map), array_values($map), $string));
     }
 }

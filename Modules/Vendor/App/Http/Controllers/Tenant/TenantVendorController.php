@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
+use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorCommissionRequest;
 use Modules\Vendor\App\Http\Requests\Tenant\TenantVendor\UpdateTenantVendorStatusRequest;
 use Modules\Vendor\App\resources\Tenant\TenantVendor\TenantVendorCollection;
@@ -27,12 +28,6 @@ class TenantVendorController extends BaseController
 
     protected array $_config;
 
-    /**
-     * Authenticated tenant admin's tenant_id. Derived from the resolved auth
-     * context, never the request body.
-     */
-    protected ?int $tenantID;
-
     public function __construct(
         protected TenantVendorServiceInterface $tenantVendorService
     ) {
@@ -40,14 +35,27 @@ class TenantVendorController extends BaseController
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-vendors.show'])->only(['index', 'show']);
         $this->middleware(['tenantPermission:tenant-vendors.approve'])->only(['approve']);
-        $this->middleware(['tenantPermission:tenant-vendors.suspend'])->only(['suspend', 'markPending']);
+        $this->middleware(['tenantPermission:tenant-vendors.suspend'])->only(['suspend']);
+        $this->middleware(['tenantPermission:tenant-vendors.pending'])->only(['markPending']);
         $this->middleware(['tenantPermission:tenant-vendors.reject'])->only(['reject']);
         $this->middleware(['tenantPermission:tenant-vendors.commission-update'])->only(['updateCommission']);
+    }
+
+    /**
+     * Resolve the authenticated tenant's ID from the active guard.
+     * Called within action methods — after auth middleware has run.
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        abort_if($tenantId === null, 401);
+
+        return $tenantId;
     }
 
     protected function getService(): TenantVendorServiceInterface
@@ -75,7 +83,7 @@ class TenantVendorController extends BaseController
         try {
             $filters = $request->only(['search', 'status', 'vendorId']);
             $data = $this->tenantVendorService->listByTenantId(
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $filters,
                 with: ['vendor'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
@@ -90,7 +98,7 @@ class TenantVendorController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $association = $this->tenantVendorService->findOneByTenantId($this->tenantID, $id, ['vendor']);
+            $association = $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor']);
 
             return $this->successResponse(new TenantVendorResource($association));
         } catch (\Exception $e) {
@@ -98,74 +106,64 @@ class TenantVendorController extends BaseController
         }
     }
 
-    public function approve(UpdateTenantVendorStatusRequest $request, int $id): JsonResponse
+    /**
+     * Run a tenant-scoped status transition: scope-check first (404 on miss),
+     * then transition (422 for an illegal edge, 200 on success).
+     */
+    protected function handleTransition(int $id, \Closure $action, string $successMessage): JsonResponse
     {
         try {
-            $this->tenantVendorService->findOneByTenantId($this->tenantID, $id);
-            $this->tenantVendorService->approve($id);
+            $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id);
+            $action();
 
-            return $this->messageResponse(
-                __('vendor::app.tenant.vendors.approved-successfully'),
-                true,
-                200
-            );
+            return $this->messageResponse($successMessage, true, 200);
+        } catch (InvalidTenantVendorTransitionException $e) {
+            return $this->errorResponse([], $e->getMessage(), 422);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
+    }
+
+    public function approve(UpdateTenantVendorStatusRequest $request, int $id): JsonResponse
+    {
+        return $this->handleTransition(
+            $id,
+            fn () => $this->tenantVendorService->approve($id),
+            __('vendor::app.tenant.vendors.approved-successfully')
+        );
     }
 
     public function suspend(UpdateTenantVendorStatusRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->tenantVendorService->findOneByTenantId($this->tenantID, $id);
-            $this->tenantVendorService->suspend($id);
-
-            return $this->messageResponse(
-                __('vendor::app.tenant.vendors.suspended-successfully'),
-                true,
-                200
-            );
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleTransition(
+            $id,
+            fn () => $this->tenantVendorService->suspend($id),
+            __('vendor::app.tenant.vendors.suspended-successfully')
+        );
     }
 
     public function reject(UpdateTenantVendorStatusRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->tenantVendorService->findOneByTenantId($this->tenantID, $id);
-            $this->tenantVendorService->reject($id);
-
-            return $this->messageResponse(
-                __('vendor::app.tenant.vendors.rejected-successfully'),
-                true,
-                200
-            );
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleTransition(
+            $id,
+            fn () => $this->tenantVendorService->reject($id),
+            __('vendor::app.tenant.vendors.rejected-successfully')
+        );
     }
 
     public function markPending(UpdateTenantVendorStatusRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->tenantVendorService->findOneByTenantId($this->tenantID, $id);
-            $this->tenantVendorService->markPending($id);
-
-            return $this->messageResponse(
-                __('vendor::app.tenant.vendors.approved-successfully'),
-                true,
-                200
-            );
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->handleTransition(
+            $id,
+            fn () => $this->tenantVendorService->markPending($id),
+            __('vendor::app.admin.tenant_vendors.pending-successfully')
+        );
     }
 
     public function updateCommission(UpdateTenantVendorCommissionRequest $request, int $id): JsonResponse
     {
         try {
-            $this->tenantVendorService->findOneByTenantId($this->tenantID, $id);
+            $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id);
             $this->tenantVendorService->updateCommission(
                 $id,
                 (float) $request->input('commission_percentage')

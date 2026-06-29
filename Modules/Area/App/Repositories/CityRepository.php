@@ -10,7 +10,6 @@ use Prettus\Repository\Eloquent\BaseRepository;
 
 class CityRepository extends BaseRepository
 {
-
     public $retrievedData = [
         'id',
         'state_id',
@@ -88,9 +87,4 @@ class CityRepository extends BaseRepository
             $perPage
         );
     }
-
-   
-  
-
-   
 }

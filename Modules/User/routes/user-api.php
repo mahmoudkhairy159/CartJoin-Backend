@@ -26,6 +26,4 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     });
     // users routes
 
-
-
 });

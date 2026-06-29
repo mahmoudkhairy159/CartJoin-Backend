@@ -3,6 +3,7 @@
 namespace Modules\Core\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Core\App\Enums\SupportTicketStatus;
 use Modules\User\App\Models\User;
 
@@ -13,7 +14,7 @@ class SupportTicketFilter extends ModelFilter
      * Searches in description, response, and creator information.
      *
      * @param  string  $search
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function search($search)
     {
@@ -46,7 +47,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by status.
      *
      * @param  string|array  $status
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function status($status)
     {
@@ -62,7 +63,7 @@ class SupportTicketFilter extends ModelFilter
      * Supports both created_by_type and createdByType parameter names.
      *
      * @param  string  $type
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function createdByType($type)
     {
@@ -75,7 +76,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by creator type - alias for createdByType.
      *
      * @param  string  $type
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function created_by_type($type)
     {
@@ -87,7 +88,7 @@ class SupportTicketFilter extends ModelFilter
      * Supports both created_by_id and createdById parameter names.
      *
      * @param  int  $id
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function createdById($id)
     {
@@ -98,7 +99,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by creator ID - alias for createdById.
      *
      * @param  int  $id
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function created_by_id($id)
     {
@@ -109,7 +110,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by reviewed by admin ID.
      *
      * @param  int  $adminId
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function reviewedBy($adminId)
     {
@@ -120,7 +121,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter tickets that have been reviewed.
      *
      * @param  bool  $reviewed
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function reviewed($reviewed)
     {
@@ -135,7 +136,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter tickets that have a response.
      *
      * @param  bool  $hasResponse
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function hasResponse($hasResponse)
     {
@@ -150,7 +151,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by submitted status.
      *
      * @param  bool  $submitted
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function submitted($submitted)
     {
@@ -163,7 +164,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by reviewing status.
      *
      * @param  bool  $reviewing
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function reviewing($reviewing)
     {
@@ -179,7 +180,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by resolved status.
      *
      * @param  bool  $resolved
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function resolved($resolved)
     {
@@ -194,7 +195,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by rejected status.
      *
      * @param  bool  $rejected
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function rejected($rejected)
     {
@@ -209,7 +210,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by creation date range.
      *
      * @param  array  $range
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function createdRange($range)
     {
@@ -235,7 +236,7 @@ class SupportTicketFilter extends ModelFilter
      * Filter by reviewed date range.
      *
      * @param  array  $range
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @return Builder
      */
     public function reviewedRange($range)
     {

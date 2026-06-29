@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use App\Types\CacheKeysType;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Modules\Core\App\resources\Tenant\Dashboard\DashboardResource;
@@ -21,24 +22,25 @@ class DashboardController extends Controller
     protected UserRepository $userRepository;
 
     protected $_config;
+
     protected string $guard;
 
     public function __construct(
         UserRepository $userRepository,
     ) {
         $this->guard = 'tenant-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->userRepository = $userRepository;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     /**
      * Get dashboard statistics and metrics
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function index()
     {
@@ -68,9 +70,6 @@ class DashboardController extends Controller
 
     /**
      * Get all dashboard data for a specific tenant
-     *
-     * @param int $tenantId
-     * @return array
      */
     protected function getDashboardData(int $tenantId): array
     {
@@ -84,13 +83,9 @@ class DashboardController extends Controller
         // Get new records added this month
         $newUsersThisMonth = $this->userRepository->where('tenant_id', $tenantId)->where('created_at', '>=', $startOfMonth)->count();
 
-
-
         return [
             'total_users' => $totalUsers,
             'new_user_added_this_month' => $newUsersThisMonth,
         ];
     }
-
-
 }

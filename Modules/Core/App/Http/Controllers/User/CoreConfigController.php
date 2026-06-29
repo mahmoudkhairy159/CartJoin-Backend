@@ -2,21 +2,20 @@
 
 namespace Modules\Core\App\Http\Controllers\User;
 
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Repositories\CoreConfigRepository;
 
 class CoreConfigController extends Controller
 {
-
     use ApiResponseTrait;
-
 
     protected $coreConfigRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(CoreConfigRepository $coreConfigRepository)
@@ -26,6 +25,7 @@ class CoreConfigController extends Controller
         $this->_config = request('_config');
         $this->coreConfigRepository = $coreConfigRepository;
     }
+
     /**
      * Display a listing of the resource.
      */
@@ -34,6 +34,7 @@ class CoreConfigController extends Controller
 
         try {
             $data = $this->coreConfigRepository->getAllClientConfigs();
+
             return $this->successResponse($data);
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -44,13 +45,14 @@ class CoreConfigController extends Controller
         }
     }
 
-      /**
+    /**
      * Display a listing of the resource.
      */
     public function terms()
     {
         try {
             $data = $this->coreConfigRepository->getClientTermsConfigs();
+
             return $this->successResponse($data);
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -60,7 +62,6 @@ class CoreConfigController extends Controller
             );
         }
     }
-
 
     /**
      * Display a listing of the resource.
@@ -69,6 +70,7 @@ class CoreConfigController extends Controller
     {
         try {
             $data = $this->coreConfigRepository->getWebClientConfigs();
+
             return $this->successResponse($data);
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -83,6 +85,7 @@ class CoreConfigController extends Controller
     {
         try {
             $data = $this->coreConfigRepository->getMobileClientConfigs();
+
             return $this->successResponse($data);
         } catch (Exception $e) {
             return $this->errorResponse(

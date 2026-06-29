@@ -31,7 +31,7 @@ class TenantRoleController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenant-roles.show'])->only(['index', 'show', 'getAllWithoutPagination']);
         $this->middleware(['permission:tenant-roles.create'])->only(['store']);
-        $this->middleware(['permission:tenant-roles.update'])->only(['update','show']);
+        $this->middleware(['permission:tenant-roles.update'])->only(['update', 'show']);
         $this->middleware(['permission:tenant-roles.destroy'])->only(['destroy']);
     }
 

@@ -6,8 +6,6 @@ use EloquentFilter\ModelFilter;
 
 class ContactMessageFilter extends ModelFilter
 {
-
-
     public function search($search)
     {
         return $this->where(function ($q) use ($search) {
@@ -16,7 +14,6 @@ class ContactMessageFilter extends ModelFilter
                 ->orWhere('email', 'LIKE', "%$search%");
         });
     }
-
 
     public function status($status)
     {

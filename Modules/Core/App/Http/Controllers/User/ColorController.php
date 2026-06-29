@@ -5,6 +5,7 @@ namespace Modules\Core\App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\ColorInterface;
@@ -15,25 +16,24 @@ class ColorController extends Controller
     use ApiResponseTrait;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(protected ColorInterface $colorService)
     {
         $this->guard = 'user-api';
 
-        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
 
         // Apply middleware for authentication and permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     /**
      * Display a listing of the colors.
      *
-     * @param Request $request
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function index(Request $request)
     {

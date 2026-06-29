@@ -9,35 +9,34 @@ use App\Traits\ApiResponseTrait;
 use App\Types\CacheKeysType;
 use Carbon\Carbon;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Modules\Core\App\resources\Admin\Dashboard\DashboardResource;
-
 
 class DashboardController extends Controller
 {
     use ApiResponseTrait;
 
-
     protected $_config;
+
     protected string $guard;
 
     public function __construct(
 
     ) {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     /**
      * Get dashboard statistics and metrics
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function index()
     {
@@ -66,8 +65,6 @@ class DashboardController extends Controller
 
     /**
      * Get all dashboard data
-     *
-     * @return array
      */
     protected function getDashboardData(): array
     {
@@ -75,15 +72,8 @@ class DashboardController extends Controller
         $startOfMonth = $now->copy()->startOfMonth();
         $startOfYear = $now->copy()->startOfYear();
 
-
-
-
-
         return [
 
         ];
     }
-
-
-
 }

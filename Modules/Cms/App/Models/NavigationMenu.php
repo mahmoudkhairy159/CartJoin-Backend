@@ -36,7 +36,7 @@ class NavigationMenu extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        
+
     ];
 
     public function modelFilter(): string

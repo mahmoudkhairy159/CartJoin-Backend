@@ -69,7 +69,6 @@ return [
             'throw' => false,
         ],
 
-
     ],
 
     /*

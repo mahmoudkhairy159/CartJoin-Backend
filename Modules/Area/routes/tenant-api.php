@@ -18,27 +18,23 @@ use Modules\Area\App\Http\Controllers\Tenant\StateController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
+    // Countries routes
+    Route::apiResource('countries', CountryController::class)->only(['index', 'show']);
+    // Countries routes
 
+    // States routes
+    Route::controller(StateController::class)->name('states.')->prefix('/states')->group(function () {
+        Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
+        Route::get('/{id}', 'show')->name('show');
+    });
+    // States routes
 
-  // Countries routes
- Route::apiResource('countries', CountryController::class)->only(['index', 'show']);
- // Countries routes
-
-
- // States routes
- Route::controller(StateController::class)->name('states.')->prefix('/states')->group(function () {
-     Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
-     Route::get('/{id}', 'show')->name('show');
- });
- // States routes
-
-
- // cities routes
- Route::controller(CityController::class)->name('cities.')->prefix('/cities')->group(function () {
-     Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
-     Route::get('/state/{state_id}', 'getByStateId')->name('getByStateId');
-     Route::get('/{id}', 'show')->name('show');
- });
- // cities routes
+    // cities routes
+    Route::controller(CityController::class)->name('cities.')->prefix('/cities')->group(function () {
+        Route::get('/country/{country_id}', 'getByCountryId')->name('getByCountryId');
+        Route::get('/state/{state_id}', 'getByStateId')->name('getByStateId');
+        Route::get('/{id}', 'show')->name('show');
+    });
+    // cities routes
 
 });

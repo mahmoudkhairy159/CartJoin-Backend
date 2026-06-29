@@ -14,7 +14,6 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
-         
             $table->string('image')->nullable();
             $table->string('mobile_image')->nullable();
             $table->string('link_url')->nullable();

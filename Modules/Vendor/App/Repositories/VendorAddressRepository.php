@@ -6,6 +6,7 @@ namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\VendorAddress;
 
 class VendorAddressRepository extends CustomBaseRepository
@@ -93,7 +94,7 @@ class VendorAddressRepository extends CustomBaseRepository
                         $sub->select('vendor_id')
                             ->from('tenant_vendors')
                             ->where('tenant_id', $tenantId)
-                            ->where('status', 'approved');
+                            ->where('status', TenantVendorStatus::fromKey('approved')->value);
                     });
             });
 

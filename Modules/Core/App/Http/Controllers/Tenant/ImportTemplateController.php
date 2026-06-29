@@ -7,6 +7,7 @@ namespace Modules\Core\App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Http\Controllers\Admin\ImportTemplateController as AdminImportTemplateController;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -52,7 +53,7 @@ class ImportTemplateController extends Controller
     /**
      * Download a specific tenant import template by key.
      */
-    public function download(string $key): BinaryFileResponse|\Illuminate\Http\JsonResponse
+    public function download(string $key): BinaryFileResponse|JsonResponse
     {
         try {
             if (! array_key_exists($key, AdminImportTemplateController::TENANT_TEMPLATES)) {

@@ -9,7 +9,7 @@ use Modules\Core\App\Filters\ColorFilter;
 
 class Color extends Model
 {
-    use Translatable, Filterable;
+    use Filterable, Translatable;
 
     public $translatedAttributes = ['title'];
 
@@ -19,7 +19,7 @@ class Color extends Model
      * The attributes that are mass assignable.
      */
     protected $fillable = [
-        'code'
+        'code',
     ];
 
     /**
@@ -36,14 +36,8 @@ class Color extends Model
      */
     public $timestamps = false;
 
-   
-
     public function modelFilter()
     {
         return $this->provideFilter(ColorFilter::class);
     }
-
-  
-
-    
 }

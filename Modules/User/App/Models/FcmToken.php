@@ -27,7 +27,7 @@ class FcmToken extends Model
     protected $table = 'fcm_tokens';
 
     protected $casts = [
-        
+
         'last_used_at' => 'datetime',
         'expires_at' => 'datetime',
 

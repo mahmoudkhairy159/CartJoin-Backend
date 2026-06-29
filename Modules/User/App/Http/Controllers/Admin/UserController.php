@@ -32,7 +32,7 @@ class UserController extends BaseController
     ) {
 
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions
@@ -147,8 +147,6 @@ class UserController extends BaseController
     /**
      * Show the specified resource.
      */
-    
-
     public function update(UpdateUserRequest $request, $id): JsonResponse
     {
         try {

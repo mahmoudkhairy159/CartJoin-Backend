@@ -1,6 +1,9 @@
 <?php
 
+use App\Providers\AppServiceProvider;
+use App\Providers\CacheServiceProvider;
+
 return [
-    App\Providers\AppServiceProvider::class,
-    App\Providers\CacheServiceProvider::class,
+    AppServiceProvider::class,
+    CacheServiceProvider::class,
 ];

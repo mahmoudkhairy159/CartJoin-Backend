@@ -20,7 +20,7 @@ class BaseUserResource extends JsonResource
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
             'tenant_id' => $this->tenant_id,
-            'must_change_password' =>  $this->must_change_password,
+            'must_change_password' => $this->must_change_password,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'login_attempts' => $this->login_attempts,
             'last_failed_login_at' => $this->last_failed_login_at,

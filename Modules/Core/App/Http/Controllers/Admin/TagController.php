@@ -28,7 +28,7 @@ class TagController extends Controller
     {
 
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->tagRepository = $tagRepository;

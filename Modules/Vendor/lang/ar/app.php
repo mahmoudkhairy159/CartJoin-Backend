@@ -27,16 +27,53 @@ return [
         'tenant_vendors' => [
             'tenant_vendors' => 'موردو المستأجر',
             'show' => 'عرض موردو المستأجر',
+            'create' => 'إلحاق مورّد بمستأجر',
             'approve' => 'الموافقة على مورّد',
             'suspend' => 'تعليق مورّد',
+            'pending' => 'إعادة المورّد إلى قيد الانتظار',
             'reject' => 'رفض مورّد',
             'commission_update' => 'تحديث العمولة',
+            'created-successfully' => 'تم إلحاق المورّد بالمستأجر بنجاح',
             'approved-successfully' => 'تمت الموافقة على المورّد بنجاح',
             'suspended-successfully' => 'تم تعليق المورّد بنجاح',
             'rejected-successfully' => 'تم رفض المورّد بنجاح',
             'commission-updated-successfully' => 'تم تحديث عمولة المورّد بنجاح',
             'pending-successfully' => 'تمت إعادة حالة المورّد إلى قيد الانتظار بنجاح',
+            'invalid-transition' => 'هذا الانتقال في الحالة غير مسموح به.',
+            'duplicate-association' => 'هذا المورّد مرتبط بالمستأجر بالفعل.',
             'not-found' => 'ارتباط المورّد بالمستأجر غير موجود.',
+        ],
+
+        'vendor_documents' => [
+            'vendor_documents' => 'مستندات المورّد',
+            'show' => 'عرض مستندات المورّد',
+            'create' => 'رفع مستند مورّد',
+            'update' => 'تحديث مستند مورّد',
+            'destroy' => 'حذف مستند مورّد',
+            'approve' => 'الموافقة على مستند مورّد',
+            'reject' => 'رفض مستند مورّد',
+            'created-successfully' => 'تم إنشاء مستند المورّد بنجاح',
+            'updated-successfully' => 'تم تحديث مستند المورّد بنجاح',
+            'deleted-successfully' => 'تم حذف مستند المورّد بنجاح',
+            'approved-successfully' => 'تمت الموافقة على مستند المورّد بنجاح',
+            'rejected-successfully' => 'تم رفض مستند المورّد بنجاح',
+            'not-found' => 'مستند المورّد غير موجود.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'حسابات دفع المورّد',
+            'show' => 'عرض حسابات دفع المورّد',
+            'create' => 'إنشاء حساب دفع مورّد',
+            'update' => 'تحديث حساب دفع مورّد',
+            'destroy' => 'حذف حساب دفع مورّد',
+            'verify' => 'توثيق حساب دفع مورّد',
+            'created-successfully' => 'تم إنشاء حساب دفع المورّد بنجاح',
+            'updated-successfully' => 'تم تحديث حساب دفع المورّد بنجاح',
+            'deleted-successfully' => 'تم حذف حساب دفع المورّد بنجاح',
+            'verified-successfully' => 'تم توثيق حساب دفع المورّد بنجاح',
+            'unverified-successfully' => 'تمت إزالة توثيق حساب دفع المورّد بنجاح',
+            'duplicate-account' => 'يوجد حساب دفع بالفعل لهذا المورّد والمستأجر.',
+            'not-found' => 'حساب دفع المورّد غير موجود.',
         ],
     ],
 
@@ -52,7 +89,14 @@ return [
             'suspended-successfully' => 'تم تعليق المورّد بنجاح',
             'rejected-successfully' => 'تم رفض المورّد بنجاح',
             'commission-updated-successfully' => 'تم تحديث عمولة المورّد بنجاح',
+            'invalid-transition' => 'هذا الانتقال في الحالة غير مسموح به.',
             'not-found' => 'المورّد غير موجود في السوق الخاص بك.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'حسابات دفع المورّد',
+            'show' => 'عرض حسابات دفع المورّد',
+            'not-found' => 'حساب دفع المورّد غير موجود في سوقك.',
         ],
     ],
 
@@ -61,6 +105,19 @@ return [
             'updated-successfully' => 'تم تحديث ملف المورّد بنجاح',
             'updated-failed' => 'فشل في تحديث ملف المورّد',
             'not-found' => 'المورّد غير موجود.',
+        ],
+
+        'vendor_documents' => [
+            'created-successfully' => 'تم رفع مستند المورّد بنجاح',
+            'not-found' => 'مستند المورّد غير موجود.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'created-successfully' => 'تم إنشاء حساب دفع المورّد بنجاح',
+            'updated-successfully' => 'تم تحديث حساب دفع المورّد بنجاح',
+            'deleted-successfully' => 'تم حذف حساب دفع المورّد بنجاح',
+            'duplicate-account' => 'يوجد حساب دفع بالفعل لهذا المورّد والمستأجر.',
+            'not-found' => 'حساب دفع المورّد غير موجود.',
         ],
     ],
 

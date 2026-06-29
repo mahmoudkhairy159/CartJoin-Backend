@@ -13,7 +13,9 @@ class SystemUpdate
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public string $version;
+
     public string $message;
+
     public array $features;
 
     /**

@@ -20,12 +20,8 @@ class AdminObserver
         }
     }
 
-
     /**
      * Generate a unique username based on the admin's name
-     *
-     * @param string $name
-     * @return string
      */
     private function generateUniqueUsername(string $name): string
     {
@@ -35,7 +31,7 @@ class AdminObserver
 
         // Ensure minimum length of 6 characters
         if (strlen($baseUsername) < 6) {
-            $baseUsername = $baseUsername . '_admin';
+            $baseUsername = $baseUsername.'_admin';
         }
 
         // Truncate to maximum 250 characters to leave room for suffix
@@ -46,9 +42,9 @@ class AdminObserver
 
         // Keep generating until we find a unique username
         while (Admin::where('username', $username)->exists()) {
-            $suffix = '_' . $counter;
+            $suffix = '_'.$counter;
             $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength) . $suffix;
+            $username = substr($baseUsername, 0, $maxLength).$suffix;
             $counter++;
         }
 

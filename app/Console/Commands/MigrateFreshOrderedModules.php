@@ -17,6 +17,7 @@ class MigrateFreshOrderedModules extends Command
 
         if (empty($moduleOrder)) {
             $this->error('No module order defined in config/modules.php as "module_order"');
+
             return 1;
         }
         // Drop all tables before running module migrations
@@ -39,6 +40,7 @@ class MigrateFreshOrderedModules extends Command
 
             if ($exitCode !== 0) {
                 $this->error("Failed to migrate fresh module: {$moduleName}");
+
                 return $exitCode;
             }
         }

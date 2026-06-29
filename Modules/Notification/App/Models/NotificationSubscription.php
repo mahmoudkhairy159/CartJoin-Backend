@@ -23,7 +23,7 @@ class NotificationSubscription extends Model
 
     protected $casts = [
         'channels' => 'array',
-        
+
         'subscribed_at' => 'datetime',
         'unsubscribed_at' => 'datetime',
 

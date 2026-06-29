@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Casts\RequestTimezone;
+use App\Http\Middleware\SetTimezone;
 use Carbon\Carbon;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
@@ -13,7 +15,7 @@ use DateTimeInterface;
  *
  * Contract:
  * - Values with an explicit timezone (ISO-8601 with "Z" or numeric offset) are parsed as that instant and stored/compared in UTC.
- * - Naive datetime strings (no offset) are interpreted in the request timezone from {@see \App\Http\Middleware\SetTimezone}
+ * - Naive datetime strings (no offset) are interpreted in the request timezone from {@see SetTimezone}
  *   (X-Timezone header, fallback Africa/Cairo), matching wall-clock payloads in form requests.
  * - API responses remain UTC; clients convert for display using their local timezone.
  */
@@ -84,7 +86,7 @@ final class RequestDateTimeNormalizer
      *
      * The result contains NO timezone marker so it can be:
      * - Fed into {@see normalizeToUtc()} for UTC conversion.
-     * - Stored via the {@see \App\Casts\RequestTimezone} cast which re-parses in
+     * - Stored via the {@see RequestTimezone} cast which re-parses in
      *   the request timezone and converts to UTC automatically.
      *
      * @param  string  $requestTimezone  IANA timezone (e.g. 'Africa/Cairo')

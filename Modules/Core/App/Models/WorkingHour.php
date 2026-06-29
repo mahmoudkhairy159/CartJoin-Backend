@@ -2,8 +2,10 @@
 
 namespace Modules\Core\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Core\App\Enums\WeekDay;
 
 // use Modules\Core\Database\Factories\WorkingHourFactory;
@@ -11,6 +13,7 @@ use Modules\Core\App\Enums\WeekDay;
 class WorkingHour extends Model
 {
     use HasFactory;
+
     protected $fillable = [
         'workable_type',
         'workable_id',
@@ -21,13 +24,12 @@ class WorkingHour extends Model
     protected $casts = [
         'day' => WeekDay::class,
 
-
     ];
 
     /**
      * Get the parent model that the working hour belongs to
      *
-     * @return \Illuminate\Database\Eloquent\Relations\MorphTo
+     * @return MorphTo
      */
     public function workable()
     {
@@ -37,7 +39,7 @@ class WorkingHour extends Model
     /**
      * Get the slots associated with the working hour
      *
-     * @return \Illuminate\Database\Eloquent\Relations\HasMany
+     * @return HasMany
      */
     public function slots()
     {

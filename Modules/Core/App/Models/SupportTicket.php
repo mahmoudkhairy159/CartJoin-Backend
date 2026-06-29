@@ -39,7 +39,6 @@ class SupportTicket extends Model
         'status' => SupportTicketStatus::class,
         'reviewed_at' => 'datetime',
 
-
     ];
 
     public function reviewedBy()

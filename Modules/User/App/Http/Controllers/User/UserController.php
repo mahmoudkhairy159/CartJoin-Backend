@@ -29,7 +29,7 @@ class UserController extends Controller
         $this->guard = 'user-api';
 
         if (! request()->has('token') || request()->input('token') === 'true') {
-            
+
         }
 
         Auth::setDefaultDriver($this->guard);
@@ -148,9 +148,6 @@ class UserController extends Controller
             );
         }
     }
-
- 
-
 
     public function update(UpdateUserRequest $request)
     {

@@ -2,8 +2,8 @@
 
 namespace Modules\Faqs\App\Providers;
 
-use Nwidart\Modules\Support\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
+use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class FaqsServiceProvider extends ModuleServiceProvider
 {
@@ -37,7 +37,7 @@ class FaqsServiceProvider extends ModuleServiceProvider
     /**
      * Define module schedules.
      *
-     * @param $schedule
+     * @param  $schedule
      */
     // protected function configureSchedules(Schedule $schedule): void
     // {

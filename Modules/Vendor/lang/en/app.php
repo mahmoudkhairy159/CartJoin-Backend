@@ -27,16 +27,53 @@ return [
         'tenant_vendors' => [
             'tenant_vendors' => 'Tenant Vendors',
             'show' => 'Show Tenant Vendors',
+            'create' => 'Onboard Vendor onto Tenant',
             'approve' => 'Approve Vendor',
             'suspend' => 'Suspend Vendor',
+            'pending' => 'Reset Vendor to Pending',
             'reject' => 'Reject Vendor',
             'commission_update' => 'Update Commission',
+            'created-successfully' => 'Vendor onboarded onto tenant successfully',
             'approved-successfully' => 'Vendor approved successfully',
             'suspended-successfully' => 'Vendor suspended successfully',
             'rejected-successfully' => 'Vendor rejected successfully',
             'commission-updated-successfully' => 'Vendor commission updated successfully',
             'pending-successfully' => 'Vendor status reset to pending successfully',
+            'invalid-transition' => 'This status transition is not allowed.',
+            'duplicate-association' => 'This vendor is already associated with the tenant.',
             'not-found' => 'Tenant vendor association not found.',
+        ],
+
+        'vendor_documents' => [
+            'vendor_documents' => 'Vendor Documents',
+            'show' => 'Show Vendor Documents',
+            'create' => 'Upload a Vendor Document',
+            'update' => 'Update a Vendor Document',
+            'destroy' => 'Delete a Vendor Document',
+            'approve' => 'Approve Vendor Document',
+            'reject' => 'Reject Vendor Document',
+            'created-successfully' => 'Vendor document created successfully',
+            'updated-successfully' => 'Vendor document updated successfully',
+            'deleted-successfully' => 'Vendor document deleted successfully',
+            'approved-successfully' => 'Vendor document approved successfully',
+            'rejected-successfully' => 'Vendor document rejected successfully',
+            'not-found' => 'Vendor document not found.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'Vendor Payout Accounts',
+            'show' => 'Show Vendor Payout Accounts',
+            'create' => 'Create a Vendor Payout Account',
+            'update' => 'Update a Vendor Payout Account',
+            'destroy' => 'Delete a Vendor Payout Account',
+            'verify' => 'Verify Vendor Payout Account',
+            'created-successfully' => 'Vendor payout account created successfully',
+            'updated-successfully' => 'Vendor payout account updated successfully',
+            'deleted-successfully' => 'Vendor payout account deleted successfully',
+            'verified-successfully' => 'Vendor payout account verified successfully',
+            'unverified-successfully' => 'Vendor payout account verification removed successfully',
+            'duplicate-account' => 'A payout account already exists for this vendor and tenant.',
+            'not-found' => 'Vendor payout account not found.',
         ],
     ],
 
@@ -52,7 +89,14 @@ return [
             'suspended-successfully' => 'Vendor suspended successfully',
             'rejected-successfully' => 'Vendor rejected successfully',
             'commission-updated-successfully' => 'Vendor commission updated successfully',
+            'invalid-transition' => 'This status transition is not allowed.',
             'not-found' => 'Vendor not found on your marketplace.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'vendor_payout_accounts' => 'Vendor Payout Accounts',
+            'show' => 'View Vendor Payout Accounts',
+            'not-found' => 'Vendor payout account not found on your marketplace.',
         ],
     ],
 
@@ -61,6 +105,19 @@ return [
             'updated-successfully' => 'Vendor profile updated successfully',
             'updated-failed' => 'Failed to update vendor profile',
             'not-found' => 'Vendor not found.',
+        ],
+
+        'vendor_documents' => [
+            'created-successfully' => 'Vendor document uploaded successfully',
+            'not-found' => 'Vendor document not found.',
+        ],
+
+        'vendor_payout_accounts' => [
+            'created-successfully' => 'Vendor payout account created successfully',
+            'updated-successfully' => 'Vendor payout account updated successfully',
+            'deleted-successfully' => 'Vendor payout account deleted successfully',
+            'duplicate-account' => 'A payout account already exists for this vendor and tenant.',
+            'not-found' => 'Vendor payout account not found.',
         ],
     ],
 

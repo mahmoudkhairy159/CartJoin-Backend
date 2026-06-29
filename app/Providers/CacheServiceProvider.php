@@ -6,8 +6,8 @@ use App\Types\CacheKeysType;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\ServiceProvider;
 use Modules\Area\App\Repositories\CityRepository;
-use Modules\Area\App\Repositories\StateRepository;
 use Modules\Area\App\Repositories\CountryRepository;
+use Modules\Area\App\Repositories\StateRepository;
 
 class CacheServiceProvider extends ServiceProvider
 {
@@ -44,10 +44,7 @@ class CacheServiceProvider extends ServiceProvider
     {
         $cacheData = [];
 
-
         $countriesCacheKeys = CacheKeysType::getCountriesCacheKeys();
-
-
 
         // Register countries cache
         foreach ($countriesCacheKeys as $countriesCacheKey) {
@@ -60,17 +57,16 @@ class CacheServiceProvider extends ServiceProvider
             };
         }
 
-
         // Static cache definitions for cities, states, and event categories
         $cacheData = array_merge($cacheData, [
-                // Cities Cache
+            // Cities Cache
             CacheKeysType::CITIES_CACHE => function () {
                 return Cache::remember(CacheKeysType::CITIES_CACHE, now()->addDays(5), function () {
                     return app(CityRepository::class)->getAll()->get();
                 });
             },
 
-                // States Cache
+            // States Cache
             CacheKeysType::STATES_CACHE => function () {
                 return Cache::remember(CacheKeysType::STATES_CACHE, now()->addDays(5), function () {
                     return app(StateRepository::class)->getAll()->get();
@@ -78,9 +74,6 @@ class CacheServiceProvider extends ServiceProvider
             },
 
         ]);
-
-
-
 
         return $cacheData;
     }

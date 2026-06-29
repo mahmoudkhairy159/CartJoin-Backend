@@ -47,8 +47,6 @@ class TenantAdminRepository extends CustomBaseRepository
         return $query;
     }
 
-  
-
     public function setTenantAdminFcmToken(array $data)
     {
         return DB::transaction(function () use ($data) {

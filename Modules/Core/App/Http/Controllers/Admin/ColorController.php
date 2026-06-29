@@ -7,6 +7,7 @@ use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Contracts\ColorInterface;
@@ -28,7 +29,6 @@ class ColorController extends Controller
     {
         $this->guard = 'admin-api';
 
-        
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions
@@ -42,7 +42,7 @@ class ColorController extends Controller
     /**
      * Display a listing of the colors.
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function index(Request $request)
     {
@@ -83,7 +83,7 @@ class ColorController extends Controller
     /**
      * Store a newly created color in storage.
      *
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function store(StoreColorRequest $request)
     {
@@ -115,7 +115,7 @@ class ColorController extends Controller
      * Update the specified color in storage.
      *
      * @param  int  $id
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function update(UpdateColorRequest $request, $id)
     {
@@ -155,7 +155,7 @@ class ColorController extends Controller
      * Remove the specified color from storage.
      *
      * @param  int  $id
-     * @return \Illuminate\Http\JsonResponse
+     * @return JsonResponse
      */
     public function destroy($id)
     {

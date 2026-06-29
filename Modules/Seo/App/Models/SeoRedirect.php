@@ -31,7 +31,7 @@ class SeoRedirect extends Model
 
     protected $casts = [
         'type' => 'integer',
-        
+
         'hit_count' => 'integer',
     ];
 

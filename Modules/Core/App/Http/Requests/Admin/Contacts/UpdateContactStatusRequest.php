@@ -17,7 +17,7 @@ class UpdateContactStatusRequest extends BaseFormRequest
     {
         return [
             'status' => ['required', Rule::in(ContactMessage::getAvailableStatus())],
-            'feedback' => ['nullable', 'string', 'max:5000']
+            'feedback' => ['nullable', 'string', 'max:5000'],
         ];
     }
 }

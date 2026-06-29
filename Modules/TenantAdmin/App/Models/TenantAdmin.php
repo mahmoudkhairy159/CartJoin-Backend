@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Hash;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
@@ -160,7 +161,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     // ── Permissions ─────────────────────────────────────────────────────────────
 
-    public function permissions(): \Illuminate\Support\Collection
+    public function permissions(): Collection
     {
         if (! $this->role) {
             return collect([]);

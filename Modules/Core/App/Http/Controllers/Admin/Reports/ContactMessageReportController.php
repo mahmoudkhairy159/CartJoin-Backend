@@ -16,23 +16,22 @@ class ContactMessageReportController extends Controller
 {
     use ApiResponseTrait;
 
-
     protected $contactMessageRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(ContactMessageRepository $contactMessageRepository)
     {
 
-
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->contactMessageRepository = $contactMessageRepository;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
 
         $this->middleware(['permission:reports.contact-messages.show'])->only(['index', 'show']);
         $this->middleware(['permission:reports.contact-messages.export'])->only(['export']);
@@ -44,6 +43,7 @@ class ContactMessageReportController extends Controller
             $data = $this->contactMessageRepository
                 ->filter(request()->all())
                 ->orderBy('id', 'desc')->paginate(request()->limit ?? 15);
+
             return $this->successResponse(new ContactMessageReportCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -54,11 +54,11 @@ class ContactMessageReportController extends Controller
         }
     }
 
-
     public function export()
     {
         ob_end_clean();
         ob_start();
-        return Excel::download(new ContactMessageReportExport(),  Carbon::now() . '-contact-messages-report.xlsx');
+
+        return Excel::download(new ContactMessageReportExport, Carbon::now().'-contact-messages-report.xlsx');
     }
 }

@@ -64,9 +64,8 @@ class TagSeeder extends Seeder
             ['name' => 'Leadership'],
             ['name' => 'Management'],
             ['name' => 'Innovation'],
-            ['name' => 'Technology Trends']
+            ['name' => 'Technology Trends'],
         ];
-
 
         foreach ($tags as $tag) {
             Tag::create($tag);

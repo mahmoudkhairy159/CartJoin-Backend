@@ -33,7 +33,7 @@ class ShippingMethod extends Model
     ];
 
     protected $casts = [
-        
+
         'sort_order' => 'integer',
         'estimated_days' => 'integer',
     ];

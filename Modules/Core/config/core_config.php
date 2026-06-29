@@ -448,7 +448,6 @@ return [
         'display_name' => 'Client Terms of Services (Arabic)',
     ],
 
-
     // -----------------------------
     // General Settings
     // -----------------------------
@@ -469,6 +468,5 @@ return [
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Notification pruning – After (days)',
     ],
-
 
 ];

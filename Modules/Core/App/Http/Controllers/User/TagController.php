@@ -2,36 +2,36 @@
 
 namespace Modules\Core\App\Http\Controllers\User;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\resources\User\Tag\TagResource;
 use Modules\Core\App\Repositories\TagRepository;
+use Modules\Core\App\resources\User\Tag\TagResource;
 
 class TagController extends Controller
 {
-
     use ApiResponseTrait;
-
 
     protected $tagRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(TagRepository $tagRepository)
     {
         $this->guard = 'user-api';
-        
+
         Auth::setDefaultDriver($this->guard);
 
-        if (!core()->isGuestModeAllowed()) {
-            $this->middleware('auth:' . $this->guard);
+        if (! core()->isGuestModeAllowed()) {
+            $this->middleware('auth:'.$this->guard);
         }
         $this->_config = request('_config');
         $this->tagRepository = $tagRepository;
     }
+
     /**
      * Display a listing of the resource.
      */
@@ -39,6 +39,7 @@ class TagController extends Controller
     {
         try {
             $data = $this->tagRepository->filter(request()->all())->whereStatus(1)->get();
+
             return $this->successResponse(TagResource::collection($data));
         } catch (Exception $e) {
             return $this->errorResponse(

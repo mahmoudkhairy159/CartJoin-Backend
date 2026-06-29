@@ -2,8 +2,8 @@
 
 namespace Modules\CommerceReport\App\Providers;
 
-use Nwidart\Modules\Support\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
+use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CommerceReportServiceProvider extends ModuleServiceProvider
 {
@@ -37,7 +37,7 @@ class CommerceReportServiceProvider extends ModuleServiceProvider
     /**
      * Define module schedules.
      *
-     * @param $schedule
+     * @param  $schedule
      */
     // protected function configureSchedules(Schedule $schedule): void
     // {

@@ -40,6 +40,9 @@ interface TenantVendorServiceInterface extends BaseServiceInterface
 
     /**
      * List tenant-vendor associations scoped to a tenant.
+     *
+     * `with` and `perPage` are exposed as named-callable parameters so the
+     * tenant controller can call listByTenantId($id, $filters, with: [...], perPage: $n).
      */
-    public function listByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], array $withCount = [], ?string $sortBy = null, string $sortDirection = 'desc');
+    public function listByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], array $withCount = [], ?string $sortBy = null, string $sortDirection = 'desc', ?int $perPage = null);
 }

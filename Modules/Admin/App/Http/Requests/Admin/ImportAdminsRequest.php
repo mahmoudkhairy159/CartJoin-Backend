@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Http\Requests\Admin;
 
+use Illuminate\Http\UploadedFile;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -46,7 +47,7 @@ class ImportAdminsRequest extends BaseFormRequest
         return filter_var($this->input('override', true), FILTER_VALIDATE_BOOLEAN);
     }
 
-    public function getFile(): \Illuminate\Http\UploadedFile
+    public function getFile(): UploadedFile
     {
         return $this->file('file');
     }

@@ -18,7 +18,7 @@ class WorkingHoursService
 
                 $record->slots()->delete();
 
-                if (!empty($day['slots'])) {
+                if (! empty($day['slots'])) {
                     foreach ($day['slots'] as $slot) {
                         $record->slots()->create([
                             'start_time' => $slot['from'],

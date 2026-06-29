@@ -6,9 +6,13 @@ use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
+use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
+use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Services\TenantVendorService;
 use Modules\Vendor\App\Services\VendorAddressService;
+use Modules\Vendor\App\Services\VendorDocumentService;
+use Modules\Vendor\App\Services\VendorPayoutAccountService;
 use Modules\Vendor\App\Services\VendorService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -51,6 +55,8 @@ class VendorServiceProvider extends ServiceProvider
         $this->app->bind(VendorServiceInterface::class, VendorService::class);
         $this->app->bind(TenantVendorServiceInterface::class, TenantVendorService::class);
         $this->app->bind(VendorAddressServiceInterface::class, VendorAddressService::class);
+        $this->app->bind(VendorDocumentServiceInterface::class, VendorDocumentService::class);
+        $this->app->bind(VendorPayoutAccountServiceInterface::class, VendorPayoutAccountService::class);
     }
 
     protected function registerObservers(): void

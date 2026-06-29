@@ -54,4 +54,3 @@ interface SupportTicketServiceInterface
         array $withCount = []
     );
 }
-

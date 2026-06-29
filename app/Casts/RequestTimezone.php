@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Casts;
 
+use App\Support\RequestDateTimeNormalizer;
 use Carbon\Carbon;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Model;
@@ -11,7 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 /**
  * Cast for datetime attributes: store UTC in DB, read as Carbon UTC.
  *
- * - set(): Uses {@see \App\Support\RequestDateTimeNormalizer}: ISO-8601 with Z/offset is
+ * - set(): Uses {@see RequestDateTimeNormalizer}: ISO-8601 with Z/offset is
  *   parsed as that instant; naive strings use X-Timezone (SetTimezone middleware).
  * - get(): Returns Carbon in UTC. API responses stay UTC; clients convert for display.
  */
@@ -39,8 +40,8 @@ class RequestTimezone implements CastsAttributes
             return null;
         }
 
-        return \App\Support\RequestDateTimeNormalizer::toUtcDatabaseString(
-            \App\Support\RequestDateTimeNormalizer::requestTimezone(),
+        return RequestDateTimeNormalizer::toUtcDatabaseString(
+            RequestDateTimeNormalizer::requestTimezone(),
             $value
         );
     }

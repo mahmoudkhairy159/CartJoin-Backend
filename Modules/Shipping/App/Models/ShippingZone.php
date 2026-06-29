@@ -29,7 +29,7 @@ class ShippingZone extends Model
     ];
 
     protected $casts = [
-        
+
         'sort_order' => 'integer',
     ];
 

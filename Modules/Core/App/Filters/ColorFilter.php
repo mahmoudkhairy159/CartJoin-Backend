@@ -3,14 +3,15 @@
 namespace Modules\Core\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Illuminate\Database\Eloquent\Builder;
 
 class ColorFilter extends ModelFilter
 {
     /**
      * Filter by color title
      *
-     * @param string $title
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @param  string  $title
+     * @return Builder
      */
     public function title($title)
     {
@@ -22,8 +23,8 @@ class ColorFilter extends ModelFilter
     /**
      * Filter by color code
      *
-     * @param string $code
-     * @return \Illuminate\Database\Eloquent\Builder
+     * @param  string  $code
+     * @return Builder
      */
     public function code($code)
     {

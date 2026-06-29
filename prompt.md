@@ -1,129 +1,146 @@
-# Auth Module — Full Analysis, Refactor & Completion Prompt
+# Vendor Module — Feature Gap Analysis & Implementation Plan
 
-## Task
+## Context
 
-Perform a complete analysis, refactor, and feature-completion of the `Modules/Auth/` module.
-Use the **User auth controllers as the canonical template** and bring Admin, Tenant Admin, and Vendor Admin authentication to full parity with it.
-You have full access to remove, edit, enhance, and restructure any file inside `Modules/Auth/`.
+This is a **Laravel 12 modular monolith** multitenant e-commerce marketplace.
+Read these files **before planning**:
 
----
+- `documentation/modules/vendor.md` — authoritative spec for the Vendor module
+- `Modules/Vendor/` — full module directory tree
 
-## Step 1 — Deep Analysis (read-only, produce a report first)
-
-Read **every file** in `Modules/Auth/` before touching anything.
-Also read the following cross-module files for context:
-
-- `Modules/VendorAdmin/App/Models/VendorAdmin.php`
-- `Modules/VendorAdmin/App/Repositories/VendorAdminRepository.php`
-- `Modules/VendorAdmin/App/resources/Vendor/VendorAdmin/VendorAdminResource.php`
-- `Modules/Admin/App/Models/Admin.php`
-- `Modules/TenantAdmin/App/Models/TenantAdmin.php`
-- `Modules/Auth/routes/user-api.php` and `Modules/Auth/routes/tenant-api.php` for route shape reference
-
-Then produce an **analysis report** that lists every inconsistency, gap, and code smell found.
-Cover at minimum:
-
-1. **Login method naming** — User controller uses `login()`; Admin/Tenant use `create()`. Standardise to `login()` across all four guards and update routes.
-2. **Missing return type hints** — e.g. `Admin\AuthController::create()` has no `JsonResponse` return type. Audit every controller method.
-3. **Error-handling inconsistency** — `User\AuthService::login()` returns a `['success' => bool, 'data' => …]` result array instead of throwing exceptions as Admin and Tenant services do. Standardise on exception-throwing in services and clean `match($e->getCode())` mapping in controllers.
-4. **ServiceProvider binding conflict** — `AuthServiceInterface::class` (unqualified) is bound only to the Admin implementation; Tenant/User/Vendor use fully-qualified names. This is fragile. Fix all bindings to use fully-qualified class names consistently.
-5. **Vendor auth is entirely stubbed** — `AuthService`, `ForgotPasswordController`, and `ResetPasswordController` under Vendor all return 501. The `VendorAdmin` model and repository already exist and can be used immediately.
-6. **Missing Vendor controllers** — `Vendor\AuthController` and `Vendor\ForgotPasswordController` may be missing or empty. Verify and implement them fully.
-7. **Feature gaps per guard** — Admin has no `deleteAccount`; User has no dedicated `updateProfile` wired into the auth routes; Vendor has nothing working. Document the full gap matrix.
-8. **Inconsistent login response shape** — Tenant returns `['user' => …, 'token' => …]`; Admin wraps in `AdminResource` at the controller level and returns `['admin' => …, 'token' => …]`; User passes through `$result['data']`. Standardise to one shape across all guards.
-9. **OTP trait duplication** — `OtpTrait`, `AdminOtpTrait`, and `TenantAdminOtpTrait` do almost the same thing. Propose a single generic `OtpDispatchTrait` with a configurable notification class.
-10. **`declare(strict_types=1)` missing** from some trait files. Audit and add to every PHP file that is missing it.
-11. Any other smells, dead code, or structural issues found.
+Key architecture invariants (non-negotiable):
+- **Three JWT guards**: `admin-api`, `tenant-api`, `vendor-api`. Never mix them.
+- **Tenant isolation**: `tenant_id` comes from auth context, never from the request body. Cross-tenant access returns **404, not 403**.
+- **Vendor isolation**: all `vendor-api` queries are force-scoped to `Auth::guard('vendor-api')->user()->vendor_id`. Cross-vendor access returns **404**.
+- **Layering**: `Controller → ServiceInterface → Service → Repository → Model`. No business logic in controllers.
+- All controllers use `ApiResponseTrait`. All input goes through Form Request classes. All output goes through API Resource classes.
+- Repositories extend `CustomBaseRepository` (Prettus-based). Filters use `tucker-eric/eloquentfilter`.
 
 ---
 
-## Step 2 — Refactor Plan
+## Your Task
 
-Based on the analysis, produce a concrete refactor plan **before writing any code**.
-Group proposed changes into logical commits following the project's conventional-commit format.
-Wait for approval before starting Step 3.
+Analyze the Vendor module and produce a **detailed implementation plan** for the three feature flows listed below. Do not write code yet — produce a plan that covers every layer that needs to be created or modified.
+
+For each feature, use this analysis structure:
+
+1. **Current state** — what already exists (models, filters, migrations, contracts, services, repositories, controllers, requests, resources, routes, ACL)
+2. **Gaps identified** — exactly which files are missing and why
+3. **Implementation plan** — ordered list of files to create/modify, with the surface (Admin / Vendor / Tenant / User) and a one-line description of each file's responsibility
+4. **ACL permissions** — which new permission keys to add to `config/acl.php` and at what sort index
+5. **Service provider** — which new bindings to add to `VendorServiceProvider::registerServices()`
+6. **Route registrations** — which routes to add to which route files (`admin-api.php`, `vendor-api.php`, `tenant-api.php`)
+7. **Edge cases & constraints** — scoping rules, status guard-rails, file upload handling, unique constraints
 
 ---
 
-## Step 3 — Implementation
+## Feature 1 — `vendor_documents`
 
-Using the **User auth controllers as the canonical template**, implement every item in the plan so all four guards reach full feature parity.
+The `vendor_documents` table and `VendorDocument` model (with `UploadFileTrait`) already exist.
+The `VendorDocumentFilter` exists.
+The migration exists at `Database/migrations/2026_06_20_040700_create_vendor_documents_table.php`.
 
-### Target feature matrix
-
-Implement everything marked ✗:
-
-| Feature                          | User | Admin | Tenant | Vendor |
-|----------------------------------|------|-------|--------|--------|
-| Login (JWT)                      | ✓    | ✓     | ✓      | ✗      |
-| Logout                           | ✓    | ✓     | ✓      | ✗      |
-| Refresh token                    | ✓    | ✓     | ✓      | ✗      |
-| Get profile (`me`)               | ✓    | ✓     | ✓      | ✗      |
-| Update profile                   | —    | ✓     | ✓      | ✗      |
-| Change password (old + new)      | ✓    | ✗     | ✓      | ✗      |
-| Forgot password (OTP via email)  | ✓    | ✓     | ✓      | ✗      |
-| Resend OTP                       | ✓    | ✓     | ✓      | ✗      |
-| Verify OTP                       | ✓    | ✓     | ✓      | ✗      |
-| Reset password                   | ✓    | ✓     | ✓      | ✗      |
-| FCM token set                    | ✓    | ✓     | ✓      | ✗      |
-| Delete account (soft)            | ✓    | ✗     | ✓      | ✗      |
-
-### Implementation rules
-
-1. **User controllers are the canonical template.** Match their structure, exception-throw pattern, and error codes exactly.
-2. **Standardise the login method name** to `login()` on all controllers. Update all four route files accordingly.
-3. **Standardise login response shape** across all guards:
-
-```json
-{
-  "data": {
-    "user": {},
-    "token": "eyJ...",
-    "expires_in_minutes": 60
-  },
-  "success": true,
-  "statusCode": 200,
-  "message": "Logged in successfully."
-}
+**Schema reminder:**
+```
+vendor_documents: id, vendor_id (FK→vendors cascade), type (varchar), path (varchar), status (enum: pending|approved|rejected, default pending), timestamps
 ```
 
-The key inside `data` should match context: `user` / `admin` / `tenant_admin` / `vendor_admin`.
+Plan the full feature flow for these surfaces:
+- **Admin (`admin-api` guard, `permission:` middleware)**: full CRUD + document status transitions (`approve`, `reject`). Admin can manage documents for any vendor.
+- **Vendor portal (`vendor-api` guard, `vendorPermission:` middleware)**: vendor can upload new documents and read their own documents (vendor_id force-scoped from auth). Vendor cannot change `status` — only admin can approve/reject.
 
-4. **Services must throw typed exceptions.** Controllers catch and map with `match($e->getCode())`. No service should return a result-array envelope.
-5. **Vendor auth implementation** — use `VendorAdmin` model, `VendorAdminRepository`, and `VendorAdminResource` from `Modules/VendorAdmin/`. Mirror Tenant auth exactly — it is the closest analogue.
-6. Add `declare(strict_types=1)` to every PHP file that is missing it.
-7. Add `JsonResponse` return types to every controller method that is missing it.
-8. Fix `AuthServiceProvider` so **all four guards** bind their interfaces using fully-qualified class names — no unqualified aliases.
-9. Do **not** remove existing working functionality. Only add what is missing and fix what is inconsistent.
-10. After all changes, run `./vendor/bin/pint` to enforce code style.
-
-### Files expected to be created or significantly modified
-
-- `Modules/Auth/App/Http/Controllers/Vendor/AuthController.php` — implement fully
-- `Modules/Auth/App/Http/Controllers/Vendor/ForgotPasswordController.php` — implement fully
-- `Modules/Auth/App/Http/Controllers/Vendor/ResetPasswordController.php` — implement fully
-- `Modules/Auth/App/Services/Vendor/AuthService.php` — replace stub with full implementation
-- `Modules/Auth/App/Services/Vendor/PasswordResetService.php` — replace stub with full implementation
-- `Modules/Auth/App/Contracts/Vendor/AuthServiceInterface.php` — replace `mixed` return types with concrete `VendorAdmin` types
-- `Modules/Auth/App/Http/Requests/Vendor/` — create login, forgot-password, reset-password, verify-OTP request classes
-- `Modules/Auth/App/Notifications/Vendor/` — create OTP notification (mirror `Admin\SendAdminResetPasswordOtpNotification`)
-- `Modules/Auth/App/Http/Controllers/Admin/AuthController.php` — add `deleteAccount`, add `JsonResponse` types, rename `create` → `login`
-- `Modules/Auth/App/Http/Controllers/User/AuthController.php` — unify error handling to exception-throw pattern, add any missing return types
-- `Modules/Auth/App/Services/User/AuthService.php` — refactor `login()` to throw exceptions instead of returning result array
-- `Modules/Auth/App/Providers/AuthServiceProvider.php` — fix all bindings to fully-qualified names
-- `Modules/Auth/routes/vendor-api.php` — wire real routes
-- `Modules/Auth/routes/admin-api.php`, `tenant-api.php`, `user-api.php` — update method names where renamed
+Constraints:
+- `type` should be validated against allowed document types (identify reasonable types: e.g. trade_license, tax_certificate, bank_statement, identity_document, other).
+- `path` is uploaded via `UploadFileTrait` to `VendorDocument::FILES_DIRECTORY = 'vendor-documents'`.
+- A vendor cannot see another vendor's documents (404 on cross-vendor from `vendor-api`).
+- `status` transitions: `pending → approved`, `pending → rejected` (admin-only actions).
 
 ---
 
-## Hard Constraints (never violate)
+## Feature 2 — `vendor_payout_accounts`
 
-- `tenant_id` must never come from the request body — it comes from the authenticated model's own relation.
-- Wrong-tenant requests return **404**, not 403.
-- The three JWT guards are `admin-api`, `tenant-api`, `vendor-api`, `user-api` — do not create new ones.
-- No business logic in controllers — controllers only delegate to service methods.
-- No business logic in `app/` — only shared traits and framework helpers live there.
-- `declare(strict_types=1)` in every PHP file.
-- All input validated via Form Request classes — no inline `$request->validate()` in controllers.
-- Follow the layered architecture: `Controller → ServiceInterface → Service → Repository → Model`.
-- Use `ApiResponseTrait` (`successResponse`, `errorResponse`, `messageResponse`) in every controller.
+The `vendor_payout_accounts` table and `VendorPayoutAccount` model already exist.
+The `VendorPayoutAccountFilter` exists.
+The migration exists at `Database/migrations/2026_06_20_040800_create_vendor_payout_accounts_table.php`.
+
+**Schema reminder:**
+```
+vendor_payout_accounts: id, vendor_id (FK→vendors cascade), tenant_id (FK→tenants cascade), provider (varchar), external_account_reference (text), is_verified (tinyint unsigned, default 0), timestamps
+UNIQUE: (vendor_id, tenant_id)
+INDEX: tenant_id
+```
+
+Plan the full feature flow for these surfaces:
+- **Admin (`admin-api` guard, `permission:` middleware)**: full CRUD + `verify` / `unverify` toggle for `is_verified`. Admin can see and manage all payout accounts.
+- **Vendor portal (`vendor-api` guard, `vendorPermission:` middleware)**: vendor can create/read/update/delete their own payout accounts per tenant. `vendor_id` is always resolved from auth — never from the request. The `is_verified` flag is read-only for vendors.
+- **Tenant surface (`tenant-api` guard, `tenantPermission:` middleware)**: tenant admin can read payout accounts scoped to their `tenant_id` (read-only, for settlement reference).
+
+Constraints:
+- Unique `(vendor_id, tenant_id)` — a vendor can only have one payout account per tenant. Handle the unique violation gracefully (422 with a clear message).
+- `external_account_reference` may contain sensitive data — consider whether it should be hidden/masked in list responses.
+- `is_verified` can only be set by an admin; vendor requests must strip this field.
+
+---
+
+## Feature 3 — `TenantVendor` (audit & complete)
+
+The full service-layer stack for TenantVendor already exists:
+- `TenantVendorServiceInterface` + `TenantVendorService`
+- `TenantVendorRepository`
+- `Admin/TenantVendorController` and `Tenant/TenantVendorController`
+- Resources: `Admin/TenantVendor/TenantVendorResource|Collection`, `Tenant/TenantVendor/TenantVendorResource|Collection`
+- Routes in `admin-api.php` and `tenant-api.php`
+- ACL in `config/acl.php`
+
+**Audit the following and identify any gaps:**
+
+1. **Status machine completeness** — The documented transitions are:
+   - `pending → approved` (via `approve`)
+   - `pending → rejected` (via `reject`)
+   - `approved → suspended` (via `suspend`)
+   - `suspended → approved` (via re-approve)
+   - `suspended → pending` (via `pending` / `markPending`)
+   - Check: does `TenantVendorService` guard against invalid transitions (e.g. approving an already-approved record)? If not, flag it.
+
+2. **ACL gap** — The `markPending` route exists (`POST /{id}/pending`) on both admin and tenant surfaces, but `tenant-vendors.pending` is **missing** from `config/acl.php`. Confirm and plan the fix.
+
+3. **Tenant surface scoping** — Verify that `Tenant/TenantVendorController` force-scopes every lookup to `Auth::guard('tenant-api')->user()->tenant_id`. The documented rule: cross-tenant → 404.
+
+4. **Commission update** — Verify `updateCommission` validates that `commission_percentage` is a decimal in `[0, 100]` range with at most 2 decimal places, and that the `TenantVendorService::updateCommission()` method handles the update atomically.
+
+5. **`notes` field** — The `tenant_vendors` table has a `notes` column. Verify it is included in the store/update requests and resources, or explicitly flag if it should be admin-only.
+
+6. **Missing `store` endpoint** — The current routes have no `POST /tenant-vendors` to create a new association. Based on the business model, should a platform admin be able to manually create a `tenant_vendor` record (i.e. onboard a vendor onto a tenant)? Plan whether this endpoint is needed and if so, which surface owns it.
+
+---
+
+## Output Format
+
+For each feature, produce:
+
+```
+## Feature N — <name>
+
+### Current State
+<table or bullet list of what exists>
+
+### Gaps
+<bullet list of missing files/concerns>
+
+### Files to Create / Modify
+<ordered list: path | surface | purpose>
+
+### ACL Changes (config/acl.php)
+<new permission keys and sort order>
+
+### Service Provider Changes
+<new bind() calls>
+
+### Route Changes
+<route method + URI + controller method + route name, per route file>
+
+### Edge Cases & Constraints
+<bullet list>
+```
+
+Be precise, be exhaustive, and flag any ambiguity as a question rather than assuming.

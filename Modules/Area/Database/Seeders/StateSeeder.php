@@ -14,7 +14,6 @@ class StateSeeder extends Seeder
     /**
      * Run the database seeds.
      */
-
     public function run()
     {
 
@@ -39,9 +38,9 @@ class StateSeeder extends Seeder
                         ['country_id' => $countryId, 'code' => $state['state_code']],
                         [
                             'longitude' => $state['longitude'],
-                            'latitude'  => $state['latitude'],
-                            'ar'        => ['name' => $state['name_ar']],
-                            'en'        => ['name' => $state['name']],
+                            'latitude' => $state['latitude'],
+                            'ar' => ['name' => $state['name_ar']],
+                            'en' => ['name' => $state['name']],
                         ]
                     );
                 }
@@ -52,5 +51,4 @@ class StateSeeder extends Seeder
             'Rows in states' => State::count(),
         ]);
     }
-
 }

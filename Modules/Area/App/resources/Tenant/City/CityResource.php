@@ -15,7 +15,7 @@ class CityResource extends JsonResource
             'id' => $this->id,
             'country_id' => $this->country_id,
             'state_id' => $this->state_id,
-            "name" => $this->name,
+            'name' => $this->name,
             'country_name' => $this->whenLoaded('country', function () {
                 return $this->country->name;
             }),

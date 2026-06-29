@@ -3,9 +3,9 @@
 namespace Modules\Admin\App\Http\Middleware;
 
 use Closure;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Http\Exceptions\HttpResponseException;
 
 class CheckPermission
 {
@@ -16,15 +16,14 @@ class CheckPermission
     {
         $admin = Auth::guard('admin-api')->user();
         foreach ($permissions as $permission) {
-            if (!$admin->hasPermission($permission)) {
+            if (! $admin->hasPermission($permission)) {
                 throw new HttpResponseException(response()->json([
                     'message' => __('basemodule::app.unauthorized'),
                     'success' => false,
-                    'statusCode' => 403
+                    'statusCode' => 403,
                 ], 401));
             }
         }
-
 
         return $next($request);
     }

@@ -29,6 +29,4 @@ interface UserServiceInterface extends BaseServiceInterface
     public function setFcmToken(array $data);
 
     public function updateUserLastLoginAt($user);
-
-   
 }

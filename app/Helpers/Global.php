@@ -1,6 +1,9 @@
 <?php
 
-if (!function_exists('core')) {
+use App\Helpers\Core;
+use App\Helpers\IpInfo;
+
+if (! function_exists('core')) {
     /**
      * Core helper.
      *
@@ -8,11 +11,11 @@ if (!function_exists('core')) {
      */
     function core()
     {
-        return app()->make(App\Helpers\Core::class);
+        return app()->make(Core::class);
     }
 }
 
-if (!function_exists('ipInfo')) {
+if (! function_exists('ipInfo')) {
     /**
      * Core helper.
      *
@@ -20,6 +23,6 @@ if (!function_exists('ipInfo')) {
      */
     function ipInfo()
     {
-        return app()->make(App\Helpers\IpInfo::class);
+        return app()->make(IpInfo::class);
     }
 }

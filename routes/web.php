@@ -4,5 +4,5 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
 
-    return "Al-Ouf BackEnd APIs";
+    return 'Al-Ouf BackEnd APIs';
 });

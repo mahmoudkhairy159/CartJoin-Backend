@@ -3,8 +3,8 @@
 namespace Modules\Tenant\App\resources\Admin\TenantBranch;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Str;
 use Modules\Tenant\App\resources\Admin\BranchAddress\BranchAddressResource;
-use Modules\Tenant\App\resources\Admin\TenantResource;
 
 class BaseTenantBranchResource extends JsonResource
 {
@@ -30,14 +30,14 @@ class BaseTenantBranchResource extends JsonResource
                 return $this->createdBy ? [
                     'id' => $this->createdBy->id,
                     'name' => $this->createdBy->name,
-                    'type' => \Illuminate\Support\Str::snake(class_basename($this->createdBy)),
+                    'type' => Str::snake(class_basename($this->createdBy)),
                 ] : null;
             }),
             'updated_by' => $this->whenLoaded('updatedBy', function () {
                 return $this->updatedBy ? [
                     'id' => $this->updatedBy->id,
                     'name' => $this->updatedBy->name,
-                    'type' => \Illuminate\Support\Str::snake(class_basename($this->updatedBy)),
+                    'type' => Str::snake(class_basename($this->updatedBy)),
                 ] : null;
             }),
             'tenant' => $this->whenLoaded('tenant', function () {

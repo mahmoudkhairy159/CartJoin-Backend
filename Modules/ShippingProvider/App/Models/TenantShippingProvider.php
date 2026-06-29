@@ -29,7 +29,7 @@ class TenantShippingProvider extends Model
     ];
 
     protected $casts = [
-        
+
     ];
 
     public function modelFilter(): string

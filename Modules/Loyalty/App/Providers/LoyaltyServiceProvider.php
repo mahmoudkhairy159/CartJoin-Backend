@@ -2,8 +2,8 @@
 
 namespace Modules\Loyalty\App\Providers;
 
-use Nwidart\Modules\Support\ModuleServiceProvider;
 use Illuminate\Console\Scheduling\Schedule;
+use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class LoyaltyServiceProvider extends ModuleServiceProvider
 {
@@ -37,7 +37,7 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
     /**
      * Define module schedules.
      *
-     * @param $schedule
+     * @param  $schedule
      */
     // protected function configureSchedules(Schedule $schedule): void
     // {

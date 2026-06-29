@@ -36,7 +36,7 @@ class ContentBlock extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        
+
     ];
 
     public function modelFilter(): string

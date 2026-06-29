@@ -15,7 +15,6 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->string('code');
-        
 
             $table->enum('type', ['percentage', 'fixed', 'free_shipping'])->default('percentage');
 

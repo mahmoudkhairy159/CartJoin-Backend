@@ -59,19 +59,21 @@ class TenantBranchController extends BaseController
     {
         return ['tenant'];
     }
+
     protected function indexSelected(): array
     {
         return ['id', 'tenant_id'];
     }
+
     protected function showWithCount(): array
     {
         return ['tenant'];
     }
+
     protected function showSelected(): array
     {
         return ['id', 'tenant_id'];
     }
-    
 
     protected function indexFilters(Request $request): array
     {

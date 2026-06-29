@@ -13,5 +13,4 @@ interface RoleServiceInterface extends BaseServiceInterface
      * Get all roles with filters (no pagination).
      */
     public function getAllWithoutPagination(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Collection;
-
 }

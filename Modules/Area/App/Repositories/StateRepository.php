@@ -6,7 +6,6 @@ use App\Support\AdminDropdown;
 use App\Traits\SoftDeletableTrait;
 use App\Types\CacheKeysType;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\DB;
 use Modules\Area\App\Models\State;
 use Prettus\Repository\Eloquent\BaseRepository;
 
@@ -80,7 +79,4 @@ class StateRepository extends BaseRepository
             $perPage
         );
     }
-
-  
-  
 }

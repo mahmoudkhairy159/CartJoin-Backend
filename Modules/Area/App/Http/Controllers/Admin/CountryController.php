@@ -29,7 +29,7 @@ class CountryController extends Controller
     public function __construct(CountryRepository $countryRepository)
     {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->countryRepository = $countryRepository;

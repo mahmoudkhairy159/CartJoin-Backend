@@ -9,16 +9,17 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Filters\AdminsFilter;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Notification\App\Models\AdminFcmToken;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
-use Modules\Core\App\Traits\TracksUserActionsTrait;
+
 class Admin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
     use Notifiable;
-    use UploadFileTrait;
     use TracksUserActionsTrait;
+    use UploadFileTrait;
 
     public function modelFilter()
     {

@@ -3,7 +3,6 @@
 namespace Modules\User\App\resources\Tenant\User;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Tenant\App\resources\Tenant\Tenant\TenantResource;
 
 class UserResource extends JsonResource
 {

@@ -2,9 +2,9 @@
 
 namespace Modules\Area\App\Http\Controllers\User;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Repositories\StateRepository;
 use Modules\Area\App\resources\User\State\StateResource;
@@ -13,16 +13,16 @@ class StateController extends Controller
 {
     use ApiResponseTrait;
 
-
     protected $stateRepository;
 
     protected $_config;
-    protected $guard;   
+
+    protected $guard;
 
     public function __construct(StateRepository $stateRepository)
     {
         $this->guard = 'user-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->stateRepository = $stateRepository;
@@ -30,12 +30,12 @@ class StateController extends Controller
         // $this->middleware('auth:' . $this->guard);
     }
 
-
     public function getByCountryId($country_id)
     {
         try {
             // $data = $this->stateRepository->getCachedActiveStatesByCountryId($country_id);
             $data = $this->stateRepository->getStatesByCountryId($country_id)->get();
+
             return $this->successResponse(StateResource::collection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
@@ -46,8 +46,6 @@ class StateController extends Controller
         }
     }
 
-
-
     /**
      * Show the specified resource.
      */
@@ -55,6 +53,7 @@ class StateController extends Controller
     {
         try {
             $data = $this->stateRepository->findOrFail($id);
+
             return $this->successResponse(new StateResource($data));
         } catch (Exception $e) {
             return $this->errorResponse(

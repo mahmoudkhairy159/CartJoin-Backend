@@ -33,8 +33,6 @@ enum TenantTypeEnum: int
 
     /**
      * Get all enum values as an array.
-     *
-     * @return array
      */
     public static function getValues(): array
     {
@@ -43,8 +41,6 @@ enum TenantTypeEnum: int
 
     /**
      * Get all enum names as an array.
-     *
-     * @return array
      */
     public static function getNames(): array
     {
@@ -53,8 +49,6 @@ enum TenantTypeEnum: int
 
     /**
      * Get all enum cases as [name => value] pairs.
-     *
-     * @return array
      */
     public static function toArray(): array
     {
@@ -66,9 +60,6 @@ enum TenantTypeEnum: int
 
     /**
      * Check if a value is a valid TenantTypeEnum value.
-     *
-     * @param int|string $value
-     * @return bool
      */
     public static function isValidValue(int|string $value): bool
     {
@@ -77,9 +68,6 @@ enum TenantTypeEnum: int
 
     /**
      * Check if a name is a valid TenantTypeEnum name.
-     *
-     * @param string $name
-     * @return bool
      */
     public static function isValidName(string $name): bool
     {
@@ -88,8 +76,6 @@ enum TenantTypeEnum: int
 
     /**
      * Get a human-readable label for the tenant type.
-     *
-     * @return string
      */
     public function label(): string
     {
@@ -105,8 +91,6 @@ enum TenantTypeEnum: int
 
     /**
      * Get all available tenant types (values).
-     *
-     * @return array
      */
     public static function getAvailableTypes(): array
     {

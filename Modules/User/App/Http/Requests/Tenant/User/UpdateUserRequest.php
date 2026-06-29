@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Tenant\User;
 
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateUserRequest extends BaseFormRequest

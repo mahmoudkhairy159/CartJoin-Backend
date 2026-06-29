@@ -16,13 +16,13 @@ enum WeekDay: int
 
     public function label(): string
     {
-        return __("core::app.weekdays." . strtolower($this->name));
+        return __('core::app.weekdays.'.strtolower($this->name));
     }
 
     public static function options(): array
     {
         return array_map(
-            fn($day) => ['value' => $day->value, 'label' => $day->label()],
+            fn ($day) => ['value' => $day->value, 'label' => $day->label()],
             self::cases()
         );
     }

@@ -13,7 +13,6 @@ use Illuminate\Support\Facades\Route;
 |
 */
 
-
 Route::get('/', function () {
     return 'Laravel Multitenancy E-Commerce APIs';
 });

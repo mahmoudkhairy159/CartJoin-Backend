@@ -34,12 +34,12 @@ class CityController extends Controller
     public function __construct(CityRepository $cityRepository)
     {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->cityRepository = $cityRepository;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:cities.show'])->only(['index', 'show', 'getByCountryId', 'getByStateId']);
         $this->middleware(['permission:cities.create'])->only(['store']);
         $this->middleware(['permission:cities.update'])->only(['update']);
@@ -296,8 +296,6 @@ class CityController extends Controller
         }
     }
 
-  
-
     private function clearCitiesCache()
     {
         $this->deleteCache(CacheKeysType::CITIES_CACHE);
@@ -322,7 +320,7 @@ class CityController extends Controller
             }
 
             $export = new CitiesExport($filters, $chunkSize);
-            $fileName = 'cities_export_' . now()->format('Y_m_d_H_i_s') . '.xlsx';
+            $fileName = 'cities_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
 
             return Excel::download($export, $fileName, ExcelFormat::XLSX, [
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',

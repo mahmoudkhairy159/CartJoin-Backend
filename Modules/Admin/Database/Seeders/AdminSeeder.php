@@ -15,7 +15,7 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-      
+
         Admin::firstOrCreate(
             ['username' => 'super.admin'],
             [
@@ -38,7 +38,6 @@ class AdminSeeder extends Seeder
                 'role_id' => 2,
             ]
         );
-      
 
         $this->seedStatistics('AdminSeeder', [
             'Admin users in database' => Admin::count(),

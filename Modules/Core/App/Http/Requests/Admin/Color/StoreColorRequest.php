@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Core\App\Http\Requests\Admin\Color;
 
+use Illuminate\Contracts\Validation\ValidationRule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreColorRequest extends BaseFormRequest
@@ -11,7 +12,7 @@ class StoreColorRequest extends BaseFormRequest
     /**
      * Get the validation rules that apply to the request.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
@@ -21,7 +22,7 @@ class StoreColorRequest extends BaseFormRequest
         ];
 
         foreach ($supportedLocales as $locale) {
-            $rules[$locale . '.title'] = [
+            $rules[$locale.'.title'] = [
                 'required',
                 'string',
                 'max:5000',

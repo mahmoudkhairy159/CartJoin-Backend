@@ -85,15 +85,16 @@ class TenantAdminController extends BaseController
     {
         return ['role', 'tenant', 'address'];
     }
+
     protected function showSelected(): array
     {
         return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
     }
+
     protected function showWithCount(): array
     {
         return ['role', 'tenant', 'address'];
     }
-    
 
     protected function createdMessage(): string
     {

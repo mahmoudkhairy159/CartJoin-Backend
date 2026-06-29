@@ -17,7 +17,7 @@ class StoreContactMessageRequest extends BaseFormRequest
             'name' => ['required', 'string', 'max:255'],
             'email' => ['nullable', 'string', 'max:255'],
             'phone' => ['required', 'string', 'max:255'],
-            'message' => ['required', 'string', 'max:5000']
+            'message' => ['required', 'string', 'max:5000'],
         ];
     }
 }

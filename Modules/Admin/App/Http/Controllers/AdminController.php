@@ -24,7 +24,7 @@ class AdminController extends BaseController
         protected AdminServiceInterface $adminService
     ) {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
 

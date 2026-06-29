@@ -34,12 +34,12 @@ class StateController extends Controller
     public function __construct(StateRepository $stateRepository)
     {
         $this->guard = 'admin-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->stateRepository = $stateRepository;
         // permissions
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:states.show'])->only(['index', 'show', 'getByCountryId']);
         $this->middleware(['permission:states.create'])->only(['store']);
         $this->middleware(['permission:states.update'])->only(['update']);
@@ -284,7 +284,6 @@ class StateController extends Controller
         }
     }
 
-   
     private function clearStatesCache()
     {
         $this->deleteCache(CacheKeysType::CITIES_CACHE);

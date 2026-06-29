@@ -6,7 +6,6 @@ use Illuminate\Support\Facades\Cache;
 
 trait CacheTrait
 {
-
     public function getCache(string $key)
     {
         return Cache::get($key);
@@ -18,10 +17,12 @@ trait CacheTrait
             return $value;
         });
     }
+
     public function deleteCache(string $key)
     {
         return Cache::forget($key);
     }
+
     public function deleteCaches(array $keys)
     {
         foreach ($keys as $key) {

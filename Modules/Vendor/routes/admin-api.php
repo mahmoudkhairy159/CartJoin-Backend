@@ -4,6 +4,8 @@ use Illuminate\Support\Facades\Route;
 use Modules\Vendor\App\Http\Controllers\Admin\TenantVendorController;
 use Modules\Vendor\App\Http\Controllers\Admin\VendorAddressController;
 use Modules\Vendor\App\Http\Controllers\Admin\VendorController;
+use Modules\Vendor\App\Http\Controllers\Admin\VendorDocumentController;
+use Modules\Vendor\App\Http\Controllers\Admin\VendorPayoutAccountController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
@@ -24,6 +26,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // Tenant-Vendor marketplace association routes
     Route::controller(TenantVendorController::class)->name('tenant-vendors.')->prefix('/tenant-vendors')->group(function () {
         Route::get('', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
         Route::get('/{id}', 'show')->name('show');
         Route::post('/{id}/approve', 'approve')->name('approve');
         Route::post('/{id}/suspend', 'suspend')->name('suspend');
@@ -39,6 +42,28 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
         Route::get('/{id}', 'show')->name('show');
+    });
+
+    // Vendor documents routes (platform-admin CRUD + approve/reject)
+    Route::controller(VendorDocumentController::class)->name('vendor-documents.')->prefix('/vendor-documents')->group(function () {
+        Route::get('', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{id}', 'show')->name('show');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::post('/{id}/approve', 'approve')->name('approve');
+        Route::post('/{id}/reject', 'reject')->name('reject');
+    });
+
+    // Vendor payout accounts routes (platform-admin CRUD + verify/unverify)
+    Route::controller(VendorPayoutAccountController::class)->name('vendor-payout-accounts.')->prefix('/vendor-payout-accounts')->group(function () {
+        Route::get('', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::get('/{id}', 'show')->name('show');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::post('/{id}/verify', 'verify')->name('verify');
+        Route::post('/{id}/unverify', 'unverify')->name('unverify');
     });
 
 });

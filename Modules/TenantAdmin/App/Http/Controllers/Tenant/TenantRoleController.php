@@ -11,9 +11,9 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
-use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleCollection;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRoleDropdownCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleCollection;
+use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
 
 class TenantRoleController extends Controller
 {

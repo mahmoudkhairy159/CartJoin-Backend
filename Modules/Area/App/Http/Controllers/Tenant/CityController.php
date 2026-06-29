@@ -2,9 +2,9 @@
 
 namespace Modules\Area\App\Http\Controllers\Tenant;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Repositories\CityRepository;
 use Modules\Area\App\resources\Tenant\City\CityCollection;
@@ -14,16 +14,16 @@ class CityController extends Controller
 {
     use ApiResponseTrait;
 
-
     protected $cityRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(CityRepository $cityRepository)
     {
         $this->guard = 'user-api';
-        
+
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->cityRepository = $cityRepository;
@@ -31,12 +31,12 @@ class CityController extends Controller
         // $this->middleware('auth:' . $this->guard);
     }
 
-
     public function getByCountryId($country_id)
     {
         try {
-         
+
             $data = $this->cityRepository->getActiveCitiesByCountryId($country_id)->paginate();
+
             return $this->successResponse(new CityCollection($data));
 
         } catch (Exception $e) {
@@ -47,10 +47,12 @@ class CityController extends Controller
             );
         }
     }
+
     public function getByStateId($state_id)
     {
         try {
             $data = $this->cityRepository->getActiveCitiesByStateId($state_id)->paginate();
+
             return $this->successResponse(new CityCollection($data));
 
         } catch (Exception $e) {
@@ -61,7 +63,6 @@ class CityController extends Controller
             );
         }
     }
-
 
     /**
      * Show the specified resource.
@@ -70,6 +71,7 @@ class CityController extends Controller
     {
         try {
             $data = $this->cityRepository->findOrFail($id);
+
             return $this->successResponse(new CityResource($data));
         } catch (Exception $e) {
             return $this->errorResponse(

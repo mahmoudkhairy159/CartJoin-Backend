@@ -1,6 +1,6 @@
 <?php
 
-namespace  Modules\Order\App\Providers;
+namespace Modules\Order\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
 

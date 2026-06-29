@@ -11,7 +11,7 @@ class UpdateTenantVendorCommissionRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'commission_percentage' => ['required', 'numeric', 'min:0', 'max:100'],
+            'commission_percentage' => ['required', 'numeric', 'min:0', 'max:100', 'decimal:0,2'],
         ];
     }
 }

@@ -4,8 +4,14 @@ namespace Modules\Admin\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Contracts\PermissionServiceInterface;
+use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Observers\AdminObserver;
+use Modules\Admin\App\Services\AdminService;
+use Modules\Admin\App\Services\PermissionService;
+use Modules\Admin\App\Services\RoleService;
 
 class AdminServiceProvider extends ServiceProvider
 {
@@ -45,20 +51,19 @@ class AdminServiceProvider extends ServiceProvider
     {
         // Bind Service Interfaces to Implementations
         $this->app->bind(
-            \Modules\Admin\App\Contracts\AdminServiceInterface::class,
-            \Modules\Admin\App\Services\AdminService::class
+            AdminServiceInterface::class,
+            AdminService::class
         );
 
         $this->app->bind(
-            \Modules\Admin\App\Contracts\RoleServiceInterface::class,
-            \Modules\Admin\App\Services\RoleService::class
+            RoleServiceInterface::class,
+            RoleService::class
         );
 
         $this->app->bind(
-            \Modules\Admin\App\Contracts\PermissionServiceInterface::class,
-            \Modules\Admin\App\Services\PermissionService::class
+            PermissionServiceInterface::class,
+            PermissionService::class
         );
-
 
     }
 

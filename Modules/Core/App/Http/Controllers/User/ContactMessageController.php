@@ -2,33 +2,33 @@
 
 namespace Modules\Core\App\Http\Controllers\User;
 
-use Exception;
-use App\Traits\ApiResponseTrait;
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
 use Illuminate\Support\Facades\Auth;
 use Modules\Core\App\Http\Requests\User\Contacts\StoreContactMessageRequest;
 use Modules\Core\App\Repositories\ContactMessageRepository;
 
 class ContactMessageController extends Controller
 {
-
     use ApiResponseTrait;
-
 
     protected $contactMessageRepository;
 
     protected $_config;
+
     protected $guard;
 
     public function __construct(ContactMessageRepository $contactMessageRepository)
     {
         $this->guard = 'user-api';
-        
+
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:' . $this->guard);
+        $this->middleware('auth:'.$this->guard);
         $this->_config = request('_config');
         $this->contactMessageRepository = $contactMessageRepository;
     }
+
     /**
      * Store a newly created resource in storage.
      */
@@ -38,15 +38,14 @@ class ContactMessageController extends Controller
             $data = array_filter($request->validated());
             $created = $this->contactMessageRepository->createNewContactMessage($data);
 
-
-            if (!$created) {
+            if (! $created) {
                 return $this->messageResponse(
                     __('core::app.contact-messages.failed'),
                     false,
                     400
                 );
             }
-            
+
             return $this->messageResponse(
                 __('core::app.contact-messages.created'),
                 201

@@ -13,6 +13,7 @@ trait SoftDeletableTrait
             ->filter(request()->all())
             ->orderBy('deleted_at', 'desc');
     }
+
     public function forceDelete(int $id)
     {
         try {
@@ -20,13 +21,16 @@ trait SoftDeletableTrait
             $model = $this->model->withTrashed()->findOrFail($id);
             $deleted = $model->forceDelete();
             DB::commit();
-            return  $deleted;
+
+            return $deleted;
         } catch (\Throwable $th) {
 
             DB::rollBack();
+
             return false;
         }
     }
+
     public function restore(int $id)
     {
         try {
@@ -34,9 +38,11 @@ trait SoftDeletableTrait
             $model = $this->model->withTrashed()->findOrFail($id);
             $restored = $model->restore();
             DB::commit();
-            return  $restored;
+
+            return $restored;
         } catch (\Throwable $th) {
             DB::rollBack();
+
             return false;
         }
     }

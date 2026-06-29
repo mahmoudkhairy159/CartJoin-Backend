@@ -13,8 +13,11 @@ class SystemAlert
     use Dispatchable, InteractsWithSockets, SerializesModels;
 
     public string $title;
+
     public string $message;
+
     public string $level;
+
     public ?array $data;
 
     /**

@@ -27,6 +27,4 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
     public function restoreTenantAdminAccount(int $id): mixed;
 
     public function toggleIsActive(int $id): bool;
-
-    
 }

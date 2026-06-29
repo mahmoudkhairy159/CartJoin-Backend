@@ -131,7 +131,7 @@ return [
 
             // ---- Layer 2: depend on Admin/Tenant ----
             'Core',        // tags -> admins; import/export -> tenants
-            'Notification',// admin_fcm_tokens -> admins
+            'Notification', // admin_fcm_tokens -> admins
             'User',        // users -> admins, tenants
 
             // ---- Layer 3: foundation-adjacent (no FK deps beyond Layer 1/2) ----
@@ -198,7 +198,7 @@ return [
             'Dashboard',            // no migrations
             'AuditLog',             // no FK deps beyond base
             'RecommendationEngine', // no migrations
-            'MarketplaceOperations',// no migrations
+            'MarketplaceOperations', // no migrations
         ],
 
         /*

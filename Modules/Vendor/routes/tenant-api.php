@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Vendor\App\Http\Controllers\Tenant\TenantVendorController;
 use Modules\Vendor\App\Http\Controllers\Tenant\VendorAddressController;
+use Modules\Vendor\App\Http\Controllers\Tenant\VendorPayoutAccountController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
@@ -19,6 +20,12 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
 
     // Vendor addresses (tenant-scoped read-only).
     Route::controller(VendorAddressController::class)->name('vendor-addresses.')->prefix('/vendor-addresses')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
+    // Vendor payout accounts (tenant-scoped read-only).
+    Route::controller(VendorPayoutAccountController::class)->name('vendor-payout-accounts.')->prefix('/vendor-payout-accounts')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{id}', 'show')->name('show');
     });

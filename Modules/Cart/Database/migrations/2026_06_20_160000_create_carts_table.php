@@ -18,7 +18,6 @@ return new class extends Migration
             $table->unsignedBigInteger('user_id');
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
 
-
             $table->unsignedBigInteger('coupon_id')->nullable();
             $table->string('coupon_code')->nullable();
             $table->decimal('coupon_discount', 10, 2)->default(0);

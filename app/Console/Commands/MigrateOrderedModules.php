@@ -17,6 +17,7 @@ class MigrateOrderedModules extends Command
 
         if (empty($moduleOrder)) {
             $this->error('No module order defined in config/modules.php as "module_order"');
+
             return 1;
         }
 
@@ -34,6 +35,7 @@ class MigrateOrderedModules extends Command
 
             if ($exitCode !== 0) {
                 $this->error("Failed to migrate module: {$moduleName}");
+
                 return $exitCode;
             }
         }

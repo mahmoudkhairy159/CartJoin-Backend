@@ -62,6 +62,4 @@ class TenantBranch extends Model
     {
         return $this->provideFilter(TenantBranchFilter::class);
     }
-
- 
 }

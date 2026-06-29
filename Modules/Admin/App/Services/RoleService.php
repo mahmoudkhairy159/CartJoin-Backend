@@ -6,7 +6,6 @@ namespace Modules\Admin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
-use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Repositories\RoleRepository;
@@ -26,8 +25,6 @@ class RoleService extends BaseService implements RoleServiceInterface
         return $this->roleRepository;
     }
 
-
-
     private function normalizePermissions(array $data): array
     {
         if (($data['permission_type'] ?? null) === Role::PERMISSION_TYPE_ALL) {
@@ -45,7 +42,7 @@ class RoleService extends BaseService implements RoleServiceInterface
     /** @throws Exception */
     public function createOne(array $data): Role
     {
-        $data                = $this->normalizePermissions($data);
+        $data = $this->normalizePermissions($data);
 
         $record = $this->roleRepository->createOne($data);
 
@@ -73,7 +70,7 @@ class RoleService extends BaseService implements RoleServiceInterface
     {
         $this->findOneById($id);
 
-        $data                = $this->normalizePermissions($data);
+        $data = $this->normalizePermissions($data);
 
         $updated = $this->roleRepository->updateOne($data, $id);
 

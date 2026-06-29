@@ -15,66 +15,63 @@ class CitySeeder extends Seeder
      * Run the database seeds.
      */
 
+    /* run for production */
+    public function run()
+    {
+        $filePath = database_path('data/cities.json');
+        $batchSize = 10; // Adjust this to a suitable batch size
 
-     /*run for production */
-     public function run()
-     {
-         $filePath = database_path('data/cities.json');
-         $batchSize = 10; // Adjust this to a suitable batch size
+        // Read the file and decode the JSON
+        $cities = json_decode(file_get_contents($filePath), true);
 
-         // Read the file and decode the JSON
-         $cities = json_decode(file_get_contents($filePath), true);
+        collect($cities)
+            ->chunk($batchSize)
+            ->each(function ($chunk) {
+                // Extract unique country codes and state names from the chunk
+                $countryCodes = $chunk->pluck('country_code')->unique();
+                $stateNames = $chunk->pluck('state_name')->unique();
 
-         collect($cities)
-             ->chunk($batchSize)
-             ->each(function ($chunk) {
-                 // Extract unique country codes and state names from the chunk
-                 $countryCodes = $chunk->pluck('country_code')->unique();
-                 $stateNames = $chunk->pluck('state_name')->unique();
+                // Fetch the country IDs using country codes
+                $countryMap = DB::table('countries')
+                    ->whereIn('code', $countryCodes)
+                    ->pluck('id', 'code')
+                    ->toArray();
 
-                 // Fetch the country IDs using country codes
-                 $countryMap = DB::table('countries')
-                     ->whereIn('code', $countryCodes)
-                     ->pluck('id', 'code')
-                     ->toArray();
+                // Fetch the state IDs using state names
+                $stateMap = DB::table('state_translations')
+                    ->whereIn('name', $stateNames) // Make sure 'name' field matches exactly
+                    ->pluck('state_id', 'name')
+                    ->toArray();
 
-                 // Fetch the state IDs using state names
-                 $stateMap = DB::table('state_translations')
-                     ->whereIn('name', $stateNames) // Make sure 'name' field matches exactly
-                     ->pluck('state_id', 'name')
-                     ->toArray();
+                // Iterate over the cities and create them
+                foreach ($chunk as $city) {
+                    // Get country_id and state_id from the maps
+                    $countryId = $countryMap[$city['country_code']] ?? null;
+                    $stateId = $stateMap[$city['state_name']] ?? null;
 
-                 // Iterate over the cities and create them
-                 foreach ($chunk as $city) {
-                     // Get country_id and state_id from the maps
-                     $countryId = $countryMap[$city['country_code']] ?? null;
-                     $stateId = $stateMap[$city['state_name']] ?? null;
+                    // Create the city record
+                    City::create([
+                        'longitude' => $city['longitude'],
+                        'latitude' => $city['latitude'],
+                        'country_id' => $countryId,
+                        'state_id' => $stateId, // Ensure state_id is set properly
+                        'ar' => [
+                            'name' => $city['name_ar'],
+                        ],
+                        'en' => [
+                            'name' => $city['name'],
+                        ],
+                    ]);
+                }
+            });
 
+        $this->seedStatistics('CitySeeder', [
+            'Cities from JSON' => is_array($cities) ? count($cities) : 0,
+            'Rows in cities' => City::count(),
+        ]);
+    }
 
-
-                     // Create the city record
-                     City::create([
-                         'longitude' => $city['longitude'],
-                         'latitude' => $city['latitude'],
-                         'country_id' => $countryId,
-                         'state_id' => $stateId, // Ensure state_id is set properly
-                         'ar' => [
-                             'name' => $city['name_ar']
-                         ],
-                         'en' => [
-                             'name' => $city['name']
-                         ],
-                     ]);
-                 }
-             });
-
-         $this->seedStatistics('CitySeeder', [
-             'Cities from JSON' => is_array($cities) ? count($cities) : 0,
-             'Rows in cities' => City::count(),
-         ]);
-     }
-
-         /*********************************end run for production **********************************************************/
+    /*********************************end run for production **********************************************************/
 
     //  /*run for development */
     // public function run()
@@ -135,7 +132,5 @@ class CitySeeder extends Seeder
     //         });
     // }
     //      /*************************************end run for development*********************** */
-
-
 
 }

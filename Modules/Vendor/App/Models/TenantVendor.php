@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Filters\TenantVendorFilter;
 
 class TenantVendor extends Model
@@ -29,6 +30,7 @@ class TenantVendor extends Model
     ];
 
     protected $casts = [
+        'status' => TenantVendorStatus::class,
         'commission_percentage' => 'decimal:2',
         'approved_at' => 'datetime',
     ];

@@ -2,8 +2,10 @@
 
 namespace Modules\Core\App\Models;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+
 // use Modules\Core\Database\Factories\WorkingHourSlotFactory;
 
 class WorkingHourSlot extends Model
@@ -13,20 +15,19 @@ class WorkingHourSlot extends Model
     protected $fillable = [
         'start_time',
         'end_time',
-        'working_hour_id'
+        'working_hour_id',
     ];
 
     protected $casts = [
         'start_time' => 'datetime:H:i:s',
         'end_time' => 'datetime:H:i:s',
 
-
     ];
 
     /**
      * Get the working hour that the slot belongs to
      *
-     * @return \Illuminate\Database\Eloquent\Relations\BelongsTo
+     * @return BelongsTo
      */
     public function workingHour()
     {

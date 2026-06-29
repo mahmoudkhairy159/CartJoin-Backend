@@ -1,0 +1,29 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Vendor\App\resources\Vendor\VendorDocument;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+/**
+ * Self-service resource for the vendor portal (vendor-api guard). `status` is
+ * read-only here (the vendor cannot mutate it); it is included so the vendor
+ * can see the verification outcome of its uploads.
+ */
+class VendorDocumentResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'vendor_id' => $this->vendor_id,
+            'type' => $this->type,
+            'status' => $this->status,
+            'path' => $this->path,
+            'url' => $this->url,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

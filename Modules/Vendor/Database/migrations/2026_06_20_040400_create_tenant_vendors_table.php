@@ -12,7 +12,9 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('vendor_id');
-            $table->enum('status', ['pending', 'approved', 'suspended', 'rejected'])->default('pending');
+            // Status: 1=pending, 2=approved, 3=suspended, 4=rejected
+            // @see \Modules\Vendor\App\Enums\TenantVendorStatus
+            $table->unsignedTinyInteger('status')->default(1);
             $table->decimal('commission_percentage', 5, 2)->default(0);
             $table->unsignedBigInteger('approved_by_id')->nullable();
             $table->timestamp('approved_at')->nullable();

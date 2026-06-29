@@ -46,7 +46,7 @@ class LoyaltyProgram extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        
+
         'points_per_currency_unit' => 'decimal:4',
         'currency_per_point_redemption' => 'decimal:4',
         'min_redemption_points' => 'integer',

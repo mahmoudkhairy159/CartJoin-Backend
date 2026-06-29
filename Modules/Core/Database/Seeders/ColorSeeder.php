@@ -22,7 +22,6 @@ class ColorSeeder extends Seeder
         ]);
     }
 
-
     /**
      * Seed the colors table with initial data
      */
@@ -32,205 +31,205 @@ class ColorSeeder extends Seeder
             [
                 'title' => [
                     'en' => 'Red',
-                    'ar' => 'أحمر'
+                    'ar' => 'أحمر',
                 ],
-                'code' => '#FF0000'
+                'code' => '#FF0000',
             ],
             [
                 'title' => [
                     'en' => 'Blue',
-                    'ar' => 'أزرق'
+                    'ar' => 'أزرق',
                 ],
-                'code' => '#0000FF'
+                'code' => '#0000FF',
             ],
             [
                 'title' => [
                     'en' => 'Green',
-                    'ar' => 'أخضر'
+                    'ar' => 'أخضر',
                 ],
-                'code' => '#00FF00'
+                'code' => '#00FF00',
             ],
             [
                 'title' => [
                     'en' => 'Yellow',
-                    'ar' => 'أصفر'
+                    'ar' => 'أصفر',
                 ],
-                'code' => '#FFFF00'
+                'code' => '#FFFF00',
             ],
             [
                 'title' => [
                     'en' => 'Black',
-                    'ar' => 'أسود'
+                    'ar' => 'أسود',
                 ],
-                'code' => '#000000'
+                'code' => '#000000',
             ],
             [
                 'title' => [
                     'en' => 'White',
-                    'ar' => 'أبيض'
+                    'ar' => 'أبيض',
                 ],
-                'code' => '#FFFFFF'
+                'code' => '#FFFFFF',
             ],
             [
                 'title' => [
                     'en' => 'Purple',
-                    'ar' => 'بنفسجي'
+                    'ar' => 'بنفسجي',
                 ],
-                'code' => '#800080'
+                'code' => '#800080',
             ],
             [
                 'title' => [
                     'en' => 'Orange',
-                    'ar' => 'برتقالي'
+                    'ar' => 'برتقالي',
                 ],
-                'code' => '#FFA500'
+                'code' => '#FFA500',
             ],
             [
                 'title' => [
                     'en' => 'Pink',
-                    'ar' => 'وردي'
+                    'ar' => 'وردي',
                 ],
-                'code' => '#FFC0CB'
+                'code' => '#FFC0CB',
             ],
             [
                 'title' => [
                     'en' => 'Brown',
-                    'ar' => 'بني'
+                    'ar' => 'بني',
                 ],
-                'code' => '#A52A2A'
+                'code' => '#A52A2A',
             ],
             [
                 'title' => [
                     'en' => 'Gray',
-                    'ar' => 'رمادي'
+                    'ar' => 'رمادي',
                 ],
-                'code' => '#808080'
+                'code' => '#808080',
             ],
             [
                 'title' => [
                     'en' => 'Gold',
-                    'ar' => 'ذهبي'
+                    'ar' => 'ذهبي',
                 ],
-                'code' => '#FFD700'
+                'code' => '#FFD700',
             ],
             [
                 'title' => [
                     'en' => 'Silver',
-                    'ar' => 'فضي'
+                    'ar' => 'فضي',
                 ],
-                'code' => '#C0C0C0'
+                'code' => '#C0C0C0',
             ],
             [
                 'title' => [
                     'en' => 'Beige',
-                    'ar' => 'بيج'
+                    'ar' => 'بيج',
                 ],
-                'code' => '#F5F5DC'
+                'code' => '#F5F5DC',
             ],
             [
                 'title' => [
                     'en' => 'Navy',
-                    'ar' => 'كحلي'
+                    'ar' => 'كحلي',
                 ],
-                'code' => '#000080'
+                'code' => '#000080',
             ],
             [
                 'title' => [
                     'en' => 'Teal',
-                    'ar' => 'فيروزي'
+                    'ar' => 'فيروزي',
                 ],
-                'code' => '#008080'
+                'code' => '#008080',
             ],
             [
                 'title' => [
                     'en' => 'Maroon',
-                    'ar' => 'كستنائي'
+                    'ar' => 'كستنائي',
                 ],
-                'code' => '#800000'
+                'code' => '#800000',
             ],
             [
                 'title' => [
                     'en' => 'Olive',
-                    'ar' => 'زيتوني'
+                    'ar' => 'زيتوني',
                 ],
-                'code' => '#808000'
+                'code' => '#808000',
             ],
             [
                 'title' => [
                     'en' => 'Cyan',
-                    'ar' => 'سماوي'
+                    'ar' => 'سماوي',
                 ],
-                'code' => '#00FFFF'
+                'code' => '#00FFFF',
             ],
             [
                 'title' => [
                     'en' => 'Magenta',
-                    'ar' => 'أرجواني'
+                    'ar' => 'أرجواني',
                 ],
-                'code' => '#FF00FF'
+                'code' => '#FF00FF',
             ],
             [
                 'title' => [
                     'en' => 'Lime',
-                    'ar' => 'ليموني'
+                    'ar' => 'ليموني',
                 ],
-                'code' => '#00FF00'
+                'code' => '#00FF00',
             ],
             [
                 'title' => [
                     'en' => 'Indigo',
-                    'ar' => 'نيلي'
+                    'ar' => 'نيلي',
                 ],
-                'code' => '#4B0082'
+                'code' => '#4B0082',
             ],
             [
                 'title' => [
                     'en' => 'Burgundy',
-                    'ar' => 'بورجوندي'
+                    'ar' => 'بورجوندي',
                 ],
-                'code' => '#800020'
+                'code' => '#800020',
             ],
             [
                 'title' => [
                     'en' => 'Coral',
-                    'ar' => 'مرجاني'
+                    'ar' => 'مرجاني',
                 ],
-                'code' => '#FF7F50'
+                'code' => '#FF7F50',
             ],
             [
                 'title' => [
                     'en' => 'Turquoise',
-                    'ar' => 'فيروزي'
+                    'ar' => 'فيروزي',
                 ],
-                'code' => '#40E0D0'
+                'code' => '#40E0D0',
             ],
             [
                 'title' => [
                     'en' => 'Lavender',
-                    'ar' => 'لافندر'
+                    'ar' => 'لافندر',
                 ],
-                'code' => '#E6E6FA'
+                'code' => '#E6E6FA',
             ],
             [
                 'title' => [
                     'en' => 'Mint',
-                    'ar' => 'نعناعي'
+                    'ar' => 'نعناعي',
                 ],
-                'code' => '#98FF98'
+                'code' => '#98FF98',
             ],
             [
                 'title' => [
                     'en' => 'Peach',
-                    'ar' => 'خوخي'
+                    'ar' => 'خوخي',
                 ],
-                'code' => '#FFDAB9'
+                'code' => '#FFDAB9',
             ],
             [
                 'title' => [
                     'en' => 'Ruby',
-                    'ar' => 'روبي'
+                    'ar' => 'روبي',
                 ],
-                'code' => '#E0115F'
+                'code' => '#E0115F',
             ],
         ];
 
@@ -238,10 +237,10 @@ class ColorSeeder extends Seeder
             $colorModel = Color::create([
                 'code' => $color['code'],
                 'ar' => [
-                    'title' => $color['title']['ar']
+                    'title' => $color['title']['ar'],
                 ],
                 'en' => [
-                    'title' => $color['title']['en']
+                    'title' => $color['title']['en'],
                 ],
             ]);
         }

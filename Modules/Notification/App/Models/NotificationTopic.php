@@ -23,7 +23,7 @@ class NotificationTopic extends Model
 
     protected $casts = [
         'is_system' => 'boolean',
-        
+
         'metadata' => 'array',
 
     ];
