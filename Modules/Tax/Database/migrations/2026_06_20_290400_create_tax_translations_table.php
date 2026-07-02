@@ -8,22 +8,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('tax_zones', function (Blueprint $table) {
+        Schema::create('tax_translations', function (Blueprint $table) {
             $table->id();
-
-            $table->unsignedBigInteger('tenant_id');
-            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
-
+            $table->foreignId('tax_id')->constrained()->onDelete('cascade');
+            $table->string('locale')->index();
             $table->string('name');
-
-            $table->timestamps();
-
-            $table->index('tenant_id');
+            $table->unique(['tax_id', 'locale']);
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('tax_zones');
+        Schema::dropIfExists('tax_translations');
     }
 };

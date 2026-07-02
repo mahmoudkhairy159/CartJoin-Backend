@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Faqs\App\Http\Controllers\User;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\resources\User\Faq\FaqCollection;
+use Modules\Faqs\App\resources\User\Faq\FaqResource;
+
+class FaqController extends Controller
+{
+    use ApiResponseTrait;
+
+    protected string $guard;
+
+    public function __construct(
+        protected FaqServiceInterface $faqService
+    ) {
+        $this->guard = 'user-api';
+
+        Auth::setDefaultDriver($this->guard);
+
+        $this->middleware('auth:'.$this->guard);
+    }
+
+    /**
+     * Resolve the customer's tenant_id from the active guard.
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        try {
+            $data = $this->faqService->getAll(
+                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+                with: ['translations', 'faqCategory.translations'],
+                sortBy: 'sort_order',
+                sortDirection: 'asc',
+                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+            );
+
+            return $this->successResponse(new FaqCollection($data));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $faq = $this->faqService->findOneById($id, with: ['translations', 'faqCategory.translations']);
+
+            if (! $faq->is_active || (int) $faq->tenant_id !== $this->resolvedTenantId()) {
+                return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
+            }
+
+            return $this->successResponse(new FaqResource($faq));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
+        }
+    }
+}

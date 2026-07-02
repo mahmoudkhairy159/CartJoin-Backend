@@ -8,10 +8,12 @@ use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Faqs\App\Filters\FaqCategoryFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -20,7 +22,8 @@ class FaqCategory extends Model implements TranslatableContract
     use Filterable,
         HasActiveScope,
         HasFactory,
-        Translatable;
+        Translatable,
+        TracksUserActionsTrait;
 
     protected $table = 'faq_categories';
 
@@ -33,11 +36,44 @@ class FaqCategory extends Model implements TranslatableContract
         'tenant_id',
         'sort_order',
         'is_active',
+        'created_by_id',
+        'created_by_type',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $casts = [
 
     ];
+
+    //  is_active constants
+    const IS_INACTIVE = 0;
+
+    const IS_ACTIVE = 1;
+
+    /************************************* Query Scopes ***************************************************/
+
+    /**
+     * Scope a query to only include active FAQ categories.
+     *
+     * @param  Builder  $query
+     * @return Builder
+     */
+    public function scopeActive($query)
+    {
+        return $query->where('is_active', self::IS_ACTIVE);
+    }
+
+    /************************************* End Query Scopes ***********************************************/
+
+    /**
+     * Get the directory used for file uploads related to this model.
+     * Required by CustomBaseRepository (no file fields on this model).
+     */
+    public function getFilesDirectory(): string
+    {
+        return 'faq-categories';
+    }
 
     public function modelFilter(): string
     {

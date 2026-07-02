@@ -1,0 +1,156 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Faqs\App\Http\Controllers\Admin;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\Http\Requests\Admin\Faq\StoreFaqRequest;
+use Modules\Faqs\App\Http\Requests\Admin\Faq\UpdateFaqRequest;
+use Modules\Faqs\App\Http\Requests\Tenant\Faq\ReorderFaqsRequest;
+use Modules\Faqs\App\resources\Admin\Faq\FaqCollection;
+use Modules\Faqs\App\resources\Admin\Faq\FaqResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class FaqController extends BaseController
+{
+    protected string $guard;
+
+    protected array $_config;
+
+    public function __construct(
+        protected FaqServiceInterface $faqService
+    ) {
+        $this->guard = 'admin-api';
+
+        Auth::setDefaultDriver($this->guard);
+        $this->_config = request('_config') ?? [];
+
+        $this->middleware('auth:'.$this->guard);
+        $this->middleware(['permission:faqs.show'])->only(['index', 'show']);
+        $this->middleware(['permission:faqs.create'])->only(['store']);
+        $this->middleware(['permission:faqs.update'])->only(['update', 'toggleIsActive', 'reorder']);
+        $this->middleware(['permission:faqs.destroy'])->only(['destroy']);
+        $this->middleware(['permission:faqs.export'])->only(['exportFaqs']);
+    }
+
+    protected function getService(): FaqServiceInterface
+    {
+        return $this->faqService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return FaqResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return FaqCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        // Admin is global — allow client-supplied tenantId, categoryId, isActive, search.
+        return $request->only(['search', 'isActive', 'tenantId', 'faqCategoryId', 'dateRange']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations', 'faqCategory.translations'];
+    }
+
+    protected function indexWithCount(): array
+    {
+        return [];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations', 'faqCategory.translations'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('faqs::app.faqs.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('faqs::app.faqs.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('faqs::app.faqs.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('faqs::app.faqs.not-found');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function store(StoreFaqRequest $request): JsonResponse
+    {
+        return $this->handleStore($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
+
+    public function update(UpdateFaqRequest $request, int $id): JsonResponse
+    {
+        return $this->handleUpdate($request, $id);
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        return $this->handleDestroy($id);
+    }
+
+    public function toggleIsActive(int $id): JsonResponse
+    {
+        try {
+            $this->faqService->toggleIsActive($id);
+
+            return $this->messageResponse(
+                __('faqs::app.faqs.is-active-updated-successfully'),
+                true,
+                200
+            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function reorder(ReorderFaqsRequest $request): JsonResponse
+    {
+        try {
+            $this->faqService->reorder($request->input('ids'));
+
+            return $this->messageResponse(
+                __('faqs::app.faqs.reordered-successfully'),
+                true,
+                200
+            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportFaqs(): JsonResponse|BinaryFileResponse
+    {
+        return $this->handleExport(1000);
+    }
+}

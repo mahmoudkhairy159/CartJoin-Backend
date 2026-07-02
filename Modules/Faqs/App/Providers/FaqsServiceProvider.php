@@ -2,7 +2,10 @@
 
 namespace Modules\Faqs\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
+use Modules\Faqs\App\Contracts\FaqServiceInterface;
+use Modules\Faqs\App\Services\FaqCategoryService;
+use Modules\Faqs\App\Services\FaqService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class FaqsServiceProvider extends ModuleServiceProvider
@@ -18,13 +21,6 @@ class FaqsServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'faqs';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -35,12 +31,40 @@ class FaqsServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(FaqServiceInterface::class, FaqService::class);
+        $this->app->bind(FaqCategoryServiceInterface::class, FaqCategoryService::class);
+    }
+
+    /**
+     * Register config. Delegates to the parent for normal module config,
+     * then merges ACL definitions into the global acl/tenant-acl keys.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+    }
 }
