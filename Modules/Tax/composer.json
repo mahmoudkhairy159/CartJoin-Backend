@@ -18,8 +18,8 @@
     "autoload": {
         "psr-4": {
             "Modules\\Tax\\": "App/",
-            "Modules\\Tax\\Database\\Factories\\": "database/factories/",
-            "Modules\\Tax\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Tax\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Tax\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {

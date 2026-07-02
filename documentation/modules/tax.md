@@ -3,49 +3,56 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\Tax`
-**Guards**: `auth:admin-api`, `auth:tenant-api`
-**Route files**: `admin-api.php`, `tenant-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — integrate into checkout before launch
 
 ## Responsibility
 
-Manages jurisdiction-based tax rules: tax classes per product, tax zones
-per geographic region, tax rates per zone+class combination, and B2B tax
-exemptions. Provides `TaxCalculationService` consumed by Cart and Checkout
-to compute item-level and order-level tax amounts.
+Stores tenant-scoped tax rates keyed by a human-readable code (e.g. `VAT`, `GST`,
+`SALES_US`) and optionally scoped to a country. Each tax has a translatable
+`name` (via `tax_translations`) and a percentage `rate`.
+
+This is the **Phase-1 CRUD foundation**. The full tax engine — tax classes per
+product, tax zones per geographic region, compound/priority rates, and B2B
+exemptions — is deferred to a later phase (see `planning/15-tax-strategy.md` for
+the original multi-table design that this consolidated model supersedes). The
+`TaxCalculationService` consumed by Cart/Checkout will be added when those
+features land; until then this module exposes CRUD + dropdown + export surfaces
+across all four guards.
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `TaxClass` | `tax_classes` | `tenant_id`, `name`, `description`, `is_default` (unsignedTinyInteger, default 0) |
-| `TaxZone` | `tax_zones` | `tenant_id`, `name` |
-| `TaxZoneRegion` | `tax_zone_regions` | `tax_zone_id`, `region_type` (country\|state\|city), `region_id` |
-| `TaxRate` | `tax_rates` | `tenant_id`, `tax_zone_id`, `tax_class_id`, `rate` (decimal 5,4), `name`, `is_compound` (unsignedTinyInteger, default 0), `priority` |
-| `TaxExemption` | `tax_exemptions` | `tenant_id`, `user_id`, `tax_registration_number`, `is_active` (unsignedTinyInteger, default 1), `expires_at` |
+| `Tax` | `taxes` | `tenant_id`, `code` (unique), `rate` (decimal 8,4), `country_id` (nullable FK → countries), `is_active` (unsignedTinyInteger, default 1), polymorphic `created_by`/`updated_by` |
+| `TaxTranslation` | `tax_translations` | `tax_id`, `locale`, `name` |
+
+### Traits used by `Tax`
+
+- `Translatable` (astrotomic) — `$translatedAttributes = ['name']`
+- `Filterable` (eloquentfilter) — `modelFilter()` → `TaxFilter`
+- `HasActiveScope`, `HasFactory`
+- `TracksUserActionsTrait` (Core) — auto-stamps `created_by`/`updated_by` morphs from the authenticated user
 
 ## Services & Contracts
 
 | Interface | Implementation |
 |---|---|
 | `TaxServiceInterface` | `TaxService` |
-| `TaxCalculationServiceInterface` | `TaxCalculationService` |
 
-### Key Service Methods — TaxCalculationService
-```php
-calculate(Cart $cart, Address $deliveryAddress, ?User $user): TaxBreakdown
-// Returns per-item tax amounts and total_tax
-```
+`TaxService` extends `BaseService` (BaseModule) and adds:
+- `toggleIsActive(int $id): bool`
+- `export(array $filters, int $chunkSize)` → `TaxesExport` xlsx download
+- `createOne()` honours tenant isolation: on scoped guards (tenant/user/vendor)
+  `tenant_id` is stripped from the request body and stamped from the
+  authenticated user; only the platform admin trusts a request-supplied
+  `tenant_id`.
 
-Calculation steps:
-1. Resolve tax zone from delivery address (city → state → country fallback)
-2. For each cart item: get `product.tax_class_id`
-3. Check if user has active `tax_exemption` → if yes, tax = 0
-4. Query matching `tax_rates` for zone + class
-5. Apply `inclusive` or `exclusive` mode per `tenant_settings.tax_mode`
-6. Sum all item taxes into `TaxBreakdown`
+> **Future**: `TaxCalculationServiceInterface` / `TaxCalculationService` will be
+> added when the checkout-integration phase ships.
 
-## Tax Modes
+## Tax Modes (planned, driven by `tenant_settings.tax_mode`)
 
 | Mode | Formula | Display |
 |---|---|---|
@@ -53,127 +60,111 @@ Calculation steps:
 | `inclusive` | `tax = price − (price ÷ (1 + rate))` | "incl. VAT" |
 | `none` | `tax = 0` | No tax line |
 
-## Product–Tax Class Assignment
+## ACL Permission Keys
 
-`products.tax_class_id` FK → `tax_classes.id` (nullable).
-If null, falls back to the tenant's `is_default` tax class.
-
-## ACL Permission Keys (`config/acl.php`)
-
+### Platform admin — `config/acl.php` (merged into `acl`)
 ```
-tax.classes.manage
-tax.zones.manage
-tax.rates.manage
-tax.exemptions.manage
+taxes.show
+taxes.create
+taxes.update
+taxes.destroy
+taxes.export
 ```
+
+### Tenant admin — `config/tenant_acl.php` (merged into `tenant-acl`)
+```
+taxes.show
+taxes.create
+taxes.update
+taxes.destroy
+```
+(No `taxes.export` on the tenant surface.)
+
+Vendor and User guards are read-only and do not contribute to `vendor_acl.php`.
 
 ## API Endpoints
 
 ```
-// Tenant admin
-GET|POST         /api/tenant/tax/classes
-GET|PUT|DELETE   /api/tenant/tax/classes/{class}
+// Admin (auth:admin-api) — full CRUD + dropdown + export + toggle
+GET|POST         /api/admin/v1/taxes
+GET|PUT|DELETE   /api/admin/v1/taxes/{tax}
+GET              /api/admin/v1/taxes/list-dropdown
+GET              /api/admin/v1/taxes/export
+PATCH            /api/admin/v1/taxes/{id}/toggle-is-active
 
-GET|POST         /api/tenant/tax/zones
-GET|PUT|DELETE   /api/tenant/tax/zones/{zone}
-GET|POST         /api/tenant/tax/zones/{zone}/regions
+// Tenant admin (auth:tenant-api) — full CRUD scoped to own tenant
+GET|POST         /api/tenant/v1/taxes
+GET|PUT|DELETE   /api/tenant/v1/taxes/{tax}
+GET              /api/tenant/v1/taxes/list-dropdown
+PATCH            /api/tenant/v1/taxes/{id}/toggle-is-active
 
-GET|POST         /api/tenant/tax/rates
-GET|PUT|DELETE   /api/tenant/tax/rates/{rate}
+// Vendor (auth:vendor-api) — read-only, scoped to vendor's tenant
+GET              /api/vendor/v1/taxes
+GET              /api/vendor/v1/taxes/{id}
 
-GET|POST         /api/tenant/tax/exemptions
-PUT|DELETE       /api/tenant/tax/exemptions/{exemption}
-
-// Admin
-GET              /api/admin/tax/rates
+// User (auth:user-api) — read-only, scoped to user's tenant, active only
+GET              /api/user/v1/taxes
+GET              /api/user/v1/taxes/{id}
 ```
 
 ## Database Tables
 
-### `tax_classes`
+### `taxes`
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `name` | varchar | — |
-| `description` | text | nullable |
-| `is_default` | tinyint unsigned | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `code` | varchar(50) | unique; e.g. `VAT`, `GST`, `SALES_US` |
+| `rate` | decimal(8,4) | percentage, e.g. `15.0000` |
+| `country_id` | bigint unsigned | nullable, FK → countries, cascade |
+| `is_active` | tinyint unsigned | default `1`; `0=Inactive, 1=Active` |
+| `created_at` / `updated_at` | timestamp | — |
+| `created_by_type` / `created_by_id` | morph | nullable; author of the record |
+| `updated_by_type` / `updated_by_id` | morph | nullable; last editor |
 
-Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, is_default)`
+Indexes:
+`UNIQUE(code)`, `INDEX(tenant_id)`, `INDEX(tenant_id, code)`,
+`INDEX(tenant_id, country_id)`, `INDEX(tenant_id, is_active)`,
+`INDEX(tenant_id, country_id, is_active)`,
+`INDEX(created_by_type, created_by_id)`, `INDEX(updated_by_type, updated_by_id)`
 
 ---
 
-### `tax_zones`
+### `tax_translations`
 
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `name` | varchar | — |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `tax_id` | bigint unsigned | FK → taxes, cascade |
+| `locale` | varchar | indexed |
+| `name` | varchar | translatable tax display name |
 
-Indexes: `INDEX(tenant_id)`
-
----
-
-### `tax_zone_regions`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tax_zone_id` | bigint unsigned | FK → tax_zones, cascade |
-| `region_type` | enum(country, state, city) | default `country` |
-| `region_id` | bigint unsigned | soft ref (no FK) |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tax_zone_id, region_type)`
+Indexes: `UNIQUE(tax_id, locale)`, `INDEX(locale)`
 
 ---
 
-### `tax_rates`
+## Filters (`TaxFilter`)
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `tax_zone_id` | bigint unsigned | FK → tax_zones, cascade |
-| `tax_class_id` | bigint unsigned | soft ref (no FK) |
-| `name` | varchar | — |
-| `rate` | decimal(5,4) | default `0` |
-| `is_compound` | tinyint unsigned | default `0` |
-| `priority` | integer unsigned | default `1` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+`search` (translation name OR code), `code`, `name`, `tenantId`, `countryId`,
+`isActive`, `dateRange`.
 
-Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, tax_zone_id, tax_class_id)`
+## Layering (follows BaseModule conventions)
 
----
+```
+Controller → TaxServiceInterface → TaxService → TaxRepository → Tax
+                                                                ↳ TaxFilter (eloquentfilter)
+```
 
-### `tax_exemptions`
+- Admin controller extends `BaseController`; uses `permission:` middleware.
+- Tenant controller extends `BaseController`; uses `tenantPermission:` middleware
+  and force-scopes every list/record via `resolvedTenantId()` (404 on
+  cross-tenant, never 403 — Principle I).
+- Vendor & User controllers extend `App\Http\Controllers\Controller`; read-only.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `user_id` | bigint unsigned | FK → users, cascade |
-| `tax_registration_number` | varchar | nullable |
-| `is_active` | tinyint unsigned | default `1` |
-| `expires_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+## Invoice Tax Display (planned)
 
-Indexes: `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, is_active)`
-
----
-
-## Invoice Tax Display
-
-Order resources expose:
+Order resources will eventually expose:
 ```json
 {
   "tax_total": 42.00,
@@ -187,4 +178,5 @@ Order resources expose:
 
 ## Dependencies
 
-`Core`, `Tenant`, `Product`, `Order`, `Area`, `User`
+`Core`, `Tenant`, `Area` (for the optional `country_id` FK), `User`.
+Future checkout integration will add `Product`, `Order`, `Cart`.

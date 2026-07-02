@@ -5,15 +5,15 @@ use Modules\Tax\App\Http\Controllers\User\TaxController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Tax Module (read-only)
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('taxes', TaxController::class)->names('tax');
+
+    Route::controller(TaxController::class)->prefix('taxes')->name('taxes.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
 });

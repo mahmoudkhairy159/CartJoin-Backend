@@ -45,7 +45,6 @@ return new class extends Migration
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');
 
-
             $table->index('tenant_id');
             $table->index(['tenant_id', 'code']);
             $table->index(['tenant_id', 'country_id']);

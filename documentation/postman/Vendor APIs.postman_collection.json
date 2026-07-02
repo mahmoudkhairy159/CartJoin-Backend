@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vendor APIs",
-    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context).\n\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
+    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates).\n\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1402,6 +1402,171 @@
         }
       ],
       "description": "Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1."
+    },
+    {
+      "name": "FAQs (read-only)",
+      "item": [
+        {
+          "name": "List FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/faqs",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/faq-categories",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/faqs/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403."
+    },
+    {
+      "name": "Taxes (read-only)",
+      "item": [
+        {
+          "name": "List Taxes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/taxes",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tax",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/taxes/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens."
     }
   ]
 }

@@ -47,7 +47,8 @@ const collection = {
       '',
       'Sources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,',
       'Modules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),',
-      'Modules/ContactMessage, Modules/SupportTicket.',
+      'Modules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),',
+      'Modules/Tax (storefront read of applicable tax rates).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -109,6 +110,16 @@ const collection = {
       item('Get My Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
     ], 'Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading.'),
+    folder('FAQs (storefront)', [
+      item('List FAQs', req('GET', 'faqs')),
+      item('List FAQ Categories', req('GET', 'faq-categories')),
+      item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
+      item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } }))
+    ], 'Authenticated (auth:user-api). Storefront read access to FAQs scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending.'),
+    folder('Taxes (storefront)', [
+      item('List Taxes', req('GET', 'taxes')),
+      item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
+    ], 'Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),

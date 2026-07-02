@@ -37,7 +37,9 @@ const collection = {
       '(self-service store profile + branches + dealer-platform), Modules/TenantAdmin',
       '(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),',
       'Modules/Area (read), Modules/Currency (read), Modules/Notification,',
-      'Modules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped).',
+      'Modules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),',
+      'Modules/Faqs (tenant-scoped FAQ content),',
+      'Modules/Tax (tenant-scoped tax rates).',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
@@ -177,7 +179,31 @@ const collection = {
       item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['creatorType', '', true], ['creatorId', '', true]] })),
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3 } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. priority int enum: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response/status supplied.')
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. priority int enum: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response/status supplied.'),
+    folder('FAQs (tenant-scoped)', [
+      item('List FAQs', req('GET', 'faqs', { query: [['search', '', true], ['isActive', '', true], ['faqCategoryId', '', true]] })),
+      item('Reorder FAQs', req('PUT', 'faqs/reorder', { body: { ids: [1, 2, 3] } })),
+      item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
+      item('Create FAQ', req('POST', 'faqs', { body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', faq_category_id: null, sort_order: '0', is_active: '1' } })),
+      item('Update FAQ', req('PUT', 'faqs/:id', { v: { id: '1' }, body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', faq_category_id: null, sort_order: '0', is_active: '1' } })),
+      item('Toggle FAQ Active', req('PATCH', 'faqs/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete FAQ', req('DELETE', 'faqs/:id', { v: { id: '1' } })),
+      item('List FAQ Categories', req('GET', 'faq-categories', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } })),
+      item('Create FAQ Category', req('POST', 'faq-categories', { body: { 'en.name': '', 'ar.name': '', sort_order: '0', is_active: '1' } })),
+      item('Update FAQ Category', req('PUT', 'faq-categories/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', sort_order: '0', is_active: '1' } })),
+      item('Toggle FAQ Category Active', req('PATCH', 'faq-categories/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete FAQ Category', req('DELETE', 'faq-categories/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.question + {locale}.answer required per supported locale (en, ar). reorder rewrites sort_order for the given ids; all ids must belong to the tenant. faq_category_id is nullable.'),
+    folder('Taxes (tenant-scoped)', [
+      item('List Taxes', req('GET', 'taxes', { query: [['search', '', true], ['isActive', '', true], ['countryId', '', true]] })),
+      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown')),
+      item('Get Tax', req('GET', 'taxes/:tax', { v: { tax: '1' } })),
+      item('Create Tax', req('POST', 'taxes', { body: { 'en.name': '', 'ar.name': '', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
+      item('Update Tax', req('PUT', 'taxes/:tax', { v: { tax: '1' }, body: { 'en.name': '', 'ar.name': '', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
+      item('Toggle Tax Active', req('PATCH', 'taxes/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete Tax', req('DELETE', 'taxes/:tax', { v: { tax: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. No export endpoint on the tenant surface.')
   ]
 };
 

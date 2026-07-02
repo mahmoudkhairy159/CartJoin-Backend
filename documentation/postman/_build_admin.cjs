@@ -45,7 +45,8 @@ const collection = {
       'Sources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,',
       'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,',
       'Modules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,',
-      'Modules/SupportTicket.',
+      'Modules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),',
+      'Modules/Tax (tenant-scoped tax rates).',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
@@ -226,6 +227,34 @@ const collection = {
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } }))
     ], 'status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied.'),
+    folder('FAQs', [
+      item('List FAQs', req('GET', 'faqs', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['faqCategoryId', '', true]] })),
+      item('FAQ Categories Dropdown', req('GET', 'faq-categories/list-dropdown')),
+      item('Reorder FAQs', req('PUT', 'faqs/reorder', { body: { ids: [1, 2, 3] } })),
+      item('Export FAQs', req('GET', 'faqs/export')),
+      item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
+      item('Create FAQ', req('POST', 'faqs', { body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', tenant_id: '1', faq_category_id: null, sort_order: '0', is_active: '1' } })),
+      item('Update FAQ', req('PUT', 'faqs/:id', { v: { id: '1' }, body: { 'en.question': '', 'en.answer': '', 'ar.question': '', 'ar.answer': '', faq_category_id: null, sort_order: '0', is_active: '1' } })),
+      item('Toggle FAQ Active', req('PATCH', 'faqs/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete FAQ', req('DELETE', 'faqs/:id', { v: { id: '1' } })),
+      item('List FAQ Categories', req('GET', 'faq-categories', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true]] })),
+      item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } })),
+      item('Create FAQ Category', req('POST', 'faq-categories', { body: { 'en.name': '', 'ar.name': '', tenant_id: '1', sort_order: '0', is_active: '1' } })),
+      item('Update FAQ Category', req('PUT', 'faq-categories/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', sort_order: '0', is_active: '1' } })),
+      item('Toggle FAQ Category Active', req('PATCH', 'faq-categories/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Export FAQ Categories', req('GET', 'faq-categories/export')),
+      item('Delete FAQ Category', req('DELETE', 'faq-categories/:id', { v: { id: '1' } }))
+    ], 'FAQs are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreFaqRequest/StoreFaqCategoryRequest). {locale}.question + {locale}.answer required per supported locale (en, ar). is_active is tinyInteger (0/1). reorder accepts an ordered ids array and rewrites sort_order. toggleIsActive flips is_active. faq_category_id is nullable.'),
+    folder('Taxes', [
+      item('List Taxes', req('GET', 'taxes', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['countryId', '', true]] })),
+      item('Taxes Dropdown', req('GET', 'taxes/list-dropdown')),
+      item('Export Taxes', req('GET', 'taxes/export')),
+      item('Get Tax', req('GET', 'taxes/:tax', { v: { tax: '1' } })),
+      item('Create Tax', req('POST', 'taxes', { body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
+      item('Update Tax', req('PUT', 'taxes/:tax', { v: { tax: '1' }, body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
+      item('Toggle Tax Active', req('PATCH', 'taxes/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete Tax', req('DELETE', 'taxes/:tax', { v: { tax: '1' } }))
+    ], 'Taxes are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreTaxRequest). {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. Export streams an xlsx via the TaxesExport (BaseExportFile).'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))

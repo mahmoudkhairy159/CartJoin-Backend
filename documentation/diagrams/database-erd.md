@@ -129,9 +129,11 @@ erDiagram
   PROMOTIONS ||--o{ PROMOTION_RULES : checks
   PROMOTIONS ||--o{ PROMOTION_REWARDS : grants
   TENANTS ||--o{ FAQS : owns
+  FAQS ||--o{ FAQ_TRANSLATIONS : translates
   TENANTS ||--o{ CMS_PAGES : owns
   CMS_PAGES ||--o{ CMS_PAGE_TRANSLATIONS : translates
   TENANTS ||--o{ FAQ_CATEGORIES : has
+  FAQ_CATEGORIES ||--o{ FAQ_CATEGORY_TRANSLATIONS : translates
   FAQS }o--o| FAQ_CATEGORIES : categorized_in
   TENANTS ||--o{ CONTACT_MESSAGES : receives
   CONTACT_MESSAGES ||--o{ CONTACT_MESSAGE_REPLIES : has

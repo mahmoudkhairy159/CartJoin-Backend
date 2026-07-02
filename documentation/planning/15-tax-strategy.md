@@ -19,11 +19,47 @@ covers simple cases. A dedicated **Tax module** handles the full complexity.
 
 ## Module: `Tax`
 **Namespace**: `Modules\Tax`
-**Dependencies**: Core, Tenant, Product, Order, Area
+**Dependencies**: Core, Tenant, Area (User/Product/Order when checkout integration ships)
 
 ---
 
-## Data Model
+## Phase 1 — Consolidated MVP (IMPLEMENTED)
+
+The first cut collapses the original 5-table design (classes / zones /
+zone-regions / rates / exemptions) into a single tenant-scoped `taxes` table
+plus a `tax_translations` table for the translatable name. This covers the
+common case: one rate per tax code, optionally scoped to a country.
+
+```
+taxes
+  id, tenant_id (FK → tenants cascade)
+  code varchar(50) UNIQUE              -- e.g. VAT, GST, SALES_US
+  rate decimal(8,4)                    -- percentage, e.g. 15.0000
+  country_id (nullable FK → countries cascade)
+  is_active unsignedTinyInteger default 1
+  created_by / updated_by (nullable morphs)
+  timestamps
+  INDEX(tenant_id), INDEX(tenant_id, code), INDEX(tenant_id, country_id),
+  INDEX(tenant_id, is_active), INDEX(tenant_id, country_id, is_active)
+
+tax_translations
+  id, tax_id (FK → taxes cascade), locale, name
+  UNIQUE(tax_id, locale), INDEX(locale)
+```
+
+ACL keys (granular): `taxes.{show,create,update,destroy,export}` for admin;
+the tenant surface drops `export`. Vendor and User guards are read-only.
+
+---
+
+## Phase 2 — Full Multi-Table Engine (FUTURE)
+
+When per-product-type classes, geographic zones, compound/priority rates, and
+B2B exemptions are needed, the original design below will be reintroduced on
+top of the MVP. The MVP `taxes` table can either be retained as a
+"simple-rate" fast path or migrated into `tax_rates`.
+
+### Data Model (target, Phase 2)
 
 ```
 tax_classes
@@ -143,6 +179,13 @@ GET              /api/admin/tax/rates               (cross-tenant review)
 ---
 
 ## ACL Keys
+
+### Phase 1 (implemented) — granular per-action keys
+Admin (`config/acl.php`): `taxes.show`, `taxes.create`, `taxes.update`,
+`taxes.destroy`, `taxes.export`.
+Tenant (`config/tenant_acl.php`): same minus `taxes.export`.
+
+### Phase 2 (future) — additional resource keys
 ```
 tax.classes.manage
 tax.zones.manage

@@ -13,7 +13,6 @@ class BaseFaqResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'tenant_id' => $this->tenant_id,
             'faq_category_id' => $this->faq_category_id,
             'question' => $this->question,
             'answer' => $this->answer,

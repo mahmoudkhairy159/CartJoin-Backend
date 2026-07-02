@@ -205,7 +205,7 @@ Modules/{ModuleName}/
 | Banner | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
 | FlashSale | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
 | Promotion | admin + tenant + public | `tenant-api.php` |
-| FAQs | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
+| FAQs | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | CMS | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
 | Wishlist | user | `user-api.php` |
 | Cart | user | `user-api.php` |
@@ -219,7 +219,7 @@ Modules/{ModuleName}/
 | Address | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Review | tenant + vendor + user + public | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Return/RMA | tenant + vendor + user | `tenant-api.php`, `vendor-api.php`, `user-api.php` |
-| Tax | admin + tenant | `admin-api.php`, `tenant-api.php` |
+| Tax | admin + tenant + vendor + user | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Commission | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Settlement/Payout | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | StoreCredit/Wallet | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |

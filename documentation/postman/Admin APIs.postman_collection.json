@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Admin APIs",
-    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket.\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. The 44 ecommerce CRUD modules\n(Product, Category, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -4465,6 +4465,791 @@
         }
       ],
       "description": "status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied."
+    },
+    {
+      "name": "FAQs",
+      "item": [
+        {
+          "name": "List FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "faqCategoryId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "FAQ Categories Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reorder FAQs",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    1,\n    2,\n    3\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/reorder",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                "reorder"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create FAQ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"tenant_id\": \"1\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update FAQ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle FAQ Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete FAQ",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create FAQ Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update FAQ Category",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle FAQ Category Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete FAQ Category",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "FAQs are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreFaqRequest/StoreFaqCategoryRequest). {locale}.question + {locale}.answer required per supported locale (en, ar). is_active is tinyInteger (0/1). reorder accepts an ordered ids array and rewrites sort_order. toggleIsActive flips is_active. faq_category_id is nullable."
+    },
+    {
+      "name": "Taxes",
+      "item": [
+        {
+          "name": "List Taxes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Taxes Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Taxes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tax",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/:tax",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":tax"
+              ],
+              "variable": [
+                {
+                  "key": "tax",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Tax",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"code\": \"VAT\",\n  \"rate\": \"15.0000\",\n  \"country_id\": null,\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Tax",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"code\": \"VAT\",\n  \"rate\": \"15.0000\",\n  \"country_id\": null,\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/:tax",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":tax"
+              ],
+              "variable": [
+                {
+                  "key": "tax",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Tax Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Tax",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/taxes/:tax",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":tax"
+              ],
+              "variable": [
+                {
+                  "key": "tax",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Taxes are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreTaxRequest). {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. Export streams an xlsx via the TaxesExport (BaseExportFile)."
     },
     {
       "name": "Import Templates",

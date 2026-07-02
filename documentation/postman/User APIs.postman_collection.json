@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "User APIs",
-    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket.\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
+    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1179,6 +1179,171 @@
         }
       ],
       "description": "Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading."
+    },
+    {
+      "name": "FAQs (storefront)",
+      "item": [
+        {
+          "name": "List FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/faqs",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/faq-categories",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/faqs/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api). Storefront read access to FAQs scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending."
+    },
+    {
+      "name": "Taxes (storefront)",
+      "item": [
+        {
+          "name": "List Taxes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/taxes",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tax",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/taxes/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "taxes",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens."
     },
     {
       "name": "Storefront / Catalog (public)",

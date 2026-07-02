@@ -37,7 +37,8 @@ const collection = {
       'Actor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth',
       '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
       'Modules/Vendor (org profile, addresses, documents, payout accounts),',
-      'Modules/Currency (read-only pricing/FX context).',,
+      'Modules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),',
+      'Modules/Tax (read-only tax rates).',,
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -109,7 +110,17 @@ const collection = {
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
-    ], 'Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1.')
+    ], 'Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1.'),
+    folder('FAQs (read-only)', [
+      item('List FAQs', req('GET', 'faqs')),
+      item('List FAQ Categories', req('GET', 'faq-categories')),
+      item('Get FAQ', req('GET', 'faqs/:id', { v: { id: '1' } })),
+      item('Get FAQ Category', req('GET', 'faq-categories/:id', { v: { id: '1' } }))
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403.'),
+    folder('Taxes (read-only)', [
+      item('List Taxes', req('GET', 'taxes')),
+      item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens.')
   ]
 };
 

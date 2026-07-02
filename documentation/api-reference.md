@@ -226,6 +226,24 @@ GET    /support-tickets/{id}
 PUT    /support-tickets/{id}               { subject?, response?, status? (1=submitted,2=reviewing,3=resolved,4=rejected), priority? (1=low,2=normal,3=high,4=urgent), assigned_id?, assigned_type? }
 ```
 
+### FAQs (admin surface; `permission:faqs.*` / `permission:faq-categories.*`)
+```
+GET    /faqs                               ?search=&isActive=&tenantId=&faqCategoryId=&dateRange=
+GET    /faqs/export                        PUT /faqs/reorder   { ids: [int] }
+POST   /faqs                               { {locale}.question, {locale}.answer, tenant_id, faq_category_id?, sort_order?, is_active? }
+GET    /faqs/{id}                          PUT /faqs/{id}   DELETE /faqs/{id}
+PATCH  /faqs/{id}/toggle-is-active
+
+GET    /faq-categories                     ?search=&isActive=&tenantId=&dateRange=
+GET    /faq-categories/list-dropdown       GET /faq-categories/export
+POST   /faq-categories                     { {locale}.name, tenant_id, sort_order?, is_active? }
+GET    /faq-categories/{id}                PUT /faq-categories/{id}   DELETE /faq-categories/{id}
+PATCH  /faq-categories/{id}/toggle-is-active
+```
+> Admin is global — `tenant_id` must be supplied on create. `{locale}.question`/
+> `{locale}.answer` (FAQ) and `{locale}.name` (FAQ Category) required per supported
+> locale (en, ar). `is_active` is tinyInteger (0/1).
+
 ### Notifications (management + own notifications)
 ```
 GET    /notifications                      GET /notifications/{id}   PUT /notifications/{id}   DELETE /notifications/{id}
@@ -401,13 +419,32 @@ GET    /support-tickets/{id}
 PUT    /support-tickets/{id}               { response?, status?, priority? }
 ```
 
+### FAQs & FAQ Categories (tenant-scoped, `tenantPermission:` middleware)
+```
+# FAQs — force-scoped to the authenticated tenant (404, never 403 cross-tenant)
+GET    /faqs                               ?search=&isActive=&faqCategoryId=&dateRange=
+PUT    /faqs/reorder                       { ids: [int] }   (all ids must belong to tenant)
+GET    /faqs/{id}
+POST   /faqs                               { {locale}.question, {locale}.answer, faq_category_id?, sort_order?, is_active? }
+PUT    /faqs/{id}                          DELETE /faqs/{id}
+PATCH  /faqs/{id}/toggle-is-active
+
+# FAQ categories — force-scoped to the authenticated tenant
+GET    /faq-categories                     ?search=&isActive=&dateRange=
+GET    /faq-categories/{id}
+POST   /faq-categories                     { {locale}.name, sort_order?, is_active? }
+PUT    /faq-categories/{id}                DELETE /faq-categories/{id}
+PATCH  /faq-categories/{id}/toggle-is-active
+```
+> `tenant_id` is auto-merged from the authenticated tenant context (never sent by client).
+
 ---
 
 ## User API  `/api/user/v1/`
 
 > Actor: end-customer (shopper). Source modules: `Auth`, `User`, `Core`,
 > `Notification`, `Tenant` (branches), `Area`, `ContactMessage`,
-> `SupportTicket`. Auth via `{{userToken}}` on protected routes; public
+> `SupportTicket`, `Faqs`. Auth via `{{userToken}}` on protected routes; public
 > endpoints need no token.
 
 ### Auth (identity = email or phone; phone auto-merges into identity)
@@ -458,6 +495,16 @@ POST   /support-tickets                    { subject, description, priority?, im
 GET    /support-tickets/{id}               (own ticket only — 404 otherwise)
 POST   /presigned-upload                   { upload_group_uuid, model, file_name?, file_type?, files?[] }
 ```
+
+### FAQs (storefront, auth required)
+```
+GET    /faqs                               (active only, scoped to user's tenant_id, ordered by sort_order asc)
+GET    /faqs/{id}                          (404 if inactive or cross-tenant)
+GET    /faq-categories                     (active only, scoped to user's tenant_id)
+GET    /faq-categories/{id}
+```
+> `tenant_id` is resolved from the authenticated customer (never the body).
+> Inactive or cross-tenant records return **404, never 403**.
 
 ### Storefront / Catalog (PUBLIC — no token)
 ```
@@ -523,6 +570,15 @@ GET    /vendor-payout-accounts/{id}        PUT /vendor-payout-accounts/{id}   DE
 > mutate document `status` or payout `is_verified` (admin-only), and cannot change a
 > payout account's `tenant_id` (immutable). Payout `external_account_reference` is masked
 > in list responses, full on single `show`. Duplicate `(vendor_id, tenant_id)` returns 422.
+
+### FAQs (read-only, scoped to vendor's tenant_id)
+```
+GET    /faqs                               (active only, scoped to vendor's tenant_id)
+GET    /faqs/{id}                          (404 if inactive or cross-tenant)
+GET    /faq-categories                     (active only)
+GET    /faq-categories/{id}
+```
+> Read-only. `tenant_id` resolved from the authenticated vendor admin (never the body).
 
 ---
 

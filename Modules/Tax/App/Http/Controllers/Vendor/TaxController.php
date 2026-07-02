@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Tax\App\Http\Controllers\Vendor;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Tax\App\Contracts\TaxServiceInterface;
+use Modules\Tax\App\resources\Vendor\Tax\TaxCollection;
+use Modules\Tax\App\resources\Vendor\Tax\TaxResource;
+
+class TaxController extends Controller
+{
+    use ApiResponseTrait;
+
+    protected string $guard;
+
+    public function __construct(
+        protected TaxServiceInterface $taxService
+    ) {
+        $this->guard = 'vendor-api';
+
+        Auth::setDefaultDriver($this->guard);
+
+        $this->middleware('auth:'.$this->guard);
+    }
+
+    /**
+     * Resolve the vendor admin's tenant_id from the active guard.
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        try {
+            $data = $this->taxService->getAll(
+                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+                with: ['translations', 'country'],
+                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+            );
+
+            return $this->successResponse(new TaxCollection($data));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $tax = $this->taxService->findOneById($id, with: ['translations', 'country']);
+
+            if ((int) $tax->tenant_id !== $this->resolvedTenantId()) {
+                return $this->errorResponse([], __('tax::app.taxes.not-found'), 404);
+            }
+
+            return $this->successResponse(new TaxResource($tax));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('tax::app.taxes.not-found'), 404);
+        }
+    }
+}

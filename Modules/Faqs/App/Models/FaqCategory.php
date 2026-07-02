@@ -27,6 +27,8 @@ class FaqCategory extends Model implements TranslatableContract
 
     protected $table = 'faq_categories';
 
+    public $translationModel = FaqCategoryTranslation::class;
+
     public $translatedAttributes = [
         'name',
         'slug',

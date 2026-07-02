@@ -133,6 +133,7 @@ flowchart TD
   Promotion   --> Coupon
   Promotion   --> Pricing
 
+  FAQs        --> BaseModule
   FAQs        --> Core
   FAQs        --> Tenant
   CMS         --> Core
@@ -254,7 +255,7 @@ flowchart TD
 | Banner | Core, Tenant, Product, Category |
 | FlashSale | Core, Tenant, Product, Notification |
 | Promotion | Product, Coupon, Pricing |
-| FAQs | Core, Tenant |
+| FAQs | BaseModule, Core, Tenant |
 | CMS | Core, Tenant, SEO |
 | ContactMessage | BaseModule, Tenant, User, Admin |
 | Wishlist | Core, Tenant, User, Product, Notification |

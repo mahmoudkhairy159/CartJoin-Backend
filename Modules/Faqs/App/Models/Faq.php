@@ -13,7 +13,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Faqs\App\Filters\FaqFilter;
 use Modules\Tenant\App\Models\Tenant;
@@ -26,8 +25,9 @@ class Faq extends Model implements TranslatableContract
         Translatable,
         TracksUserActionsTrait;
 
-
     protected $table = 'faqs';
+
+    public $translationModel = FaqTranslation::class;
 
     public $translatedAttributes = [
         'question',
@@ -92,8 +92,6 @@ class Faq extends Model implements TranslatableContract
     {
         return $this->belongsTo(FaqCategory::class, 'faq_category_id');
     }
-
-    
 
     public function translations(): HasMany
     {

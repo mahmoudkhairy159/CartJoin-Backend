@@ -12,8 +12,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('product_id');
             $table->unsignedBigInteger('variant_id')->nullable();
-            $table->string('path');
-            $table->string('alt_text')->nullable();
+            $table->string('image');
             $table->integer('sort_order')->default(0);
             $table->unsignedTinyInteger('is_primary')->default(0);
             $table->timestamps();

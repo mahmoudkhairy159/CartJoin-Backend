@@ -198,7 +198,7 @@ Run in this sequence to satisfy all foreign key constraints:
 8.  products → product_translations → product_category → product_images
 9.  product_variants → product_variant_attributes → product_prices
     → user_groups → user_group_members → price_lists → price_list_items
-10. tax_classes → tax_zones → tax_zone_regions → tax_rates → tax_exemptions
+10. taxes → tax_translations
 11. banners → banner_translations
 12. flash_sales → flash_sale_products
 13. promotions → promotion_rules → promotion_rewards → promotion_redemptions

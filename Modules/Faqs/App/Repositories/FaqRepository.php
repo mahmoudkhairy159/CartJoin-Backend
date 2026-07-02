@@ -46,16 +46,23 @@ class FaqRepository extends CustomBaseRepository
             return;
         }
 
-        $case = implode(' ', array_map(
-            fn ($value, $position) => "WHEN {$value} THEN {$position}",
-            $orderedIds,
-            array_keys($orderedIds)
-        ));
+        $caseClauses = [];
+        $bindings = [];
 
-        $ids = implode(',', $orderedIds);
+        foreach (array_values($orderedIds) as $position => $id) {
+            $caseClauses[] = 'WHEN ? THEN ?';
+            $bindings[] = (int) $id;
+            $bindings[] = $position;
+        }
+
+        $placeholders = implode(',', array_fill(0, count($orderedIds), '?'));
+        $bindings = array_merge($bindings, array_map('intval', array_values($orderedIds)));
 
         DB::update(
-            "UPDATE {$this->model->getTable()} SET sort_order = CASE id {$case} ELSE sort_order END WHERE id IN ({$ids})"
+            'UPDATE '.$this->model->getTable()." SET sort_order = CASE id \n"
+            .implode(' ', $caseClauses)
+            ." ELSE sort_order END WHERE id IN ({$placeholders})",
+            $bindings
         );
     }
 }
