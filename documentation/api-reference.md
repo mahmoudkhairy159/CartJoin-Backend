@@ -198,18 +198,32 @@ POST   /cities                             { {locale}.name, country_id, state_id
 GET    /cities/{city}                      PUT /cities/{city}          DELETE /cities/{city}    POST /cities/export
 ```
 
-### Core (dashboard, config, tags, colors, contact, support, imports)
+### Core (dashboard, config, tags, colors, imports)
 ```
 GET    /dashboard
 GET    /configs                            PUT /configs (dynamic keys per config/core_config)
 GET    /configs/tenant-terms               GET /configs/client-terms
 GET    /tags                               GET /tags/list-dropdown      POST /tags      PUT /tags/{id}   DELETE /tags/{id}
 GET    /colors                             GET /colors/list-dropdown    POST /colors    PUT /colors/{id} DELETE /colors/{id}
-GET    /contact-messages                   GET /contact-messages/{id}   PUT /contact-messages/{id}/update-status { status, feedback? }   DELETE /contact-messages/{id}
-GET    /reports/contact-messages           GET /reports/contact-messages/export
-GET    /support-tickets                    GET /support-tickets/{id}    PUT /support-tickets/{id} { status }
 GET    /import-templates                   GET /import-templates/{key}
 POST   /presigned-upload                   { upload_group_uuid, model, file_name?, file_type?, files?[] }  (auth:admin-api)
+```
+
+### ContactMessage (admin surface; `permission:contact-messages.*` / `permission:reports.contact-messages.*`)
+```
+GET    /contact-messages                   ?search=&status=&userId=&tenantId=&assignedToId=&dateRange=
+GET    /contact-messages/{id}
+PATCH  /contact-messages/{id}/update-status   { status (1=new,2=in_review,3=replied,4=closed), feedback?, assigned_to_id? }
+DELETE /contact-messages/{id}
+GET    /reports/contact-messages           GET /reports/contact-messages/export
+```
+
+### SupportTicket (admin surface; `permission:support-tickets.*`)
+```
+GET    /support-tickets                    ?search=&status=&priority=&tenantId=&creatorType=&creatorId=&assignedType=&assignedId=&reviewedBy=&dateRange=
+GET    /support-tickets/export
+GET    /support-tickets/{id}
+PUT    /support-tickets/{id}               { subject?, response?, status? (1=submitted,2=reviewing,3=resolved,4=rejected), priority? (1=low,2=normal,3=high,4=urgent), assigned_id?, assigned_type? }
 ```
 
 ### Notifications (management + own notifications)
@@ -373,6 +387,20 @@ POST   /notifications/topics/subscribe     { topic_key, channels?[] }
 POST   /notifications/topics/unsubscribe   { topic_key }
 ```
 
+### ContactMessage & SupportTicket (tenant-scoped, `tenantPermission:` middleware)
+```
+# Contact messages — force-scoped to the authenticated tenant (404, never 403 cross-tenant)
+GET    /contact-messages                   ?search=&status=&userId=&dateRange=
+GET    /contact-messages/{id}
+PATCH  /contact-messages/{id}/update-status   { status (1=new,2=in_review,3=replied,4=closed), feedback? }
+DELETE /contact-messages/{id}
+
+# Support tickets — force-scoped to the authenticated tenant
+GET    /support-tickets                    ?search=&status=&priority=&creatorType=&creatorId=&dateRange=
+GET    /support-tickets/{id}
+PUT    /support-tickets/{id}               { response?, status?, priority? }
+```
+
 ---
 
 ## User API  `/api/user/v1/`
@@ -422,9 +450,12 @@ POST   /notifications/topics/unsubscribe   { topic_key }
 
 ### Contact & Support (auth required)
 ```
-POST   /contact-messages                   { name, email?, phone, message }
-GET    /support-tickets                    GET /support-tickets/{id}
-POST   /support-tickets                    { description, image? }  (multipart when image)
+GET    /contact-messages                   (own messages only)
+POST   /contact-messages                   { name, phone, message, email?, subject? }
+GET    /contact-messages/{id}              (own message only — 404 otherwise)
+GET    /support-tickets                    (own tickets via creator morph)
+POST   /support-tickets                    { subject, description, priority?, image? }  (multipart when image)
+GET    /support-tickets/{id}               (own ticket only — 404 otherwise)
 POST   /presigned-upload                   { upload_group_uuid, model, file_name?, file_type?, files?[] }
 ```
 

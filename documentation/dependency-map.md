@@ -256,7 +256,7 @@ flowchart TD
 | Promotion | Product, Coupon, Pricing |
 | FAQs | Core, Tenant |
 | CMS | Core, Tenant, SEO |
-| ContactMessage | Core, Tenant, User, Notification |
+| ContactMessage | BaseModule, Tenant, User, Admin |
 | Wishlist | Core, Tenant, User, Product, Notification |
 | Coupon | Core, Tenant, Product, Category |
 | Cart | Core, Tenant, User, Product, Coupon, Shipping |
@@ -272,7 +272,7 @@ flowchart TD
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |
-| SupportTicket | Core, Tenant, User, Vendor, Order, Notification |
+| SupportTicket | BaseModule, Tenant, User, Admin |
 | Dashboard | CommerceReport, AuditLog, Order, Inventory, Payment |
 | CommerceReport | Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product |
 | AuditLog | Core, Admin, Tenant, User, Vendor |

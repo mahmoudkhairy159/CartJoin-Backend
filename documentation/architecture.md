@@ -182,8 +182,10 @@ Modules/{ModuleName}/
 |---|---|---|
 | Admin | `auth:admin-api` | `admin-api.php` |
 | Area | public | `user-api.php` |
-| Core | all | all |
+| ContactMessage | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |
+| Core | all | all (shared utilities: config, tags, colors, working hours) |
 | Notification | all | `admin-api.php`, `tenant-api.php`, `user-api.php` |
+| SupportTicket | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 | Tenant | `auth:tenant-api` | `admin-api.php`, `tenant-api.php` |
 | User | `auth:user-api` | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 
@@ -205,7 +207,6 @@ Modules/{ModuleName}/
 | Promotion | admin + tenant + public | `tenant-api.php` |
 | FAQs | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
 | CMS | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
-| ContactMessage | admin + tenant + public | `admin-api.php`, `tenant-api.php` |
 | Wishlist | user | `user-api.php` |
 | Cart | user | `user-api.php` |
 | Coupon | admin + tenant | `admin-api.php`, `tenant-api.php` |
@@ -224,7 +225,6 @@ Modules/{ModuleName}/
 | StoreCredit/Wallet | admin + tenant + user | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 | Loyalty | tenant + user | `tenant-api.php`, `user-api.php` |
 | Notification | all guards | all authenticated route files |
-| SupportTicket | all guards | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` |
 | Dashboard | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | CommerceReport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |

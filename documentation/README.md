@@ -14,8 +14,10 @@ infrastructure managed by a central platform admin.
 |---|---|---|
 | [Admin](modules/admin.md) | Active | Platform admin auth, roles, permissions, tenant moderation |
 | [Area](modules/area.md) | Active | Countries, states, cities — global geographic reference |
-| [Core](modules/core.md) | Active | Shared config, uploads, tags, colors, support tickets |
+| [ContactMessage](modules/contact-message.md) | Active | Storefront contact-form inquiries; tenant/admin status workflow |
+| [Core](modules/core.md) | Active | Shared config, uploads, tags, colors, working hours |
 | [Notification](modules/notification.md) | Active | Database, push, email, SMS notification infrastructure |
+| [SupportTicket](modules/support-ticket.md) | Active | User/tenant/admin support tickets with messages, attachments, links |
 | [Tenant](modules/tenant.md) | Active + extend | Tenant org, branches, roles, commerce settings |
 | [User](modules/user.md) | Active + extend | User auth, profiles, addresses |
 
@@ -28,7 +30,7 @@ infrastructure managed by a central platform admin.
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address | P1 - transaction and fulfillment |
 | Tax, Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
-| CMS, Banner, FAQ, Review, SupportTicket, Notification | P1/P2 - content, trust, and support |
+| CMS, Banner, FAQ, Review, Notification | P1/P2 - content, trust, and support |
 | Dashboard, Reports, AuditLog, MediaUpload, ImportExport, RecommendationEngine, MarketplaceOperations | P1/P3 - operations and scale |
 
 ---

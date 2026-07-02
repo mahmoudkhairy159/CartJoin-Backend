@@ -96,7 +96,7 @@ flowchart TD
   Promotion   --> Product & Coupon & Pricing
   FAQs        --> Core & Tenant
   CMS         --> Core & Tenant
-  ContactMessage --> Core & Tenant & User & Notification
+  ContactMessage --> BaseModule & Tenant & User & Admin
 
   Wishlist    --> Core & Tenant & User & Product & Notification
   Coupon      --> Core & Tenant & Product & Category
@@ -116,7 +116,7 @@ flowchart TD
   SettlementPayout --> Commission & Payment & Refund
   StoreCreditWallet --> User & Order & Refund
 
-  SupportTicket --> User & Vendor & Order & Notification
+  SupportTicket --> BaseModule & Tenant & User & Admin
   Dashboard   --> CommerceReport & AuditLog
   CommerceReport --> Core & Tenant & Order & Inventory & Payment & Coupon & Shipping & User & Product
   AuditLog    --> Core

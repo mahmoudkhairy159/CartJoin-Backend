@@ -41,8 +41,18 @@ branch operating schedule and per-vendor branch access.
 `cities`, `city_translations`
 
 ### Core tables
-`core_configs`, `colors`, `color_translations`, `tags`, `contact_messages`,
-`support_tickets`, `working_hours`, `working_hour_slots`
+`core_configs`, `colors`, `color_translations`, `tags`, `working_hours`, `working_hour_slots`
+
+### ContactMessage tables
+`contact_messages`, `contact_message_replies`
+> Status column is `tinyInteger` (int-backed `ContactMessageStatus` enum: `1=new`, `2=in_review`, `3=replied`, `4=closed`), **not** a string enum.
+
+### SupportTicket tables
+`support_tickets`, `support_ticket_messages`, `support_ticket_attachments`, `support_ticket_links`
+> `status`, `priority`, and `visibility` are `tinyInteger` columns backed by int enums
+> (`SupportTicketStatus`: 1=submitted/2=reviewing/3=resolved/4=rejected;
+> `SupportTicketPriority`: 1=low/2=normal/3=high/4=urgent;
+> `SupportTicketVisibility`: 1=public/2=internal) — **not** string enums.
 
 ### Vendor tables (implemented)
 `vendors`, `vendor_translations`, `tenant_vendors`, `vendor_documents`,
@@ -83,7 +93,8 @@ branch operating schedule and per-vendor branch access.
 `promotions`, `promotion_rules`, `promotion_rewards`, `promotion_redemptions`,
 `faqs`, `faq_translations`, `faq_categories`, `faq_category_translations`,
 `cms_pages`, `cms_page_translations`, `navigation_menus`, `navigation_menu_items`,
-`content_blocks`, `contact_message_replies`
+`content_blocks`
+> *Note: `contact_message_replies` is already implemented — see "ContactMessage tables" above.*
 
 ### Shopping
 `wishlists`, `wishlist_items`,
@@ -112,7 +123,7 @@ branch operating schedule and per-vendor branch access.
 `settlements`, `settlement_lines`, `payouts`, `payout_events`
 
 ### Operations, Search, and Platform Services
-`support_ticket_messages`, `support_ticket_attachments`, `support_ticket_links`,
+> `support_ticket_messages`, `support_ticket_attachments`, `support_ticket_links` are **already implemented** — see "SupportTicket tables" in the Active Tables section above.
 `media`, `media_variants`, `upload_sessions`,
 `import_jobs`, `import_row_errors`, `export_jobs`,
 `locales`, `tenant_locales`, `translation_keys`, `translation_values`,

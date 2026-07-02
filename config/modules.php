@@ -137,6 +137,7 @@ return [
             // ---- Layer 3: foundation-adjacent (no FK deps beyond Layer 1/2) ----
             'Auth',        // no migrations
             'Settings',    // no migrations
+            'Vendor',      // -> Tenant
             'VendorAdmin', // no migrations
 
             // ---- Layer 4: catalog & content (depend on Tenant) ----
@@ -146,7 +147,7 @@ return [
             'ContactMessage', // -> Tenant, Admin
             'Faqs',        // -> Tenant
             'Seo',         // -> Tenant
-            'Vendor',      // -> Tenant
+
 
             // ---- Layer 5: product core ----
             'Product',     // -> Tenant

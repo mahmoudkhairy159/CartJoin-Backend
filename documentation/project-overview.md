@@ -56,8 +56,10 @@ tenant-vendor relationship.
 |---|---|---|
 | **Admin** | Active | Platform admin auth, roles, permissions, tenant provisioning |
 | **Area** | Active | Countries, states, cities — global geographic reference data |
-| **Core** | Active | Shared config, uploads, tags, colors, support tickets, working hours |
+| **ContactMessage** | Active | Storefront contact-form inquiries with tenant/admin status workflow |
+| **Core** | Active | Shared config, uploads, tags, colors, working hours |
 | **Notification** | Active | Database, push (FCM), email, SMS notification delivery |
+| **SupportTicket** | Active | Support tickets with messages, attachments, links; int-backed status/priority enums |
 | **Tenant** | Active | Tenant org, branches, tenant admin RBAC, commerce settings |
 | **User** | Active | User auth, profiles, addresses, notification preferences |
 
@@ -80,7 +82,6 @@ tenant-vendor relationship.
 | **Banner** | P2 | Promotional banners, placements, scheduling |
 | **FlashSale** | P2 | Timed sale campaigns, sale price overrides, stock limits |
 | **FAQs** | P2 | Tenant-scoped help content with categories and translations |
-| **ContactMessage** | P2 | Inquiry capture, support routing, reply workflow |
 | **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment analytics |
 
 ## Key Architectural Decisions
