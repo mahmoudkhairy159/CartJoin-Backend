@@ -8,39 +8,37 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\Contracts\ColorInterface;
-use Modules\Core\App\resources\Tenant\Color\ColorResource;
+use Modules\Core\App\Contracts\ColorServiceInterface;
+use Modules\Core\App\resources\Tenant\Color\ColorCollection;
 
 class ColorController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $_config;
+    protected string $guard;
 
-    protected $guard;
-
-    public function __construct(protected ColorInterface $colorService)
-    {
+    public function __construct(
+        protected ColorServiceInterface $colorService
+    ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        // permissions
         $this->middleware('auth:'.$this->guard);
     }
 
     /**
      * Display a listing of the colors.
-     *
-     * @return JsonResponse
      */
-    public function index(Request $request)
+    public function index(Request $request): JsonResponse
     {
         try {
-            $filters = $request->all();
-            $colors = $this->colorService->index($filters);
+            $data = $this->colorService->getAll(
+                $request->only(['title', 'code']),
+                with: ['translations'],
+                perPage: (int) $request->get('per_page', 10),
+            );
 
-            return $this->successResponse(ColorResource::collection($colors));
+            return $this->successResponse(new ColorCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],

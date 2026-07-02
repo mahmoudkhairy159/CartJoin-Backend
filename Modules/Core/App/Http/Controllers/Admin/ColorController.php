@@ -2,192 +2,118 @@
 
 namespace Modules\Core\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
-use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\Contracts\ColorInterface;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Core\App\Contracts\ColorServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\Color\StoreColorRequest;
 use Modules\Core\App\Http\Requests\Admin\Color\UpdateColorRequest;
+use Modules\Core\App\resources\Admin\Color\ColorCollection;
 use Modules\Core\App\resources\Admin\Color\ColorDropdownCollection;
 use Modules\Core\App\resources\Admin\Color\ColorDropdownResource;
 use Modules\Core\App\resources\Admin\Color\ColorResource;
 
-class ColorController extends Controller
+class ColorController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $_config;
+    protected array $_config;
 
-    protected $guard;
-
-    public function __construct(protected ColorInterface $colorService)
-    {
+    public function __construct(
+        protected ColorServiceInterface $colorService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:colors.show'])->only(['index', 'show']);
+        $this->middleware(['permission:colors.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:colors.create'])->only(['store']);
         $this->middleware(['permission:colors.update'])->only(['update']);
         $this->middleware(['permission:colors.destroy'])->only(['destroy']);
     }
 
-    /**
-     * Display a listing of the colors.
-     *
-     * @return JsonResponse
-     */
-    public function index(Request $request)
+    protected function getService(): ColorServiceInterface
+    {
+        return $this->colorService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ColorResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ColorCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['title', 'code']);
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('core::app.colors.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('core::app.colors.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('core::app.colors.deleted-successfully');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
     {
         try {
-            $filters = $request->all();
-            $colors = $this->colorService->index($filters);
+            $filters = request()->only(['title', 'code']);
+            $data = $this->colorService->getAll($filters, with: ['translations'], perPage: (int) request()->get('per_page', 10));
 
-            return $this->successResponse(ColorResource::collection($colors));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+            if ($data instanceof LengthAwarePaginator) {
+                return $this->successResponse(new ColorDropdownCollection($data));
+            }
+
+            return $this->successResponse(ColorDropdownResource::collection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    public function listDropdown(Request $request)
+    public function store(StoreColorRequest $request): JsonResponse
     {
-        try {
-            $filters = $request->all();
-            $colors = $this->colorService->index($filters);
-
-            if ($colors instanceof LengthAwarePaginator) {
-                return $this->successResponse(new ColorDropdownCollection($colors));
-            }
-
-            return $this->successResponse(ColorDropdownResource::collection($colors));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
-    /**
-     * Store a newly created color in storage.
-     *
-     * @return JsonResponse
-     */
-    public function store(StoreColorRequest $request)
+    public function update(UpdateColorRequest $request, int $id): JsonResponse
     {
-        try {
-            $color = $this->colorService->store($request->validated());
-            if (! $color) {
-                return $this->messageResponse(
-                    __('core::app.colors.created-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->successResponse(
-                new ColorResource($color),
-                __('core::app.colors.created-successfully'),
-                201
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleUpdate($request, $id);
     }
 
-    /**
-     * Update the specified color in storage.
-     *
-     * @param  int  $id
-     * @return JsonResponse
-     */
-    public function update(UpdateColorRequest $request, $id)
+    public function destroy(int $id): JsonResponse
     {
-        try {
-            $updated = $this->colorService->update($id, $request->validated());
-            if (! $updated) {
-                return $this->messageResponse(
-                    __('core::app.colors.updated-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('core::app.colors.updated-successfully'),
-                true,
-                200
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    /**
-     * Remove the specified color from storage.
-     *
-     * @param  int  $id
-     * @return JsonResponse
-     */
-    public function destroy($id)
-    {
-        try {
-            $deleted = $this->colorService->delete($id);
-            if (! $deleted) {
-                return $this->messageResponse(
-                    __('core::app.colors.deleted-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('core::app.colors.deleted-successfully'),
-                true,
-                200
-            );
-        } catch (Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleDestroy($id);
     }
 }

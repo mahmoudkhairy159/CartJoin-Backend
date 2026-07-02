@@ -11,4 +11,9 @@ class ColorRepository extends CustomBaseRepository
     {
         return Color::class;
     }
+
+    protected function fileFields(): array
+    {
+        return [];
+    }
 }

@@ -5,22 +5,21 @@ namespace Modules\Core\App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\Repositories\TagRepository;
-use Modules\Core\App\resources\Tenant\Tag\TagResource;
+use Modules\Core\App\Contracts\TagServiceInterface;
+use Modules\Core\App\resources\Tenant\Tag\TagCollection;
 
 class TagController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $tagRepository;
+    protected string $guard;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(TagRepository $tagRepository)
-    {
+    public function __construct(
+        protected TagServiceInterface $tagService
+    ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
@@ -28,22 +27,23 @@ class TagController extends Controller
         if (! core()->isGuestModeAllowed()) {
             $this->middleware('auth:'.$this->guard);
         }
-        $this->_config = request('_config');
-        $this->tagRepository = $tagRepository;
     }
 
     /**
      * Display a listing of the resource.
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->tagRepository->filter(request()->all())->whereStatus(1)->get();
+            $data = $this->tagService->getAll(
+                array_merge($request->only(['search']), ['isActive' => 1]),
+                perPage: (int) $request->get('per_page', 10),
+            );
 
-            return $this->successResponse(TagResource::collection($data));
+            return $this->successResponse(new TagCollection($data));
         } catch (Exception $e) {
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [$e->getMessage()],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

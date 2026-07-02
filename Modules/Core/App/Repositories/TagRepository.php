@@ -11,4 +11,9 @@ class TagRepository extends CustomBaseRepository
     {
         return Tag::class;
     }
+
+    protected function fileFields(): array
+    {
+        return [];
+    }
 }

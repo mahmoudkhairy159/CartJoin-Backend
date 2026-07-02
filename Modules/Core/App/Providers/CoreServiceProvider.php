@@ -4,9 +4,10 @@ namespace Modules\Core\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
-use Modules\Core\App\Contracts\ColorInterface;
+use Modules\Core\App\Contracts\ColorServiceInterface;
+use Modules\Core\App\Contracts\TagServiceInterface;
 use Modules\Core\App\Services\ColorService;
-use Modules\Core\App\Services\ResourceScheduleConflictService;
+use Modules\Core\App\Services\TagService;
 
 class CoreServiceProvider extends ServiceProvider
 {
@@ -34,10 +35,18 @@ class CoreServiceProvider extends ServiceProvider
     {
         $this->app->register(RouteServiceProvider::class);
 
-        $this->app->bind(ColorInterface::class, ColorService::class);
+        $this->registerServices();
 
-        // Scoped: one instance per request (Octane-safe; avoids long-lived worker reuse if state is added later).
-        $this->app->scoped(ResourceScheduleConflictService::class);
+
+    }
+
+    /**
+     * Bind service interfaces to their implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(ColorServiceInterface::class, ColorService::class);
+        $this->app->bind(TagServiceInterface::class, TagService::class);
     }
 
     /**

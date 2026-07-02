@@ -17,31 +17,30 @@ return [
         ],
     ],
 
-    // "tags" => [
-    //     "name" => __('core::app.tags.tags'),
-    //     "sort" => 2,
-    //     "permissions" =>  [
-    //         [
-    //             'key' => 'tags.show',
-    //             'name' => __('core::app.tags.show'),
-    //         ],
-    //         [
-    //             'key' => 'tags.create',
-    //             'name' => __('core::app.tags.create'),
-    //         ],
-    //         [
-    //             'key' => 'tags.update',
-    //             'name' => __('core::app.tags.update'),
-    //         ],
-    //         [
-    //             'key' => 'tags.destroy',
-    //             'name' => __('core::app.tags.destroy'),
-    //         ],
-    //     ]
-    // ],
+    'tags' => [
+        'name' => 'core::app.tags.tags',
+        'sort' => 2,
+        'permissions' => [
+            [
+                'key' => 'tags.show',
+                'name' => 'core::app.tags.show',
+            ],
+            [
+                'key' => 'tags.create',
+                'name' => 'core::app.tags.create',
+            ],
+            [
+                'key' => 'tags.update',
+                'name' => 'core::app.tags.update',
+            ],
+            [
+                'key' => 'tags.destroy',
+                'name' => 'core::app.tags.destroy',
+            ],
+        ],
+    ],
 
-    // "contact-messages" => moved to the Modules/ContactMessage module
-    // "reports" => moved to the Modules/ContactMessage module
+
 
     'colors' => [
         'name' => 'core::app.colors.colors',
@@ -66,6 +65,5 @@ return [
         ],
     ],
 
-    // 'support-tickets' => moved to the Modules/SupportTicket module
 
 ];

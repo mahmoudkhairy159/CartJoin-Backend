@@ -13,6 +13,6 @@ class ColorDropdownResource extends JsonResource
 
     public function toArray($request): array
     {
-        return $this->adminDropdownFields($this->name);
+        return $this->adminDropdownFields($this->title);
     }
 }

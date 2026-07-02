@@ -2,205 +2,118 @@
 
 namespace Modules\Core\App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Core\App\Contracts\TagServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\Tags\StoreTagRequest;
 use Modules\Core\App\Http\Requests\Admin\Tags\UpdateTagRequest;
-use Modules\Core\App\Repositories\TagRepository;
+use Modules\Core\App\resources\Admin\Tag\TagCollection;
 use Modules\Core\App\resources\Admin\Tag\TagDropdownCollection;
 use Modules\Core\App\resources\Admin\Tag\TagDropdownResource;
 use Modules\Core\App\resources\Admin\Tag\TagResource;
 
-class TagController extends Controller
+class TagController extends BaseController
 {
-    use ApiResponseTrait;
+    protected string $guard;
 
-    protected $tagRepository;
+    protected array $_config;
 
-    protected $_config;
-
-    protected $guard;
-
-    public function __construct(TagRepository $tagRepository)
-    {
-
+    public function __construct(
+        protected TagServiceInterface $tagService
+    ) {
         $this->guard = 'admin-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->_config = request('_config');
-        $this->tagRepository = $tagRepository;
-        // permissions
+        $this->_config = request('_config') ?? [];
+
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tags.show'])->only(['index', 'show']);
+        $this->middleware(['permission:tags.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:tags.create'])->only(['store']);
         $this->middleware(['permission:tags.update'])->only(['update']);
         $this->middleware(['permission:tags.destroy'])->only(['destroy']);
     }
 
-    /**Introduction
-    Issues
-    Changelog
-    FAQ
-
-     * Display a listing of the resource.
-     */
-    public function index()
+    protected function getService(): TagServiceInterface
     {
-        try {
-            $data = $this->tagRepository->filter(request()->all())->orderBy('id', 'desc')->get();
-
-            return $this->successResponse(TagResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->tagService;
     }
 
-    public function listDropdown()
+    protected function resourceClass(): string
+    {
+        return TagResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TagCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return $request->only(['search', 'isActive']);
+    }
+
+    protected function indexWith(): array
+    {
+        return [];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('core::app.tags.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('core::app.tags.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('core::app.tags.deleted-successfully');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function listDropdown(): JsonResponse
     {
         try {
-            $data = $this->tagRepository->filter(request()->all())->orderBy('id', 'desc')->get();
+            $filters = request()->only(['search', 'isActive']);
+            $data = $this->tagService->getAll($filters, perPage: (int) request()->get('per_page', 10));
 
             if ($data instanceof LengthAwarePaginator) {
                 return $this->successResponse(new TagDropdownCollection($data));
             }
 
             return $this->successResponse(TagDropdownResource::collection($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
         }
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(StoreTagRequest $request)
+    public function store(StoreTagRequest $request): JsonResponse
     {
-        try {
-            $data = $request->validated();
-            $data['created_by'] = auth()->guard($this->guard)->id();
-            $created = $this->tagRepository->create($data);
-
-            if (! $created) {
-                return $this->messageResponse(
-                    __('core::app.tags.created-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('core::app.tags.created-successfully'),
-                true,
-                201
-            );
-        } catch (Exception $e) {
-            //    return  $this->messageResponse( $e->getMessage());
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleStore($request);
     }
 
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(int $id): JsonResponse
     {
-        try {
-            $data = $this->tagRepository->find($id);
-
-            return $this->successResponse(new TagResource($data));
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleShow($id);
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(UpdateTagRequest $request, $id)
+    public function update(UpdateTagRequest $request, int $id): JsonResponse
     {
-        try {
-            $tag = $this->tagRepository->find($id);
-            if (! $tag) {
-                return abort(404);
-            }
-
-            $data = $request->validated();
-            $data['updated_by'] = auth()->guard($this->guard)->id();
-
-            $updated = $this->tagRepository->update($data, $id);
-
-            if (! $updated) {
-                return $this->messageResponse(
-                    __('core::app.tags.updated-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('core::app.tags.updated-successfully'),
-                true,
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleUpdate($request, $id);
     }
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id)
+    public function destroy(int $id): JsonResponse
     {
-        try {
-            $tag = $this->tagRepository->find($id);
-            if (! $tag) {
-                return abort(404);
-            }
-            $deleted = $this->tagRepository->delete($id);
-
-            if (! $deleted) {
-                return $this->messageResponse(
-                    __('core::app.tags.deleted-failed'),
-                    false,
-                    400
-                );
-            }
-
-            return $this->messageResponse(
-                __('core::app.tags.deleted-successfully'),
-                true,
-                200
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
+        return $this->handleDestroy($id);
     }
 }
