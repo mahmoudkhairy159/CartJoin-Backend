@@ -1,0 +1,34 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ContactMessage\App\resources\Tenant\ContactMessage;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ContactMessageResource extends JsonResource
+{
+    /**
+     * Transform the resource into an array.
+     */
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'user_id' => $this->user_id,
+            'name' => $this->name,
+            'email' => $this->email,
+            'phone' => $this->phone,
+            'subject' => $this->subject,
+            'message' => $this->message,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
+            'feedback' => $this->feedback,
+            'updated_by' => $this->updated_by,
+            'updated_by_name' => $this->whenLoaded('updatedBy', fn () => $this->updatedBy?->name),
+            'user_name' => $this->whenLoaded('user', fn () => $this->user?->name),
+            'created_at' => $this->created_at?->toISO8601String(),
+            'updated_at' => $this->updated_at?->toISO8601String(),
+        ];
+    }
+}

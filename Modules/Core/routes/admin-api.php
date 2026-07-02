@@ -2,13 +2,10 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Admin\ColorController;
-use Modules\Core\App\Http\Controllers\Admin\ContactMessageController;
 use Modules\Core\App\Http\Controllers\Admin\CoreConfigController;
 use Modules\Core\App\Http\Controllers\Admin\DashboardController;
 use Modules\Core\App\Http\Controllers\Admin\ImportTemplateController;
 use Modules\Core\App\Http\Controllers\Admin\PresignedUploadController;
-use Modules\Core\App\Http\Controllers\Admin\Reports\ContactMessageReportController;
-use Modules\Core\App\Http\Controllers\Admin\SupportTicketController;
 use Modules\Core\App\Http\Controllers\Admin\TagController;
 
 /*
@@ -40,13 +37,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // config routes
 
     // contact-messages routes
-    Route::controller(ContactMessageController::class)->name('contact-messages.')->prefix('/contact-messages')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}/update-status', 'updateStatus')->name('updateStatus');
-        Route::delete('/{id}', 'destroy')->name('destroy');
-    });
-    // contact-messages routes
+    // (moved to the Modules/ContactMessage module)
 
     // tags routes
     Route::controller(TagController::class)->name('tags.')->prefix('/tags')->group(function () {
@@ -60,15 +51,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // tags routes
 
     // reports routes
-    Route::name('reports.')->prefix('/reports')->group(function () {
-        // contact-messages
-        Route::controller(ContactMessageReportController::class)->name('contact-messages.')->prefix('/contact-messages')->group(function () {
-            Route::get('/', 'index')->name('index');
-            Route::get('/export', 'export')->name('export');
-        });
-        // contact-messages
-
-    });
+    // (contact-messages reports moved to the Modules/ContactMessage module)
     // reports routes
 
     // Colors routes
@@ -82,12 +65,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     // Colors routes
 
     // support-tickets routes
-    Route::controller(SupportTicketController::class)->name('support-tickets.')->prefix('/support-tickets')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}', 'update')->name('update');
-    });
-    // support-tickets routes
+    // (moved to the Modules/SupportTicket module)
 
     // import-templates routes
     Route::controller(ImportTemplateController::class)->name('import-templates.')->prefix('/import-templates')->group(function () {

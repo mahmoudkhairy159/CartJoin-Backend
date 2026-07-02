@@ -5,15 +5,22 @@ use Modules\SupportTicket\App\Http\Controllers\User\SupportTicketController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — SupportTicket Module
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Authenticated users can submit support tickets and view their own.
     |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('supporttickets', SupportTicketController::class)->names('supportticket');
+
+    Route::controller(SupportTicketController::class)
+        ->prefix('support-tickets')
+        ->name('support-tickets.')
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+        });
+
 });

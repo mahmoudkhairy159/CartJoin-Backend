@@ -7,7 +7,7 @@ namespace Modules\Core\App\Services\PresignedUpload;
 use Modules\Admin\App\Models\Admin;
 use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Models\CoreConfig;
-use Modules\Core\App\Models\SupportTicket;
+use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantOwner;
 use Modules\TenantAdmin\App\Models\TenantAdmin;

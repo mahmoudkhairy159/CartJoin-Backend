@@ -27,8 +27,8 @@ return new class extends Migration
             // Polymorphic assignee (TenantAdmin / Admin / VendorAdmin)
             $table->nullableMorphs('assigned');
 
-            $table->string('status')->default('submitted');
-            $table->string('priority')->default('normal');
+            $table->tinyInteger('status')->default(1); // 1=submitted, 2=reviewing, 3=resolved, 4=rejected
+            $table->tinyInteger('priority')->default(2); // 1=low, 2=normal, 3=high, 4=urgent
 
             $table->text('response')->nullable();
 

@@ -3,84 +3,96 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 **Namespace**: `Modules\ContactMessage`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, public
-**Route files**: `admin-api.php`, `tenant-api.php`
-**Priority**: P2 — build in the promotions & content phase; extends Core's contact_messages
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
+**Priority**: P2 — promotions & content phase
 
 ## Responsibility
 
-Manages inbound User inquiries submitted through the public storefront
-contact form. Extends the base `contact_messages` table in Core with an
-assignment and reply workflow: tenant admin staff can be assigned to messages,
-add internal replies, and track message status through to resolution.
+Manages inbound User inquiries submitted through the storefront contact form.
+Tenant admin staff and platform admins can review messages, update their status,
+attach feedback, and delete them. Messages are strictly tenant-scoped.
 
-## Models
+## Architecture
 
-| Model | Table | Key Fields |
-|---|---|---|
-| `ContactMessage` | `contact_messages` | `tenant_id`, `user_id` (nullable), `name`, `email`, `phone`, `subject`, `message`, `status` (new\|in_review\|replied\|closed), `assigned_to_id`, `ip_address` |
-| `ContactMessageReply` | `contact_message_replies` | `contact_message_id`, `replier_id`, `replier_type`, `body` |
+Follows the `BaseModule` layering used across the codebase:
 
-> `ContactMessage` reuses and extends Core's `contact_messages` table.
-> The `ContactMessageReply` table is new and added by this module's migration.
+```
+Controller
+  └── ContactMessageServiceInterface (DI-bound in ContactMessageServiceProvider)
+        └── ContactMessageService (extends BaseService)
+              └── ContactMessageRepository (extends CustomBaseRepository)
+                    └── Model (Filterable + int-backed status enum)
+```
 
-## Services & Contracts
+### Key Classes
 
-| Interface | Implementation |
+| Layer | Class |
 |---|---|
-| `ContactMessageServiceInterface` | `ContactMessageService` |
+| Interface | `ContactMessageServiceInterface` (extends `BaseServiceInterface`; adds `updateStatus`) |
+| Service | `ContactMessageService` (extends `BaseService`) |
+| Repository | `ContactMessageRepository` (extends `CustomBaseRepository`; `fileFields(): []`) |
+| Model | `ContactMessage`, `ContactMessageReply` |
+| Filter | `ContactMessageFilter`, `ContactMessageReplyFilter` (EloquentFilter) |
+| Export | `ContactMessageReportExport` (extends `BaseExportFile`) |
+| Enum | `ContactMessageStatus` (int-backed: `NEW=1`, `IN_REVIEW=2`, `REPLIED=3`, `CLOSED=4`) |
+| Form Requests | `Admin\ContactMessages\UpdateContactStatusRequest`, `Tenant\ContactMessages\UpdateContactStatusRequest`, `User\ContactMessages\StoreContactMessageRequest` |
 
-### Key Service Methods
-- `list(array $filters): LengthAwarePaginator` — tenant-scoped, filterable by status
-- `create(array $data): ContactMessage` — public submission; auto-resolves tenant from context
-- `assign(ContactMessage $message, int $adminId): ContactMessage`
-- `reply(ContactMessage $message, string $body, $replier): ContactMessageReply` — fires `ContactMessageReplied` event
-- `updateStatus(ContactMessage $message, string $status): ContactMessage`
-- `close(ContactMessage $message): ContactMessage`
+### Controllers
+
+- **Admin** (`Admin\ContactMessageController`, `Admin\Reports\ContactMessageReportController`) extend `BaseController` and use `handleIndex` / `handleShow` / `handleDestroy`. `updateStatus` calls `ContactMessageService::updateStatus()` which stamps `updated_by`.
+- **Tenant** (`Tenant\ContactMessageController`) extends `BaseController`, force-scopes every query to the auth tenant's `tenant_id` via `indexFilters()` + `requireTenantOwnership()`. Cross-tenant access returns **404, never 403** (Constitution Principle I).
+- **User** (`User\ContactMessageController`) extends plain `Controller` + `ApiResponseTrait`; authenticated users can list their own messages, submit new ones, and view their own (ownership check → 404 on mismatch).
 
 ## ACL Permission Keys (`config/acl.php`)
 
 ```
-contact_messages.show
-contact_messages.assign
-contact_messages.reply
-contact_messages.update_status
-contact_messages.destroy
+contact-messages.show
+contact-messages.update
+contact-messages.destroy
+reports.contact-messages.show
+reports.contact-messages.export
 ```
 
 ## API Endpoints
 
+### Admin (`admin-api` guard, auth + `permission:` middleware)
+
 ```
-// Admin surface (cross-tenant view)
-GET              /api/admin/contact-messages
-GET              /api/admin/contact-messages/{message}
+GET    /api/admin/v1/contact-messages                  index   (filters: search, status, userId, tenantId, assignedToId, dateRange)
+GET    /api/admin/v1/contact-messages/{id}             show
+PATCH  /api/admin/v1/contact-messages/{id}/update-status updateStatus  { status, feedback?, assigned_to_id? }
+DELETE /api/admin/v1/contact-messages/{id}             destroy
 
-// Tenant admin surface
-GET              /api/tenant/contact-messages
-GET              /api/tenant/contact-messages/{message}
-PUT              /api/tenant/contact-messages/{message}        (update status)
-POST             /api/tenant/contact-messages/{message}/assign { admin_id }
-POST             /api/tenant/contact-messages/{message}/reply  { body }
-DELETE           /api/tenant/contact-messages/{message}
+# Reports
+GET    /api/admin/v1/reports/contact-messages          index   (paginated report)
+GET    /api/admin/v1/reports/contact-messages/export   export  (Excel download)
+```
 
-// Public surface (unauthenticated submission)
-POST             /api/user/contact-messages   { name, email, phone, subject, message }
+### Tenant (`tenant-api` guard, auth + `tenantPermission:` middleware, tenant-scoped)
+
+```
+GET    /api/tenant/v1/contact-messages                 index   (filters: search, status, userId, dateRange — tenant-forced)
+GET    /api/tenant/v1/contact-messages/{id}            show
+PATCH  /api/tenant/v1/contact-messages/{id}/update-status updateStatus  { status, feedback? }
+DELETE /api/tenant/v1/contact-messages/{id}            destroy
+```
+
+### User (`user-api` guard, auth required)
+
+```
+GET    /api/user/v1/contact-messages                   index   (own messages only)
+POST   /api/user/v1/contact-messages                   store   { name, phone, message, email?, subject? }
+GET    /api/user/v1/contact-messages/{id}              show    (own message only — 404 otherwise)
 ```
 
 ## Business Rules
 
-- `tenant_id` is auto-resolved from middleware context on public submission
-- `ip_address` is captured for spam detection
-- An assignment dispatches a `database` + `push` notification to the assigned admin
-- A reply dispatches an email to the submitter and updates `status = replied`
-- Closing a message sets `status = closed`
-
-## Events
-
-| Event | Fired When | Listener Action |
-|---|---|---|
-| `ContactMessageAssigned` | Message assigned to admin | Notify assigned admin |
-| `ContactMessageReplied` | Admin adds a reply | Send reply email to User |
+- `tenant_id`, `user_id`, and `ip_address` are auto-resolved on submission (never from the request body for tenant context).
+- On submission the `status` is forced to `ContactMessageStatus::NEW` (`1`).
+- `updateStatus` stamps `updated_by` with the authenticated admin/tenant id.
+- Cross-tenant and cross-user access returns **404, never 403** (existence is not enumerable).
+- The `status` field is an int-backed enum (`ContactMessageStatus`); API responses expose `status` (int) and `status_label` (translated string).
 
 ## Database Tables
 
@@ -96,7 +108,7 @@ POST             /api/user/contact-messages   { name, email, phone, subject, mes
 | `phone` | varchar | nullable |
 | `subject` | varchar | nullable |
 | `message` | text | nullable |
-| `status` | enum(new, in_review, replied, closed) | default `new` |
+| `status` | tinyInteger | default `1`; 1=new, 2=in_review, 3=replied, 4=closed |
 | `assigned_to_id` | bigint unsigned | nullable; soft ref to tenant_admins |
 | `ip_address` | varchar | nullable |
 | `feedback` | text | nullable |
@@ -122,6 +134,8 @@ Indexes: `INDEX(tenant_id, status)`, `INDEX(tenant_id, created_at)`, `INDEX(tena
 
 Indexes: `INDEX(contact_message_id)`
 
+> The `contact_message_replies` table and `ContactMessageReply` model exist for the reply workflow. Dedicated reply/assign API endpoints are **not yet wired**; status/feedback updates are the currently implemented management path.
+
 ## Dependencies
 
-`Core`, `Tenant`, `User`, `Notification`
+`BaseModule`, `Tenant`, `User`, `Admin`

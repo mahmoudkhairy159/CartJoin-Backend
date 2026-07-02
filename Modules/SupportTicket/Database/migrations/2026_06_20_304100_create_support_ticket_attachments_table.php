@@ -26,7 +26,7 @@ return new class extends Migration
             $table->string('mime_type')->nullable();
             $table->unsignedBigInteger('size')->default(0);
 
-            $table->enum('visibility', ['public', 'internal'])->default('public');
+            $table->tinyInteger('visibility')->default(1); // 1=public, 2=internal
 
             $table->timestamps();
 

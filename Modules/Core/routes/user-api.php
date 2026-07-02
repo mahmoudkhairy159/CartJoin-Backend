@@ -2,10 +2,8 @@
 
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\User\ColorController;
-use Modules\Core\App\Http\Controllers\User\ContactMessageController;
 use Modules\Core\App\Http\Controllers\User\CoreConfigController;
 use Modules\Core\App\Http\Controllers\User\PresignedUploadController;
-use Modules\Core\App\Http\Controllers\User\SupportTicketController;
 use Modules\Core\App\Http\Controllers\User\TagController;
 
 /*
@@ -42,18 +40,10 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     });
     // Colors routes
     // contact-messages routes
-    Route::controller(ContactMessageController::class)->name('contact-messages.')->prefix('/contact-messages')->group(function () {
-        Route::post('/', 'store')->name('store');
-    });
-    // contact-messages routes
+    // (moved to the Modules/ContactMessage module)
 
     // support-tickets routes
-    Route::controller(SupportTicketController::class)->name('support-tickets.')->prefix('/support-tickets')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::post('/', 'store')->name('store');
-        Route::get('/{id}', 'show')->name('show');
-    });
-    // support-tickets routes
+    // (moved to the Modules/SupportTicket module)
 
     Route::controller(PresignedUploadController::class)
         ->name('presigned-upload.')

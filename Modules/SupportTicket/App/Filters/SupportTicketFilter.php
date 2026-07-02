@@ -18,17 +18,42 @@ class SupportTicketFilter extends ModelFilter
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('status', (int) $status);
     }
 
     public function priority($priority)
     {
-        return $this->where('priority', $priority);
+        return $this->where('priority', (int) $priority);
     }
 
     public function tenantId($id)
     {
         return $this->where('tenant_id', $id);
+    }
+
+    public function creatorType($type)
+    {
+        return $this->where('creator_type', $type);
+    }
+
+    public function creatorId($id)
+    {
+        return $this->where('creator_id', $id);
+    }
+
+    public function assignedType($type)
+    {
+        return $this->where('assigned_type', $type);
+    }
+
+    public function assignedId($id)
+    {
+        return $this->where('assigned_id', $id);
+    }
+
+    public function reviewedBy($id)
+    {
+        return $this->where('reviewed_by', $id);
     }
 
     public function dateRange($dates): static

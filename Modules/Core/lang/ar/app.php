@@ -29,12 +29,7 @@ return [
     ],
 
     'contact-messages' => [
-        'created' => 'تم إنشاء رسالة التواصل بنجاح',
-        'failed' => 'فشل إنشاء رسالة التواصل',
-        'updated-successfully' => 'تم تحديث رسالة التواصل بنجاح',
-        'updated-failed' => 'فشل تحديث رسالة التواصل',
-        'deleted-successfully' => 'تم حذف رسالة التواصل بنجاح',
-        'deleted-failed' => 'فشل حذف رسالة التواصل',
+        // moved to the Modules/ContactMessage module
     ],
 
     'weekdays' => [
@@ -62,19 +57,6 @@ return [
     ],
 
     'support-tickets' => [
-        'support-tickets' => 'تذاكر الدعم',
-        'support-ticket' => 'تذكرة دعم',
-        'show' => 'عرض تذاكر الدعم',
-        'update' => 'تحديث تذكرة دعم',
-        'created-successfully' => 'تم إنشاء تذكرة الدعم بنجاح',
-        'updated-successfully' => 'تم تحديث تذكرة الدعم بنجاح',
-        'created-failed' => 'فشل إنشاء تذكرة الدعم',
-        'updated-failed' => 'فشل تحديث تذكرة الدعم',
-        'status' => [
-            'submitted' => 'تم الإرسال',
-            'reviewing' => 'قيد المراجعة',
-            'resolved' => 'تم الحل',
-            'rejected' => 'مرفوض',
-        ],
+        // moved to the Modules/SupportTicket module
     ],
 ];

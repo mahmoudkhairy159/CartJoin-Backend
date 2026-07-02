@@ -40,49 +40,8 @@ return [
     //     ]
     // ],
 
-    // "contact-messages" => [
-    //     "name" => __('core::app.contact-messages.contact-messages'),
-    //     "sort" => 2,
-    //     "permissions" =>  [
-    //         [
-    //             'key' => 'contact-messages.show',
-    //             'name' => __('core::app.contact-messages.show'),
-    //         ],
-
-    //         [
-    //             'key' => 'contact-messages.update',
-    //             'name' => __('core::app.contact-messages.update'),
-    //         ],
-    //         [
-    //             'key' => 'contact-messages.destroy',
-    //             'name' => __('core::app.contact-messages.destroy'),
-    //         ],
-    //     ]
-    // ],
-
-    // "reports" => [
-    //     "name" => __('core::app.reports.reports'),
-    //     "sort" => 2,
-    //     "permissions" =>  [
-    //         [
-    //             'key' => 'reports.users.show',
-    //             'name' => __('core::app.reports.users.show'),
-    //         ],
-    //         [
-    //             'key' => 'reports.users.export',
-    //             'name' => __('core::app.reports.users.export'),
-    //         ],
-    //         [
-    //             'key' => 'reports.contact-messages.show',
-    //             'name' => __('core::app.reports.contact-messages.show'),
-    //         ],
-    //         [
-    //             'key' => 'reports.contact-messages.export',
-    //             'name' => __('core::app.reports.contact-messages.export'),
-    //         ],
-
-    //     ]
-    // ],
+    // "contact-messages" => moved to the Modules/ContactMessage module
+    // "reports" => moved to the Modules/ContactMessage module
 
     'colors' => [
         'name' => 'core::app.colors.colors',
@@ -107,19 +66,6 @@ return [
         ],
     ],
 
-    'support-tickets' => [
-        'name' => 'core::app.support-tickets.support-tickets',
-        'sort' => 72,
-        'permissions' => [
-            [
-                'key' => 'support-tickets.show',
-                'name' => 'core::app.support-tickets.show',
-            ],
-            [
-                'key' => 'support-tickets.update',
-                'name' => 'core::app.support-tickets.update',
-            ],
-        ],
-    ],
+    // 'support-tickets' => moved to the Modules/SupportTicket module
 
 ];

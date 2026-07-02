@@ -5,15 +5,22 @@ use Modules\ContactMessage\App\Http\Controllers\User\ContactMessageController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — ContactMessage Module
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Authenticated users can submit contact messages and view their own.
     |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('contactmessages', ContactMessageController::class)->names('contactmessage');
+
+    Route::controller(ContactMessageController::class)
+        ->prefix('contact-messages')
+        ->name('contact-messages.')
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+        });
+
 });

@@ -17,9 +17,11 @@ storefronts on shared infrastructure.
 |---|---|---|
 | Admin | `Modules\Admin` | `Admin`, `Role`, `AdminService`, `RoleService`, `PermissionService` |
 | Area | `Modules\Area` | `Country`, `State`, `City` (all with translations) |
-| Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `ContactMessage`, `SupportTicket`, `WorkingHour` |
+| ContactMessage | `Modules\ContactMessage` | `ContactMessage`, `ContactMessageReply`, `ContactMessageService` (int-backed `ContactMessageStatus` enum; admin + tenant + user surfaces) |
+| Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `WorkingHour` (shared infrastructure; contact/support extracted to their own modules) |
 | Currency | `Modules\Currency` | `Currency`, `CurrencyTranslation`, `CurrencyService` (global ISO 4217 catalog; Admin CRUD + read-only tenant/vendor/user) |
 | Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels |
+| SupportTicket | `Modules\SupportTicket` | `SupportTicket`, `SupportTicketMessage`, `SupportTicketAttachment`, `SupportTicketLink`, `SupportTicketService` (int-backed status/priority/visibility enums; admin + tenant + user surfaces) |
 | Tenant | `Modules\Tenant` | `Tenant`, `TenantAdmin`, `TenantBranch`, `TenantRole` |
 | User | `Modules\User` | `User`, `UserAuthProvider` |
 
@@ -29,7 +31,7 @@ Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecom
 
 ```
 Phase 1 (Catalog):      Category, Brand, Product, ProductVariant, Pricing, Address
-Phase 2 (Vendor/Content): Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage
+Phase 2 (Vendor/Content): Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage ✅ (implemented — see Active Modules)
 Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
 Phase 4 (Commerce):     Inventory, Order
 Phase 5 (Finance):      Payment, Tax, Refund, Commission, SettlementPayout
@@ -42,7 +44,7 @@ Phase 11 (Advanced):    PriceList + Product extensions
 Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
 Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
                         MarketplaceOperations, Subscription
-Phase 14 (Hardening):   RecommendationEngine, SupportTicket, rate limits, CDN
+Phase 14 (Hardening):   RecommendationEngine, SupportTicket ✅ (implemented — see Active Modules), rate limits, CDN
 ```
 
 ## Reusable Patterns (Already Implemented)
@@ -118,7 +120,10 @@ the `auth:user-api` middleware.
 | Coupon type | `percentage`, `fixed`, `free_shipping` |
 | Shipment status | `pending`, `picked`, `packed`, `dispatched`, `in_transit`, `delivered`, `returned` |
 | Vendor status | `pending`, `approved`, `suspended`, `rejected` |
-| Contact message status | `new`, `in_review`, `replied`, `closed` |
+| Contact message status | int-backed tinyInteger: `1=new`, `2=in_review`, `3=replied`, `4=closed` (`ContactMessageStatus`) |
+| Support ticket status | int-backed tinyInteger: `1=submitted`, `2=reviewing`, `3=resolved`, `4=rejected` (`SupportTicketStatus`) |
+| Support ticket priority | int-backed tinyInteger: `1=low`, `2=normal`, `3=high`, `4=urgent` (`SupportTicketPriority`) |
+| Support ticket visibility | int-backed tinyInteger: `1=public`, `2=internal` (`SupportTicketVisibility`) |
 
 ## Queue Names
 

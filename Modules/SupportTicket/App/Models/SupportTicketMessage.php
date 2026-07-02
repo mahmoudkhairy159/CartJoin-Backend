@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\SupportTicket\App\Enums\SupportTicketVisibility;
 use Modules\SupportTicket\App\Filters\SupportTicketMessageFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -26,6 +27,10 @@ class SupportTicketMessage extends Model
         'author_type',
         'body',
         'visibility',
+    ];
+
+    protected $casts = [
+        'visibility' => SupportTicketVisibility::class,
     ];
 
     public function modelFilter(): string

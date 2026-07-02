@@ -29,12 +29,7 @@ return [
     ],
 
     'contact-messages' => [
-        'created' => 'Contact Message created successfully',
-        'failed' => 'Failed to create contact message',
-        'updated-successfully' => 'Contact Message updated successfully',
-        'updated-failed' => 'Contact Message updated failed',
-        'deleted-successfully' => 'Contact Message deleted successfully',
-        'deleted-failed' => 'Contact Message deleted failed',
+        // moved to the Modules/ContactMessage module
     ],
 
     'weekdays' => [
@@ -62,19 +57,6 @@ return [
     ],
 
     'support-tickets' => [
-        'support-tickets' => 'Support Tickets',
-        'support-ticket' => 'Support Ticket',
-        'show' => 'Show Support Tickets',
-        'update' => 'Update a Support Ticket',
-        'created-successfully' => 'Support Ticket created successfully',
-        'updated-successfully' => 'Support Ticket updated successfully',
-        'created-failed' => 'Failed to create support ticket',
-        'updated-failed' => 'Failed to update support ticket',
-        'status' => [
-            'submitted' => 'Submitted',
-            'reviewing' => 'Reviewing',
-            'resolved' => 'Resolved',
-            'rejected' => 'Rejected',
-        ],
+        // moved to the Modules/SupportTicket module
     ],
 ];

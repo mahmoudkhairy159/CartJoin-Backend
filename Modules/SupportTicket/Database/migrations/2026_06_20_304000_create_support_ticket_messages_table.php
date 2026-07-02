@@ -21,7 +21,7 @@ return new class extends Migration
             $table->nullableMorphs('author');
 
             $table->text('body');
-            $table->enum('visibility', ['public', 'internal'])->default('public');
+            $table->tinyInteger('visibility')->default(1); // 1=public, 2=internal
 
             $table->timestamps();
 

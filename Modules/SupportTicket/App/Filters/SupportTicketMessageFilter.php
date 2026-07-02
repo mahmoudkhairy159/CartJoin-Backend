@@ -15,7 +15,7 @@ class SupportTicketMessageFilter extends ModelFilter
 
     public function visibility($visibility)
     {
-        return $this->where('visibility', $visibility);
+        return $this->where('visibility', (int) $visibility);
     }
 
     public function tenantId($id)

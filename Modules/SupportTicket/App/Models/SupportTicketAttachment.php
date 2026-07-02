@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\SupportTicket\App\Enums\SupportTicketVisibility;
 use Modules\SupportTicket\App\Filters\SupportTicketAttachmentFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -36,6 +37,7 @@ class SupportTicketAttachment extends Model
 
     protected $casts = [
         'size' => 'integer',
+        'visibility' => SupportTicketVisibility::class,
     ];
 
     protected $appends = ['url'];

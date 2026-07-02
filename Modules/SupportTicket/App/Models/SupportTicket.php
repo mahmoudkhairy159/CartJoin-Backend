@@ -11,6 +11,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Admin\App\Models\Admin;
+use Modules\SupportTicket\App\Enums\SupportTicketPriority;
+use Modules\SupportTicket\App\Enums\SupportTicketStatus;
 use Modules\SupportTicket\App\Filters\SupportTicketFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -44,6 +47,8 @@ class SupportTicket extends Model
 
     protected $casts = [
         'reviewed_at' => 'datetime',
+        'status' => SupportTicketStatus::class,
+        'priority' => SupportTicketPriority::class,
     ];
 
     public function modelFilter(): string
@@ -59,6 +64,14 @@ class SupportTicket extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Get the admin who reviewed the ticket.
+     */
+    public function reviewedBy(): BelongsTo
+    {
+        return $this->belongsTo(Admin::class, 'reviewed_by');
     }
 
     public function creator(): MorphTo

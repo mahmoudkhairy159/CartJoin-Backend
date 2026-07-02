@@ -1,56 +1,96 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\SupportTicket\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\SupportTicket\App\Contracts\SupportTicketServiceInterface;
+use Modules\SupportTicket\App\Http\Requests\User\SupportTickets\StoreSupportTicketRequest;
+use Modules\SupportTicket\App\resources\User\SupportTicket\SupportTicketCollection;
+use Modules\SupportTicket\App\resources\User\SupportTicket\SupportTicketResource;
+use Modules\User\App\Models\User;
 
 class SupportTicketController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        return view('supportticket::index');
+    use ApiResponseTrait;
+
+    protected string $guard;
+
+    public function __construct(
+        protected SupportTicketServiceInterface $supportTicketService
+    ) {
+        $this->guard = 'user-api';
+
+        Auth::setDefaultDriver($this->guard);
+        $this->middleware('auth:'.$this->guard);
     }
 
     /**
-     * Show the form for creating a new resource.
+     * List the authenticated user's own support tickets.
      */
-    public function create()
+    public function index(Request $request): JsonResponse
     {
-        return view('supportticket::create');
+        try {
+            $data = $this->supportTicketService->getByCreator(
+                User::class,
+                (int) Auth::guard($this->guard)->id(),
+                filters: $request->only(['search', 'status', 'priority', 'dateRange']),
+                with: [],
+                perPage: (int) $request->get('per_page', config('app.pagination.per_page')),
+            );
+
+            return $this->successResponse(new SupportTicketCollection($data));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Submit a new support ticket.
      */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function store(StoreSupportTicketRequest $request): JsonResponse
     {
-        return view('supportticket::show');
+        try {
+            $this->supportTicketService->createOne($request->validated());
+
+            return $this->messageResponse(
+                __('supportticket::app.support-tickets.created-successfully'),
+                true,
+                201,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse(
+                [$e->getMessage()],
+                __('basemodule::app.something-went-wrong'),
+                500,
+            );
+        }
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Show a support ticket owned by the authenticated user.
      */
-    public function edit($id)
+    public function show(int $id): JsonResponse
     {
-        return view('supportticket::edit');
+        try {
+            $ticket = $this->supportTicketService->findOneById($id, with: ['messages', 'attachments']);
+
+            // Ownership check — cross-owner access returns 404, never 403.
+            if (
+                $ticket->creator_type !== User::class
+                || (int) $ticket->creator_id !== (int) Auth::guard($this->guard)->id()
+            ) {
+                return $this->errorResponse([], __('supportticket::app.support-tickets.not-found'), 404);
+            }
+
+            return $this->successResponse(new SupportTicketResource($ticket));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('supportticket::app.support-tickets.not-found'), 404);
+        }
     }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
 }

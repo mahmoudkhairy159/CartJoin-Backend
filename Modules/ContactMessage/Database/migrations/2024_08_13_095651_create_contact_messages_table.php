@@ -24,7 +24,7 @@ return new class extends Migration
             $table->string('subject')->nullable();
             $table->text('message')->nullable();
 
-            $table->enum('status', ['new', 'in_review', 'replied', 'closed'])->default('new');
+            $table->tinyInteger('status')->default(1); // 1=new, 2=in_review, 3=replied, 4=closed
 
             // Assigned tenant staff (soft reference to tenant_admins to avoid cross-module FK)
             $table->unsignedBigInteger('assigned_to_id')->nullable();
