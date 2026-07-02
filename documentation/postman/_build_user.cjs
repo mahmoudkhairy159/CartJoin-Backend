@@ -101,12 +101,14 @@ const collection = {
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
     ]),
     folder('Contact & Support', [
-      item('Submit Contact Message', req('POST', 'contact-messages', { body: { name: '', email: '', phone: '', message: '' } })),
-      item('List Support Tickets', req('GET', 'support-tickets')),
-      item('Create Support Ticket', req('POST', 'support-tickets', { body: { description: '' }, headers: [] })),
-      item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
+      item('List My Contact Messages', req('GET', 'contact-messages')),
+      item('Submit Contact Message', req('POST', 'contact-messages', { body: { name: '', phone: '', message: '', email: '', subject: '' } })),
+      item('Get My Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
+      item('List My Support Tickets', req('GET', 'support-tickets')),
+      item('Create Support Ticket', req('POST', 'support-tickets', { body: { subject: '', description: '', priority: 2 }, headers: [] })),
+      item('Get My Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
       item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
-    ], 'Support ticket image is multipart; switch Content-Type to multipart/form-data and add an `image` file field when uploading.'),
+    ], 'Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
@@ -131,5 +133,5 @@ const collection = {
 };
 
 const out = JSON.stringify(collection, null, 2);
-fs.writeFileSync(path.join(__dirname, 'User-APIs.postman_collection.json'), out + '\n');
+fs.writeFileSync(path.join(__dirname, 'User APIs.postman_collection.json'), out + '\n');
 console.log('User collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

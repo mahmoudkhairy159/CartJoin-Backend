@@ -44,7 +44,8 @@ const collection = {
       '',
       'Sources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,',
       'Modules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,',
-      'Modules/Currency (global ISO 4217 currency catalog).',
+      'Modules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,',
+      'Modules/SupportTicket.',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
@@ -212,18 +213,19 @@ const collection = {
       item('Delete Color', req('DELETE', 'colors/:id', { v: { id: '1' } }))
     ], 'UpdateCoreConfigRequest validates keys dynamically against config(core_config).'),
     folder('Contact Messages', [
-      item('List Contact Messages', req('GET', 'contact-messages')),
+      item('List Contact Messages', req('GET', 'contact-messages', { query: [['search', '', true], ['status', '', true], ['userId', '', true], ['tenantId', '', true], ['assignedToId', '', true]] })),
       item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
-      item('Update Contact Status', req('PUT', 'contact-messages/:id/update-status', { v: { id: '1' }, body: { status: 'read', feedback: '' } })),
+      item('Update Contact Status', req('PATCH', 'contact-messages/:id/update-status', { v: { id: '1' }, body: { status: 2, feedback: '', assigned_to_id: null } })),
       item('Delete Contact Message', req('DELETE', 'contact-messages/:id', { v: { id: '1' } })),
       item('Contact Messages Report', req('GET', 'reports/contact-messages')),
       item('Export Contact Messages Report', req('GET', 'reports/contact-messages/export'))
-    ]),
+    ], 'status is an int-backed tinyInteger enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth on update-status.'),
     folder('Support Tickets', [
-      item('List Support Tickets', req('GET', 'support-tickets')),
+      item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['tenantId', '', true], ['creatorType', '', true], ['creatorId', '', true], ['assignedType', '', true], ['assignedId', '', true], ['reviewedBy', '', true]] })),
+      item('Export Support Tickets', req('GET', 'support-tickets/export')),
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
-      item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { status: 'closed' } }))
-    ]),
+      item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } }))
+    ], 'status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied.'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))
@@ -297,5 +299,5 @@ const collection = {
 };
 
 const out = JSON.stringify(collection, null, 2);
-fs.writeFileSync(path.join(__dirname, 'Admin-APIs.postman_collection.json'), out + '\n');
+fs.writeFileSync(path.join(__dirname, 'Admin APIs.postman_collection.json'), out + '\n');
 console.log('Admin collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

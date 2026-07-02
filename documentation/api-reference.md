@@ -35,9 +35,9 @@ human-readable companion.
 
 | Surface | Route File | Auth | Base Prefix | # Endpoints |
 |---|---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 203 |
-| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 86 |
-| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 276 |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 217 |
+| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 99 |
+| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 267 |
 | Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 40 |
 
 All four guards are JWT guards defined in `config/auth.php`. There is **no
@@ -535,10 +535,10 @@ curated subset; `php artisan route:list` is the authoritative inventory.
 
 | Collection | Guard | Generator | Requests |
 |---|---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | `_build_admin.cjs` | 185 |
-| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | `_build_tenant.cjs` | 89 |
-| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | `_build_user.cjs` | — |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | `_build_vendor.cjs` | 40 |
+| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | `_build_admin.cjs` | 194 |
+| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | `_build_tenant.cjs` | 96 |
+| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | `_build_user.cjs` | 54 |
+| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | `_build_vendor.cjs` | 42 |
 
 The Admin, Tenant, and Vendor collections include the full vendor domain: vendors,
 tenant-vendors (onboard + status state machine + commission), vendor-documents,

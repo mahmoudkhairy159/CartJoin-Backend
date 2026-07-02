@@ -113,5 +113,5 @@ const collection = {
   ]
 };
 
-fs.writeFileSync(path.join(__dirname, 'Vendor-APIs.postman_collection.json'), JSON.stringify(collection, null, 2) + '\n');
+fs.writeFileSync(path.join(__dirname, 'Vendor APIs.postman_collection.json'), JSON.stringify(collection, null, 2) + '\n');
 console.log('Vendor collection written:', collection.item.reduce((n, f) => n + f.item.length, 0), 'requests');

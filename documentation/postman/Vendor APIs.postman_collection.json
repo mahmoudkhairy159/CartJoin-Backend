@@ -1,11 +1,18 @@
 {
   "info": {
-    "_postman_id": "c66ef2ab-4713-48d2-9a77-0795518813d5",
     "name": "Vendor APIs",
     "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context).\n\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "31990953",
-    "_collection_link": "https://go.postman.co/collection/31990953-c66ef2ab-4713-48d2-9a77-0795518813d5?source=collection_link"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{vendorToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -45,8 +52,7 @@
                 "login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Logout",
@@ -69,8 +75,7 @@
                 "logout"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Refresh Token",
@@ -93,8 +98,7 @@
                 "refresh-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Info",
@@ -117,8 +121,7 @@
                 "get-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Info",
@@ -154,8 +157,7 @@
                 "update-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Password",
@@ -191,8 +193,7 @@
                 "change-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FCM Token",
@@ -228,8 +229,7 @@
                 "update-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Account",
@@ -252,8 +252,7 @@
                 "account"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Forgot Password",
@@ -288,8 +287,7 @@
                 "forgot-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend OTP Code",
@@ -324,8 +322,7 @@
                 "resend-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify OTP Code",
@@ -360,8 +357,7 @@
                 "verify-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset Password",
@@ -396,8 +392,7 @@
                 "reset-password"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model)."
@@ -425,8 +420,7 @@
                 "permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Vendor Roles",
@@ -448,8 +442,7 @@
                 "vendor-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Vendor Roles Dropdown",
@@ -472,8 +465,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Role",
@@ -502,8 +494,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -542,8 +533,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Staff",
@@ -572,8 +562,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Staff",
@@ -608,8 +597,7 @@
                 "vendor-staff"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Staff",
@@ -651,8 +639,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Staff",
@@ -681,8 +668,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Staff Active",
@@ -712,8 +698,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Vendor Staff",
@@ -736,8 +721,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Vendor Staff",
@@ -755,7 +739,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -770,8 +754,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Vendor Staff",
@@ -789,7 +772,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -805,8 +788,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Portal-scoped via vendorPermission: middleware; force-scoped to the authenticated vendor organization."
@@ -835,8 +817,7 @@
                 "me"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update My Vendor Profile",
@@ -872,8 +853,7 @@
                 "me"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Self-service org profile. vendor_id resolved from auth context."
@@ -918,8 +898,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Address",
@@ -954,8 +933,7 @@
                 "vendor-addresses"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Address",
@@ -997,8 +975,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Address",
@@ -1027,8 +1004,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Address",
@@ -1057,8 +1033,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Self-service addresses. vendor_id from auth (never body, immutable). vendor_admin_addresses are a separate 1:1 concern (vendor-admin personal addresses)."
@@ -1103,8 +1078,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Upload Vendor Document",
@@ -1127,7 +1101,7 @@
                 {
                   "key": "path",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1141,8 +1115,7 @@
                 "vendor-documents"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Document",
@@ -1171,8 +1144,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Index/show/store only. vendor_id forced from auth; status defaults to `pending` and is READ-ONLY here (admin verifies). type ∈ VendorDocumentType (trade_license|tax_certificate|bank_statement|identity_document|other). path is a file (pdf/jpg/jpeg/png/webp, max 15MB)."
@@ -1222,8 +1194,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Payout Account",
@@ -1258,8 +1229,7 @@
                 "vendor-payout-accounts"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Payout Account",
@@ -1288,8 +1258,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Payout Account",
@@ -1331,8 +1300,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Payout Account",
@@ -1361,8 +1329,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
@@ -1402,8 +1369,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Currency",
@@ -1432,239 +1398,10 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1."
-    },
-    {
-      "name": "Geo / Areas",
-      "item": [
-        {
-          "name": "List Countries",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/countries",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "countries"
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get Country",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/countries/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "countries",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "States by Country",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/states/country/:country_id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "states",
-                "country",
-                ":country_id"
-              ],
-              "variable": [
-                {
-                  "key": "country_id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get State",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/states/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "states",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Cities by Country",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/country/:country_id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
-                "country",
-                ":country_id"
-              ],
-              "variable": [
-                {
-                  "key": "country_id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Cities by State",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/state/:state_id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
-                "state",
-                ":state_id"
-              ],
-              "variable": [
-                {
-                  "key": "state_id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        },
-        {
-          "name": "Get City",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{vendorUrl}}/v1/area/cities/:id",
-              "host": [
-                "{{vendorUrl}}"
-              ],
-              "path": [
-                "v1",
-                "area",
-                "cities",
-                ":id"
-              ],
-              "variable": [
-                {
-                  "key": "id",
-                  "value": "1"
-                }
-              ]
-            }
-          },
-          "response": []
-        }
-      ]
     }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{vendorToken}}",
-        "type": "string"
-      }
-    ]
-  }
+  ]
 }
