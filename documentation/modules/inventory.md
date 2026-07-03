@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Inventory`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -238,3 +240,51 @@ Indexes: `INDEX(adjustment_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `Product`, `Area`, `Notification`
+
+---
+
+## Inventory — Business Feature Brief
+
+### Problem & outcome
+
+Overselling destroys marketplace trust; spreadsheets don't survive concurrency. Outcome: per-variant stock balances (optionally per branch), atomic reservations at checkout (`UPDATE ... WHERE available >= ?`), an append-only movement ledger, and vendor-scoped stock management.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Tenant Admin | `auth:tenant-api` | Stock levels, adjustments, transfers, thresholds | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Stock on own products; only branches granted `can_stock` | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Cross-tenant oversight | All tenants |
+| User | — | Sees derived availability only | — |
+
+### Vendor-admin user stories (MVP)
+
+- As a **vendor admin**, I want to set stock per variant per allowed branch, so that my availability is accurate.
+  - Acceptance: writes dual-scoped + branch-grant checked; movement row written for every change (no silent set).
+- As a **tenant admin**, I want low-stock alerts at per-variant thresholds, so that replenishment is proactive.
+- As the **system**, I want reservation capture/release tied to order lifecycle, so that failed payments free stock automatically.
+  - Acceptance: reservation at checkout initiation with TTL; capture on payment confirmation; release on TTL expiry/cancel — all atomic, race-tested.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — stock rows keyed `(tenant, vendor, variant, branch?)`; a cross-vendor order reserves per vendor independently — partial reservation failure rejects only the failing lines.
+- **Vendor on multiple tenants** — stock pools are per tenant workspace; no shared global pool in MVP (Phase 2 option: vendor master pool with per-tenant allocation).
+
+### Notifications & audit
+
+Low-stock and out-of-stock alerts to owner (vendor or tenant). Audit = the movement ledger itself: every delta carries type (sale, return, adjustment, transfer, reservation), actor, reference.
+
+### KPIs / reports
+
+Oversell incidents (target 0), stock-out days per SKU, reservation-expiry rate, shrinkage per adjustment reason.
+
+### Risks & edge cases
+
+Negative-stock manual adjustments (allow with reason code + audit, or block — decide); backorder mode interplay with reservations; ledger drift vs balance cache (nightly reconciliation `balance == SUM(movements)`).
+
+### Open decisions
+
+1. Is branch-level stock MVP or Phase 2 (start tenant-level)?
+2. Backorder support in MVP?
+3. Reservation TTL default (15 min?) and extension rules.

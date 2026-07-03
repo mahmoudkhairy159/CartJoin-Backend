@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Storefront`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -171,3 +173,33 @@ Tenant admin fills in the content.
 ## Dependencies
 
 `Core`, `Tenant`
+
+---
+
+## Storefront — Business Feature Brief
+
+### Problem & outcome
+
+All public buyer traffic needs one coherent, tenant-resolved read surface: home, product listing/detail, category browse, CMS pages — fast and cacheable. Outcome: the public-in-user-api composition layer that resolves the tenant (domain/subdomain/header), assembles catalog + CMS + banner + SEO data, and caches aggressively per tenant/locale/currency.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Guest / User | public / `auth:user-api` | Browse everything published | One resolved tenant |
+| Tenant Admin | `auth:tenant-api` | Configure home layout, featured collections | Own tenant |
+| Vendor Admin | — | None directly (vendor pages Phase 2) | — |
+
+### User stories (MVP)
+
+- As a **buyer**, I want product detail pages composing variants, prices, stock badges, reviews summary, and related items in one response, so that pages render in one round trip.
+  - Acceptance: only published/active/approved-vendor content ever serialized; `tenant_id` never appears in payloads.
+- As a **tenant admin**, I want a configurable home page (hero banners, featured categories/products), so that merchandising doesn't need deploys.
+
+### Marketplace scenarios
+
+Multi-vendor: product cards may show vendor display name; vendor suspension purges cached pages containing their products (event-driven invalidation). Vendor on multiple tenants: no cross-tenant bleed in any composed payload.
+
+### KPIs / risks / open decisions
+
+KPIs: p95 latency, cache hit rate, LCP-relevant payload size. Risks: cache stampede on flash-sale start (pre-warm), locale/currency cache-key explosion (bounded variants). Open: SSR/edge caching strategy; vendor microstore pages in Phase 2 or 3?

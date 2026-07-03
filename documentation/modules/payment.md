@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Payment`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, public (webhooks only)
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` (webhooks)
@@ -231,3 +233,51 @@ Indexes: `INDEX(tenant_id, provider, event_type)`, `INDEX(processed)`
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Order`, `Notification`
+
+---
+
+## Payment — Business Feature Brief
+
+### Problem & outcome
+
+Money movement must be webhook-truthful, idempotent, and auditable — redirect callbacks are spoofable, and a marketplace adds split/settlement complexity. Outcome: gateway-abstracted payment intents whose state changes **only** via signature-verified webhooks, with idempotent processing and refund plumbing.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Initiate payment for own order; view own payment status | Own orders |
+| Tenant Admin | `auth:tenant-api` | Configure gateway credentials (encrypted), view payments, initiate refunds | Own tenant |
+| Vendor Admin | `auth:vendor-api` | View payment state of own sub-orders (read-only) | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Webhook health, cross-tenant payment ops | All tenants |
+
+### User stories (MVP)
+
+- As a **buyer**, I want payment status to reflect gateway truth, so that a spoofed redirect can't mark my order paid.
+  - Acceptance: redirect/return URLs only render UI; state transitions happen exclusively in the webhook handler after signature verification; unverifiable payloads → 400 + alert, never processed.
+- As the **system**, I want idempotent webhook processing, so that replays/duplicates never double-capture.
+  - Acceptance: `(gateway, event_id)` unique constraint; replay returns 200 no-op.
+- As a **tenant admin**, I want gateway credentials stored encrypted and never echoed, so that a leaked DB dump doesn't leak keys.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — one charge covers a split order; captured amount is allocated per sub-order for Commission/Settlement; refunds may be per sub-order (partial against one capture).
+- **Vendor on multiple tenants** — vendors never touch gateway config; payouts are SettlementPayout's concern.
+
+### Notifications & audit
+
+Notify buyer on capture/failure/refund; tenant admin on gateway errors and webhook signature failures. Audit: every state transition with gateway payload reference (redacted), every credential change.
+
+### KPIs / reports
+
+Auth→capture success rate, webhook failure/replay counts, time-to-capture, refund latency.
+
+### Risks & edge cases
+
+Webhook out-of-order delivery (state machine tolerates late `authorized` after `captured` as no-op); partial capture support per gateway; currency mismatch between order and gateway account (block at initiation); orphan payments (webhook for unknown order → quarantine queue, alert).
+
+### Open decisions
+
+1. First gateway(s) to implement (Stripe? regional PSP e.g. Paymob/Tap?).
+2. Platform-level master merchant vs. per-tenant gateway accounts (deeply affects settlement).
+3. COD (cash on delivery) as a pseudo-gateway in MVP?

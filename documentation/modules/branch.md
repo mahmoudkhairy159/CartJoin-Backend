@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Tenant\App\Branch`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -137,3 +139,51 @@ GET             /api/admin/v1/branches                       permission:branches
 - [ ] Separate public pickup branches from internal warehouses.
 - [ ] Add branch-level operating hours and holiday closures.
 - [ ] Add branch assignment rules for shipment routing and inventory transfer.
+
+---
+
+## Branch — Business Feature Brief
+
+### Problem & outcome
+
+Tenants operate from physical locations (stores, warehouses, pickup counters) but the platform has no location model beyond the implemented `tenant_branches` CRUD in the Tenant module. Inventory, shipping origins, and vendor fulfillment delegation all need a branch to hang off. Outcome: every tenant can model its locations, designate fulfillment origins, and selectively delegate stock/fulfillment rights to vendors per branch.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Platform Admin | `auth:admin-api` | Cross-tenant branch view, moderation | All tenants |
+| Tenant Admin | `auth:tenant-api` | Branch CRUD, vendor access grants, default-origin selection | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Read branches granted via `branch_vendor_access`; select as inventory location / shipment origin | Own vendor + current tenant, granted branches only |
+| User | `auth:user-api` | Read public pickup branches (already live via public tenant-branch routes) | Active branches of one tenant |
+
+### User stories (MVP)
+
+- As a **tenant admin**, I want to grant a vendor `can_stock`/`can_fulfill` on one branch, so that marketplace vendors can use my locations without seeing the rest.
+  - Acceptance: vendor sees only granted branches; revoking access blocks *new* assignments but preserves historical `branch_id` references; wrong-tenant branch access → **404**.
+- As a **vendor admin**, I want to pick a granted branch as the origin of a shipment, so that shipping rates compute from the right location.
+  - Acceptance: only branches with `can_fulfill = 1` for my vendor in the current tenant workspace are selectable (dual scope enforced).
+- As a **tenant admin**, I want to deactivate a branch, so that closed locations stop taking assignments without corrupting history.
+
+### Marketplace-specific scenarios
+
+- **Single-seller tenant** — branches used purely for inventory locations and pickup points; `branch_vendor_access` stays empty.
+- **Multi-vendor tenant** — tenant delegates fulfillment: e.g. central warehouse grants `can_stock` to 12 vendors; each vendor's stock rows are dual-scoped `(vendor_id, tenant_id, branch_id)`.
+- **Vendor on multiple tenants** — branch grants never leak across tenants: the same vendor gets an independent grant list per tenant workspace.
+
+### Notifications & audit
+
+Notify vendor admin on access grant/revoke. Audit: branch create/update/deactivate, every `branch_vendor_access` change (who granted what to whom).
+
+### KPIs / reports
+
+Branches per tenant, fulfillment share by branch, vendor-delegated branch utilization.
+
+### Risks & edge cases
+
+Deleting a branch with live inventory (block — require transfer first); revoking `can_fulfill` while a vendor shipment is in flight (allow completion, block new); default-origin branch deactivated (force tenant to pick a new default before saving).
+
+### Open decisions
+
+1. Are internal warehouses a branch `type` or a separate Inventory-module concept?
+2. Do branch operating hours reuse Core's `working_hours` morphs (recommended) or a new table?

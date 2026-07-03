@@ -128,7 +128,6 @@ Verified against the route files (2026-07-03).
 ### Admin (`admin-api` guard)
 
 ```
-GET    /api/admin/v1/dashboard                      platform dashboard stats
 GET    /api/admin/v1/configs                        list configs
 PUT    /api/admin/v1/configs                        bulk update configs
 GET    /api/admin/v1/configs/tenant-terms           tenant terms document
@@ -152,7 +151,6 @@ POST   /api/admin/v1/presigned-upload               generate presigned upload UR
 ### Tenant (`tenant-api` guard, tenant-scoped)
 
 ```
-GET    /api/tenant/v1/dashboard                     tenant dashboard stats
 GET    /api/tenant/v1/configs                       list configs
 GET    /api/tenant/v1/configs/web                   web storefront configs
 GET    /api/tenant/v1/configs/mobile                mobile configs

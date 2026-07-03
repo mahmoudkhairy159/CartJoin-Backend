@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Wishlist`
 **Guard**: `auth:user-api` (User)
 **Route file**: `user-api.php`
@@ -35,13 +37,13 @@ low-stock hook.
 - `moveToCart(Wishlist $wishlist, int $variantId, Cart $cart): CartItem`
 - `list(Wishlist $wishlist): Collection` — items with variant + product eager loaded
 
-## API Endpoints
+## API Endpoints (planned)
 
 ```
-GET     /api/user/wishlist                         User's wishlist with items
-POST    /api/user/wishlist/items                   { variant_id }
-DELETE  /api/user/wishlist/items/{variantId}
-POST    /api/user/wishlist/items/{variantId}/move-to-cart
+GET     /api/user/v1/wishlist                      User's wishlist with items
+POST    /api/user/v1/wishlist/items                { variant_id }
+DELETE  /api/user/v1/wishlist/items/{variantId}
+POST    /api/user/v1/wishlist/items/{variantId}/move-to-cart
 ```
 
 ## Business Rules
@@ -85,3 +87,53 @@ Unique: `(wishlist_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Product`, `Notification`
+
+---
+
+## Wishlist — Business Feature Brief
+
+### Problem & outcome
+
+Buyers lose track of products across sessions/devices, and tenants lose the demand signal. Outcome: one persistent wishlist per `(tenant, user)` with idempotent add/remove, move-to-cart, and (Phase 2) back-in-stock nudges — plus wishlist counts as merchandising signal.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Own wishlist CRUD, move-to-cart | Own `(tenant, user)` wishlist |
+| Tenant Admin | `auth:tenant-api` | Aggregate wishlist counts per product (Phase 2 report) | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Aggregate counts on own products (Phase 2) | Own vendor + current tenant |
+| Guest | public | None in MVP (local-storage wishlist merges on login — Phase 2) | — |
+
+### User stories (MVP)
+
+- As a **buyer**, I want my wishlist to survive login sessions and devices, so that saved items are never lost.
+  - Acceptance: `UNIQUE(tenant_id, user_id)` upsert; re-adding an item is 200-idempotent; another user's wishlist → **404**.
+- As a **buyer**, I want move-to-cart to validate stock and price at that moment, so that stale items don't corrupt my cart.
+  - Acceptance: inactive/deleted variants shown with an "unavailable" badge and excluded from move-to-cart.
+
+### User stories (Phase 2+)
+
+Back-in-stock notification opt-in per item; price-drop alerts; guest wishlist merge on login; shared/public wishlists.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — wishlist items may span vendors; vendor suspension marks that vendor's items unavailable (kept, badged).
+- **Vendor on multiple tenants** — wishlists are strictly per tenant; the same user has independent lists on each storefront.
+
+### Notifications & audit
+
+Phase 2: back-in-stock (triggered by Inventory events, throttled per user/day). No audit needs beyond standard timestamps.
+
+### KPIs / reports
+
+Wishlist→cart conversion, most-wishlisted products (tenant + vendor views), unavailable-item ratio.
+
+### Risks & edge cases
+
+Variant hard-deleted (soft ref survives — render "no longer available"); wishlist spam growth (cap items per wishlist, e.g. 200); N+1 on list rendering (eager-load variant+product+media in one query).
+
+### Open decisions
+
+1. Are back-in-stock notifications part of Wishlist or the Notification module's topic system?
+2. MVP cap on wishlist size?

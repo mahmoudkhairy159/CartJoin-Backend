@@ -11,9 +11,10 @@ human-readable companion.
 > **Implementation status (as of July 2026):** Identity (admin/tenant/user/vendor
 > auth + RBAC), geo, core, notification, user-management, and vendor-portal
 > modules are implemented, along with Brand and Category (catalog). The remaining
-> e-commerce CRUD modules (Product, Order, Cart, etc.) are scaffolded but ship
-> **empty** route files. The "Planned API surface" section at the bottom lists
-> what those modules will expose once built.
+> e-commerce CRUD modules (Product, Order, Cart, etc.) are scaffolded: their
+> admin/tenant/vendor route files are empty, and their `user-api.php` registers
+> only a default stub `apiResource` with no business logic. The "Planned API
+> surface" section at the bottom lists what those modules will expose once built.
 
 ## How to read endpoints
 
@@ -33,12 +34,20 @@ human-readable companion.
 
 ## API Surfaces
 
-| Surface | Route File | Auth | Base Prefix | # Endpoints |
+| Surface | Route File | Auth | Base Prefix | # Implemented Endpoints |
 |---|---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 217 |
-| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 99 |
-| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 267 |
-| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 40 |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | ≈258 |
+| Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | ≈133 |
+| User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | ≈73 (+180 scaffold stubs — see note) |
+| Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | ≈62 |
+
+> Counts verified 2026-07-03 by static analysis of module route files
+> (`Route::{verb}` calls + `apiResource` × 5). **Scaffold-stub caveat:** each of
+> the 36 scaffolded commerce modules registers a default
+> `Route::apiResource(...)` in its `user-api.php` pointing at a stub controller —
+> those ~180 routes respond but implement nothing. They are excluded from the
+> implemented counts and belong to the "Planned API surface" section. Run
+> `php artisan route:list` for the exact runtime inventory.
 
 All four guards are JWT guards defined in `config/auth.php`. There is **no
 separate public surface**: unauthenticated storefront routes (configs, geo
@@ -200,7 +209,6 @@ GET    /cities/{city}                      PUT /cities/{city}          DELETE /c
 
 ### Core (dashboard, config, tags, colors, imports)
 ```
-GET    /dashboard
 GET    /configs                            PUT /configs (dynamic keys per config/core_config)
 GET    /configs/tenant-terms               GET /configs/client-terms
 GET    /tags                               GET /tags/list-dropdown      POST /tags      PUT /tags/{id}   DELETE /tags/{id}
@@ -439,7 +447,6 @@ GET    /vendor-payout-accounts/{id}
 
 ### Core, Geo (read), Notifications
 ```
-GET    /dashboard
 GET    /configs | /configs/web | /configs/mobile | /configs/terms | /configs/client-terms
 GET    /colors   GET /tags
 GET    /import-templates   GET /import-templates/{key}
@@ -678,24 +685,6 @@ route files for all four guards. They will be implemented per the roadmap in
 - **Transaction & fulfillment:** Order, OrderReturn, Inventory, Payment, Refund,
   Shipping, ShippingProvider
 - **Finance & marketplace:** Tax, Commission, SettlementPayout, Wallet,
-  Loyalty, StoreCreditWallet
+  Loyalty, Wallet
 - **Content, trust & support:** Cms, Banner, Faqs, Review
-- **Operations:** Dashboard, Reports, Reports, AuditLog, MediaUpload,
-  ImportExport, MarketplaceOperations, Webhook
-
----
-
-## HTTP Status Code Reference
-
-| Code | Meaning |
-|---|---|
-| 200 | Success |
-| 201 | Created |
-| 401 | Unauthenticated |
-| 403 | Forbidden (insufficient permissions) |
-| 404 | Not found (also used for cross-tenant/cross-vendor resource requests) |
-| 422 | Validation failure (also returned for illegal status transitions and duplicate unique pairs, e.g. `invalid-transition`, `duplicate-account`) |
-| 429 | Rate limit exceeded |
-| 501 | Not implemented (reserved for future endpoints) |
-| 502 | Payment gateway error |
-| 503 | Service temporarily unavailable |
+- **Operations

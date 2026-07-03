@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Cart`
 **Guard**: `auth:user-api` (User) — only authenticated users can have a cart
 **Route file**: `user-api.php`
@@ -129,3 +131,51 @@ Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Product`, `Coupon`, `Shipping`
+
+---
+
+## Cart — Business Feature Brief
+
+### Problem & outcome
+
+No cart, no checkout. Outcome: a persistent, server-priced cart per `(tenant, user)` — plus a guest cart via token — holding price snapshots, re-validated on every mutation, feeding Order placement with trustworthy totals.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Own cart CRUD, coupon attach, checkout prep | Own `(tenant, user)` cart |
+| Guest | public + cart token | Same, keyed by signed token; merged on login | Own token cart |
+| Tenant Admin | `auth:tenant-api` | Abandoned-cart report (Phase 2) | Own tenant |
+| Vendor Admin | `auth:vendor-api` | None (cart is buyer-private) | — |
+
+### User stories (MVP)
+
+- As a **buyer**, I want cart line prices resolved server-side on every change, so that displayed totals are always chargeable.
+  - Acceptance: every add/update/remove/coupon-apply triggers full `PriceResolver` recalculation; client-sent prices ignored by design.
+- As a **buyer**, I want my guest cart merged when I log in, so that nothing is lost.
+  - Acceptance: quantity-sum merge with stock re-validation; duplicates collapse to one line.
+- As a **buyer**, I want expired flash-sale or out-of-stock items flagged in-cart, so that checkout never fails silently.
+  - Acceptance: cart GET returns per-line `issues[]`; checkout blocked until issues resolved.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — one cart may hold lines from many vendors; the cart groups lines by vendor for shipping preview, foreshadowing the order split.
+- **Vendor on multiple tenants** — carts are strictly tenant-scoped; no cross-tenant cart merging ever.
+
+### Notifications & audit
+
+Phase 2: abandoned-cart nudges (opt-in, throttled). No audit beyond timestamps; carts are mutable working state.
+
+### KPIs / reports
+
+Cart→order conversion, abandonment rate, average lines per cart, issue-block rate at checkout.
+
+### Risks & edge cases
+
+Price snapshot staleness between last mutation and placement (re-resolve at placement, diff-surface); concurrent mutations from two devices (last-write-wins per line, versioned cart etag Phase 2); coupon hoarding in long-lived carts (re-validate at checkout per Coupon rules — see coupon.md).
+
+### Open decisions
+
+1. Cart TTL/expiry policy (days) and cleanup job cadence?
+2. Reserve stock at add-to-cart (no) vs. at checkout initiation (recommended) — confirm with Inventory design.

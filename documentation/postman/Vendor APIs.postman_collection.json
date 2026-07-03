@@ -1,18 +1,11 @@
 {
   "info": {
+    "_postman_id": "1c637651-d201-4d14-9dc6-4a028fdaa1fc",
     "name": "Vendor APIs",
     "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates), Modules/Brand (read-only product brands),\nModules/Category (read-only, self-referencing product categories).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
-  },
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{vendorToken}}",
-        "type": "string"
-      }
-    ]
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "31990953",
+    "_collection_link": "https://go.postman.co/collection/31990953-1c637651-d201-4d14-9dc6-4a028fdaa1fc?source=collection_link"
   },
   "item": [
     {
@@ -52,7 +45,8 @@
                 "login"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Logout",
@@ -75,7 +69,8 @@
                 "logout"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Refresh Token",
@@ -98,7 +93,8 @@
                 "refresh-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Info",
@@ -121,7 +117,8 @@
                 "get-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Info",
@@ -157,7 +154,8 @@
                 "update-info"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Change Password",
@@ -193,7 +191,8 @@
                 "change-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update FCM Token",
@@ -229,7 +228,8 @@
                 "update-fcm-token"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Account",
@@ -252,7 +252,8 @@
                 "account"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Forgot Password",
@@ -287,7 +288,8 @@
                 "forgot-password"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Resend OTP Code",
@@ -322,7 +324,8 @@
                 "resend-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Verify OTP Code",
@@ -357,7 +360,8 @@
                 "verify-otp-code"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Reset Password",
@@ -392,7 +396,8 @@
                 "reset-password"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model)."
@@ -420,7 +425,8 @@
                 "permissions"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List Vendor Roles",
@@ -442,7 +448,8 @@
                 "vendor-roles"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Vendor Roles Dropdown",
@@ -465,7 +472,8 @@
                 "list-dropdown"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Role",
@@ -494,7 +502,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ]
     },
@@ -533,7 +542,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Staff",
@@ -562,7 +572,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor Staff",
@@ -597,7 +608,8 @@
                 "vendor-staff"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Staff",
@@ -639,7 +651,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Staff",
@@ -668,7 +681,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Toggle Staff Active",
@@ -698,7 +712,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Export Vendor Staff",
@@ -721,7 +736,8 @@
                 "export"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Import Vendor Staff",
@@ -739,7 +755,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -754,7 +770,8 @@
                 "import"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Validate Import Vendor Staff",
@@ -772,7 +789,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -788,7 +805,8 @@
                 "validate"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Portal-scoped via vendorPermission: middleware; force-scoped to the authenticated vendor organization."
@@ -817,7 +835,8 @@
                 "me"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update My Vendor Profile",
@@ -853,7 +872,8 @@
                 "me"
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Self-service org profile. vendor_id resolved from auth context."
@@ -898,7 +918,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor Address",
@@ -933,7 +954,8 @@
                 "vendor-addresses"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Address",
@@ -975,7 +997,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Address",
@@ -1004,7 +1027,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Address",
@@ -1033,7 +1057,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Self-service addresses. vendor_id from auth (never body, immutable). vendor_admin_addresses are a separate 1:1 concern (vendor-admin personal addresses)."
@@ -1078,7 +1103,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Upload Vendor Document",
@@ -1101,7 +1127,7 @@
                 {
                   "key": "path",
                   "type": "file",
-                  "src": []
+                  "value": null
                 }
               ]
             },
@@ -1115,7 +1141,8 @@
                 "vendor-documents"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Document",
@@ -1144,7 +1171,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Index/show/store only. vendor_id forced from auth; status defaults to `pending` and is READ-ONLY here (admin verifies). type ∈ VendorDocumentType (trade_license|tax_certificate|bank_statement|identity_document|other). path is a file (pdf/jpg/jpeg/png/webp, max 15MB)."
@@ -1194,7 +1222,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Create Vendor Payout Account",
@@ -1229,7 +1258,8 @@
                 "vendor-payout-accounts"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Vendor Payout Account",
@@ -1258,7 +1288,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Update Vendor Payout Account",
@@ -1300,7 +1331,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Delete Vendor Payout Account",
@@ -1329,7 +1361,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
@@ -1369,7 +1402,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Currency",
@@ -1398,7 +1432,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Platform-level ISO 4217 reference data (global, not vendor-scoped). Read-only pricing/FX context; vendors never mutate currency rows. Non-admin surfaces force isActive=1."
@@ -1426,7 +1461,8 @@
                 "faqs"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "List FAQ Categories",
@@ -1448,7 +1484,8 @@
                 "faq-categories"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get FAQ",
@@ -1477,7 +1514,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get FAQ Category",
@@ -1506,7 +1544,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403."
@@ -1534,7 +1573,8 @@
                 "taxes"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Tax",
@@ -1563,7 +1603,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens."
@@ -1591,7 +1632,8 @@
                 "brands"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Brand",
@@ -1620,7 +1662,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order."
@@ -1661,7 +1704,8 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Category Tree",
@@ -1685,7 +1729,8 @@
                 "tree"
               ]
             }
-          }
+          },
+          "response": []
         },
         {
           "name": "Get Category",
@@ -1715,10 +1760,21 @@
                 }
               ]
             }
-          }
+          },
+          "response": []
         }
       ],
       "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the vendor's tenant active categories."
     }
-  ]
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{vendorToken}}",
+        "type": "string"
+      }
+    ]
+  }
 }

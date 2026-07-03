@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\SEO`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -154,3 +156,34 @@ seo_sitemap_change_frequency (daily|weekly|monthly)
 ## Dependencies
 
 `Core`, `Tenant`, `Product`, `Category`, `Brand`, `Storefront`
+
+---
+
+## SEO — Business Feature Brief
+
+### Problem & outcome
+
+Storefronts live or die on organic discovery; per-tenant domains need per-tenant metadata, sitemaps, and structured data. Outcome: SEO metadata attachable to products/categories/CMS pages, tenant-scoped slug redirects, scheduled sitemap generation, and JSON-LD output — all resolved by the Storefront layer.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Metadata CRUD, redirects, sitemap settings | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Product-level meta on own products (tenant may restrict) | Own vendor + current tenant |
+| Guest | public | Consumes rendered meta/sitemaps | One tenant |
+
+### User stories (MVP)
+
+- As a **tenant admin**, I want slug changes to auto-create 301 redirects, so that link equity survives renames.
+  - Acceptance: redirect chain collapse (A→B→C becomes A→C); per-tenant uniqueness of source slugs.
+- As a **tenant admin**, I want a nightly sitemap job per domain, so that crawlers see fresh URLs.
+  - Acceptance: only published/active entities included; vendor-suspended products drop out on next build.
+
+### Marketplace scenarios
+
+Multi-vendor: vendor edits to meta fields can be moderated like other material fields. Vendor on multiple tenants: meta is per tenant row.
+
+### KPIs / risks / open decisions
+
+KPIs: indexed-page count, redirect hit rate. Risks: redirect loops (validation), duplicate content across tenants sharing catalog text (canonical strategy). Open: are vendor meta edits moderated? hreflang support for `en/ar` in MVP?

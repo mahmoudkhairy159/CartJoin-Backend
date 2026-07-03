@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\FlashSale`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -168,3 +170,23 @@ Unique: `(flash_sale_id, variant_id)`. Indexes: `INDEX(tenant_id, flash_sale_id)
 ## Dependencies
 
 `Core`, `Tenant`, `Product`, `Notification`
+
+---
+
+## FlashSale — Business Feature Brief
+
+### Problem & outcome
+
+Time-boxed price overrides with limited quantities drive urgency — and race conditions. Outcome: tenant-scoped campaigns with per-variant sale prices and stock caps, winning the PriceResolver priority (flash → tier → regular), with atomic sale-stock decrement.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Campaign CRUD, variant enrollment, caps | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Enroll own products into open tenant campaigns (per policy) | Own vendor + current tenant |
+| User | public | Sees sale price + countdown + remaining qty | One tenant |
+
+**MVP stories:** tenant runs "24h, 100 units at −40%" — acceptance: unit 101 pays regular price (atomic `UPDATE ... WHERE sold < cap`); price at checkout re-verifies the campaign is still live; expiry mid-cart surfaces explicitly (Cart issues[]).
+
+**Marketplace scenarios:** vendor enrollment needs tenant approval when campaign is tenant-funded; commission uses the sale price as gross (confirm with Commission).
+
+**KPIs / risks / open decisions:** sell-through rate, cache stampede at start (pre-warm, staggered TTLs), clock skew on countdowns (server time authoritative). Open: who funds the discount when vendors enroll — vendor, tenant, or split?

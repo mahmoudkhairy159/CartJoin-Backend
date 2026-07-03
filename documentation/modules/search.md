@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Search`
 **Guards**: public, `auth:user-api`, `auth:tenant-api`
 **Route files**: `user-api.php`, `tenant-api.php`
@@ -71,3 +73,59 @@ GET /api/tenant/v1/search/analytics        tenantPermission:search.analytics —
 - [ ] Add search event tracking for query, result count, click, conversion, and zero result.
 - [ ] Add synonym and typo configuration per tenant and locale.
 - [ ] Define reindex-all console command for backfill/recovery.
+
+---
+
+## Search — Business Feature Brief
+
+### Problem & outcome
+
+Buyers can't find products: no full-text search, facets, or autocomplete exists, and naive `LIKE` queries won't scale or rank. Outcome: tenant-isolated search indexes that mirror catalog visibility rules (published + active + vendor-approved only), with facets, typo tolerance, and zero-result analytics feeding merchandising.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Guest / User | public / `auth:user-api` | Search, facets, autocomplete | One tenant's published catalog |
+| Tenant Admin | `auth:tenant-api` | Synonyms CRUD, zero-result report, reindex trigger | Own tenant |
+| Vendor Admin | `auth:vendor-api` | None in MVP (their products appear when approved) | — |
+| Platform Admin | `auth:admin-api` | Index health, cross-tenant reindex | All tenants |
+
+### User stories (MVP)
+
+- As a **buyer**, I want typo-tolerant search with category/brand/price/in-stock facets, so that I find products fast.
+  - Acceptance: results only ever contain the current tenant's published products; suspended-vendor products never appear; p95 < 200ms.
+- As a **tenant admin**, I want zero-result queries reported, so that I can add synonyms or products.
+  - Acceptance: synonym save reflects in results without full reindex.
+- As a **platform admin**, I want a rebuild command per tenant (`search:reindex {tenant}`), so that index drift is recoverable.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — vendor suspension (pivot status change) must purge that vendor's products from the tenant index within one queue cycle.
+- **Vendor on multiple tenants** — the same product concept may exist per tenant with different prices/visibility; each tenant index holds its own document.
+
+### Data ownership
+
+| Entity | tenant_id | vendor_id | Global |
+|--------|-----------|-----------|--------|
+| `search_query_logs` | ✅ | — | — |
+| `search_synonyms` | ✅ | — | — |
+| index documents | per-tenant index | ✅ attribute on doc (for purge) | — |
+
+### Notifications & audit
+
+None to end users. Index-sync job failures alert platform admin. Audit: synonym changes, manual reindex triggers.
+
+### KPIs / reports
+
+Zero-result rate, search→click CTR, search→conversion, index freshness lag.
+
+### Risks & edge cases
+
+Index/DB drift after failed jobs (nightly reconciliation count check); price/stock staleness in documents (index display fields only, re-resolve price server-side at cart); cross-tenant leakage via shared engine (index-per-tenant naming + scoped API keys if Meilisearch).
+
+### Open decisions
+
+1. Engine: Laravel Scout + Meilisearch (recommended) vs. Typesense vs. MySQL FULLTEXT for MVP?
+2. Are CMS/FAQ documents in MVP scope or Phase 2?
+3. Index-per-tenant vs. single index with mandatory `tenant_id` filter (cost vs. isolation trade-off)?

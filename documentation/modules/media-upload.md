@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Core\App\Media`
 **Guards**: all authenticated guards
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -108,3 +110,23 @@ Indexes: `INDEX(tenant_id, module)`, `INDEX(tenant_id, status)`
 - [ ] Add orphan cleanup scheduled job.
 - [ ] Standardize import preview, commit, and rollback flow.
 - [ ] Add progress notifications and retention cleanup.
+
+---
+
+## MediaUpload — Business Feature Brief
+
+### Problem & outcome
+
+Every module needs images/files; today each rolls its own via `UploadFileTrait` with no dedup, variants, or quotas. Outcome: a central media service — presigned direct uploads (endpoint already live in Core), a `media` registry with morphs to owners, image variant generation (thumb/medium/large) on queue, and per-tenant storage quotas.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Library view, replace/delete, quota visibility | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Upload/manage media on own entities | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Quota config, abuse takedown | All tenants |
+
+**MVP stories:** vendor uploads product images via presigned URL → registry row `pending` → variant job → `ready` — acceptance: MIME sniffed server-side (not extension-trusted), EXIF stripped, per-tenant quota enforced at presign time, orphan sweeper deletes unattached media after TTL.
+
+**Marketplace scenarios:** media rows carry `tenant_id` (+ `vendor_id` when vendor-owned); vendor suspension doesn't delete media (products are hidden, not destroyed).
+
+**KPIs / risks / open decisions:** storage per tenant, orphan ratio, variant job latency. Risks: malicious file upload (sniff + re-encode images), hotlinking costs (signed CDN URLs). Open: local disk vs S3-compatible as default? WebP/AVIF conversion in MVP?

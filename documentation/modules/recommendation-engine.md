@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\RecommendationEngine`
 **Guards**: public, `auth:user-api`, `auth:tenant-api`
 **Route files**: `user-api.php`, `tenant-api.php`
@@ -74,3 +76,23 @@ PUT /api/tenant/v1/recommendations/exclusions        tenantPermission:recommenda
 - [ ] Add cache keys by tenant, locale, User segment, and product.
 - [ ] Add exclusion rules for restricted or hidden products.
 - [ ] Evaluate collaborative filtering (P3, post-MVP) once order volume justifies it.
+
+---
+
+## RecommendationEngine — Business Feature Brief
+
+> **Deferred — P3.** Documented for planning completeness; not scheduled before Phase 14.
+
+### Problem & outcome
+
+"Related products", "bought together", and personalized rails lift AOV — but need behavioral data volume that doesn't exist pre-launch. Outcome (when built): batch-computed recommendation sets per tenant (co-occurrence + content similarity first, ML later), served from cache, with rule-based merchandising overrides.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Guest / User | public | Sees rails on product/cart pages | One tenant, published items |
+| Tenant Admin | `auth:tenant-api` | Pin/block items per rail, view performance | Own tenant |
+| Vendor Admin | — | None (organic placement only, fairness rule) | — |
+
+**MVP-when-scheduled:** co-occurrence "bought together" from order history — acceptance: recommendations never include unpublished/out-of-stock/suspended-vendor items (filter at serve time, not just compute time); cold-start falls back to category bestsellers.
+
+**Risks / open decisions:** popularity feedback loops (diversity injection), marketplace fairness across vendors (no pay-for-placement without disclosure). Open: build vs. buy (hosted rec API)? event pipeline prerequisite (Search query logs + order lines may suffice initially).

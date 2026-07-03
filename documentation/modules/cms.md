@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Storefront\App\CMS`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `tenant-api.php`
@@ -175,3 +177,40 @@ Indexes: `INDEX(cms_page_id)`
 - [ ] Add revision history for pages and menus.
 - [ ] Add page builder block schema validation.
 - [ ] Add legal policy templates per tenant and locale.
+
+---
+
+## CMS — Business Feature Brief
+
+### Problem & outcome
+
+Tenants need pages (about, policies, landing), menus, and content blocks without deploys. Outcome: tenant-scoped pages with translations, draft/publish workflow, menu builder, and reusable blocks rendered by Storefront — with sanitized rich content.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Pages/menus/blocks CRUD, publish | Own tenant |
+| Platform Admin | `auth:admin-api` | Policy templates, cross-tenant view | All tenants |
+| Guest | public | Read published content | One tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) vendor profile page content | Own vendor + current tenant |
+
+### User stories (MVP)
+
+- As a **tenant admin**, I want draft → published with preview, so that broken pages never go live.
+  - Acceptance: preview token URL; publish is atomic; slugs unique per tenant with 301 on rename (via SEO module).
+- As a **tenant admin**, I want localized pages (`en`/`ar`), so that both audiences are served.
+  - Acceptance: translation fallback to default locale; RTL flag honored.
+
+### Marketplace scenarios
+
+Phase 2 vendor storefront pages are dual-scoped and tenant-moderated. Policy pages (returns/terms) can be tenant-overridden platform templates.
+
+### Notifications & audit / KPIs / risks
+
+Audit publishes and content changes (who/what/when). KPIs: page views (via Storefront), stale-draft count. Risks: XSS via rich text (server-side sanitize allowlist), block schema versioning as blocks evolve.
+
+### Open decisions
+
+1. Block-based editor schema vs. plain rich text for MVP?
+2. Are legal-policy pages mandatory per tenant (blocking checkout if absent)?

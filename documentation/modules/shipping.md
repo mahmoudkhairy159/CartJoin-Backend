@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Shipping`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public (carrier webhooks)
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -254,3 +256,51 @@ Indexes: `INDEX(shipment_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `Area`, `Order`, `Notification`
+
+---
+
+## Shipping — Business Feature Brief
+
+### Problem & outcome
+
+Buyers need accurate rates and tracking; a marketplace needs per-vendor shipment origins and policies. Outcome: tenant-defined zones/methods/rates, checkout rate quoting per vendor group, shipment records with tracking, and vendor-executed fulfillment within granted branches.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Tenant Admin | `auth:tenant-api` | Zones, methods, rates CRUD; oversee all shipments | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Create/update shipments for own sub-orders; set origin from granted branches; add tracking | Own vendor + current tenant |
+| User | `auth:user-api` | Rate preview at checkout; track own shipments | Own orders |
+| Platform Admin | `auth:admin-api` | Cross-tenant oversight | All tenants |
+
+### Vendor-admin user stories (MVP)
+
+- As a **vendor admin**, I want to mark my sub-order shipped with carrier + tracking number, so that buyers get live status.
+  - Acceptance: shipment rows dual-scoped; creating a shipment transitions the sub-order to `shipped` and notifies the buyer; other vendors' sub-orders → **404**.
+- As a **buyer**, I want per-vendor shipping costs visible before payment, so that split-order totals are transparent.
+  - Acceptance: checkout quotes one rate per vendor group using that vendor's origin and the tenant's zone/rate tables; totals recompute if address changes.
+- As a **tenant admin**, I want zone-based flat/weight/price-tier rates, so that common models work without carrier APIs (carrier-live rates → ShippingProvider, Phase 2).
+
+### Marketplace-specific scenarios
+
+- **Single-seller tenant** — one shipment group; tenant fulfills from default branch.
+- **Multi-vendor tenant** — N shipments per order; each vendor's SLA tracked separately; one late vendor doesn't block others' delivery statuses.
+- **Vendor on multiple tenants** — origins and rates resolve per workspace; no cross-tenant defaults.
+
+### Notifications & audit
+
+Buyer notified on shipped/in-transit/delivered (webhook or manual updates); tenant on SLA breach. Audit: shipment status history with actor.
+
+### KPIs / reports
+
+On-time-ship rate per vendor, average shipping cost, delivery-time distribution, tracking-coverage %.
+
+### Risks & edge cases
+
+Address edited after rate quote (re-quote before payment, lock at placement); free-shipping thresholds across vendor groups (tenant-funded — allocation rule needed); undeliverable/returned-to-sender flow feeding OrderReturn; dimensional weight support deferred.
+
+### Open decisions
+
+1. Who pays shipping on multi-vendor orders — per-vendor charge lines (recommended) or blended?
+2. Buyer-visible split: show per-vendor shipping lines or one aggregated line?

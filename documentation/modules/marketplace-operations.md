@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\MarketplaceOperations`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -80,3 +82,65 @@ GET   /api/admin/v1/marketplace/sla-breaches              permission:marketplace
 - [ ] Add marketplace moderation dashboard.
 - [ ] Add SLA breach events and escalation notifications.
 - [ ] Decide how deeply `MarketplaceDispute` should duplicate vs. reference `SupportTicket` data.
+
+---
+
+## MarketplaceOperations — Business Feature Brief
+
+### Problem & outcome
+
+Running a multi-vendor marketplace requires operational muscle the CRUD modules don't provide: who approves this product, who chases this late shipment, who arbitrates this dispute, and is any vendor abusing the platform? Outcome: tenant and platform staff get moderation queues with SLAs, a dispute ledger tied to support tickets, and cross-tenant trust-and-safety tooling — all orchestrating existing modules rather than duplicating their data.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Platform Admin | `auth:admin-api` | Cross-tenant queues, dispute resolution, bulk vendor actions, SLA breach review | All tenants |
+| Tenant Admin | `auth:tenant-api` | Own moderation queue (approve/reject/escalate), own disputes, SLA config | Own tenant |
+| Vendor Admin | `auth:vendor-api` | View own submissions' moderation status; view (not resolve) disputes they are party to | Own vendor + current tenant |
+| User | `auth:user-api` | Raise disputes via SupportTicket (mirrored here) | Own orders/tickets |
+
+### User stories (MVP)
+
+- As a **tenant admin**, I want a queue of pending vendor product submissions with an SLA timer, so that nothing sits unreviewed.
+  - Acceptance: approve publishes the product; reject requires a reason code and notifies the vendor admin; overdue items appear flagged and escalate per config.
+- As a **vendor admin**, I want to see why my product was rejected, so that I can fix and resubmit.
+  - Acceptance: rejection reason + policy link visible only for my vendor's submissions in my current workspace; resubmission re-enters the queue (new SLA).
+- As a **platform admin**, I want to suspend an abusive vendor across all tenants in one action, so that fraud response is fast.
+  - Acceptance: each affected `tenant_vendors` row transitions to `suspended` with an audit trail; tenant admins are notified; in-flight orders complete unless flagged.
+
+### Marketplace-specific scenarios
+
+- **Single-seller tenant** — module is dormant (no queue, no vendor disputes); dashboards show empty states, not errors.
+- **Multi-vendor tenant** — full moderation + dispute + SLA machinery active.
+- **Vendor on multiple tenants** — moderation status is per tenant: approved on tenant A says nothing about tenant B; platform-level suspension overrides all.
+
+### Workflow / state machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> pending: vendor submits
+    pending --> approved: tenant admin approves
+    pending --> rejected: reject + reason
+    pending --> escalated: SLA breach
+    escalated --> approved
+    escalated --> rejected
+    rejected --> pending: vendor resubmits
+```
+
+### Notifications & audit
+
+Notify vendor admin on approve/reject/suspend; tenant admin on SLA breach and new dispute; platform admin on escalation. Audit: every queue decision (actor, reason), every dispute resolution, every bulk action with affected-row list.
+
+### KPIs / reports
+
+Median time-to-moderate, SLA breach rate, rejection rate by vendor, dispute volume/resolution time, suspended-vendor count.
+
+### Risks & edge cases
+
+Queue item pointing at a deleted subject (resolve as void, don't 500); dispute raised on a cross-vendor split order (one dispute per vendor-suborder); double-resolution race (optimistic lock on `moderation_queue_items.status`).
+
+### Open decisions
+
+1. Is moderation mandatory for all vendor products or configurable per tenant (`auto_publish_products` on the pivot)?
+2. Does dispute resolution write refunds directly via `RefundService`, or only recommend and require a second approval?

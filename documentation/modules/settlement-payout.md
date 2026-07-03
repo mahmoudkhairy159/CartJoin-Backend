@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\SettlementPayout`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -141,3 +143,23 @@ GET   /api/admin/v1/payouts/reconciliation           permission:payouts.reconcil
 - [ ] Add settlement closing job and approval workflow.
 - [ ] Add payout provider adapter contract.
 - [ ] Add reconciliation dashboard for failed or disputed payouts.
+
+---
+
+## SettlementPayout — Business Feature Brief
+
+### Problem & outcome
+
+Vendors must get paid what they're owed, on schedule, with a statement that survives an audit. Outcome: settlement periods per tenant-vendor pair aggregating captured sales − commission − refunds − adjustments, a payout state machine (`open → closed → approved → paid`), and immutable statements against verified payout accounts.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Close/approve settlements, record payouts, adjustments | Own tenant |
+| Vendor Admin | `auth:vendor-api` | View own statements/balances per workspace; manage payout account (verification via Vendor module) | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Cross-tenant reconciliation, holds | All tenants |
+
+**MVP stories:** scheduled job closes periods per `payout_schedule` (pivot setting) — acceptance: closed statement lines reference every contributing order/refund/commission row; totals reproducible from sources; payout only to a **verified** payout account; wrong-workspace statement → **404**.
+
+**Marketplace scenarios:** the same vendor has independent settlement calendars and balances per tenant; refund after period close lands as an adjustment in the next open period, never rewrites a closed statement.
+
+**KPIs / risks / open decisions:** payout latency, balance aging, adjustment volume. Risks: negative balances after heavy refunds (carry forward vs invoice vendor); duplicate payout execution (idempotent payout reference). Open: manual bank-transfer recording in MVP vs gateway payouts (Stripe Connect-style) later? holdback/reserve percentage policy?

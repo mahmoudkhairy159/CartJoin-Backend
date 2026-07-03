@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Promotion`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `tenant-api.php`
@@ -143,3 +145,23 @@ GET             /api/tenant/v1/promotions/{id}/performance  redemption count, di
 - [ ] Define stacking policy: exclusive, combinable, best discount, or priority ordered.
 - [ ] Add campaign performance reporting.
 - [ ] Add promotion preview endpoint for tenant admins.
+
+---
+
+## Promotion — Business Feature Brief
+
+### Problem & outcome
+
+Codeless, rule-based discounts (BOGO, spend-X-get-Y, category %-off) that apply automatically — distinct from Coupon (code-gated) and FlashSale (time-boxed price override). Outcome: a tenant-scoped rules engine slotting into the PriceResolver pipeline with explicit stacking policy.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Rule CRUD, priority, stacking config | Own tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) vendor-funded promos on own products | Own vendor + current tenant |
+| User | public | Sees applied adjustments, never the rule internals | One tenant |
+
+**MVP stories:** tenant creates "10% off Electronics over $100" with schedule — acceptance: applies in cart automatically, shows a labeled discount line, and re-validates at checkout. Priority + stacking matrix decides conflicts with coupons/flash sales deterministically.
+
+**Marketplace scenarios:** tenant-funded promos may span vendors (allocation to vendor lines must be recorded for Commission); vendor-funded (Phase 2) restricted to own lines.
+
+**KPIs / risks / open decisions:** discount cost per rule, uplift; rule-combinatorics performance (compile rules to indexed conditions); silent margin erosion (spend caps per rule). Open: is a generic condition DSL worth it in v1, or 3–4 hardcoded rule types?

@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\AuditLog`
 **Guards**: `auth:admin-api`, `auth:tenant-api`
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -111,3 +113,23 @@ Indexes: `INDEX(tenant_id, auditable_type, auditable_id)`, `INDEX(tenant_id, act
 ## Dependencies
 
 `Core`, `Admin`, `Tenant`
+
+---
+
+## AuditLog — Business Feature Brief
+
+### Problem & outcome
+
+"Who changed what, when, from where" — required for settlement disputes, moderation appeals, security forensics, and compliance. Outcome: an append-only, queryable audit trail with a standard `Auditable` recording API used by all modules, tenant-scoped visibility, and retention policy.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Platform Admin | `auth:admin-api` | Query all logs, security views, retention config | All tenants |
+| Tenant Admin | `auth:tenant-api` | Query own tenant's logs (business events, own staff actions) | Own tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) view logs on own entities | Own vendor + current tenant |
+
+**MVP stories:** every privileged mutation (price change, status override, settings write, permission grant, settlement approval) writes actor guard+id, entity, old/new (redacted for secrets), IP/UA — acceptance: writes are async (queue) but loss-alarmed; logs are immutable (no update/delete API); tenant queries can never see another tenant's rows.
+
+**Marketplace scenarios:** vendor-affecting actions (rate change, suspension) are visible to both tenant and (Phase 2) the affected vendor — same row, dual visibility flags.
+
+**KPIs / risks / open decisions:** coverage % of privileged endpoints, log volume/day. Risks: PII in old/new payloads (field-level redaction registry), table growth (partitioning + archival to cold storage). Open: retention length per category? DB table vs dedicated store (start DB, revisit at volume)?

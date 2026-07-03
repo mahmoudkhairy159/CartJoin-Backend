@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\GiftCard`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
@@ -164,3 +166,23 @@ GiftCardService::issueStoreCredit(
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Order`, `Payment`, `Notification`
+
+---
+
+## GiftCard — Business Feature Brief
+
+### Problem & outcome
+
+Prepaid value products: sellable, redeemable at checkout, and a formal liability. Outcome: tenant-scoped cards with secure codes, an append-only redemption ledger, partial redemption, expiry policy, and liability reporting.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Issue (manual/comp), configure denominations/expiry, void, liability report | Own tenant |
+| User | `auth:user-api` | Purchase, redeem at checkout, check balance | Own cards / entered codes |
+| Vendor Admin | — | None (tenant-funded instrument) | — |
+
+**MVP stories:** buyer applies a card at checkout — acceptance: atomic balance decrement (no double-spend under concurrency), partial redemption leaves remainder, redemption line ties to the order; balance check is rate-limited and requires the full code (no enumeration).
+
+**Marketplace scenarios:** card value spends across vendor lines like cash; the tenant owes vendors their share regardless of payment instrument — settlement treats gift-card-paid amounts identically to gateway captures.
+
+**KPIs / risks / open decisions:** outstanding liability, breakage rate, redemption latency. Risks: code entropy/theft (hash at rest, mask in UI), refund-to-gift-card loops, expiry legality varies by jurisdiction (per-tenant policy). Open: are gift cards a Product type (buyable in cart) in MVP or admin-issued only?

@@ -131,7 +131,7 @@ Unique: `(currency_id, locale)`
 | Payment | `payments` | no |
 | Payment | `refunds` | no |
 | GiftCard | `gift_cards` | no |
-| StoreCreditWallet | `wallet_accounts` | no |
+| Wallet | `wallet_accounts` | no |
 | SettlementPayout | `payouts` | no |
 | ShippingProvider | `provider_rate_quotes` | no |
 

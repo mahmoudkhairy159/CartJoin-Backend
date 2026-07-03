@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\OrderReturn`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -171,3 +173,43 @@ GET              /api/admin/returns
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Order`, `Inventory`, `Payment`, `Notification`
+
+---
+
+## Return (OrderReturn) — Business Feature Brief
+
+> Module folder: `Modules/OrderReturn`.
+
+### Problem & outcome
+
+Post-delivery problems need a governed path back: eligibility windows, RMA authorization, item inspection, and refund linkage. Outcome: return requests per order line with a state machine (`requested → approved → in_transit → received → inspected → resolved`), vendor participation on their lines, and Refund/Inventory hooks on resolution.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Request return within window, ship back, track RMA | Own orders |
+| Tenant Admin | `auth:tenant-api` | Approve/deny, inspect, resolve (refund/replace/reject) | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Approve/inspect returns on own sub-order lines (per tenant policy); set restocking decision | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Dispute escalations | All tenants |
+
+### User stories (MVP)
+
+- As a **buyer**, I want clear eligibility (window, condition, non-returnable flags), so that requests aren't a lottery.
+  - Acceptance: `return_window_days` from tenant settings evaluated against delivery date; non-returnable products flagged at product level.
+- As a **vendor admin**, I want to inspect returned items for my lines and record restock vs write-off, so that my inventory stays truthful.
+  - Acceptance: restock writes an Inventory movement (`return` type); write-off requires reason code.
+- As a **tenant admin**, I want resolution to trigger Refund with the inspected amount, so that money follows process.
+
+### Marketplace scenarios
+
+Cross-vendor order: one return request may span lines from multiple vendors → split into per-vendor return units mirroring sub-orders. Vendor on multiple tenants: policies and windows are per tenant.
+
+### Notifications & audit / KPIs / risks
+
+Notify all parties at each transition; audit full history with actor + evidence photos. KPIs: return rate by product/vendor, time-to-resolution, restock ratio. Risks: return fraud (photo evidence, serial checks Phase 2), buyer ships wrong item (inspection mismatch state), carrier loss in reverse logistics (liability decision).
+
+### Open decisions
+
+1. Who pays return shipping per reason (defective = vendor/tenant, remorse = buyer)?
+2. Replacement flow in MVP or refund-only first (recommended)?

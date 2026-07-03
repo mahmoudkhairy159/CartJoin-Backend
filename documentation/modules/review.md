@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Review`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -231,3 +233,41 @@ DELETE /api/admin/reviews/{review}
 ## Dependencies
 
 `Core`, `Tenant`, `Product`, `User`, `Order`, `Notification`
+
+---
+
+## Review — Business Feature Brief
+
+### Problem & outcome
+
+Marketplace trust is built on credible reviews — and destroyed by fake ones. Outcome: verified-purchase reviews with ratings, media, tenant moderation, vendor responses, and abuse reporting; aggregates cached per product and per vendor.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Write one review per delivered order line; edit window; report abuse | Own purchases |
+| Tenant Admin | `auth:tenant-api` | Moderate (approve/reject), respond as store | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Public reply to reviews on own products; flag abusive reviews | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Cross-tenant abuse patterns | All tenants |
+
+### User stories (MVP)
+
+- As a **buyer**, I want to review only what I actually received, so that ratings mean something.
+  - Acceptance: review requires a delivered order line reference; one review per line; verified badge automatic.
+- As a **vendor admin**, I want to reply publicly to reviews on my products, so that my side is visible.
+  - Acceptance: one reply per review, dual-scoped, edit-audited; cannot delete the buyer review.
+- As a **tenant admin**, I want pre- or post-moderation configurable, so that trust/safety matches my market.
+
+### Marketplace scenarios
+
+Vendor aggregate rating = weighted product ratings per tenant workspace; suspended vendor hides product reviews from storefront but preserves data. Review of a multi-vendor order targets the specific line's vendor.
+
+### Notifications & audit / KPIs / risks
+
+Notify vendor on new review; buyer on reply/moderation outcome. Audit: moderation decisions with reason. KPIs: review rate per delivered order, average rating per vendor, moderation SLA. Risks: incentivized-review abuse (disclosure flag), rating-bomb attacks (velocity anomaly detection Phase 2), media storage costs (size/count caps).
+
+### Open decisions
+
+1. Default moderation mode (pre vs post) per tenant?
+2. Are anonymous display names allowed (store full identity internally)?

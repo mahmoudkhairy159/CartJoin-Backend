@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Payment\App\Refund`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
 **Route files**: `tenant-api.php`, `vendor-api.php`, `user-api.php`, `admin-api.php`
@@ -131,10 +133,57 @@ POST  /api/webhooks/payments/{gateway}/refund           signed gateway webhook �
 
 ## Dependencies
 
-`Payment`, `Order`, `StoreCreditWallet`, `Commission`, `Inventory`, `Return`, `AuditLog`.
+`Payment`, `Order`, `Wallet`, `Commission`, `Inventory`, `Return`, `AuditLog`.
 
 ## TODOs
 
 - [ ] Add partial refund validation per order item.
 - [ ] Add refund reason taxonomy and approval workflow.
 - [ ] Add commission and payout reversal handling.
+
+---
+
+## Refund — Business Feature Brief
+
+### Problem & outcome
+
+Refunds touch money, inventory, commission, and trust simultaneously — ad-hoc handling guarantees accounting drift. Outcome: refund requests with an approval workflow, gateway execution via Payment, optional refund-to-wallet, commission clawback hooks, and immutable allocation records per order line.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Request refund (with return where required), track status | Own orders |
+| Tenant Admin | `auth:tenant-api` | Approve/deny, execute, goodwill refunds | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Respond to refund requests on own sub-orders (recommend approve/deny per tenant policy) | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Dispute-driven overrides | All tenants |
+
+### User stories (MVP)
+
+- As a **buyer**, I want line-level partial refunds, so that one bad item doesn't require refunding the order.
+  - Acceptance: refundable amount per line = paid − already refunded, computed with `bcmath`; over-refund impossible at DB constraint level.
+- As a **tenant admin**, I want refund method choice (original payment vs. store credit), so that policy and cash flow are controllable.
+  - Acceptance: original-method refunds execute via Payment webhooks (state only from gateway truth); wallet refunds write a Wallet ledger credit atomically.
+- As a **vendor admin**, I want visibility and a response window on refund requests against my sub-orders, so that I can contest abuse.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — refund on a split order allocates against the correct sub-order; commission clawback event emitted per vendor line; coupon discount allocation reversed per the frozen allocation from Coupon.
+- **Vendor on multiple tenants** — refund exposure is per workspace; a vendor's refund rate KPI is per tenant.
+
+### Notifications & audit
+
+Notify buyer at each state; vendor on requests touching them; tenant on gateway refund failures. Audit: full state history, amounts, method, actor; allocations immutable once executed.
+
+### KPIs / reports
+
+Refund rate by vendor/product, time-to-resolution, refund method mix, clawback totals.
+
+### Risks & edge cases
+
+Gateway refund succeeds but webhook lost (reconciliation job polls gateway); refunding before capture settles (void vs refund per gateway); wallet refund then wallet account frozen (allowed — credits accepted, debits blocked); double-submission of requests (one open request per line).
+
+### Open decisions
+
+1. Vendor response window length and default action on timeout (auto-approve? escalate?).
+2. Who funds goodwill refunds on vendor lines — tenant, vendor, or split?

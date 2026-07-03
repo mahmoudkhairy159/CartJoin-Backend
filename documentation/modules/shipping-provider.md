@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Shipping\App\Provider`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -135,3 +137,23 @@ POST      /api/webhooks/shipping-providers/{provider}        signed carrier webh
 - [ ] Define provider adapter contract.
 - [ ] Add label generation queue and retry strategy.
 - [ ] Add tracking poller and webhook ingestion.
+
+---
+
+## ShippingProvider — Business Feature Brief
+
+### Problem & outcome
+
+Manual rates stop scaling when tenants want live carrier pricing, label purchase, and tracking webhooks. Outcome: a carrier adapter layer (contract + per-carrier drivers) with encrypted per-tenant credentials, live rate quoting cached briefly, label/manifest generation, and normalized tracking-event ingestion feeding Shipping's statuses.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Enable carriers, credentials, service-level mapping | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Buy labels for own shipments using tenant-enabled carriers (per policy) | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Driver registry, webhook health | All tenants |
+
+**MVP stories:** checkout asks the enabled carrier for live rates — acceptance: quote failures degrade to tenant's manual rate tables (never block checkout); credentials encrypted, never echoed; tracking webhooks signature-verified and idempotent, mapping carrier statuses to the normalized shipment state machine.
+
+**Marketplace scenarios:** label cost attribution per vendor shipment (charged to vendor settlement or tenant per policy); carrier accounts are tenant-level in MVP (vendor-own accounts Phase 2).
+
+**KPIs / risks / open decisions:** quote latency/success rate, label cost variance, tracking-event lag. Risks: carrier API downtime (fallback path is a hard requirement), address-format mismatches per country (validation layer). Open: first carriers to implement (regional — Aramex/Bosta? global — DHL?); label purchase in MVP or tracking-only first?

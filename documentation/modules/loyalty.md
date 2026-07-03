@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Loyalty`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
@@ -215,3 +217,23 @@ GET          /api/admin/loyalty/programs
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Order`, `Notification`
+
+---
+
+## Loyalty — Business Feature Brief
+
+### Problem & outcome
+
+Repeat purchase economics: points on qualifying spend, tiers with perks, and redemption as checkout value. Outcome: tenant-scoped earn rules, an append-only points ledger with expiry, tier evaluation, and redemption integrated into the PriceResolver as a payment-like adjustment.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Earn rules, tier thresholds, redemption ratios, manual grants | Own tenant |
+| User | `auth:user-api` | View balance/history/tier, redeem at checkout | Own account per tenant |
+| Vendor Admin | — | None in MVP (vendor-funded boosts Phase 2) | — |
+
+**MVP stories:** points accrue on `delivered` (not placed) orders — acceptance: refund claws back proportionally; redemption converts at the tenant ratio, atomically debited; balance never negative; expiry via scheduled job with pre-expiry notification.
+
+**Marketplace scenarios:** points are per `(tenant, user)` — no cross-tenant balances; multi-vendor orders accrue on the full qualifying total (tenant funds the program).
+
+**KPIs / risks / open decisions:** repeat-purchase rate lift, liability (points outstanding × ratio), redemption rate. Risks: earn-redeem loops (no points on the points-paid portion), gaming via cancel-after-earn (accrue on delivery + clawback). Open: tier perks in MVP (free shipping? multiplier?) or points-only first?

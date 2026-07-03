@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Webhook`
 **Guards**: `auth:admin-api`, `auth:tenant-api`
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -147,3 +149,23 @@ Indexes: `INDEX(tenant_webhook_id, status)`, `INDEX(status, next_retry_at)`
 ## Dependencies
 
 `Core`, `Tenant`, `Notification`
+
+---
+
+## Webhook — Business Feature Brief
+
+### Problem & outcome
+
+Two directions of eventing: inbound gateway/carrier webhooks (Payment/Shipping own their handlers) and **outbound** tenant integrations (notify a tenant's ERP when an order lands). Outcome: outbound webhook subscriptions per tenant with HMAC signing, retries with backoff, delivery logs, and auto-disable on sustained failure.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Subscription CRUD (URL, events, secret rotation), delivery log | Own tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) own-scope subscriptions (their orders/stock) | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Global delivery health, abuse blocklist | All tenants |
+
+**MVP stories:** tenant subscribes `order.placed` to their URL — acceptance: payload HMAC-signed with per-subscription secret; retries 5× exponential backoff on non-2xx; 3-day sustained failure auto-disables with notification; deliveries idempotency-keyed so consumer replays are detectable; payloads never include other tenants' data (scoped serializers).
+
+**Marketplace scenarios:** vendor-scope events (Phase 2) filter to dual-scoped payloads (their sub-orders only).
+
+**KPIs / risks / open decisions:** delivery success rate, p95 latency, disabled-subscription count. Risks: SSRF via subscriber URLs (block private IP ranges, resolve-then-connect pinning), secret leakage (show once, hash at rest), thundering retries (jitter). Open: event catalog for v1 (orders, payments, stock?); payload versioning strategy.

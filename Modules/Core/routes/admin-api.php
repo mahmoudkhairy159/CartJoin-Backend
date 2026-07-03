@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Admin\ColorController;
 use Modules\Core\App\Http\Controllers\Admin\CoreConfigController;
-use Modules\Core\App\Http\Controllers\Admin\DashboardController;
 use Modules\Core\App\Http\Controllers\Admin\ImportTemplateController;
 use Modules\Core\App\Http\Controllers\Admin\PresignedUploadController;
 use Modules\Core\App\Http\Controllers\Admin\TagController;
@@ -21,11 +20,6 @@ use Modules\Core\App\Http\Controllers\Admin\TagController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
-    // dashboard routes
-    Route::controller(DashboardController::class)->name('dashboard.')->prefix('/dashboard')->group(function () {
-        Route::get('/', 'index')->name('index');
-    });
-    // dashboard routes
 
     // config routes
     Route::controller(CoreConfigController::class)->name('configs.')->prefix('/configs')->group(function () {

@@ -97,7 +97,7 @@ tenant-vendor relationship.
 | **Promotion** | P2 | Automatic discount rules (no coupon code required) |
 | **Banner / FlashSale** | P2 | Promotional banners and timed sale campaigns |
 | **Commission / SettlementPayout** | P2 | Per-vendor commission calc, settlement periods, payouts |
-| **GiftCard / Loyalty / StoreCreditWallet** | P2 | Gift cards, points, tiers, store-credit ledger |
+| **GiftCard / Loyalty / Wallet** | P2 | Gift cards, points, tiers, store-credit ledger |
 | **Reports / AuditLog** | P2 | Commerce analytics, change audit trail |
 | **MediaUpload / ImportExport / Webhook** | P2 | Media library, bulk CSV I/O, outbound webhooks |
 | **RecommendationEngine** | P3 | Related/frequently-bought-together, personalization |

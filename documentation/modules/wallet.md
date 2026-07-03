@@ -124,3 +124,24 @@ POST /api/tenant/v1/wallet/{userId}/adjust         tenantPermission:wallet.adjus
 - [ ] Add admin adjustment workflow with approval and audit log.
 - [ ] Add User-visible ledger endpoint.
 - [ ] Add scheduled reconciliation job comparing `balance` to ledger sum.
+
+---
+
+## Wallet — Business Feature Brief
+
+### Problem & outcome
+
+Refund-to-credit, goodwill, and loyalty conversion need a trustworthy per-tenant balance. Outcome: ledger-derived wallet per `(tenant, user)` with holds at checkout, admin adjustments under approval, and nightly reconciliation — the models/migrations already scaffolded in `Modules/Wallet`.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| User | `auth:user-api` | View balance + ledger, pay with wallet at checkout | Own `(tenant, user)` account |
+| Tenant Admin | `auth:tenant-api` | Credit/debit adjustments (approval-gated), freeze/close | Own tenant |
+| Platform Admin | `auth:admin-api` | Reconciliation oversight | All tenants |
+| Vendor Admin | — | None (tenant instrument; settlement covers vendor share) | — |
+
+**MVP stories:** checkout hold → capture on confirmation / release on failure — acceptance: hold + available-balance math atomic; ledger append-only with `balance_after`; frozen wallets accept credits, reject debits; reconciliation job verifies `balance == SUM(ledger)`.
+
+**Marketplace scenarios:** wallet-paid amounts are tenant liability spent across vendor lines — settlement owes vendors identically to gateway-paid orders.
+
+**KPIs / risks / open decisions:** wallet liability, hold-expiry rate, adjustment volume by reason. Risks: negative balance via concurrent debits (guard at service + DB), hold leakage on crashed checkouts (TTL sweeper). Open: wallet + gateway split payment in MVP (recommended: yes, wallet first then charge remainder)? transfer between users (recommended: never)?

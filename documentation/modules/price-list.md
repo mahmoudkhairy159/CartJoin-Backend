@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\PriceList`
 **Guards**: `auth:admin-api`, `auth:tenant-api`
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -150,3 +152,23 @@ Unique: `(price_list_id, variant_id)`. Indexes: `INDEX(variant_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Product`
+
+---
+
+## PriceList — Business Feature Brief
+
+### Problem & outcome
+
+Segmented pricing — wholesale tiers, member prices, B2B contracts — beyond the single regular price. Outcome: tenant-scoped price lists (audience: user group/segment; validity window; currency) whose entries override base price in the PriceResolver at the "price list" priority (below flash sale).
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | List CRUD, entries, audience assignment | Own tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) vendor price lists on own products (e.g. their wholesale) | Own vendor + current tenant |
+| User | — | Sees only the resolved price for their segment | — |
+
+**MVP stories:** tenant defines "Wholesale −20%, min qty 10" for the `wholesale` group — acceptance: only authenticated group members resolve it; `min_quantity` honored per line; overlapping lists resolve by priority with a recorded winner; expired lists drop out without cache staleness.
+
+**Marketplace scenarios:** tenant lists can cover vendor products (marketplace-wide member pricing) — vendor consent flag per tenant policy since it affects their gross.
+
+**KPIs / risks / open decisions:** revenue share by list, override depth. Risks: forgotten expired-list caching, segment leakage (never expose which list won to the client). Open: quantity-break tiers inside one entry vs separate entries? who funds tenant-wide discounts on vendor items?

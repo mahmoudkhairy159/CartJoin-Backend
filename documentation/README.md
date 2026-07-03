@@ -170,6 +170,7 @@ should always agree with it.
 | Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
 | SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
 | Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |
+| Subscription (tenant SaaS billing) | Planned — P2 (no module folder yet) | [modules/subscription.md](modules/subscription.md) |
 
 ---
 
@@ -242,8 +243,8 @@ files via the `postman/_build_*.cjs` scripts.
 
 > **Scope note:** Identity, geo, core, notification, user-management, contact-message,
 > and support-ticket modules are implemented today. The remaining e-commerce CRUD modules
-> are scaffolded but ship empty route files — see [api-reference.md](api-reference.md)
-> "Planned API surface" for the intended contract.
+> are scaffolded — empty route files except a default stub `apiResource` in `user-api.php` —
+> see [api-reference.md](api-reference.md) "Planned API surface" for the intended contract.
 
 ---
 

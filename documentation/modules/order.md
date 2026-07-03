@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Order`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -241,3 +243,52 @@ Indexes: `INDEX(order_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `User`, `Product`, `Cart`, `Inventory`, `Coupon`, `Shipping`, `Notification`
+
+---
+
+## Order — Business Feature Brief
+
+### Problem & outcome
+
+Orders are the system of record for money and promises; they must be immutable, auditable, and — on a marketplace — splittable per vendor. Outcome: placement converts a validated cart into an immutable order (item/price/address snapshots), routes vendor sub-orders, and drives a guarded status lifecycle with full history.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| User | `auth:user-api` | Place, view own orders, cancel (pre-shipment), request return | Own orders in one tenant |
+| Tenant Admin | `auth:tenant-api` | View/manage all tenant orders, override statuses, refund initiation | Own tenant |
+| Vendor Admin | `auth:vendor-api` | View/fulfill own sub-orders only; update fulfillment status | Own vendor + current tenant |
+| Platform Admin | `auth:admin-api` | Cross-tenant oversight, dispute context | All tenants |
+
+### Vendor-admin user stories (MVP)
+
+- As a **vendor admin**, I want to see only my vendor's sub-orders in my current workspace, so that competitor data never leaks.
+  - Acceptance: list/show dual-scoped; a sub-order of another vendor → **404**; buyer PII limited to what fulfillment needs (name, shipping address — not email/phone unless tenant policy allows).
+- As a **vendor admin**, I want to move my sub-order `confirmed → processing → shipped`, so that buyers see real progress.
+  - Acceptance: allowed transitions enforced server-side per actor; every change writes `order_status_history` (actor type/id, from, to, note).
+- As a **tenant admin**, I want the parent order status derived from sub-order statuses, so that mixed fulfillment states are honest (e.g. `partially_shipped`).
+
+### Marketplace-specific scenarios
+
+- **Single-seller tenant** — exactly one implicit sub-order; parent == child status.
+- **Multi-vendor tenant** — cross-vendor cart splits into per-vendor sub-orders sharing one payment; shipping is per sub-order; cancellation of one sub-order triggers partial refund math.
+- **Vendor on multiple tenants** — sub-order queries always workspace-scoped; a vendor's consolidated view across tenants is Phase 2.
+
+### Notifications & audit
+
+Notify buyer on every status change; vendor admin on new sub-order; tenant admin on cancellations/failures. Audit: status history is append-only; totals never mutate after placement (adjustments live in Refund).
+
+### KPIs / reports
+
+Orders/GMV per period, split-order ratio, fulfillment SLA per vendor, cancellation rate by cause.
+
+### Risks & edge cases
+
+Payment success/order creation atomicity (create order `pending` first, webhook confirms — never charge without an order row); double placement from client retries (idempotency key per cart); vendor suspension with open sub-orders (allow fulfillment, block new); rounding drift across split totals (sub-order sums must equal parent totals exactly — allocate remainders deterministically).
+
+### Open decisions
+
+1. Buyer PII visibility policy for vendor admins (per-tenant setting?).
+2. Parent-order status derivation table (define the full matrix).
+3. Who may cancel after `processing` — tenant only, or vendor too?

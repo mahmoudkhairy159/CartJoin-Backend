@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Coupon`
 **Guards**: `auth:admin-api`, `auth:tenant-api`
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -171,3 +173,51 @@ Indexes: `INDEX(coupon_id, user_id)`, `INDEX(tenant_id, order_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `Product`, `Category`
+
+---
+
+## Coupon — Business Feature Brief
+
+### Problem & outcome
+
+Tenants need promotions they control; buyers need codes that work exactly as advertised; the platform needs abuse resistance. Outcome: tenant-scoped coupon codes with an eligibility engine (window, min subtotal, usage caps, audience, product/category/vendor scope), applied at cart and **re-validated at checkout** — the invariant that kills stale-coupon exploits.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Tenant Admin | `auth:tenant-api` | Coupon CRUD, usage reports | Own tenant |
+| Vendor Admin | `auth:vendor-api` | (Phase 2) vendor-funded coupons limited to own products | Own vendor + current tenant |
+| User | `auth:user-api` | Apply/remove code on own cart | Own cart |
+| Platform Admin | `auth:admin-api` | Cross-tenant abuse view | All tenants |
+
+### User stories (MVP)
+
+- As a **tenant admin**, I want per-user and global usage caps, so that a leaked code can't nuke my margin.
+  - Acceptance: redemption counting is atomic (`UPDATE ... WHERE used_count < max_uses`), no over-redemption under concurrency.
+- As a **buyer**, I want a clear reason when a code fails (expired, min subtotal, already used), so that I'm not guessing.
+  - Acceptance: eligibility engine returns a machine-readable reason code; codes are per-tenant unique — the same string on another tenant is a different coupon.
+- As a **tenant admin**, I want checkout re-validation, so that a coupon that expired while sitting in a cart never discounts an order.
+  - Acceptance: placement re-runs full eligibility; failure blocks placement with the reason, not silent price change.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — MVP coupons are tenant-funded and can scope to vendor(s); the discount allocation across vendor sub-orders must be defined for Commission math (proportional by line subtotal — confirm).
+- **Vendor on multiple tenants** — Phase 2 vendor coupons exist per workspace; no cross-tenant codes.
+
+### Notifications & audit
+
+Audit: every redemption (order, user, amount), cap exhaustion, manual deactivation. Optional tenant-admin alert at 90% global cap.
+
+### KPIs / reports
+
+Redemption rate, discount cost per coupon, incremental-revenue proxy, failure-reason distribution.
+
+### Risks & edge cases
+
+Stacking with flash sales/promotions (explicit stacking matrix per tenant); refund of a couponed order (recompute or freeze discount allocation — freeze recommended); brute-force code guessing (rate-limit apply endpoint, high-entropy codes).
+
+### Open decisions
+
+1. Discount allocation formula across vendor sub-orders (needed by Commission/Refund).
+2. Free-shipping coupons: implemented in Coupon or as a Shipping-rate adjustment?

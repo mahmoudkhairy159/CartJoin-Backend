@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\MarketplaceOperations\App\Commission`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
@@ -118,3 +120,23 @@ GET  /api/tenant/v1/commissions/preview            ?vendor_id=&category_id=&amou
 - [ ] Add commission preview for tenant admins before vendor approval.
 - [ ] Add commission recalculation guardrails for order corrections.
 - [ ] Add report exports for vendor statements.
+
+---
+
+## Commission — Business Feature Brief
+
+### Problem & outcome
+
+The marketplace's revenue model: a per-tenant-vendor cut of every vendor sale, computed deterministically and auditable to the cent. Outcome: rate resolution (vendor-tenant pivot override → tenant default → platform default), commission records per order line at placement/capture, and clawback on refunds.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Platform Admin | `auth:admin-api` | Platform defaults, cross-tenant reports | All tenants |
+| Tenant Admin | `auth:tenant-api` | Tenant default + per-vendor rates, category overrides | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Read own effective rates + earned/withheld amounts | Own vendor + current tenant |
+
+**MVP stories:** commission row per vendor order line computed on payment capture from resolved gross — acceptance: `bcmath` math, immutable once settled, rate snapshot stored on the row (later rate changes never rewrite history); refund emits a clawback entry, never edits the original.
+
+**Marketplace scenarios:** rates differ per tenant for the same vendor; category-specific rates (Phase 2) resolve most-specific-wins with a recorded resolution trace.
+
+**KPIs / risks / open decisions:** take rate, commission by vendor/category, clawback ratio. Risks: rounding drift across lines (allocate remainder deterministically); discount allocation ambiguity (consumes Coupon's frozen allocation). Open: commission on shipping fees? tax-inclusive or exclusive gross as base?

@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Banner`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`
@@ -134,3 +136,23 @@ Unique: `(banner_id, locale)`
 ## Dependencies
 
 `Core`, `Tenant`
+
+---
+
+## Banner — Business Feature Brief
+
+### Problem & outcome
+
+Merchandising real estate (hero, strips, category tiles) manageable without deploys. Outcome: tenant-scoped banners with placements, locales, scheduling, and click tracking, rendered by Storefront from cache.
+
+| Actor | Guard | Capabilities | Data scope |
+|---|---|---|---|
+| Tenant Admin | `auth:tenant-api` | Banner CRUD, placement assignment, scheduling | Own tenant |
+| Platform Admin | `auth:admin-api` | Cross-tenant view/moderation | All tenants |
+| Guest | public | Sees active banners for placement/locale | One tenant |
+
+**MVP stories:** schedule a hero banner per locale with start/end — acceptance: appears/disappears on schedule without cache staleness (event-driven invalidation); image sizes validated per placement spec; links restricted to same-tenant URLs or allowlisted externals.
+
+**Marketplace scenarios:** (Phase 2) vendor-sponsored banner slots with tenant approval and disclosure label.
+
+**KPIs / risks / open decisions:** impression/click CTR per placement; broken-image or dead-link banners (link checker); ad-disclosure compliance for sponsored slots. Open: is click tracking first-party only? placement registry fixed or tenant-definable?

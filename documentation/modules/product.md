@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Product`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -271,3 +273,52 @@ Indexes: `INDEX(product_id)`
 ## Dependencies
 
 `Core`, `Tenant`, `Category`, `Brand`, `Vendor`
+
+---
+
+## Product — Business Feature Brief
+
+### Problem & outcome
+
+The catalog is the marketplace's inventory of things to sell; today there is schema but no behavior. Outcome: tenant- and vendor-authored products with translations, media, publishing workflow, and (for vendor submissions) tenant moderation — the foundation every commerce module depends on.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Tenant Admin | `auth:tenant-api` | Full product CRUD, publish, moderate vendor submissions | Own tenant |
+| Vendor Admin | `auth:vendor-api` | CRUD own products; submit for approval; see moderation status | Own vendor + current tenant (dual-scoped) |
+| Platform Admin | `auth:admin-api` | Cross-tenant moderation, policy takedowns | All tenants |
+| User / Guest | `auth:user-api` / public | Browse published + active products | One tenant |
+
+### Vendor-admin user stories (MVP)
+
+- As a **vendor admin**, I want to create a product in my current tenant workspace and submit it for approval, so that I can sell on that marketplace.
+  - Acceptance: row saved with `vendor_id = mine, tenant_id = workspace`; status `draft → pending_review` on submit; visible to no buyer until approved+published; other vendors' products → **404** on any write.
+- As a **vendor admin**, I want to edit an approved product and understand whether edits re-trigger review, so that compliance is predictable.
+  - Acceptance: per-tenant policy flag decides re-moderation on "material" fields (title, images, category); price/stock edits never re-moderate.
+- As a **tenant admin**, I want slug uniqueness per tenant with auto-suffixing, so that URLs never collide.
+  - Acceptance: `UNIQUE(tenant_id, slug)`; same slug on another tenant is fine.
+
+### Marketplace-specific scenarios
+
+- **Single-seller tenant** — `vendor_id` null on tenant-owned products; moderation machinery skipped entirely.
+- **Multi-vendor tenant** — vendor submissions flow through the MarketplaceOperations queue; tenant-owned and vendor-owned products coexist in one catalog.
+- **Vendor on multiple tenants** — one product row per tenant (no shared global product); vendor may duplicate-from-workspace as a convenience (Phase 2).
+
+### Notifications & audit
+
+Notify vendor admin on approve/reject; tenant admin on new submission. Audit: status transitions, ownership changes, policy takedowns.
+
+### KPIs / reports
+
+Time-to-first-publish per vendor, catalog size per tenant, rejection rate, published-vs-draft ratio.
+
+### Risks & edge cases
+
+Unpublishing a product with items in open carts (cart re-validation must surface it); category/brand deleted under a product (restrict FK or detach policy); translation fallback when a locale is missing (fall back to tenant default locale, never 500).
+
+### Open decisions
+
+1. Re-moderation policy defaults: which fields are "material"?
+2. Do tenant admins edit vendor products directly (with audit) or only through reject-with-feedback?

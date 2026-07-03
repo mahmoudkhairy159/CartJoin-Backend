@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+
 **Namespace**: `Modules\Pricing`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, public
 **Route files**: `tenant-api.php`, `vendor-api.php`
@@ -93,3 +95,51 @@ than exposed as a standalone endpoint surface.
 - [ ] Define `PriceResolver` contract and ordered resolver pipeline.
 - [ ] Add price audit snapshots to order items.
 - [ ] Add User-group and vendor-specific price overrides.
+
+---
+
+## Pricing — Business Feature Brief
+
+### Problem & outcome
+
+Price math is scattered risk: if cart, order, and display each compute prices independently, they will disagree and be manipulable. Outcome: one server-side `PriceResolver` pipeline (base → price list → flash sale → promotion → coupon → tax) producing immutable `PriceQuote`s that Cart/Order snapshot — the single choke point that makes totals trustworthy.
+
+### Primary actors & permissions
+
+| Actor | Guard | Capabilities | Data scope |
+|-------|-------|--------------|------------|
+| Tenant Admin | `auth:tenant-api` | Set base/wholesale/member prices on own catalog | Own tenant |
+| Vendor Admin | `auth:vendor-api` | Set prices on own products only (tenant may cap/floor via policy) | Own vendor + current tenant |
+| User / Guest | `auth:user-api` / public | Read resolved display prices; request quote previews | One tenant, published items |
+| Platform Admin | `auth:admin-api` | None directly (moderation via MarketplaceOperations) | — |
+
+### User stories (MVP)
+
+- As a **vendor admin**, I want to price my variants per tenant workspace, so that I can compete differently per marketplace.
+  - Acceptance: price writes dual-scoped; another vendor's variant → **404**; `DECIMAL(10,2)` enforced, negative prices rejected.
+- As a **buyer**, I want the cart total to equal what checkout charges, so that there are no surprises.
+  - Acceptance: order snapshot equals the last cart resolution at placement time; a mid-checkout flash-sale expiry re-resolves and surfaces the change explicitly (no silent charge difference).
+- As a **tenant admin**, I want resolution-order guarantees (flash sale beats price list beats regular), so that promotions behave predictably.
+  - Acceptance: property-based tests over the pipeline ordering; source metadata on every quote says which rule won.
+
+### Marketplace-specific scenarios
+
+- **Multi-vendor tenant** — resolved gross per order item feeds Commission; vendor-specific promotions apply only to that vendor's lines.
+- **Vendor on multiple tenants** — same SKU, different price per tenant: `product_prices` rows are `(variant, tenant)` scoped.
+
+### Notifications & audit
+
+None to buyers. Audit: price changes (old/new, actor, guard) — required for dispute resolution and vendor accountability.
+
+### KPIs / reports
+
+Price-change frequency per vendor, quote cache hit rate, discount depth distribution.
+
+### Risks & edge cases
+
+Float contamination anywhere in the pipeline (bcmath only, lint rule); coupon+flash-sale stacking rules ambiguity (explicit stacking matrix per tenant setting); timezone edges on `start_at/end_at` windows; cache invalidation on price-list activation.
+
+### Open decisions
+
+1. Can tenants set floor/ceiling policies on vendor prices (MAP enforcement)?
+2. Tax-inclusive vs. tax-exclusive display per tenant (`tax_mode`) — resolved in Pricing or in Tax module presentation layer?

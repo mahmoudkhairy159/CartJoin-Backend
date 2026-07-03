@@ -313,29 +313,95 @@ Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_i
 
 ## Active API Endpoints
 
+Verified against the route files (2026-07-03). Auth endpoints (login/logout/me)
+are registered by `Modules\Auth` — see [auth.md](auth.md). Tenant staff, roles,
+and permissions endpoints are registered by `Modules\TenantAdmin` but documented
+here since this doc covers both modules.
+
+### Admin (`admin-api` guard) — `Tenant` module
+
 ```
-// Admin surface
-GET|POST         /api/admin/tenants
-GET|PUT|DELETE   /api/admin/tenants/{tenant}
-POST             /api/admin/tenants/{tenant}/suspend
-POST             /api/admin/tenants/{tenant}/activate
+GET    /api/admin/v1/tenants                              index
+GET    /api/admin/v1/tenants/list-dropdown                dropdown
+GET    /api/admin/v1/tenants/{id}                         show
+POST   /api/admin/v1/tenants                              store
+PUT    /api/admin/v1/tenants/{id}                         update
+DELETE /api/admin/v1/tenants/{id}                         destroy
+PUT    /api/admin/v1/tenants/{id}/toggle-is-active        toggleIsActive
+PUT    /api/admin/v1/tenants/update-working-hours/{id}    updateWorkingHours
+PUT    /api/admin/v1/tenants/update-owners/{id}           updateOwners
+POST   /api/admin/v1/tenants/export|import|import/validate
 
-// Tenant admin surface
-POST  /api/tenant/auth/login
-POST  /api/tenant/auth/logout
-GET   /api/tenant/auth/me
-PUT   /api/tenant/profile
+GET    /api/admin/v1/tenant-branches                      index
+GET    /api/admin/v1/tenant-branches/list-dropdown        dropdown
+GET    /api/admin/v1/tenant-branches/tenant/{tenantId}    getByTenantId
+GET    /api/admin/v1/tenant-branches/{id}                 show
+POST   /api/admin/v1/tenant-branches                      store
+PUT    /api/admin/v1/tenant-branches/{id}                 update
+DELETE /api/admin/v1/tenant-branches/{id}                 destroy
+POST   /api/admin/v1/tenant-branches/export|import|import/validate
+```
 
-GET|POST         /api/tenant/admins
-GET|PUT|DELETE   /api/tenant/admins/{admin}
-GET|POST         /api/tenant/roles
-GET|PUT|DELETE   /api/tenant/roles/{role}
-GET              /api/tenant/permissions
+### Admin (`admin-api` guard) — `TenantAdmin` module
 
-GET|POST         /api/tenant/branches
-GET|PUT|DELETE   /api/tenant/branches/{branch}
+```
+GET    /api/admin/v1/tenant-admins                        index (all tenants)
+GET    /api/admin/v1/tenant-admins/list-dropdown          dropdown
+GET    /api/admin/v1/tenant-admins/tenant/{tenantId}      indexTenantAdmins
+GET    /api/admin/v1/tenant-admins/{id}                   show
+POST   /api/admin/v1/tenant-admins                        store
+PUT    /api/admin/v1/tenant-admins/{id}                   update
+DELETE /api/admin/v1/tenant-admins/{id}                   destroy
+POST   /api/admin/v1/tenant-admins/{id}/deactivate        deactivateAdmin
+POST   /api/admin/v1/tenant-admins/{id}/restore-account   restore
+POST   /api/admin/v1/tenant-admins/export|import|import/validate
 
-GET|PUT          /api/tenant/settings
+GET    /api/admin/v1/tenant-permissions                   tenant ACL catalog
+GET    /api/admin/v1/tenant-roles                         index
+GET    /api/admin/v1/tenant-roles/all                     without pagination
+GET    /api/admin/v1/tenant-roles/{id}                    show
+POST   /api/admin/v1/tenant-roles                         store
+PUT    /api/admin/v1/tenant-roles/{id}                    update
+DELETE /api/admin/v1/tenant-roles/{id}                    destroy
+```
+
+### Tenant (`tenant-api` guard, tenant-scoped)
+
+```
+GET    /api/tenant/v1/me                                  own tenant profile
+PUT    /api/tenant/v1/me                                  update own tenant
+POST   /api/tenant/v1/me/update-working-hours             updateWorkingHours
+POST   /api/tenant/v1/me/update-owners                    updateOwners
+GET    /api/tenant/v1/dealer-platform/tenants             browse other tenants
+GET    /api/tenant/v1/dealer-platform/tenants/{id}        show other tenant
+
+GET    /api/tenant/v1/tenant-branches                     index (own tenant)
+GET    /api/tenant/v1/tenant-branches/tenant/{tenantId}   getByTenantId
+GET    /api/tenant/v1/tenant-branches/{id}                show
+POST   /api/tenant/v1/tenant-branches                     store
+PUT    /api/tenant/v1/tenant-branches/{id}                update
+DELETE /api/tenant/v1/tenant-branches/{id}                destroy
+
+GET    /api/tenant/v1/tenant-roles                        index
+GET    /api/tenant/v1/tenant-roles/list-dropdown          dropdown
+GET    /api/tenant/v1/tenant-roles/all                    without pagination
+GET    /api/tenant/v1/tenant-roles/{id}                   show
+GET    /api/tenant/v1/tenant-admins                       staff index
+POST   /api/tenant/v1/tenant-admins                       store
+PUT    /api/tenant/v1/tenant-admins/{id}                  update
+DELETE /api/tenant/v1/tenant-admins/{id}                  destroy
+GET    /api/tenant/v1/tenant-admins/{id}                  show
+POST   /api/tenant/v1/tenant-admins/{id}/deactivate       deactivate
+POST   /api/tenant/v1/tenant-admins/export|import|import/validate
+GET    /api/tenant/v1/permissions                         tenant ACL catalog
+```
+
+### Public (in `user-api.php`, no auth middleware)
+
+```
+GET    /api/user/v1/tenant-branches                       storefront branch list
+GET    /api/user/v1/tenant-branches/tenant/{tenantId}     branches of a tenant
+GET    /api/user/v1/tenant-branches/{id}                  branch detail
 ```
 
 ## Tenant Scope Enforcement

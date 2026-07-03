@@ -3,7 +3,6 @@
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Tenant\ColorController;
 use Modules\Core\App\Http\Controllers\Tenant\CoreConfigController;
-use Modules\Core\App\Http\Controllers\Tenant\DashboardController;
 use Modules\Core\App\Http\Controllers\Tenant\ImportTemplateController;
 use Modules\Core\App\Http\Controllers\Tenant\PresignedUploadController;
 use Modules\Core\App\Http\Controllers\Tenant\TagController;
@@ -21,11 +20,6 @@ use Modules\Core\App\Http\Controllers\Tenant\TagController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
 
-    // dashboard routes
-    Route::controller(DashboardController::class)->name('dashboard.')->prefix('/dashboard')->group(function () {
-        Route::get('/', 'index')->name('index');
-    });
-    // dashboard routes
     // config routes
     Route::controller(CoreConfigController::class)->name('configs.')->prefix('/configs')->group(function () {
         Route::get('/', 'index')->name('index');
