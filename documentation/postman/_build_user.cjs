@@ -52,7 +52,9 @@ const collection = {
       'Modules/Brand (tenant-scoped product brands, storefront read),',
       'Modules/Category (tenant-scoped, self-referencing product categories, storefront read),',
       'Modules/Product (storefront catalog: published products only),',
-      'Modules/Pricing (price-quote preview for a variant).',
+      'Modules/Pricing (price-quote preview for a variant),',
+      'Modules/FlashSale (storefront: active flash sales),',
+      'Modules/Banner (storefront: active banners by placement).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -141,6 +143,12 @@ const collection = {
     folder('Pricing (price-quote preview)', [
       item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]] }))
     ], 'Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.'),
+    folder('Flash Sales (storefront)', [
+      item('Active Flash Sales', req('GET', 'flash-sales/active'))
+    ], 'Storefront read of the tenant\'s currently ACTIVE flash sales (with their discounted variants). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Cross-tenant or inactive access returns 404, never 403.'),
+    folder('Banners (storefront)', [
+      item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
+    ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),

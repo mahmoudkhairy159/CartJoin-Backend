@@ -43,7 +43,9 @@ const collection = {
       'Modules/Brand (tenant-scoped product brands),',
       'Modules/Category (tenant-scoped, self-referencing product categories),',
       'Modules/Product (tenant catalog: products, variants, images, attributes,',
-      'attribute groups, attribute values).',
+      'attribute groups, attribute values),',
+      'Modules/FlashSale (tenant flash sales + nested flash-sale products),',
+      'Modules/Banner (tenant-scoped storefront banners).',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
@@ -270,7 +272,30 @@ const collection = {
       item('Create Attribute Value', req('POST', 'product/attribute-values', { body: { attribute_id: '1', 'en.label': '', 'en.value': '', 'ar.label': '', 'ar.value': '', color_hex: '', sort_order: '0' } })),
       item('Update Attribute Value', req('PUT', 'product/attribute-values/:id', { v: { id: '1' }, body: { attribute_id: '1', 'en.label': '', 'en.value': '', color_hex: '', sort_order: '0' } })),
       item('Delete Attribute Value', req('DELETE', 'product/attribute-values/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer.')
+    ], 'Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer.'),
+    folder('Flash Sales (tenant)', [
+      item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['status', '', true], ['dateRange', '', true]] })),
+      item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
+      item('Create Flash Sale', req('POST', 'flash-sales', { body: { name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } })),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { name: { en: '' }, starts_at: '', ends_at: '' } })),
+      item('Activate Flash Sale', req('POST', 'flash-sales/:id/activate', { v: { id: '1' } })),
+      item('End Flash Sale', req('POST', 'flash-sales/:id/end', { v: { id: '1' } })),
+      item('Cancel Flash Sale', req('POST', 'flash-sales/:id/cancel', { v: { id: '1' } })),
+      item('Delete Flash Sale', req('DELETE', 'flash-sales/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). StoreFlashSaleRequest: name (translatable array, required per locale), description/slug translatable arrays (optional), starts_at/ends_at nullable dates (ends > starts), image multipart (jpeg/png/webp, max 5MB). Status transitions via activate/end/cancel are state-machine-guarded (422 on invalid transition). Permissions: flash-sales.{show,create,update,destroy,activate,end,cancel}.'),
+    folder('Flash Sale Products', [
+      item('List Flash Sale Products', req('GET', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' } })),
+      item('Add Product to Flash Sale', req('POST', 'flash-sales/:flashSaleId/products', { v: { flashSaleId: '1' }, body: { variant_id: '1', sale_price: '0.00', stock_limit: '', is_active: '1' } })),
+      item('Remove Product from Flash Sale', req('DELETE', 'flash-sales/:flashSaleId/products/:variantId', { v: { flashSaleId: '1', variantId: '1' } }))
+    ], 'Nested under a tenant-owned flash sale (flashSaleId). StoreFlashSaleProductRequest: variant_id (exists in product_variants), sale_price numeric >= 0, stock_limit nullable integer >= 1, is_active ∈ 0|1. Wrong-tenant flash sale → 404.'),
+    folder('Banners (tenant)', [
+      item('List Banners', req('GET', 'banners', { query: [['search', '', true], ['isActive', '', true], ['placement', '', true], ['dateRange', '', true]] })),
+      item('Get Banner', req('GET', 'banners/:id', { v: { id: '1' } })),
+      item('Create Banner', req('POST', 'banners', { formdata: [{ key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Update Banner', req('PUT', 'banners/:id', { v: { id: '1' }, formdata: [{ key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.')
   ]
 };
 

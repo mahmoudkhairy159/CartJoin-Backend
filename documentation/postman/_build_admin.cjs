@@ -49,7 +49,9 @@ const collection = {
       'Modules/Tax (tenant-scoped tax rates),',
       'Modules/Brand (tenant-scoped product brands),',
       'Modules/Category (tenant-scoped, self-referencing product categories),',
-      'Modules/Product (cross-tenant catalog moderation — admin is global).',
+      'Modules/Product (cross-tenant catalog moderation — admin is global),',
+      'Modules/FlashSale (cross-tenant read + status moderation),',
+      'Modules/Banner (cross-tenant banner moderation).',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
@@ -287,6 +289,19 @@ const collection = {
       item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { tenant_id: '1', 'en.name': '', type: '1', status: '1', sku: '', slug: '', weight_unit: '1' } })),
       item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
     ], 'Cross-tenant catalog moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreProductRequest admin variant). type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). Permissions: catalog.products.show (index/show), catalog.products.destroy (delete). Variants, images, attributes and pricing have NO admin surface — they live under tenant-api / vendor-api / user-api.'),
+    folder('Flash Sales (cross-tenant moderation)', [
+      item('List Flash Sales', req('GET', 'flash-sales', { query: [['search', '', true], ['tenantId', '', true], ['status', '', true], ['dateRange', '', true]] })),
+      item('Get Flash Sale', req('GET', 'flash-sales/:id', { v: { id: '1' } })),
+      item('Update Flash Sale', req('PUT', 'flash-sales/:id', { v: { id: '1' }, body: { status: '2', name: { en: '', ar: '' }, description: { en: '' }, slug: { en: '' }, starts_at: '', ends_at: '' } }))
+    ], 'Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed.'),
+    folder('Banners (cross-tenant moderation)', [
+      item('List Banners', req('GET', 'banners', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['placement', '', true], ['dateRange', '', true]] })),
+      item('Get Banner', req('GET', 'banners/:id', { v: { id: '1' } })),
+      item('Create Banner', req('POST', 'banners', { formdata: [{ key: 'tenant_id', value: '1', type: 'text' }, { key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Update Banner', req('PUT', 'banners/:id', { v: { id: '1' }, formdata: [{ key: 'tenant_id', value: '1', type: 'text' }, { key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
+      item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
+    ], 'Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))
