@@ -2,7 +2,14 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Phase 0 — Foundation Cleanup *(1–2 weeks)*
+> **Current status:** Phase 0 and Phase 1 (Auth, Tenant, Vendor, VendorAdmin) are
+> done. Phase 2's Category and Brand are done; Product is still pending.
+> Currency, Tax, FAQs, ContactMessage, and SupportTicket also shipped ahead of
+> their originally-planned phase. See the
+> [Module Status Matrix](README.md#module-status-matrix) for the live picture —
+> checkboxes below are historical planning detail, not a live tracker.
+
+## Phase 0 — Foundation Cleanup *(1–2 weeks)* ✅ Done
 
 **Goal**: Remove cloned-over artifacts, stabilize active modules, establish
 module conventions for all commerce work that follows.
@@ -36,9 +43,9 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 1 — Product Catalog *(3–5 weeks)*
+## Phase 1 — Product Catalog *(3–5 weeks)* ◐ In progress
 
-**Modules**: Category, Brand, Product
+**Modules**: Category ✅, Brand ✅, Product ○ pending
 
 **Deliverables**:
 - Tenant admins can manage category trees (nested, translated, slug-based)
@@ -58,9 +65,9 @@ or vendor-admin dual scoping.
 
 ---
 
-## Phase 2 — Promotions & Content *(2–3 weeks)*
+## Phase 2 — Promotions & Content *(2–3 weeks)* ◐ In progress
 
-**Modules**: Banner, FlashSale, FAQs, ContactMessage, Vendor
+**Modules**: Banner ○, FlashSale ○, FAQs ✅, ContactMessage ✅, Vendor ✅ (VendorAdmin ✅ also shipped here)
 
 **Deliverables**:
 - Tenant admins can create banners with placement, schedule, and media

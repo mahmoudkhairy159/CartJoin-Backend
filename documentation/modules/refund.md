@@ -93,12 +93,45 @@ Indexes: `INDEX(refund_id)`
 
 ---
 
+## Key Workflows
+
+1. **Initiate** — tenant admin (or User via a Return request) creates a
+   `Refund` in `pending` with one or more `RefundItem` rows; amount is
+   validated against `captured_amount - SUM(prior successful refunds)`.
+2. **Gateway refund** — `RefundService::process()` calls the originating
+   `PaymentGatewayInterface::refund()` implementation with an idempotency
+   key; the gateway's async webhook confirms `succeeded`/`failed` (never
+   trust the synchronous API response alone for state).
+3. **Store-credit refund** — instead of a gateway call,
+   `WalletService::credit()` is invoked and the refund is marked `succeeded`
+   immediately (no webhook dependency).
+4. **Downstream reversal** — on `succeeded`, listeners fire:
+   `CommissionService::reverse()`, optionally `InventoryService::restock()`
+   (if paired with a Return), and an `AuditLog` entry.
+5. **Status history** — every transition writes a `RefundStatusHistory` row
+   with `changed_by` — the audit trail a dispute mediator relies on.
+
+## API Endpoints (planned)
+
+```
+POST  /api/tenant/v1/orders/{order}/refunds           tenantPermission:refunds.create  { items[], reason, method: gateway|wallet }
+GET   /api/tenant/v1/refunds                           tenantPermission:refunds.show
+GET   /api/vendor/v1/refunds                           vendorPermission:refunds.show — own order items, current tenant only
+GET   /api/user/v1/orders/{order}/refunds              own refunds, read-only
+POST  /api/webhooks/payments/{gateway}/refund           signed gateway webhook → confirms/fails refund
+```
+
 ## Rules
 
 - Refund amount cannot exceed captured amount minus prior successful refunds.
 - Vendor admins can request or respond only for their own order items under the current tenant.
 - Gateway refunds are idempotent and webhook-confirmed.
 - Store-credit refunds create wallet ledger entries and remain auditable.
+- A `pending` refund that never receives gateway confirmation is retried by a scheduled reconciliation job, then flagged for manual review after N attempts.
+
+## Dependencies
+
+`Payment`, `Order`, `StoreCreditWallet`, `Commission`, `Inventory`, `Return`, `AuditLog`.
 
 ## TODOs
 

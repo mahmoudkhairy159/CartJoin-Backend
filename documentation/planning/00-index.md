@@ -40,27 +40,33 @@ E-Commerce platform.
 
 ### Module Priority
 
-**P0/P1 - Marketplace Foundation**
-`Auth`, `Tenant`, `Vendor`, `VendorAdmin`, `Branch`, `Settings`,
-`MarketplaceOperations`
+**✅ Implemented (16 modules)**
+`Auth`, `Admin`, `Tenant`/`TenantAdmin`, `User`, `Vendor`, `VendorAdmin`,
+`Area`, `Currency`, `Tax`, `Core`, `Brand`, `Category`, `FAQs`,
+`ContactMessage`, `SupportTicket`, `Notification` (infra)
 
-**P1 - MVP Commerce Core**
-`Category`, `Brand`, `Product`, `ProductVariant`, `Pricing`, `Search`,
+**P0/P1 - Remaining Marketplace Foundation**
+`Branch`, `Settings`, `Address`, `MarketplaceOperations`
+
+**P1 - MVP Commerce Core (not yet built)**
+`Product`, `ProductVariant`, `Pricing`, `Search`,
 `Wishlist`, `Cart`, `Coupon`, `Order`, `Inventory`, `Payment`, `Refund`,
-`Shipping`, `Address`, `Tax`, `SEO`, `CMS`, `Storefront`
+`Shipping`, `SEO`, `CMS`, `Storefront`, `Dashboard`
 
 **P1 — Post-Order (launch + 1 sprint)**
 `Review`, `Return`
 
 **P2 - Growth**
-`Promotion`, `Banner`, `FlashSale`, `FAQ`, `ContactMessage`, `SupportTicket`,
-`CommerceReport`, `Dashboard`, `GiftCard`, `Loyalty`, `PriceList`,
+`Promotion`, `Banner`, `FlashSale`,
+`CommerceReport`, `GiftCard`, `Loyalty`, `PriceList`,
 `StoreCreditWallet`, `Commission`, `SettlementPayout`, `AuditLog`,
 `MediaUpload`, `ImportExport`, `ShippingProvider`, `Webhook`
 
 **P3 - Scale**
-`ProductBundle`, `DigitalProduct`, `Subscription`, `Currency`,
+`ProductBundle`, `DigitalProduct`, `Subscription`,
 `SearchAnalytics`, `RecommendationEngine`
+
+> Canonical, always-current status source: [`README.md`](../README.md#module-status-matrix).
 
 ### Phase Summary (Full Platform)
 

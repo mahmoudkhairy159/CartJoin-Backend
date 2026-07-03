@@ -92,12 +92,51 @@ Indexes: `INDEX(tenant_id, promotion_id)`, `INDEX(promotion_id, user_id)`
 
 ---
 
+## Example Promotion Types
+
+| Type | `condition_type` | `reward_type` |
+|---|---|---|
+| Buy X Get Y | `min_quantity_of_product` | `free_item` |
+| Spend & Save | `min_cart_subtotal` | `percentage_off_cart` |
+| Free Gift | `min_cart_subtotal` | `free_gift_item` |
+| Category Discount | `category_in_cart` | `percentage_off_category_items` |
+
+## Key Workflows
+
+1. **Evaluation** — `PromotionEvaluatorService::evaluate(CartContext)` runs
+   after coupon application and before tax in the Pricing resolution order
+   (step 4). It loads all `active` promotions for the tenant ordered by
+   `priority`, tests each `PromotionRule` against the cart, and applies the
+   first (or all, per stacking policy) matching `PromotionReward`.
+2. **Redemption tracking** — on order confirmation, a `PromotionRedemption`
+   row is written per applied promotion so per-user/per-promotion usage
+   limits (if configured) can be enforced on future carts.
+3. **Campaign lifecycle** — tenant admin creates a promotion in `draft`,
+   activates it (validated against overlapping exclusive promotions in the
+   same window), and it auto-transitions to `ended` via a scheduled job when
+   `ends_at` passes.
+
+## API Endpoints (planned)
+
+```
+GET|POST        /api/tenant/v1/promotions              tenantPermission:promotions.manage
+PUT|DELETE      /api/tenant/v1/promotions/{id}
+POST            /api/tenant/v1/promotions/{id}/activate
+GET             /api/tenant/v1/promotions/{id}/preview  ?cart_id= — dry-run against a real cart
+GET             /api/tenant/v1/promotions/{id}/performance  redemption count, discount total
+```
+
 ## Rules
 
 - Promotion eligibility is evaluated server-side during cart pricing and checkout.
 - Tenant admins cannot create overlapping exclusive promotions with the same priority window.
 - Vendor-funded promotions include vendor approval and commission impact rules.
 - Coupon, flash sale, loyalty, and promotion stacking is explicit per tenant setting.
+- A promotion evaluated at cart time is re-validated at checkout (same rule as Coupon) — a cart-time-eligible promotion is not guaranteed to still apply if cart contents or dates changed.
+
+## Dependencies
+
+`Cart`, `Order`, `Coupon`, `FlashSale`, `Loyalty`, `Product`, `Category`, `Vendor`, `Tenant`.
 
 ## TODOs
 

@@ -7,6 +7,11 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P0 — foundational; must run before Cart, Order, Payment, PriceList, GiftCard, Wallet, SettlementPayout, ShippingProvider
 
+> **Status: Implemented.** Full admin CRUD (activate/deactivate) plus
+> read-only Tenant/Vendor/User surfaces are live. Modules that will reference
+> `currency_id` (Cart, Order, Payment, PriceList, GiftCard, Wallet,
+> SettlementPayout, ShippingProvider) are still planned.
+
 ## Responsibility
 
 Manages the global list of ISO 4217 currencies available on the platform.

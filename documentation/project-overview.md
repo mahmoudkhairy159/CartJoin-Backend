@@ -50,39 +50,59 @@ submit products for approval, vendor admins work through `auth:vendor-api`, orde
 may route to multiple vendors, and commission/settlement workflows apply per
 tenant-vendor relationship.
 
-## Foundation Modules (Active)
+## Foundation & Marketplace Modules (Active — 16 modules)
 
 | Module | Status | Core Responsibility |
 |---|---|---|
+| **Auth** | Active | Cross-cutting JWT auth for all 4 guards (admin/tenant/vendor/user) |
 | **Admin** | Active | Platform admin auth, roles, permissions, tenant provisioning |
-| **Area** | Active | Countries, states, cities — global geographic reference data |
-| **ContactMessage** | Active | Storefront contact-form inquiries with tenant/admin status workflow |
-| **Core** | Active | Shared config, uploads, tags, colors, working hours |
-| **Notification** | Active | Database, push (FCM), email, SMS notification delivery |
-| **SupportTicket** | Active | Support tickets with messages, attachments, links; int-backed status/priority enums |
-| **Tenant** | Active | Tenant org, branches, tenant admin RBAC, commerce settings |
+| **Tenant / TenantAdmin** | Active | Tenant org, branches, tenant admin RBAC, commerce settings |
 | **User** | Active | User auth, profiles, addresses, notification preferences |
+| **Vendor** | Active | Vendor CRUD, `tenant_vendors` approval workflow, documents, payout accounts |
+| **VendorAdmin** | Active | Dedicated vendor guard, vendor-admin CRUD, vendor roles/permissions |
+| **Area** | Active | Countries, states, cities — global geographic reference data |
+| **Currency** | Active | Tenant currency configuration and exchange rates |
+| **Tax** | Active | Tenant-scoped tax rates by code/country, translated names |
+| **Core** | Active | Shared config, uploads, tags, colors, working hours |
+| **Brand** | Active | Tenant-scoped brand records with translations and media |
+| **Category** | Active | Tenant-scoped category trees with translations and SEO |
+| **FAQs** | Active | Tenant-scoped help content with categories and translations |
+| **ContactMessage** | Active | Storefront contact-form inquiries with tenant/admin status workflow |
+| **SupportTicket** | Active | Support tickets with messages, attachments, links; int-backed status/priority enums |
+| **Notification** | Active (infra) | Database, push (FCM), email, SMS notification delivery |
 
 ## Commerce Modules (To Build)
 
 | Module | Priority | Core Responsibility |
 |---|---|---|
-| **Category** | P1 | Tenant-scoped category trees with translations and SEO |
-| **Brand** | P1 | Tenant-scoped brand records with media |
-| **Product** | P1 | Products, variants, attributes, pricing, media, publishing |
+| **Branch** | P0/P1 | Tenant physical/operational locations, opening hours, address |
+| **Settings** | P0/P1 | Typed platform/tenant/vendor-tenant/user configuration registry |
+| **Address** | P1 | Normalized address book, order-address snapshots, geocoding |
+| **Product / ProductVariant** | P1 | Products, variants, attributes, pricing, media, publishing |
+| **Pricing / PriceList** | P1/P2 | Price resolution order, tiered/group/wholesale pricing |
+| **Search** | P1 | Full-text catalog search, facets, autocomplete, zero-result handling |
 | **Wishlist** | P1 | User saved products, per-tenant isolation |
 | **Cart** | P1 | Cart items, price snapshots, coupon attachment, checkout prep |
 | **Coupon** | P1 | Coupon rules, eligibility engine, redemption tracking |
 | **Order** | P1 | Order lifecycle, immutable snapshots, status history |
 | **Inventory** | P1 | Stock balances, reservations, movements, adjustments |
 | **Payment** | P1 | Gateway integration, webhook processing, refunds |
-| **Shipping** | P1 | Zones, methods, rates, shipments, carrier tracking |
-| **Vendor** | P1 | Seller onboarding, approval workflow, vendor catalog ownership |
-| **VendorAdmin** | P1 | Dedicated vendor guard, team, roles, tenant switching |
-| **Banner** | P2 | Promotional banners, placements, scheduling |
-| **FlashSale** | P2 | Timed sale campaigns, sale price overrides, stock limits |
-| **FAQs** | P2 | Tenant-scoped help content with categories and translations |
-| **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment analytics |
+| **Refund** | P1 | Full/partial refunds, cash or store-credit issuance |
+| **Shipping / ShippingProvider** | P1/P2 | Zones, methods, rates, shipments, carrier tracking |
+| **CMS / Storefront / SEO** | P1 | Static pages, navigation, sitemaps, redirects, structured data |
+| **Dashboard** | P1 | Role-specific KPIs and widgets (admin/tenant/vendor) |
+| **Review** | P1 (post-launch) | Ratings, verified purchase, merchant reply, moderation |
+| **Return** | P1 (post-launch) | RMA workflow, restocking, refund/exchange |
+| **Marketplace Operations** | P1 | Cross-cutting vendor onboarding, moderation, dispute, SLA tooling |
+| **Promotion** | P2 | Automatic discount rules (no coupon code required) |
+| **Banner / FlashSale** | P2 | Promotional banners and timed sale campaigns |
+| **Commission / SettlementPayout** | P2 | Per-vendor commission calc, settlement periods, payouts |
+| **GiftCard / Loyalty / StoreCreditWallet** | P2 | Gift cards, points, tiers, store-credit ledger |
+| **Reports / AuditLog** | P2 | Commerce analytics, change audit trail |
+| **MediaUpload / ImportExport / Webhook** | P2 | Media library, bulk CSV I/O, outbound webhooks |
+| **RecommendationEngine** | P3 | Related/frequently-bought-together, personalization |
+
+> Canonical, always-current status source: [`documentation/README.md`](README.md#module-status-matrix).
 
 ## Key Architectural Decisions
 
@@ -101,13 +121,17 @@ tenant-vendor relationship.
 ## Implementation Phases
 
 ```
-Phase 0  Foundation cleanup & conventions      1-2 weeks
-Phase 1  Auth, Tenant, Vendor, VendorAdmin     2-3 weeks
-Phase 2  Catalog (Category, Brand, Product)    3-5 weeks
-Phase 3  Pricing, Promotions & CMS             2-3 weeks
-Phase 4  Cart, Wishlist, Coupon                2-3 weeks
-Phase 5  Orders, Inventory, Refunds, RMA       3-4 weeks
-Phase 6  Payments, Shipping, Settlement        3-4 weeks
-Phase 7  Search, Reporting, Dashboards         2-3 weeks
-Phase 8  Security, scale, compliance           ongoing
+Phase 0  Foundation cleanup & conventions      1-2 weeks   ✅ done
+Phase 1  Auth, Tenant, Vendor, VendorAdmin     2-3 weeks   ✅ done
+Phase 2  Catalog (Category, Brand, Product)    3-5 weeks   ◐ in progress — Category/Brand done, Product pending
+Phase 3  Pricing, Promotions & CMS             2-3 weeks   ○ not started
+Phase 4  Cart, Wishlist, Coupon                2-3 weeks   ○ not started
+Phase 5  Orders, Inventory, Refunds, RMA       3-4 weeks   ○ not started
+Phase 6  Payments, Shipping, Settlement        3-4 weeks   ○ not started
+Phase 7  Search, Reporting, Dashboards         2-3 weeks   ○ not started
+Phase 8  Security, scale, compliance           ongoing     ○ not started
 ```
+
+> Full phase-by-phase detail with task checklists lives in
+> [`ecommerce-roadmap.md`](ecommerce-roadmap.md); the always-current
+> per-module status lives in [`README.md`](README.md#module-status-matrix).

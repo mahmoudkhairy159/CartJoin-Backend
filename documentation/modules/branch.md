@@ -97,12 +97,40 @@ Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_i
 
 ---
 
+## Key Workflows
+
+1. **Tenant provisioning** — tenant admin creates one or more branches with
+   a `BranchAddress`; the first branch created can be flagged as the
+   tenant's default fulfillment origin for shipping-rate calculation.
+2. **Vendor delegation** — tenant admin grants a vendor `can_stock` and/or
+   `can_fulfill` on a specific branch via `BranchVendorAccess`; the vendor
+   admin then sees that branch as a valid inventory location / shipment
+   origin in their own surfaces.
+3. **Deactivation** — deactivating a branch blocks new inventory
+   assignments and new shipment-origin selection, but existing inventory
+   balances and historical orders keep their `branch_id` reference intact.
+
+## API Endpoints (planned)
+
+```
+GET|POST        /api/tenant/v1/branches                    tenantPermission:branches.manage
+PUT|DELETE      /api/tenant/v1/branches/{id}
+POST            /api/tenant/v1/branches/{id}/vendor-access   { vendor_id, can_stock, can_fulfill }
+GET             /api/vendor/v1/branches                      vendor's accessible branches for current tenant only
+GET             /api/admin/v1/branches                       permission:branches.show — cross-tenant view
+```
+
 ## Business Rules
 
 - Branches always belong to exactly one tenant.
 - Inventory locations may map to branches but can also represent internal warehouses.
 - Vendor admins can use only branches explicitly assigned to their vendor for the current tenant.
 - Branch deactivation blocks new pickup/shipping assignments but preserves historical order data.
+- `branch_addresses.UNIQUE(branch_id)` enforces exactly one address per branch — multi-address branches are not modeled (use separate branch rows instead).
+
+## Dependencies
+
+`Tenant`, `Area` (city/state/country reference), `Vendor`, `Inventory`, `Shipping`.
 
 ## TODOs
 

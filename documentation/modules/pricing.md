@@ -50,12 +50,43 @@ Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`
 
 ---
 
+## Key Workflows
+
+1. **Catalog display price** — `PriceResolver::forDisplay(PriceContext)` runs
+   steps 2–3 of the resolution order only (base price + active flash sale),
+   cached per tenant/currency/segment, used for listing pages.
+2. **Cart-line price** — `PriceResolver::forCart(PriceContext)` runs the full
+   1–6 pipeline (adds promotion + coupon + tax) and is recalculated on every
+   cart mutation (add/remove/qty change/coupon apply) — never trusted from
+   the client.
+3. **Checkout price freeze** — at order placement, the final `PriceQuote` per
+   line is copied into an immutable order-item snapshot (`unit_price`,
+   `tax_amount`, `discount_amount`) so later catalog price changes never
+   retroactively alter a placed order.
+4. **Vendor commission input** — the resolved `gross_amount` per order item
+   (before tax) is the input the Commission module uses to calculate
+   `commission_amount` — Pricing never calculates commission itself.
+
+## API Endpoints (planned)
+
+```
+GET /api/user/v1/products/{id}/price-quote     ?quantity=1  — public, tenant-scoped preview price
+```
+
+Most pricing is consumed internally by Cart/Order/Checkout services rather
+than exposed as a standalone endpoint surface.
+
 ## Rules
 
 - Store money as `DECIMAL`, never float.
 - Keep regular, compare-at, cost, sale, coupon, tax, and total fields separate.
-- Recalculate cart totals immediately before checkout.
-- Cache public catalog prices with tenant, currency, segment, and promotion keys.
+- Recalculate cart totals immediately before checkout — a stale cart price is never trusted at order placement.
+- Cache public catalog prices with tenant, currency, segment, and promotion keys; invalidate on price-list, flash-sale, or promotion changes.
+- Price resolution never depends on client-supplied amounts — quantity and variant id are the only trusted client inputs.
+
+## Dependencies
+
+`Product`, `ProductVariant`, `PriceList`, `FlashSale`, `Promotion`, `Coupon`, `Tax`, `Currency`, `Tenant`.
 
 ## TODOs
 

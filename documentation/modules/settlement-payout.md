@@ -97,12 +97,44 @@ Indexes: `INDEX(tenant_id, payout_id)`, `INDEX(tenant_id, event_type)`
 
 ---
 
+## Key Workflows
+
+1. **Period close** — `GenerateSettlementJob` (scheduled, per tenant's
+   configured payout cadence — weekly/biweekly/monthly) aggregates
+   `order_item_commissions` and `commission_adjustments` for a vendor within
+   `[period_start, period_end]` into a `Settlement` (`status = open` →
+   `closed` once the job finishes writing `SettlementLine` rows).
+2. **Approval** — tenant admin reviews a `closed` settlement and approves it
+   for payout, or flags it `disputed` (e.g. pending refund investigation).
+3. **Payout execution** — an approved settlement creates a `Payout` in
+   `pending`; `PayoutService::execute()` calls the configured payout
+   provider adapter using the vendor's `vendor_payout_accounts` credentials,
+   and records `PayoutEvent`s (idempotency-keyed) as the provider confirms.
+4. **Late adjustment** — a refund/chargeback that lands after a settlement
+   has closed is **not** retroactively edited; it is carried into the
+   vendor's *next* settlement as a negative `SettlementLine`.
+
+## API Endpoints (planned)
+
+```
+GET   /api/tenant/v1/settlements                    tenantPermission:settlements.show
+POST  /api/tenant/v1/settlements/{id}/approve        tenantPermission:settlements.approve
+GET   /api/vendor/v1/settlements                     vendorPermission:settlements.show — own vendor, current tenant only
+GET   /api/vendor/v1/payouts                         vendorPermission:payouts.show
+GET   /api/admin/v1/payouts/reconciliation           permission:payouts.reconcile — cross-tenant failed/disputed view
+```
+
 ## Rules
 
 - A payout belongs to one vendor and one tenant relationship.
 - Vendor admins can view only settlements for their vendor in the current tenant.
 - Refunds, chargebacks, and returns after settlement create adjustments in a later settlement.
 - Payout credentials are stored in `vendor_payout_accounts` and encrypted.
+- A settlement cannot be re-opened once `paid` — corrections always flow forward into the next period, preserving an immutable financial trail.
+
+## Dependencies
+
+`Vendor`, `Commission`, `Order`, `Refund`, `Currency`, `AuditLog`.
 
 ## TODOs
 

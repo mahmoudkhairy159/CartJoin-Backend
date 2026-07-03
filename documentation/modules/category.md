@@ -7,6 +7,10 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — catalog phase
 
+> **Status: Implemented.** Full CRUD, adjacency-list tree, translations,
+> media, dropdown, export, and toggle-active are built and live across the
+> Admin, Tenant, Vendor (read-only), and User (read-only) surfaces.
+
 ## Responsibility
 
 Manages tenant-scoped product category trees with multilingual translations,

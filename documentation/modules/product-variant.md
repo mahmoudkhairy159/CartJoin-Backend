@@ -54,12 +54,43 @@ Primary key: `(variant_id, attribute_value_id)`
 
 ---
 
+## Key Workflows
+
+1. **Matrix generation** — tenant/vendor admin selects attributes (e.g. Color
+   × Size) on a variable product; `ProductVariantGeneratorService` produces
+   the Cartesian product of `AttributeValue` combinations as draft variants
+   (SKU auto-suggested, price defaulted from the parent product).
+2. **Manual edit** — each generated variant can be individually priced,
+   activated/deactivated, and given its own image before publish.
+3. **Purchasability check** — `Cart`/`Order` call
+   `ProductVariant::isPurchasable()` (active + product published + in stock
+   or backorder-enabled) before allowing an add-to-cart or checkout line.
+4. **Deletion guard** — deleting a variant referenced by any `order_items`,
+   `inventory_movements`, or `return_items` row is blocked; the API returns
+   a conflict and suggests deactivating (`is_active = 0`) instead.
+
+## API Endpoints (planned)
+
+```
+GET    /api/tenant/v1/products/{product}/variants              tenantPermission:products.update
+POST   /api/tenant/v1/products/{product}/variants/generate      { attribute_value_ids: [[...]] } — matrix generator
+POST   /api/tenant/v1/products/{product}/variants               single manual variant
+PUT    /api/tenant/v1/variants/{id}
+DELETE /api/tenant/v1/variants/{id}                              blocked if referenced by order/inventory history
+GET    /api/vendor/v1/products/{product}/variants                vendor's own products only
+```
+
 ## Rules
 
 - Cart, wishlist, inventory, order, refund, and return lines reference variants.
 - SKU uniqueness is tenant-scoped: `UNIQUE(tenant_id, sku)`.
 - Vendor admins can manage only variants for products owned by their vendor and current tenant.
 - Variant deletion is soft or blocked once it has order, inventory, or return history.
+- A product with zero active variants cannot be published to the storefront.
+
+## Dependencies
+
+`Product`, `Core` (attribute values), `Inventory`, `Pricing`, `Order`, `Vendor`.
 
 ## TODOs
 

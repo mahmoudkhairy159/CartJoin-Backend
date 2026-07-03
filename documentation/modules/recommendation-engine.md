@@ -21,15 +21,56 @@ Provides product recommendations such as related products, frequently bought tog
 | Search queries | Popular discovery trends |
 | Tenant curation | Manual boosts, exclusions, pinned products |
 
+## Key Entities
+
+| Model | Table | Purpose |
+|---|---|---|
+| `ProductRelation` | `product_relations` | `tenant_id`, `product_id`, `related_product_id`, `type` (`similar`/`frequently_bought`/`curated`), `score`, precomputed by nightly job |
+| `RecommendationExclusion` | `recommendation_exclusions` | `tenant_id`, `product_id`, `scope` (`all`/`similar`/`fbt`) — tenant-curated opt-outs |
+| `RecentlyViewed` | Redis list (not a DB table) | `tenant:{id}:user:{id}:recently_viewed` — capped list, TTL 30 days |
+
+## Key Workflows
+
+1. **Related products** — `RelatedProductsJob` (nightly) computes
+   category/attribute-similarity scores per tenant and writes top-N rows to
+   `product_relations` (`type = similar`).
+2. **Frequently bought together** — `FrequentlyBoughtTogetherJob` (nightly)
+   mines confirmed `order_items` co-occurrence within a tenant and writes
+   `type = frequently_bought` rows.
+3. **Recently viewed** — `ProductViewedListener` pushes the product id onto
+   the user's Redis list on each product-detail view (capped, deduped).
+4. **Serving** — `RecommendationService::forProduct()` /
+   `::forUser()` reads precomputed rows (or Redis for recently-viewed),
+   filters by current publish/stock/vendor-approval state, applies
+   exclusions, and caches the response.
+5. **Tenant curation** — tenant admin can pin/exclude specific products per
+   placement (product page, cart page, homepage) via `RecommendationExclusion`
+   and a `curated` relation type.
+
+## API Endpoints (planned)
+
+```
+GET /api/user/v1/products/{id}/related              similar + frequently-bought-together
+GET /api/user/v1/recommendations/recently-viewed
+GET /api/user/v1/recommendations/personalized        auth required
+PUT /api/tenant/v1/recommendations/exclusions        tenantPermission:recommendations.manage
+```
+
 ## Rules
 
 - Recommendation queries are always tenant-scoped.
 - Vendor visibility and approval status are checked before recommending vendor products.
-- User personalization uses tenant-local behavior only.
-- Never recommend inactive, unpublished, out-of-policy, or unavailable products.
+- User personalization uses tenant-local behavior only — no cross-tenant signal leakage.
+- Never recommend inactive, unpublished, out-of-policy, or unavailable (zero-stock, unless backorder-enabled) products.
+- Precomputed relation rows are re-validated against live product status at serve time (a nightly job's snapshot can go stale within the day).
+
+## Dependencies
+
+`Product`, `Order`, `Wishlist`, `Cart`, `Search`, `Vendor` (approval status), `Tenant`.
 
 ## TODOs
 
 - [ ] Start with related-products and frequently-bought-together jobs.
 - [ ] Add cache keys by tenant, locale, User segment, and product.
 - [ ] Add exclusion rules for restricted or hidden products.
+- [ ] Evaluate collaborative filtering (P3, post-MVP) once order volume justifies it.

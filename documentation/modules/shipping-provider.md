@@ -90,12 +90,45 @@ Indexes: `INDEX(tenant_id, shipment_id)`, `INDEX(tracking_number)`
 
 ---
 
+## Key Workflows
+
+1. **Rate quote** — at checkout/cart estimation, `ShippingCalculatorService`
+   asks each active `TenantShippingProvider` (via a shared `CarrierInterface`)
+   for a rate; results are cached as `ProviderRateQuote` rows with a short
+   `expires_at`.
+2. **Label creation** — on shipment creation, `ShippingProviderService::createLabel()`
+   calls the provider adapter, stores the returned PDF/ZPL at `label_path`,
+   and records `tracking_number`.
+3. **Tracking sync** — either polled (`PollProviderTrackingJob`, scheduled)
+   or pushed (carrier webhook with signature verification) — both paths
+   converge on the same `Shipping` module status-update service so tracking
+   state is consistent regardless of source.
+4. **Provider outage fallback** — if a provider adapter call fails or times
+   out, the tenant admin can still create a shipment manually (no label,
+   manual tracking number entry) — Shipping module continues to function
+   without ShippingProvider.
+
+## API Endpoints (planned)
+
+```
+GET|POST  /api/tenant/v1/shipping-providers                tenantPermission:shipping.providers.manage
+PUT       /api/tenant/v1/shipping-providers/{id}/credentials
+POST      /api/tenant/v1/shipments/{id}/label                generates via active provider
+GET       /api/user/v1/shipments/{id}/track
+POST      /api/webhooks/shipping-providers/{provider}        signed carrier webhook, tenant resolved from payload
+```
+
 ## Rules
 
 - Credentials are encrypted and tenant-scoped.
 - Provider webhooks validate signatures and idempotency keys.
 - Vendor admins create labels only for shipments containing their order items and assigned tenant context.
 - Provider downtime falls back to manual shipment workflows.
+- Rate quotes are advisory until a label is purchased — the quoted amount is not charged to the customer if it expires before checkout completes (re-quote required).
+
+## Dependencies
+
+`Shipping`, `Order`, `Tenant`, `Vendor`, `Currency`.
 
 ## TODOs
 

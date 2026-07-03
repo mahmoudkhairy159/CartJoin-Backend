@@ -7,6 +7,11 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P2 — promotions & content phase
 
+> **Status: Implemented.** Full CRUD for both FAQs and FAQ categories,
+> translations, reorder, dropdown, export, and toggle-active are built and
+> live across the Admin, Tenant, Vendor (read-only), and User (read-only)
+> surfaces — shipped ahead of its originally-planned Phase 2 slot.
+
 ## Responsibility
 
 Manages tenant-scoped help content: FAQ categories and individual FAQ items

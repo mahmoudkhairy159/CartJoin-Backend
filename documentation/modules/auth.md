@@ -12,6 +12,10 @@
 **Route files**: `Modules/Auth/routes/{admin,tenant,vendor,user}-api.php` (one per guard).
 **Priority**: P0 — required before any commerce workflow.
 
+> **Status: Implemented.** All four guards (admin/tenant/vendor/user) ship
+> full login, logout, refresh, profile, change-password, OTP password reset,
+> FCM token, and soft-delete self-service — see the Feature Parity table below.
+
 ## Responsibility
 
 Defines the authentication model for every actor in the marketplace: login,

@@ -75,6 +75,31 @@ Indexes: `INDEX(tenant_id, vendor_id)`
 
 ---
 
+## Key Workflows
+
+1. **Order-item confirmation** — `OnOrderItemConfirmedListener` (fired once
+   an order item's payment is captured) calls
+   `CommissionService::calculate($orderItem)`, which resolves the applicable
+   rule (product/category rule → vendor rule → tenant default, by
+   `priority`) and writes an `OrderItemCommission` row.
+2. **Refund reversal** — when a `Refund` is issued against a commissioned
+   order item, `CommissionService::reverse($refund)` writes a negative
+   `CommissionAdjustment`, never edits the original `OrderItemCommission` row.
+3. **Settlement pickup** — the SettlementPayout module aggregates
+   `order_item_commissions` + `commission_adjustments` for a vendor/period
+   into a `Settlement`; Commission itself does not group by period.
+4. **Manual adjustment** — tenant/platform admin can record a goodwill or
+   correction adjustment with a required `reason`, always audit-logged.
+
+## API Endpoints (planned)
+
+```
+GET  /api/tenant/v1/commission-rules              tenantPermission:commission.manage
+POST /api/tenant/v1/commission-rules               { vendor_id?, category_id?, type, value, priority }
+GET  /api/vendor/v1/commissions                    vendorPermission:commission.show — own vendor, current tenant only
+GET  /api/tenant/v1/commissions/preview            ?vendor_id=&category_id=&amount= — preview effective rate
+```
+
 ## Rules
 
 - Default commission comes from `tenant_vendors.commission_percentage`.
@@ -82,6 +107,11 @@ Indexes: `INDEX(tenant_id, vendor_id)`
 - Commission is calculated from immutable order item snapshots.
 - Refunds and returns create reversal adjustments, not silent edits.
 - Vendor admins can view but not alter commission calculations.
+- Rule precedence is deterministic: highest `priority` wins; ties fall back to the most specific match (product > category > vendor > tenant default).
+
+## Dependencies
+
+`Vendor`, `Order`, `Refund`, `SettlementPayout`, `Tenant`.
 
 ## TODOs
 

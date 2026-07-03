@@ -76,15 +76,49 @@ Indexes: `INDEX(tenant_id, wallet_account_id)`, `INDEX(tenant_id, expires_at)`
 
 ---
 
+## Key Workflows
+
+1. **Refund to wallet** — `Refund` (when the user chooses store credit
+   instead of original-payment-method reversal) calls
+   `WalletService::credit($userId, $amount, source: $refund)`, writing a
+   `WalletLedgerEntry` and bumping `wallet_accounts.balance`.
+2. **Checkout hold** — at checkout, if the user applies wallet balance,
+   `WalletService::hold()` creates a `WalletHold` for the requested amount
+   (balance is provisionally reduced); on order confirmation the hold is
+   captured (converted to a debit ledger entry), on payment failure/cart
+   abandonment it is released back.
+3. **Admin adjustment** — tenant admin issues a manual credit/debit
+   (goodwill, correction) through an approval-gated endpoint; every
+   adjustment writes a ledger entry with `source_type = manual_adjustment`
+   and an `AuditLog` record.
+4. **Balance read** — `balance` on `wallet_accounts` is a cached
+   denormalization; the ledger is the source of truth and a reconciliation
+   job periodically verifies `balance == SUM(ledger entries)`.
+
+## API Endpoints (planned)
+
+```
+GET  /api/user/v1/wallet                          balance + recent ledger entries
+GET  /api/user/v1/wallet/ledger                    paginated full history
+POST /api/tenant/v1/wallet/{userId}/adjust         tenantPermission:wallet.adjust  { type, amount, reason }
+```
+
 ## Rules
 
 - Wallet balances are scoped to one tenant and cannot transfer across tenants.
 - Credits and debits are append-only ledger entries.
 - Checkout wallet usage creates a hold that is captured after order confirmation or released on failure.
 - Refund-to-wallet entries link to the original order/refund.
+- A wallet cannot go negative — a debit that would exceed `balance` is rejected at the service layer, not just at the DB constraint.
+- Frozen/closed wallets accept no new debits; existing holds still resolve normally.
+
+## Dependencies
+
+`User`, `Order`, `Refund`, `Currency`, `AuditLog`, `Tenant`.
 
 ## TODOs
 
 - [ ] Add wallet payment method integration at checkout.
 - [ ] Add admin adjustment workflow with approval and audit log.
 - [ ] Add User-visible ledger endpoint.
+- [ ] Add scheduled reconciliation job comparing `balance` to ledger sum.

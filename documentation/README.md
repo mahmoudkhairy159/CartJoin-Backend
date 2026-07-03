@@ -8,30 +8,49 @@ infrastructure managed by a central platform admin.
 
 ---
 
-## Active Foundation Modules
+## Implemented Modules (16)
+
+Identity, marketplace-foundation, and initial-catalog modules are built and shipping today.
 
 | Module | Status | Responsibility |
 |---|---|---|
+| [Auth](modules/auth.md) | Active | Cross-cutting JWT auth for all 4 guards (admin/tenant/vendor/user) |
 | [Admin](modules/admin.md) | Active | Platform admin auth, roles, permissions, tenant moderation |
+| [User](modules/user.md) | Active | User auth, profiles, addresses, notification preferences |
+| [Tenant](modules/tenant.md) | Active | Tenant org, branches, tenant-admin RBAC, commerce settings |
+| [TenantAdmin](modules/tenant.md) | Active | Tenant-scoped staff accounts, roles, permissions (see Tenant module) |
+| [Vendor](modules/vendor.md) | Active | Vendor CRUD, tenant-vendor approval workflow, documents, payout accounts |
+| [VendorAdmin](modules/vendor-admin.md) | Active | Dedicated vendor guard, vendor-admin CRUD, vendor roles/permissions |
 | [Area](modules/area.md) | Active | Countries, states, cities — global geographic reference |
-| [ContactMessage](modules/contact-message.md) | Active | Storefront contact-form inquiries; tenant/admin status workflow |
+| [Currency](modules/currency.md) | Active | Tenant currency configuration and exchange rates |
+| [Tax](modules/tax.md) | Active | Tenant-scoped tax rates by code/country, translated names |
 | [Core](modules/core.md) | Active | Shared config, uploads, tags, colors, working hours |
-| [Notification](modules/notification.md) | Active | Database, push, email, SMS notification infrastructure |
+| [Brand](modules/brand.md) | Active | Tenant-scoped brand records, translations, media |
+| [Category](modules/category.md) | Active | Tenant-scoped category trees, translations, SEO |
+| [FAQs](modules/faqs.md) | Active | Tenant-scoped FAQ categories/items with translations |
+| [ContactMessage](modules/contact-message.md) | Active | Storefront contact-form inquiries; tenant/admin status workflow |
 | [SupportTicket](modules/support-ticket.md) | Active | User/tenant/admin support tickets with messages, attachments, links |
-| [Tenant](modules/tenant.md) | Active + extend | Tenant org, branches, roles, commerce settings |
-| [User](modules/user.md) | Active + extend | User auth, profiles, addresses |
 
-## Marketplace Modules (To Build)
+> `Notification` infrastructure ships alongside these modules but is largely
+> consumed by them rather than exposing its own CRUD surface; see
+> [modules/notification.md](modules/notification.md).
+
+## Commerce Modules (To Build)
 
 | Module | Priority |
 |---|---|
-| Auth, Tenant, Vendor, VendorAdmin, Branch, Settings | P0/P1 - identity and marketplace foundation |
-| Category, Brand, Product, ProductVariant, Pricing, Search | P1 - catalog and discovery |
+| Branch, Settings, Address, MarketplaceOperations | P0/P1 - remaining marketplace-foundation gaps |
+| Product, ProductVariant, Pricing, PriceList, Search | P1 - catalog and discovery |
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
-| Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address | P1 - transaction and fulfillment |
-| Tax, Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
-| CMS, Banner, FAQ, Review, Notification | P1/P2 - content, trust, and support |
-| Dashboard, Reports, AuditLog, MediaUpload, ImportExport, RecommendationEngine, MarketplaceOperations | P1/P3 - operations and scale |
+| Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
+| Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
+| CMS, Banner, Review, Return | P1/P2 - content, trust, and post-purchase |
+| Dashboard, Reports, AuditLog, MediaUpload, ImportExport, Webhook, SEO, Storefront | P1/P3 - operations and platform services |
+| GiftCard, Loyalty, RecommendationEngine | P2/P3 - retention and growth |
+
+> Canonical, always-current status source: see the **Module Status Matrix**
+> table below, which mirrors [project-overview.md](project-overview.md) and
+> [planning/00-index.md](planning/00-index.md).
 
 ---
 
@@ -53,91 +72,91 @@ infrastructure managed by a central platform admin.
 
 ---
 
-## Module Documentation
+## Module Status Matrix
 
-### Foundation Modules (Active)
-
-| Module | Link |
-|---|---|
-| Admin | [modules/admin.md](modules/admin.md) |
-| Area | [modules/area.md](modules/area.md) |
-| Core | [modules/core.md](modules/core.md) |
-| Notification | [modules/notification.md](modules/notification.md) |
-| Tenant | [modules/tenant.md](modules/tenant.md) |
-| User | [modules/user.md](modules/user.md) |
+Single source of truth for what's built vs planned. Update this table first
+whenever a module ships — the summary tables above and in
+[project-overview.md](project-overview.md) / [planning/00-index.md](planning/00-index.md)
+should always agree with it.
 
 ### Marketplace Foundation
 
-| Module | Link |
-|---|---|
-| Auth | [modules/auth.md](modules/auth.md) |
-| Vendor | [modules/vendor.md](modules/vendor.md) |
-| Vendor Admin | [modules/vendor-admin.md](modules/vendor-admin.md) |
-| Branch | [modules/branch.md](modules/branch.md) |
-| Settings | [modules/settings.md](modules/settings.md) |
-| Marketplace Operations | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
+| Module | Status | Link |
+|---|---|---|
+| Auth | **Active** | [modules/auth.md](modules/auth.md) |
+| Admin | **Active** | [modules/admin.md](modules/admin.md) |
+| Tenant / TenantAdmin | **Active** | [modules/tenant.md](modules/tenant.md) |
+| User | **Active** | [modules/user.md](modules/user.md) |
+| Vendor | **Active** | [modules/vendor.md](modules/vendor.md) |
+| Vendor Admin | **Active** | [modules/vendor-admin.md](modules/vendor-admin.md) |
+| Area | **Active** | [modules/area.md](modules/area.md) |
+| Core | **Active** | [modules/core.md](modules/core.md) |
+| Notification | **Active** (infra) | [modules/notification.md](modules/notification.md) |
+| Branch | Planned — P0/P1 | [modules/branch.md](modules/branch.md) |
+| Settings | Planned — P0/P1 | [modules/settings.md](modules/settings.md) |
+| Marketplace Operations | Planned — P1 | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
 
 ### Catalog, Pricing, and Discovery
 
-| Module | Link |
-|---|---|
-| Category | [modules/category.md](modules/category.md) |
-| Brand | [modules/brand.md](modules/brand.md) |
-| Product | [modules/product.md](modules/product.md) |
-| Product Variant | [modules/product-variant.md](modules/product-variant.md) |
-| Pricing | [modules/pricing.md](modules/pricing.md) |
-| Price List | [modules/price-list.md](modules/price-list.md) |
-| Search | [modules/search.md](modules/search.md) |
-| Recommendation Engine | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
+| Module | Status | Link |
+|---|---|---|
+| Category | **Active** | [modules/category.md](modules/category.md) |
+| Brand | **Active** | [modules/brand.md](modules/brand.md) |
+| Currency | **Active** | [modules/currency.md](modules/currency.md) |
+| Tax | **Active** | [modules/tax.md](modules/tax.md) |
+| Product | Planned — P1 | [modules/product.md](modules/product.md) |
+| Product Variant | Planned — P1 | [modules/product-variant.md](modules/product-variant.md) |
+| Pricing | Planned — P1 | [modules/pricing.md](modules/pricing.md) |
+| Price List | Planned — P2 | [modules/price-list.md](modules/price-list.md) |
+| Search | Planned — P1 | [modules/search.md](modules/search.md) |
+| Recommendation Engine | Planned — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
+| Address | Planned — P1 | [modules/address.md](modules/address.md) |
 
 ### Shopping, Orders, and Fulfillment
 
-| Module | Link |
-|---|---|
-| Wishlist | [modules/wishlist.md](modules/wishlist.md) |
-| Cart | [modules/cart.md](modules/cart.md) |
-| Coupon | [modules/coupon.md](modules/coupon.md) |
-| Promotion | [modules/promotion.md](modules/promotion.md) |
-| Order | [modules/order.md](modules/order.md) |
-| Inventory | [modules/inventory.md](modules/inventory.md) |
-| Payment | [modules/payment.md](modules/payment.md) |
-| Refund | [modules/refund.md](modules/refund.md) |
-| Shipping | [modules/shipping.md](modules/shipping.md) |
-| Shipping Provider | [modules/shipping-provider.md](modules/shipping-provider.md) |
-| Address | [modules/address.md](modules/address.md) |
+| Module | Status | Link |
+|---|---|---|
+| Wishlist | Planned — P1 | [modules/wishlist.md](modules/wishlist.md) |
+| Cart | Planned — P1 | [modules/cart.md](modules/cart.md) |
+| Coupon | Planned — P1 | [modules/coupon.md](modules/coupon.md) |
+| Promotion | Planned — P2 | [modules/promotion.md](modules/promotion.md) |
+| Order | Planned — P1 | [modules/order.md](modules/order.md) |
+| Inventory | Planned — P1 | [modules/inventory.md](modules/inventory.md) |
+| Payment | Planned — P1 | [modules/payment.md](modules/payment.md) |
+| Refund | Planned — P1 | [modules/refund.md](modules/refund.md) |
+| Shipping | Planned — P1 | [modules/shipping.md](modules/shipping.md) |
+| Shipping Provider | Planned — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
 
 ### Content, Support, and Trust
 
-| Module | Link |
-|---|---|
-| CMS | [modules/cms.md](modules/cms.md) |
-| Banner | [modules/banner.md](modules/banner.md) |
-| FlashSale | [modules/flash-sale.md](modules/flash-sale.md) |
-| FAQ | [modules/faqs.md](modules/faqs.md) |
-| ContactMessage | [modules/contact-message.md](modules/contact-message.md) |
-| Support Ticket | [modules/support-ticket.md](modules/support-ticket.md) |
-| Review & Rating | [modules/review.md](modules/review.md) |
-| Returns & RMA | [modules/return.md](modules/return.md) |
-| Notification | [modules/notification.md](modules/notification.md) |
+| Module | Status | Link |
+|---|---|---|
+| FAQ | **Active** | [modules/faqs.md](modules/faqs.md) |
+| ContactMessage | **Active** | [modules/contact-message.md](modules/contact-message.md) |
+| Support Ticket | **Active** | [modules/support-ticket.md](modules/support-ticket.md) |
+| CMS | Planned — P1 | [modules/cms.md](modules/cms.md) |
+| Banner | Planned — P2 | [modules/banner.md](modules/banner.md) |
+| FlashSale | Planned — P2 | [modules/flash-sale.md](modules/flash-sale.md) |
+| Review & Rating | Planned — P1 (post-launch) | [modules/review.md](modules/review.md) |
+| Returns & RMA | Planned — P1 (post-launch) | [modules/return.md](modules/return.md) |
 
 ### Finance, Operations, and Platform Services
 
-| Module | Link |
-|---|---|
-| Tax | [modules/tax.md](modules/tax.md) |
-| Commission | [modules/commission.md](modules/commission.md) |
-| Settlement/Payout | [modules/settlement-payout.md](modules/settlement-payout.md) |
-| GiftCard | [modules/gift-card.md](modules/gift-card.md) |
-| Loyalty | [modules/loyalty.md](modules/loyalty.md) |
-| Store Credit/Wallet | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
-| Dashboard | [modules/dashboard.md](modules/dashboard.md) |
-| Reports | [modules/reports.md](modules/reports.md) |
-| AuditLog | [modules/audit-log.md](modules/audit-log.md) |
-| Media/Upload | [modules/media-upload.md](modules/media-upload.md) |
-| Import/Export | [modules/import-export.md](modules/import-export.md) |
-| Webhook | [modules/webhook.md](modules/webhook.md) |
-| SEO | [modules/seo.md](modules/seo.md) |
-| Storefront | [modules/storefront.md](modules/storefront.md) |
+| Module | Status | Link |
+|---|---|---|
+| Commission | Planned — P2 | [modules/commission.md](modules/commission.md) |
+| Settlement/Payout | Planned — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
+| GiftCard | Planned — P2 | [modules/gift-card.md](modules/gift-card.md) |
+| Loyalty | Planned — P2 | [modules/loyalty.md](modules/loyalty.md) |
+| Store Credit/Wallet | Planned — P2 | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
+| Dashboard | Planned — P1 | [modules/dashboard.md](modules/dashboard.md) |
+| Reports | Planned — P2 | [modules/reports.md](modules/reports.md) |
+| AuditLog | Planned — P2 | [modules/audit-log.md](modules/audit-log.md) |
+| Media/Upload | Planned — P2 | [modules/media-upload.md](modules/media-upload.md) |
+| Import/Export | Planned — P2 | [modules/import-export.md](modules/import-export.md) |
+| Webhook | Planned — P2 | [modules/webhook.md](modules/webhook.md) |
+| SEO | Planned — P1 | [modules/seo.md](modules/seo.md) |
+| Storefront | Planned — P1 | [modules/storefront.md](modules/storefront.md) |
 
 ---
 

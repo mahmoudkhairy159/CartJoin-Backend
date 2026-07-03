@@ -7,6 +7,11 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — integrate into checkout before launch
 
+> **Status: Implemented (CRUD foundation).** Tax rate CRUD, translations,
+> dropdown, export, and toggle-active are live across all four guards. The
+> checkout-time `TaxCalculationService` described below is **not yet built** —
+> see "Future" note.
+
 ## Responsibility
 
 Stores tenant-scoped tax rates keyed by a human-readable code (e.g. `VAT`, `GST`,
