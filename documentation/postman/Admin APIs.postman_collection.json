@@ -1,11 +1,18 @@
 {
   "info": {
-    "_postman_id": "fb6587f6-189c-4054-8639-ecc19ecd01c6",
     "name": "Admin APIs",
-    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules\n(Product, Order, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "31990953",
-    "_collection_link": "https://go.postman.co/collection/31990953-fb6587f6-189c-4054-8639-ecc19ecd01c6?source=collection_link"
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules\n(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api. Product DOES expose cross-tenant\nmoderation routes here.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -45,8 +52,7 @@
                 "login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Logout",
@@ -69,8 +75,7 @@
                 "logout"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Refresh Token",
@@ -93,8 +98,7 @@
                 "refresh-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Info",
@@ -117,8 +121,7 @@
                 "get-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Info",
@@ -154,8 +157,7 @@
                 "update-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FCM Token",
@@ -191,8 +193,7 @@
                 "update-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FCM Token",
@@ -215,8 +216,7 @@
                 "get-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Password",
@@ -252,8 +252,7 @@
                 "change-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Account",
@@ -276,8 +275,7 @@
                 "account"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Forgot Password",
@@ -312,8 +310,7 @@
                 "forgot-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend OTP Code",
@@ -348,8 +345,7 @@
                 "resend-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify OTP Code",
@@ -384,8 +380,7 @@
                 "verify-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset Password",
@@ -420,8 +415,7 @@
                 "reset-password"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -448,8 +442,7 @@
                 "permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Roles",
@@ -478,8 +471,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Roles Dropdown",
@@ -502,8 +494,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Roles (no pagination)",
@@ -526,8 +517,7 @@
                 "list"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Role",
@@ -556,8 +546,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Role",
@@ -592,8 +581,7 @@
                 "roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Role",
@@ -635,8 +623,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Role",
@@ -665,8 +652,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -715,8 +701,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Admins Dropdown",
@@ -739,8 +724,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Admin",
@@ -769,8 +753,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Admin",
@@ -805,8 +788,7 @@
                 "admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Admin",
@@ -848,8 +830,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Admin",
@@ -878,8 +859,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Admin",
@@ -909,8 +889,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Admins",
@@ -933,8 +912,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Admins",
@@ -952,7 +930,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -967,8 +945,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Admins",
@@ -986,7 +963,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1002,8 +979,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image."
@@ -1043,8 +1019,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Users Dropdown",
@@ -1067,8 +1042,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Users",
@@ -1098,8 +1072,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get User",
@@ -1128,8 +1101,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create User",
@@ -1164,8 +1136,7 @@
                 "users"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update User",
@@ -1207,8 +1178,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete User",
@@ -1237,8 +1207,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle User Active",
@@ -1268,8 +1237,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Restore User Account",
@@ -1299,8 +1267,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Users",
@@ -1323,8 +1290,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Users",
@@ -1342,7 +1308,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1357,8 +1323,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Users",
@@ -1376,7 +1341,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1392,8 +1357,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol)."
@@ -1433,8 +1397,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenants Dropdown",
@@ -1457,8 +1420,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant",
@@ -1487,8 +1449,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant",
@@ -1523,8 +1484,7 @@
                 "tenants"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant",
@@ -1566,8 +1526,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant",
@@ -1596,8 +1555,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Tenant Active",
@@ -1627,8 +1585,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Working Hours",
@@ -1671,8 +1628,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Owners",
@@ -1715,8 +1671,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenants",
@@ -1739,8 +1694,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenants",
@@ -1758,7 +1712,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1773,8 +1727,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Tenants",
@@ -1792,7 +1745,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1808,8 +1761,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum."
@@ -1849,8 +1801,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Admins Dropdown",
@@ -1873,8 +1824,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant's Admins",
@@ -1904,8 +1854,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Admin",
@@ -1934,8 +1883,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant Admin",
@@ -1970,8 +1918,7 @@
                 "tenant-admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Admin",
@@ -2013,8 +1960,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant Admin",
@@ -2043,8 +1989,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Tenant Admin",
@@ -2074,8 +2019,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Restore Tenant Admin Account",
@@ -2105,8 +2049,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Admins",
@@ -2129,8 +2072,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Admins",
@@ -2148,7 +2090,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2163,8 +2105,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Tenant Admins",
@@ -2182,7 +2123,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2198,8 +2139,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2226,8 +2166,7 @@
                 "tenant-permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tenant Roles",
@@ -2249,8 +2188,7 @@
                 "tenant-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Tenant Roles (no pagination)",
@@ -2273,8 +2211,7 @@
                 "all"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Role",
@@ -2303,8 +2240,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant Role",
@@ -2339,8 +2275,7 @@
                 "tenant-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Role",
@@ -2382,8 +2317,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant Role",
@@ -2412,8 +2346,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2440,8 +2373,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Branches Dropdown",
@@ -2464,8 +2396,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Branches by Tenant",
@@ -2495,8 +2426,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Branch",
@@ -2525,8 +2455,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Branch",
@@ -2561,8 +2490,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Branch",
@@ -2604,8 +2532,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Branch",
@@ -2634,8 +2561,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Branches",
@@ -2658,8 +2584,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Branches",
@@ -2677,7 +2602,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2692,8 +2617,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Branches",
@@ -2711,7 +2635,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2727,8 +2651,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2782,8 +2705,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Currencies Dropdown",
@@ -2806,8 +2728,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Currency",
@@ -2836,8 +2757,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Currency",
@@ -2872,8 +2792,7 @@
                 "currencies"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Currency",
@@ -2915,8 +2834,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Currency",
@@ -2945,8 +2863,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Activate Currency",
@@ -2976,8 +2893,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Currency",
@@ -3007,8 +2923,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row."
@@ -3017,1210 +2932,1164 @@
       "name": "Geo / Areas",
       "item": [
         {
-          "name": "Countries",
-          "item": [
-            {
-              "name": "List Countries",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Countries Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get Country",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries/:country",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries",
-                    ":country"
-                  ],
-                  "variable": [
-                    {
-                      "key": "country",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create Country",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update Country",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries/:country",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries",
-                    ":country"
-                  ],
-                  "variable": [
-                    {
-                      "key": "country",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete Country",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/countries/:country",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "countries",
-                    ":country"
-                  ],
-                  "variable": [
-                    {
-                      "key": "country",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+          "name": "List Countries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries"
+              ]
             }
-          ]
+          }
         },
         {
-          "name": "States",
-          "item": [
-            {
-              "name": "List States",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "States Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "States by Country",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/country/:country_id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    "country",
-                    ":country_id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "country_id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get State",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/:state",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    ":state"
-                  ],
-                  "variable": [
-                    {
-                      "key": "state",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create State",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update State",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/:state",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    ":state"
-                  ],
-                  "variable": [
-                    {
-                      "key": "state",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export States",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/export",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    "export"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete State",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/states/:state",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "states",
-                    ":state"
-                  ],
-                  "variable": [
-                    {
-                      "key": "state",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+          "name": "Countries Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                "list-dropdown"
+              ]
             }
-          ]
+          }
         },
         {
-          "name": "Cities",
-          "item": [
-            {
-              "name": "List Cities",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities"
-                  ]
+          "name": "Get Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
                 }
-              },
-              "response": []
-            },
-            {
-              "name": "Cities Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Cities by Country",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/country/:country_id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    "country",
-                    ":country_id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "country_id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Cities by State",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/state/:state_id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    "state",
-                    ":state_id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "state_id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get City",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/:city",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    ":city"
-                  ],
-                  "variable": [
-                    {
-                      "key": "city",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create City",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update City",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/:city",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    ":city"
-                  ],
-                  "variable": [
-                    {
-                      "key": "city",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export Cities",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/export",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    "export"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete City",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/area/cities/:city",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "area",
-                    "cities",
-                    ":city"
-                  ],
-                  "variable": [
-                    {
-                      "key": "city",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+              ]
             }
-          ]
+          }
+        },
+        {
+          "name": "Create Country",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Country",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Country",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/:country",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                ":country"
+              ],
+              "variable": [
+                {
+                  "key": "country",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List States",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states"
+              ]
+            }
+          }
+        },
+        {
+          "name": "States Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "States by Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/country/:country_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                "country",
+                ":country_id"
+              ],
+              "variable": [
+                {
+                  "key": "country_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create State",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update State",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export States",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete State",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/:state",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                ":state"
+              ],
+              "variable": [
+                {
+                  "key": "state",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Cities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities by Country",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/country/:country_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                "country",
+                ":country_id"
+              ],
+              "variable": [
+                {
+                  "key": "country_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cities by State",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/state/:state_id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                "state",
+                ":state_id"
+              ],
+              "variable": [
+                {
+                  "key": "state_id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get City",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create City",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update City",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Cities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete City",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/:city",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                ":city"
+              ],
+              "variable": [
+                {
+                  "key": "city",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ]
     },
     {
-      "name": "Core ( Config, Tags, Colors)",
+      "name": "Core (Dashboard, Config, Tags, Colors)",
       "item": [
         {
-          "name": "Config",
-          "item": [
-            {
-              "name": "Update Configs",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/configs",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "configs"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Tenant Terms",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/configs/tenant-terms",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "configs",
-                    "tenant-terms"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Client Terms",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/configs/client-terms",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "configs",
-                    "client-terms"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get Configs",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/configs",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "configs"
-                  ]
-                }
-              },
-              "response": []
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/dashboard",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard"
+              ]
             }
-          ]
+          }
         },
         {
-          "name": "Tags",
-          "item": [
-            {
-              "name": "List Tags",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Tags Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get Tag",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create Tag",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update Tag",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete Tag",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/tags/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "tags",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+          "name": "Get Configs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs"
+              ]
             }
-          ]
+          }
         },
         {
-          "name": "Colors",
-          "item": [
-            {
-              "name": "Create Color",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/colors",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "colors"
-                  ]
-                }
+          "name": "Update Configs",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
               },
-              "response": []
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
             },
-            {
-              "name": "List Colors",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/colors",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "colors"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Colors Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/colors/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "colors",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update Color",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/colors/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "colors",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete Color",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/colors/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "colors",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs"
+              ]
             }
-          ]
+          }
+        },
+        {
+          "name": "Tenant Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs/tenant-terms",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs",
+                "tenant-terms"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Client Terms",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/configs/client-terms",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs",
+                "client-terms"
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Tags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Tags Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Tag",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Tag",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Tag",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Tag",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tags/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Colors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Colors Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Color",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Color",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Color",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
       "description": "UpdateCoreConfigRequest validates keys dynamically against config(core_config)."
@@ -4275,8 +4144,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Contact Message",
@@ -4305,8 +4173,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Contact Status",
@@ -4349,8 +4216,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Contact Message",
@@ -4379,8 +4245,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Contact Messages Report",
@@ -4403,8 +4268,7 @@
                 "contact-messages"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Contact Messages Report",
@@ -4428,8 +4292,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status is an int-backed tinyInteger enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth on update-status."
@@ -4504,8 +4367,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Support Tickets",
@@ -4528,8 +4390,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Support Ticket",
@@ -4558,8 +4419,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Support Ticket",
@@ -4601,8 +4461,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied."
@@ -4611,548 +4470,522 @@
       "name": "FAQs",
       "item": [
         {
-          "name": "FAQs Categories",
-          "item": [
-            {
-              "name": "List FAQ Categories",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories"
-                  ],
-                  "query": [
-                    {
-                      "key": "search",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "isActive",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "tenantId",
-                      "value": "",
-                      "disabled": true
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "FAQ Categories Dropdown",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/list-dropdown",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    "list-dropdown"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get FAQ Category",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create FAQ Category",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
+          "name": "List FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
                 },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update FAQ Category",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
                 },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "faqCategoryId",
+                  "value": "",
+                  "disabled": true
                 }
-              },
-              "response": []
-            },
-            {
-              "name": "Toggle FAQ Category Active",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/:id/toggle-is-active",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    ":id",
-                    "toggle-is-active"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export FAQ Categories",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/export",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    "export"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete FAQ Category",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faq-categories/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faq-categories",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+              ]
             }
-          ]
+          }
         },
         {
-          "name": "FAQs",
-          "item": [
-            {
-              "name": "List FAQs",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs"
-                  ],
-                  "query": [
-                    {
-                      "key": "search",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "isActive",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "tenantId",
-                      "value": "",
-                      "disabled": true
-                    },
-                    {
-                      "key": "faqCategoryId",
-                      "value": "",
-                      "disabled": true
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Reorder FAQs",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"ids\": [\n    1,\n    2,\n    3\n  ]\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/reorder",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    "reorder"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Export FAQs",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/export",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    "export"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Get FAQ",
-              "request": {
-                "method": "GET",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Create FAQ",
-              "request": {
-                "method": "POST",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"tenant_id\": \"1\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs"
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Update FAQ",
-              "request": {
-                "method": "PUT",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  },
-                  {
-                    "key": "Content-Type",
-                    "value": "application/json"
-                  }
-                ],
-                "body": {
-                  "mode": "raw",
-                  "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
-                  "options": {
-                    "raw": {
-                      "language": "json"
-                    }
-                  }
-                },
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Toggle FAQ Active",
-              "request": {
-                "method": "PATCH",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/:id/toggle-is-active",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    ":id",
-                    "toggle-is-active"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
-            },
-            {
-              "name": "Delete FAQ",
-              "request": {
-                "method": "DELETE",
-                "header": [
-                  {
-                    "key": "Accept",
-                    "value": "application/json"
-                  }
-                ],
-                "url": {
-                  "raw": "{{adminUrl}}/v1/faqs/:id",
-                  "host": [
-                    "{{adminUrl}}"
-                  ],
-                  "path": [
-                    "v1",
-                    "faqs",
-                    ":id"
-                  ],
-                  "variable": [
-                    {
-                      "key": "id",
-                      "value": "1"
-                    }
-                  ]
-                }
-              },
-              "response": []
+          "name": "FAQ Categories Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/list-dropdown",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                "list-dropdown"
+              ]
             }
-          ]
+          }
+        },
+        {
+          "name": "Reorder FAQs",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    1,\n    2,\n    3\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/reorder",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                "reorder"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export FAQs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create FAQ",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"tenant_id\": \"1\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update FAQ",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.question\": \"\",\n  \"en.answer\": \"\",\n  \"ar.question\": \"\",\n  \"ar.answer\": \"\",\n  \"faq_category_id\": null,\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle FAQ Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete FAQ",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faqs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faqs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get FAQ Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create FAQ Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update FAQ Category",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"sort_order\": \"0\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle FAQ Category Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export FAQ Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete FAQ Category",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/faq-categories/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "faq-categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
       "description": "FAQs are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreFaqRequest/StoreFaqCategoryRequest). {locale}.question + {locale}.answer required per supported locale (en, ar). is_active is tinyInteger (0/1). reorder accepts an ordered ids array and rewrites sort_order. toggleIsActive flips is_active. faq_category_id is nullable."
@@ -5202,8 +5035,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Brands Dropdown",
@@ -5243,8 +5075,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Brands",
@@ -5267,8 +5098,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Brand",
@@ -5297,8 +5127,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Brand",
@@ -5348,7 +5177,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5362,8 +5191,7 @@
                 "brands"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Brand",
@@ -5409,7 +5237,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5430,8 +5258,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Brand Active",
@@ -5461,8 +5288,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Brand",
@@ -5491,8 +5317,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Brands are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreBrandRequest). {locale}.name required per supported locale (en, ar); {locale}.description optional. slug auto-generated by eloquent-sluggable. image is a multipart file upload (logo). website_url nullable URL. is_active is tinyInteger (0/1). toggleIsActive flips is_active."
@@ -5548,8 +5373,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Categories Dropdown",
@@ -5595,8 +5419,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Category Tree",
@@ -5609,7 +5432,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/category/categories/tree?tenant_id=1",
+              "raw": "{{adminUrl}}/v1/category/categories/tree",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -5622,12 +5445,12 @@
               "query": [
                 {
                   "key": "tenant_id",
-                  "value": "1"
+                  "value": "1",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Categories",
@@ -5651,8 +5474,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Category",
@@ -5682,8 +5504,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Category",
@@ -5757,12 +5578,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5777,8 +5598,7 @@
                 "categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Category",
@@ -5848,12 +5668,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5875,8 +5695,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Category Active",
@@ -5907,8 +5726,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Category",
@@ -5938,8 +5756,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Categories are tenant-scoped and self-referencing (parent_id, adjacency list). Admin is global — tenant_id must be supplied on create (StoreCategoryRequest). {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug); {locale}.meta_title/meta_description/description optional. parent_id nullable, must reference an existing category (and not itself on update). image/icon are multipart file uploads. is_active is tinyInteger (0/1). toggleIsActive flips is_active. tree returns the nested subtree (any depth) for ?tenant_id=..."
@@ -5989,8 +5806,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Taxes Dropdown",
@@ -6013,8 +5829,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Taxes",
@@ -6037,8 +5852,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tax",
@@ -6067,8 +5881,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tax",
@@ -6103,8 +5916,7 @@
                 "taxes"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tax",
@@ -6146,8 +5958,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Tax Active",
@@ -6177,8 +5988,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tax",
@@ -6207,11 +6017,225 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Taxes are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreTaxRequest). {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. Export streams an xlsx via the TaxesExport (BaseExportFile)."
+    },
+    {
+      "name": "Products (cross-tenant moderation)",
+      "item": [
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "brandId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isFeatured",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Product",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"type\": \"1\",\n  \"status\": \"1\",\n  \"sku\": \"\",\n  \"slug\": \"\",\n  \"weight_unit\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Product",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"en.name\": \"\",\n  \"type\": \"1\",\n  \"status\": \"1\",\n  \"sku\": \"\",\n  \"slug\": \"\",\n  \"weight_unit\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Product",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/product/products/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant catalog moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreProductRequest admin variant). type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). Permissions: catalog.products.show (index/show), catalog.products.destroy (delete). Variants, images, attributes and pricing have NO admin surface — they live under tenant-api / vendor-api / user-api."
     },
     {
       "name": "Import Templates",
@@ -6236,8 +6260,7 @@
                 "import-templates"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Import Template",
@@ -6266,8 +6289,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -6294,8 +6316,7 @@
                 "notifications"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Notification",
@@ -6324,8 +6345,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Notification",
@@ -6367,8 +6387,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Notification",
@@ -6397,8 +6416,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark as Read",
@@ -6428,8 +6446,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark All as Read",
@@ -6452,8 +6469,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Statistics Overview",
@@ -6477,8 +6493,7 @@
                 "overview"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Test Notification",
@@ -6501,8 +6516,7 @@
                 "test"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Send Notification",
@@ -6538,8 +6552,7 @@
                 "send-notification"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend Notification",
@@ -6569,8 +6582,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Notifications",
@@ -6593,8 +6605,7 @@
                 "notifications"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Mark as Read",
@@ -6625,8 +6636,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Mark All as Read",
@@ -6650,8 +6660,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -6690,8 +6699,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Vendors Dropdown",
@@ -6714,8 +6722,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor",
@@ -6744,8 +6751,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor",
@@ -6780,8 +6786,7 @@
                 "vendors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor",
@@ -6823,8 +6828,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor",
@@ -6853,8 +6857,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Vendor Active",
@@ -6884,8 +6887,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Vendors",
@@ -6908,8 +6910,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Vendors",
@@ -6927,7 +6928,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -6942,8 +6943,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Vendors",
@@ -6961,7 +6961,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -6977,8 +6977,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted."
@@ -7028,8 +7027,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Onboard Vendor onto Tenant",
@@ -7064,8 +7062,7 @@
                 "tenant-vendors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant-Vendor",
@@ -7094,8 +7091,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Approve Vendor",
@@ -7138,8 +7134,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Suspend Vendor",
@@ -7182,8 +7177,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reject Vendor",
@@ -7226,8 +7220,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset to Pending",
@@ -7270,8 +7263,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Commission",
@@ -7314,8 +7306,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status is an int enum: 1=pending, 2=approved, 3=suspended, 4=rejected. Transitions are state-machine-guarded (422 invalid-transition). Onboarding defaults to pending; duplicate (tenant_id, vendor_id) → 422."
@@ -7365,8 +7356,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Upload Vendor Document",
@@ -7399,7 +7389,7 @@
                 {
                   "key": "path",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -7413,8 +7403,7 @@
                 "vendor-documents"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Document",
@@ -7443,8 +7432,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Document",
@@ -7486,8 +7474,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Document",
@@ -7516,8 +7503,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Approve Vendor Document",
@@ -7560,8 +7546,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reject Vendor Document",
@@ -7604,8 +7589,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorDocumentRequest: vendor_id, type (VendorDocumentType enum: trade_license|tax_certificate|bank_statement|identity_document|other), path (file: pdf/jpg/jpeg/png/webp, max 15MB), status? (pending|approved|rejected). File upload handled in service."
@@ -7660,8 +7644,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Payout Account",
@@ -7696,8 +7679,7 @@
                 "vendor-payout-accounts"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Payout Account",
@@ -7726,8 +7708,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Payout Account",
@@ -7769,8 +7750,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Payout Account",
@@ -7799,8 +7779,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify Payout Account",
@@ -7830,8 +7809,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unverify Payout Account",
@@ -7861,8 +7839,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorPayoutAccountRequest: vendor_id, tenant_id, provider, external_account_reference, is_verified?. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
@@ -7917,8 +7894,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Address",
@@ -7953,8 +7929,7 @@
                 "vendor-addresses"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Address",
@@ -7996,8 +7971,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Address",
@@ -8026,8 +8000,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Address",
@@ -8056,8 +8029,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorAddressRequest: vendor_id, tenant_id?, type (VendorAddressType int: 1=legal|2=warehouse|3=office|4=returns), area refs, address lines, phone."
@@ -8098,21 +8070,10 @@
                 "presigned-upload"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`."
     }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{adminToken}}",
-        "type": "string"
-      }
-    ]
-  }
+  ]
 }

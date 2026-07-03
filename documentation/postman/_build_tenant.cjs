@@ -41,14 +41,17 @@ const collection = {
       'Modules/Faqs (tenant-scoped FAQ content),',
       'Modules/Tax (tenant-scoped tax rates),',
       'Modules/Brand (tenant-scoped product brands),',
-      'Modules/Category (tenant-scoped, self-referencing product categories).',
+      'Modules/Category (tenant-scoped, self-referencing product categories),',
+      'Modules/Product (tenant catalog: products, variants, images, attributes,',
+      'attribute groups, attribute values).',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
       'Field notes: login uses `identity` (email or username); reset/verify use `code`;',
       'change-password uses `old_password` + `password`/`password_confirmation`. tenant_id is',
-      'auto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce',
-      'CRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).'
+      'auto-merged from the authenticated tenant context (never sent by client). The remaining',
+      'ecommerce CRUD modules expose NO tenant-api routes (their CRUD lives under',
+      'user-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.'
     ].join('\n'),
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
   },
@@ -223,7 +226,51 @@ const collection = {
       item('Update Tax', req('PUT', 'taxes/:tax', { v: { tax: '1' }, body: { 'en.name': '', 'ar.name': '', code: 'VAT', rate: '15.0000', country_id: null, is_active: '1' } })),
       item('Toggle Tax Active', req('PATCH', 'taxes/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Tax', req('DELETE', 'taxes/:tax', { v: { tax: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. No export endpoint on the tenant surface.')
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. No export endpoint on the tenant surface.'),
+    folder('Products (tenant catalog)', [
+      item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['vendorId', '', true], ['brandId', '', true], ['categoryId', '', true], ['isFeatured', '', true], ['dateRange', '', true]] })),
+      item('Products Dropdown', req('GET', 'product/products/list-dropdown')),
+      item('Export Products', req('POST', 'product/products/export')),
+      item('Import Products', req('POST', 'product/products/import', { formdata: importFile })),
+      item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
+      item('Create Product', req('POST', 'product/products', { body: { 'en.name': '', 'ar.name': '', type: '1', status: '1', sku: '', slug: '', brand_id: '', categories: [], weight: '', weight_unit: '1', sort_order: '0', is_featured: '0', published_at: '' } })),
+      item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', status: '1', sku: '', slug: '', brand_id: '', categories: [], sort_order: '0', is_featured: '0', published_at: '' } })),
+      item('Publish Product', req('POST', 'product/products/:id/publish', { v: { id: '1' } })),
+      item('Unpublish Product', req('POST', 'product/products/:id/unpublish', { v: { id: '1' } })),
+      item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). brand_id/categories must belong to the same tenant. weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). image is multipart (nullable). publish/unpublish flip published_at. Permissions: catalog.products.{show,create,update,destroy,export,import}.'),
+    folder('Product Variants', [
+      item('List Variants', req('GET', 'product/products/:productId/variants', { v: { productId: '1' } })),
+      item('Generate Variants', req('POST', 'product/products/:productId/variants/generate', { v: { productId: '1' }, body: { matrix: { '1': [1, 2], '2': [3] } } })),
+      item('Update Variant', req('PUT', 'product/products/:productId/variants/:variantId', { v: { productId: '1', variantId: '1' }, body: { 'en.name': '', sku: '', price: '0.00', compare_at_price: '', cost_price: '', weight: '', is_active: '1', sort_order: '0', attributeValues: [] } })),
+      item('Delete Variant', req('DELETE', 'product/products/:productId/variants/:variantId', { v: { productId: '1', variantId: '1' } }))
+    ], 'Nested under a tenant-owned product (productId). GenerateVariantsRequest.matrix is a map of attribute_id => [attribute_value_id, ...] — all values must belong to attributes in the current tenant. UpdateVariantRequest: {locale}.name optional, sku nullable, price/compare_at_price/cost_price numeric, attributeValues integer array (existing attribute_values ids). Wrong-tenant product → 404.'),
+    folder('Product Images', [
+      item('Upload Image', req('POST', 'product/products/:productId/images', { v: { productId: '1' }, formdata: [{ key: 'file', type: 'file', src: [] }, { key: 'alt_text', value: '', type: 'text' }] })),
+      item('Reorder Images', req('PUT', 'product/products/:productId/images/reorder', { v: { productId: '1' }, body: { ids: [1, 2, 3] } })),
+      item('Delete Image', req('DELETE', 'product/products/:productId/images/:imageId', { v: { productId: '1', imageId: '1' } }))
+    ], 'Nested under a tenant-owned product (productId). upload: multipart `file` (image) + optional `alt_text`. reorder: ordered `ids` array rewrites sort order. delete: removes a single image by imageId. Wrong-tenant product → 404. Permission: catalog.products.update.'),
+    folder('Attributes (tenant catalog)', [
+      item('List Attributes', req('GET', 'product/attributes')),
+      item('Get Attribute', req('GET', 'product/attributes/:id', { v: { id: '1' } })),
+      item('Create Attribute', req('POST', 'product/attributes', { body: { 'en.name': '', 'ar.name': '', type: '1', attribute_group_id: '', is_filterable: '0', is_required: '0', sort_order: '0', values: [{ 'en.label': '', 'en.value': '', color_hex: '', sort_order: '0' }] } })),
+      item('Update Attribute', req('PUT', 'product/attributes/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', attribute_group_id: '', is_filterable: '0', is_required: '0', sort_order: '0' } })),
+      item('Delete Attribute', req('DELETE', 'product/attributes/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). type ∈ AttributeType (1=select, 2=text, 3=color, 4=boolean). attribute_group_id nullable FK to attribute_groups in the same tenant. values[] optional inline creation (translatable label/value per locale, color_hex for color type).'),
+    folder('Attribute Groups', [
+      item('List Attribute Groups', req('GET', 'product/attribute-groups')),
+      item('Get Attribute Group', req('GET', 'product/attribute-groups/:id', { v: { id: '1' } })),
+      item('Create Attribute Group', req('POST', 'product/attribute-groups', { body: { 'en.name': '', 'ar.name': '', sort_order: '0' } })),
+      item('Update Attribute Group', req('PUT', 'product/attribute-groups/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', sort_order: '0' } })),
+      item('Delete Attribute Group', req('DELETE', 'product/attribute-groups/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). sort_order nullable integer.'),
+    folder('Attribute Values', [
+      item('List Attribute Values', req('GET', 'product/attribute-values')),
+      item('Get Attribute Value', req('GET', 'product/attribute-values/:id', { v: { id: '1' } })),
+      item('Create Attribute Value', req('POST', 'product/attribute-values', { body: { attribute_id: '1', 'en.label': '', 'en.value': '', 'ar.label': '', 'ar.value': '', color_hex: '', sort_order: '0' } })),
+      item('Update Attribute Value', req('PUT', 'product/attribute-values/:id', { v: { id: '1' }, body: { attribute_id: '1', 'en.label': '', 'en.value': '', color_hex: '', sort_order: '0' } })),
+      item('Delete Attribute Value', req('DELETE', 'product/attribute-values/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer.')
   ]
 };
 

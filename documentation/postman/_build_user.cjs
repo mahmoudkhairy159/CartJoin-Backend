@@ -50,7 +50,9 @@ const collection = {
       'Modules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),',
       'Modules/Tax (storefront read of applicable tax rates),',
       'Modules/Brand (tenant-scoped product brands, storefront read),',
-      'Modules/Category (tenant-scoped, self-referencing product categories, storefront read).',
+      'Modules/Category (tenant-scoped, self-referencing product categories, storefront read),',
+      'Modules/Product (storefront catalog: published products only),',
+      'Modules/Pricing (price-quote preview for a variant).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -59,10 +61,11 @@ const collection = {
       'Note: identity accepts email OR phone (phone is auto-merged into identity).',
       'Verification & phone-change endpoints are registered but currently return 404 (disabled).',
       '',
-      'Scope: 45 e-commerce modules (auditlogs, banners, carts, categories, cms, coupons,',
-      'products, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under',
-      'user-api. They are intentionally NOT included here because they have no wired controllers/',
-      'Form Requests yet and return errors. They will be added once each module is implemented.'
+      'Scope: remaining e-commerce modules (auditlogs, banners, carts, cms, coupons,',
+      'orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under user-api.',
+      'They are intentionally NOT included here because they have no wired controllers/',
+      'Form Requests yet and return errors. They will be added once each module is implemented.',
+      'Product and Pricing ARE included (implemented).'
     ].join('\n'),
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
   },
@@ -131,6 +134,13 @@ const collection = {
       item('Category Tree', req('GET', 'category/categories/tree')),
       item('Get Category', req('GET', 'category/categories/:id', { v: { id: '1' } }))
     ], 'Authenticated (auth:user-api). Storefront read access to categories scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the authenticated tenant\'s active categories.'),
+    folder('Products (storefront)', [
+      item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['categoryId', '', true], ['brandId', '', true], ['vendorId', '', true], ['minPrice', '', true], ['maxPrice', '', true], ['inStock', '', true], ['sort', '', true], ['per_page', '12', false]] })),
+      item('Get Product by Slug', req('GET', 'product/products/:slug', { v: { slug: 'product-slug' } }))
+    ], 'Storefront read-only product browsing scoped to the authenticated user\'s tenant_id and PUBLISHED products only (active + published + has active priced variant). Cross-tenant, inactive, or unpublished access returns 404, never 403. show resolves by slug (not id). Loaded relations: translations, brand, categories, images, variants (with attributeValues.attribute). sort ∈ relevance|price_asc|price_desc|newest|popular.'),
+    folder('Pricing (price-quote preview)', [
+      item('Get Variant Price Quote', req('GET', 'products/:variant/price-quote', { v: { variant: '1' }, query: [['quantity', '1', false], ['coupon_code', '', true]] }))
+    ], 'Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),

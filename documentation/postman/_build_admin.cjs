@@ -48,15 +48,17 @@ const collection = {
       'Modules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),',
       'Modules/Tax (tenant-scoped tax rates),',
       'Modules/Brand (tenant-scoped product brands),',
-      'Modules/Category (tenant-scoped, self-referencing product categories).',
+      'Modules/Category (tenant-scoped, self-referencing product categories),',
+      'Modules/Product (cross-tenant catalog moderation — admin is global).',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
       'Field notes: login uses `identity` (email or username); reset/verify use `code` (not otp);',
       'FCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale',
       '(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules',
-      '(Product, Order, ...) expose NO admin-api routes — their CRUD lives under',
-      'tenant-api / vendor-api / user-api.'
+      '(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under',
+      'tenant-api / vendor-api / user-api. Product DOES expose cross-tenant',
+      'moderation routes here.'
     ].join('\n'),
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
   },
@@ -278,6 +280,13 @@ const collection = {
       item('Toggle Tax Active', req('PATCH', 'taxes/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Tax', req('DELETE', 'taxes/:tax', { v: { tax: '1' } }))
     ], 'Taxes are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreTaxRequest). {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. Export streams an xlsx via the TaxesExport (BaseExportFile).'),
+    folder('Products (cross-tenant moderation)', [
+      item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['tenantId', '', true], ['vendorId', '', true], ['brandId', '', true], ['categoryId', '', true], ['isFeatured', '', true], ['dateRange', '', true]] })),
+      item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
+      item('Create Product', req('POST', 'product/products', { body: { tenant_id: '1', 'en.name': '', 'ar.name': '', type: '1', status: '1', sku: '', slug: '', weight_unit: '1' } })),
+      item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { tenant_id: '1', 'en.name': '', type: '1', status: '1', sku: '', slug: '', weight_unit: '1' } })),
+      item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
+    ], 'Cross-tenant catalog moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreProductRequest admin variant). type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). Permissions: catalog.products.show (index/show), catalog.products.destroy (delete). Variants, images, attributes and pricing have NO admin surface — they live under tenant-api / vendor-api / user-api.'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))

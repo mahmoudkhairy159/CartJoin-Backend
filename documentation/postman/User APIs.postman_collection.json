@@ -1,11 +1,18 @@
 {
   "info": {
-    "_postman_id": "553811ed-4f7e-4d44-a743-d844c11ee5c7",
     "name": "User APIs",
-    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 45 e-commerce modules (auditlogs, banners, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "31990953",
-    "_collection_link": "https://go.postman.co/collection/31990953-553811ed-4f7e-4d44-a743-d844c11ee5c7?source=collection_link"
+    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read),\nModules/Product (storefront catalog: published products only),\nModules/Pricing (price-quote preview for a variant).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: remaining e-commerce modules (auditlogs, banners, carts, cms, coupons,\norders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under user-api.\nThey are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.\nProduct and Pricing ARE included (implemented).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{userToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -45,8 +52,7 @@
                 "login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Refresh Token",
@@ -70,8 +76,7 @@
                 "refresh"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Logout",
@@ -94,8 +99,7 @@
                 "logout"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify Phone / Email (disabled)",
@@ -132,8 +136,7 @@
                 "verify"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend Verification (disabled)",
@@ -157,8 +160,7 @@
                 "resend"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Forgot Password",
@@ -194,8 +196,7 @@
                 "forgot-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend Forgot Password Code",
@@ -232,8 +233,7 @@
                 "resend-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify Reset Password Code",
@@ -270,8 +270,7 @@
                 "verify-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset Password",
@@ -307,8 +306,7 @@
                 "reset-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Password",
@@ -344,8 +342,7 @@
                 "change-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Phone Change - Request OTP (disabled)",
@@ -383,8 +380,7 @@
                 "request"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Phone Change - Confirm (disabled)",
@@ -422,8 +418,7 @@
                 "confirm"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Social Login",
@@ -459,8 +454,7 @@
                 "social-login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Social Redirect",
@@ -491,8 +485,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Social Callback",
@@ -523,8 +516,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FCM Token",
@@ -560,8 +552,7 @@
                 "update-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Account",
@@ -584,8 +575,7 @@
                 "account"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -613,8 +603,7 @@
                 "get"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Profile",
@@ -650,8 +639,7 @@
                 "update"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Profile Image",
@@ -687,8 +675,7 @@
                 "update-image"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Language",
@@ -724,8 +711,7 @@
                 "update-language"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "auth:user-api protected. Fields: UpdateUserRequest{name,phone}, UpdateUserImageRequest{image}, UpdateUserLanguageRequest{language}."
@@ -770,12 +756,12 @@
                 },
                 {
                   "key": "per_page",
-                  "value": "20"
+                  "value": "20",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Notification",
@@ -804,8 +790,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark as Read",
@@ -835,8 +820,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark All as Read",
@@ -859,8 +843,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Topics",
@@ -883,8 +866,7 @@
                 "topics"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Subscriptions",
@@ -907,8 +889,7 @@
                 "subscriptions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Subscribe to Topic",
@@ -945,8 +926,7 @@
                 "subscribe"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unsubscribe from Topic",
@@ -983,8 +963,7 @@
                 "unsubscribe"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -1011,8 +990,7 @@
                 "contact-messages"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Submit Contact Message",
@@ -1047,8 +1025,7 @@
                 "contact-messages"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get My Contact Message",
@@ -1077,8 +1054,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List My Support Tickets",
@@ -1100,8 +1076,7 @@
                 "support-tickets"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Support Ticket",
@@ -1136,8 +1111,7 @@
                 "support-tickets"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get My Support Ticket",
@@ -1166,8 +1140,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Presigned Upload",
@@ -1202,8 +1175,7 @@
                 "presigned-upload"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading."
@@ -1231,8 +1203,7 @@
                 "faqs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List FAQ Categories",
@@ -1254,8 +1225,7 @@
                 "faq-categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ",
@@ -1284,8 +1254,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ Category",
@@ -1314,8 +1283,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Authenticated (auth:user-api). Storefront read access to FAQs scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending."
@@ -1343,8 +1311,7 @@
                 "taxes"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tax",
@@ -1373,8 +1340,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens."
@@ -1402,8 +1368,7 @@
                 "brands"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Brand",
@@ -1432,8 +1397,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Authenticated (auth:user-api). Storefront read access to brands scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order."
@@ -1452,7 +1416,7 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/category/categories",
+              "raw": "{{userUrl}}/v1/category/categories?",
               "host": [
                 "{{userUrl}}"
               ],
@@ -1474,8 +1438,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Category Tree",
@@ -1499,8 +1462,7 @@
                 "tree"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Category",
@@ -1530,11 +1492,164 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Authenticated (auth:user-api). Storefront read access to categories scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the authenticated tenant's active categories."
+    },
+    {
+      "name": "Products (storefront)",
+      "item": [
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/product/products?per_page=12",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "brandId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "minPrice",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "maxPrice",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "inStock",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "sort",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "12",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Product by Slug",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/product/products/:slug",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":slug"
+              ],
+              "variable": [
+                {
+                  "key": "slug",
+                  "value": "product-slug"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Storefront read-only product browsing scoped to the authenticated user's tenant_id and PUBLISHED products only (active + published + has active priced variant). Cross-tenant, inactive, or unpublished access returns 404, never 403. show resolves by slug (not id). Loaded relations: translations, brand, categories, images, variants (with attributeValues.attribute). sort ∈ relevance|price_asc|price_desc|newest|popular."
+    },
+    {
+      "name": "Pricing (price-quote preview)",
+      "item": [
+        {
+          "name": "Get Variant Price Quote",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/products/:variant/price-quote?quantity=1",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "products",
+                ":variant",
+                "price-quote"
+              ],
+              "query": [
+                {
+                  "key": "quantity",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "coupon_code",
+                  "value": "",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "variant",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Public, tenant-scoped display/cart quote preview for a single variant. Tenant resolved via auth guard OR X-Tenant-ID header for guests. Only quantity and coupon_code are trusted client inputs. Guests (or authenticated users without a coupon) get the display quote (base + price-list + flash sale, no tax/coupon). Authenticated users WITH a coupon_code get the full cart quote (6-stage pipeline incl. tax + coupon). Unpublished / wrong-tenant variant → 404."
     },
     {
       "name": "Storefront / Catalog (public)",
@@ -1559,8 +1674,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Branches by Tenant",
@@ -1590,8 +1704,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Branch",
@@ -1620,8 +1733,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Countries",
@@ -1644,8 +1756,7 @@
                 "countries"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Country",
@@ -1675,8 +1786,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "States by Country",
@@ -1707,8 +1817,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get State",
@@ -1738,8 +1847,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by Country",
@@ -1770,8 +1878,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by State",
@@ -1802,8 +1909,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get City",
@@ -1833,8 +1939,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Currencies",
@@ -1856,8 +1961,7 @@
                 "currencies"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Currency",
@@ -1886,8 +1990,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "App Configs",
@@ -1909,8 +2012,7 @@
                 "configs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Web Configs",
@@ -1933,8 +2035,7 @@
                 "web"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mobile Configs",
@@ -1957,8 +2058,7 @@
                 "mobile"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Terms",
@@ -1981,8 +2081,7 @@
                 "terms"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tags",
@@ -2004,8 +2103,7 @@
                 "tags"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Colors",
@@ -2027,21 +2125,10 @@
                 "colors"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config."
     }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{userToken}}",
-        "type": "string"
-      }
-    ]
-  }
+  ]
 }

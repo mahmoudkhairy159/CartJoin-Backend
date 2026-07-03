@@ -39,7 +39,9 @@ const collection = {
       'Modules/Vendor (org profile, addresses, documents, payout accounts),',
       'Modules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),',
       'Modules/Tax (read-only tax rates), Modules/Brand (read-only product brands),',
-      'Modules/Category (read-only, self-referencing product categories).',
+      'Modules/Category (read-only, self-referencing product categories),',
+      'Modules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),',
+      'Modules/Pricing (vendor-owned product prices, dual-scoped).',
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -130,7 +132,22 @@ const collection = {
       item('List Categories', req('GET', 'category/categories', { query: [['search', '', true], ['parentId', '', true]] })),
       item('Category Tree', req('GET', 'category/categories/tree')),
       item('Get Category', req('GET', 'category/categories/:id', { v: { id: '1' } }))
-    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the vendor\'s tenant active categories.')
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the vendor\'s tenant active categories.'),
+    folder('Products (vendor-owned)', [
+      item('List Products', req('GET', 'product/products', { query: [['search', '', true], ['status', '', true], ['type', '', true], ['brandId', '', true], ['categoryId', '', true]] })),
+      item('Get Product', req('GET', 'product/products/:id', { v: { id: '1' } })),
+      item('Create Product', req('POST', 'product/products', { body: { 'en.name': '', 'ar.name': '', type: '1', sku: '', slug: '', brand_id: '', categories: [], weight: '', weight_unit: '1', sort_order: '0', is_featured: '0' } })),
+      item('Update Product', req('PUT', 'product/products/:id', { v: { id: '1' }, body: { 'en.name': '', type: '1', sku: '', slug: '', brand_id: '', categories: [], sort_order: '0', is_featured: '0' } })),
+      item('Submit Product for Review', req('POST', 'product/products/:id/submit-for-review', { v: { id: '1' } })),
+      item('Delete Product', req('DELETE', 'product/products/:id', { v: { id: '1' } }))
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id are stamped from auth — do NOT send them. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status is PROHIBITED on create — vendors create drafts only and submit via submit-for-review. brand_id/categories must belong to the same tenant. Permissions: vendor.products.{show,create,update,destroy}.'),
+    folder('Product Prices (vendor-owned)', [
+      item('List Product Prices', req('GET', 'product-prices', { query: [['variantId', '', true], ['type', '', true], ['minQty', '', true], ['active', '', true], ['priceRange', '', true], ['dateRange', '', true]] })),
+      item('Get Product Price', req('GET', 'product-prices/:id', { v: { id: '1' } })),
+      item('Create Product Price', req('POST', 'product-prices', { body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
+      item('Update Product Price', req('PUT', 'product-prices/:id', { v: { id: '1' }, body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
+      item('Delete Product Price', req('DELETE', 'product-prices/:id', { v: { id: '1' } }))
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id stamped from auth — never the body. StoreProductPriceRequest: variant_id (exists), type ∈ ProductPriceType (1=regular, 2=wholesale, 3=member), price decimal(0,2) >= 0, min_quantity integer >= 1, start_at/end_at nullable dates (end >= start). Permissions: pricing.product-prices.{show,create,update,destroy}.')
   ]
 };
 

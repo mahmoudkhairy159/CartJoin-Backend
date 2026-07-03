@@ -1,11 +1,18 @@
 {
   "info": {
-    "_postman_id": "e1597928-79c4-4147-b07f-3f8c7e29cb14",
     "name": "Tenant APIs",
-    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "31990953",
-    "_collection_link": "https://go.postman.co/collection/31990953-e1597928-79c4-4147-b07f-3f8c7e29cb14?source=collection_link"
+    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (tenant catalog: products, variants, images, attributes,\nattribute groups, attribute values).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The remaining\necommerce CRUD modules expose NO tenant-api routes (their CRUD lives under\nuser-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{tenantToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -45,8 +52,7 @@
                 "login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Logout",
@@ -69,8 +75,7 @@
                 "logout"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Refresh Token",
@@ -93,8 +98,7 @@
                 "refresh-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Info",
@@ -117,8 +121,7 @@
                 "get-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Info",
@@ -154,8 +157,7 @@
                 "update-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FCM Token",
@@ -191,8 +193,7 @@
                 "update-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Account",
@@ -215,8 +216,7 @@
                 "account"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Password",
@@ -251,8 +251,7 @@
                 "change-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Forgot Password",
@@ -287,8 +286,7 @@
                 "forgot-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend OTP Code",
@@ -323,8 +321,7 @@
                 "resend-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify OTP Code",
@@ -359,8 +356,7 @@
                 "verify-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset Password",
@@ -395,8 +391,7 @@
                 "reset-password"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -423,8 +418,7 @@
                 "me"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update My Store",
@@ -459,8 +453,7 @@
                 "me"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Working Hours",
@@ -496,8 +489,7 @@
                 "update-working-hours"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Owners",
@@ -533,8 +525,7 @@
                 "update-owners"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "UpdateTenantRequest: {locale}.name, email, phone (+), image (multipart when uploading)."
@@ -563,8 +554,7 @@
                 "tenants"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Other Tenant",
@@ -594,8 +584,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -622,8 +611,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Branches by Tenant",
@@ -653,8 +641,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Branch",
@@ -683,8 +670,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Branch",
@@ -719,8 +705,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Branch",
@@ -762,8 +747,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Branch",
@@ -792,8 +776,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{address,latitude,longitude}, phone, email."
@@ -833,8 +816,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Admin",
@@ -863,8 +845,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant Admin",
@@ -899,8 +880,7 @@
                 "tenant-admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Admin",
@@ -942,8 +922,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant Admin",
@@ -972,8 +951,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Tenant Admin",
@@ -1003,8 +981,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Admins",
@@ -1027,8 +1004,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Admins",
@@ -1046,7 +1022,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1061,8 +1037,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Tenant Admins",
@@ -1080,7 +1055,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1096,8 +1071,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -1124,8 +1098,7 @@
                 "permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tenant Roles",
@@ -1147,8 +1120,7 @@
                 "tenant-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Roles Dropdown",
@@ -1171,8 +1143,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Tenant Roles (no pagination)",
@@ -1195,8 +1166,7 @@
                 "all"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Role",
@@ -1225,8 +1195,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Tenant surface is read-only for roles — create/update/delete live on the admin surface only."
@@ -1266,8 +1235,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Users Dropdown",
@@ -1290,8 +1258,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Users",
@@ -1321,8 +1288,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get User",
@@ -1351,8 +1317,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create User",
@@ -1387,8 +1352,7 @@
                 "users"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update User",
@@ -1430,8 +1394,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete User",
@@ -1460,8 +1423,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle User Active",
@@ -1491,8 +1453,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Users",
@@ -1515,8 +1476,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Users",
@@ -1534,7 +1494,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1549,8 +1509,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Users",
@@ -1568,7 +1527,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1584,8 +1543,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "tenant_id is injected from the authenticated tenant context; do NOT send it in the body."
@@ -1593,6 +1551,28 @@
     {
       "name": "Core",
       "item": [
+        {
+          "name": "Dashboard",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/dashboard",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard"
+              ]
+            }
+          }
+        },
         {
           "name": "Get Configs",
           "request": {
@@ -1613,8 +1593,7 @@
                 "configs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Web Configs",
@@ -1637,8 +1616,7 @@
                 "web"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mobile Configs",
@@ -1661,8 +1639,7 @@
                 "mobile"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Terms",
@@ -1685,8 +1662,7 @@
                 "terms"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Client Terms",
@@ -1709,8 +1685,7 @@
                 "client-terms"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Colors",
@@ -1732,8 +1707,7 @@
                 "colors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tags",
@@ -1755,8 +1729,7 @@
                 "tags"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Import Templates",
@@ -1778,8 +1751,7 @@
                 "import-templates"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Import Template",
@@ -1808,8 +1780,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Presigned Upload",
@@ -1844,8 +1815,7 @@
                 "presigned-upload"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -1873,8 +1843,7 @@
                 "countries"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Country",
@@ -1904,8 +1873,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "States by Country",
@@ -1936,8 +1904,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get State",
@@ -1967,8 +1934,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by Country",
@@ -1999,8 +1965,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by State",
@@ -2031,8 +1996,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get City",
@@ -2062,8 +2026,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2102,8 +2065,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Currencies Dropdown",
@@ -2126,8 +2088,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Currency",
@@ -2156,8 +2117,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-level ISO 4217 reference data (global, not tenant-scoped). Read-only here; tenants browse ACTIVE currencies to pick their store currency via tenant_settings.currency_id. Non-admin surfaces force isActive=1."
@@ -2202,8 +2162,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant-Vendor",
@@ -2232,8 +2191,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Approve Vendor",
@@ -2276,8 +2234,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Suspend Vendor",
@@ -2320,8 +2277,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reject Vendor",
@@ -2364,8 +2320,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset to Pending",
@@ -2408,8 +2363,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Commission",
@@ -2452,8 +2406,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404 on cross-tenant). status int enum: 1=pending, 2=approved, 3=suspended, 4=rejected; state-machine-guarded (422 invalid-transition). No tenant store — onboarding is admin-owned."
@@ -2503,8 +2456,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Address",
@@ -2533,8 +2485,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Tenant-scoped read-only. An address is visible if its tenant_id matches OR its vendor is approved on the tenant via tenant_vendors."
@@ -2584,8 +2535,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Payout Account",
@@ -2614,8 +2564,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Tenant-scoped read-only (404 on cross-tenant). external_account_reference is ALWAYS masked on the tenant surface (settlement reference only)."
@@ -2643,8 +2592,7 @@
                 "notifications"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Notification",
@@ -2673,8 +2621,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark as Read",
@@ -2704,8 +2651,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark All as Read",
@@ -2728,8 +2674,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Topics",
@@ -2752,8 +2697,7 @@
                 "topics"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Subscriptions",
@@ -2776,8 +2720,7 @@
                 "subscriptions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Subscribe to Topic",
@@ -2814,8 +2757,7 @@
                 "subscribe"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unsubscribe from Topic",
@@ -2852,8 +2794,7 @@
                 "unsubscribe"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2897,8 +2838,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Contact Message",
@@ -2927,8 +2867,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Contact Status",
@@ -2971,8 +2910,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Contact Message",
@@ -3001,8 +2939,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth."
@@ -3057,8 +2994,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Support Ticket",
@@ -3087,8 +3023,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Support Ticket",
@@ -3130,8 +3065,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). status int enum: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. priority int enum: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response/status supplied."
@@ -3176,8 +3110,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reorder FAQs",
@@ -3213,8 +3146,7 @@
                 "reorder"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ",
@@ -3243,8 +3175,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create FAQ",
@@ -3279,8 +3210,7 @@
                 "faqs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FAQ",
@@ -3322,8 +3252,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle FAQ Active",
@@ -3353,8 +3282,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete FAQ",
@@ -3383,8 +3311,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List FAQ Categories",
@@ -3418,8 +3345,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ Category",
@@ -3448,8 +3374,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create FAQ Category",
@@ -3484,8 +3409,7 @@
                 "faq-categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FAQ Category",
@@ -3527,8 +3451,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle FAQ Category Active",
@@ -3558,8 +3481,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete FAQ Category",
@@ -3588,8 +3510,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.question + {locale}.answer required per supported locale (en, ar). reorder rewrites sort_order for the given ids; all ids must belong to the tenant. faq_category_id is nullable."
@@ -3634,8 +3555,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Brand",
@@ -3664,8 +3584,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Brand",
@@ -3711,7 +3630,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -3725,8 +3644,7 @@
                 "brands"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Brand",
@@ -3772,7 +3690,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -3793,8 +3711,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Brand Active",
@@ -3824,8 +3741,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Brand",
@@ -3854,8 +3770,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar); {locale}.description optional. slug auto-generated by eloquent-sluggable. image is a multipart file upload (logo). website_url nullable URL. is_active is tinyInteger (0/1)."
@@ -3906,8 +3821,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Categories Dropdown",
@@ -3948,8 +3862,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Category Tree",
@@ -3973,8 +3886,7 @@
                 "tree"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Category",
@@ -4004,8 +3916,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Category",
@@ -4075,12 +3986,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -4095,8 +4006,7 @@
                 "categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Category",
@@ -4166,12 +4076,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -4193,8 +4103,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Category Active",
@@ -4225,8 +4134,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Category",
@@ -4256,8 +4164,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. Self-referencing via parent_id (adjacency list); parent must belong to the same tenant and cannot be the category itself. {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug). image/icon are multipart file uploads. is_active is tinyInteger (0/1). tree returns the nested subtree (any depth) for the authenticated tenant."
@@ -4302,8 +4209,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Taxes Dropdown",
@@ -4326,8 +4232,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tax",
@@ -4356,8 +4261,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tax",
@@ -4392,8 +4296,7 @@
                 "taxes"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tax",
@@ -4435,8 +4338,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Tax Active",
@@ -4466,8 +4368,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tax",
@@ -4496,21 +4397,1168 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. No export endpoint on the tenant surface."
+    },
+    {
+      "name": "Products (tenant catalog)",
+      "item": [
+        {
+          "name": "List Products",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "brandId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "categoryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isFeatured",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Products Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/list-dropdown",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                "list-dropdown"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Products",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/export",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                "export"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import Products",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/import",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                "import"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Product",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"type\": \"1\",\n  \"status\": \"1\",\n  \"sku\": \"\",\n  \"slug\": \"\",\n  \"brand_id\": \"\",\n  \"categories\": [],\n  \"weight\": \"\",\n  \"weight_unit\": \"1\",\n  \"sort_order\": \"0\",\n  \"is_featured\": \"0\",\n  \"published_at\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Product",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"type\": \"1\",\n  \"status\": \"1\",\n  \"sku\": \"\",\n  \"slug\": \"\",\n  \"brand_id\": \"\",\n  \"categories\": [],\n  \"sort_order\": \"0\",\n  \"is_featured\": \"0\",\n  \"published_at\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Publish Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id/publish",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "publish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unpublish Product",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id/unpublish",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id",
+                "unpublish"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Product",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. StoreProductRequest: {locale}.name required per supported locale (en, ar); {locale}.slug/description/short_description/meta_* optional. type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). brand_id/categories must belong to the same tenant. weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). image is multipart (nullable). publish/unpublish flip published_at. Permissions: catalog.products.{show,create,update,destroy,export,import}."
+    },
+    {
+      "name": "Product Variants",
+      "item": [
+        {
+          "name": "List Variants",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/variants",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "variants"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Variants",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matrix\": {\n    \"1\": [\n      1,\n      2\n    ],\n    \"2\": [\n      3\n    ]\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/variants/generate",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "variants",
+                "generate"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Variant",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"sku\": \"\",\n  \"price\": \"0.00\",\n  \"compare_at_price\": \"\",\n  \"cost_price\": \"\",\n  \"weight\": \"\",\n  \"is_active\": \"1\",\n  \"sort_order\": \"0\",\n  \"attributeValues\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/variants/:variantId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "variants",
+                ":variantId"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                },
+                {
+                  "key": "variantId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Variant",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/variants/:variantId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "variants",
+                ":variantId"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                },
+                {
+                  "key": "variantId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Nested under a tenant-owned product (productId). GenerateVariantsRequest.matrix is a map of attribute_id => [attribute_value_id, ...] — all values must belong to attributes in the current tenant. UpdateVariantRequest: {locale}.name optional, sku nullable, price/compare_at_price/cost_price numeric, attributeValues integer array (existing attribute_values ids). Wrong-tenant product → 404."
+    },
+    {
+      "name": "Product Images",
+      "item": [
+        {
+          "name": "Upload Image",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "alt_text",
+                  "value": "",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/images",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "images"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reorder Images",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ids\": [\n    1,\n    2,\n    3\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/images/reorder",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "images",
+                "reorder"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Image",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/products/:productId/images/:imageId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "products",
+                ":productId",
+                "images",
+                ":imageId"
+              ],
+              "variable": [
+                {
+                  "key": "productId",
+                  "value": "1"
+                },
+                {
+                  "key": "imageId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Nested under a tenant-owned product (productId). upload: multipart `file` (image) + optional `alt_text`. reorder: ordered `ids` array rewrites sort order. delete: removes a single image by imageId. Wrong-tenant product → 404. Permission: catalog.products.update."
+    },
+    {
+      "name": "Attributes (tenant catalog)",
+      "item": [
+        {
+          "name": "List Attributes",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attributes",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attributes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Attribute",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attributes/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attributes",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Attribute",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"type\": \"1\",\n  \"attribute_group_id\": \"\",\n  \"is_filterable\": \"0\",\n  \"is_required\": \"0\",\n  \"sort_order\": \"0\",\n  \"values\": [\n    {\n      \"en.label\": \"\",\n      \"en.value\": \"\",\n      \"color_hex\": \"\",\n      \"sort_order\": \"0\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attributes",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attributes"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Attribute",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"type\": \"1\",\n  \"attribute_group_id\": \"\",\n  \"is_filterable\": \"0\",\n  \"is_required\": \"0\",\n  \"sort_order\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attributes/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attributes",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Attribute",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attributes/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attributes",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). type ∈ AttributeType (1=select, 2=text, 3=color, 4=boolean). attribute_group_id nullable FK to attribute_groups in the same tenant. values[] optional inline creation (translatable label/value per locale, color_hex for color type)."
+    },
+    {
+      "name": "Attribute Groups",
+      "item": [
+        {
+          "name": "List Attribute Groups",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-groups",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-groups"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Attribute Group",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-groups/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-groups",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Attribute Group",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"sort_order\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-groups",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-groups"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Attribute Group",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"sort_order\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-groups/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-groups",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Attribute Group",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-groups/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-groups",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant. tenant_id auto-merged from auth. {locale}.name required per supported locale (en, ar). sort_order nullable integer."
+    },
+    {
+      "name": "Attribute Values",
+      "item": [
+        {
+          "name": "List Attribute Values",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-values",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-values"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Attribute Value",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-values/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-values",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Attribute Value",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attribute_id\": \"1\",\n  \"en.label\": \"\",\n  \"en.value\": \"\",\n  \"ar.label\": \"\",\n  \"ar.value\": \"\",\n  \"color_hex\": \"\",\n  \"sort_order\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-values",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-values"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Attribute Value",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"attribute_id\": \"1\",\n  \"en.label\": \"\",\n  \"en.value\": \"\",\n  \"color_hex\": \"\",\n  \"sort_order\": \"0\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-values/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-values",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Attribute Value",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/product/attribute-values/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "product",
+                "attribute-values",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant. attribute_id must exist in the current tenant. {locale}.label + {locale}.value required per supported locale (en, ar). color_hex nullable (max 7, for color-type attributes). sort_order nullable integer."
     }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{tenantToken}}",
-        "type": "string"
-      }
-    ]
-  }
+  ]
 }
