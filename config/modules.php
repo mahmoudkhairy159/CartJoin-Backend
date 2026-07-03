@@ -109,15 +109,16 @@ return [
         |   satisfy the FK constraints; service-provider boot order is a
         |   separate concern handled by each module's provider.
         |
-        | Modules without migrations (Address, Auth, Branch, Reports,
-        | Dashboard, ImportExport, MarketplaceOperations, MediaUpload,
-        | RecommendationEngine, Search, Settings, VendorAdmin, Wallet) are
-        | interleaved at the position dictated by their service-provider deps.
+        | Modules without migrations (Auth, Branch, Dashboard, ImportExport,
+        | MarketplaceOperations, MediaUpload, RecommendationEngine, Search,
+        | Settings) are interleaved at the position dictated by their
+        | service-provider deps.
         |
-        | NOTE: `Reports` and `StoreCreditWallet` directories exist but are NOT
-        | registered nwidart modules (no module.json) and are therefore
-        | excluded from this list. Their migrations must be run separately or
-        | the directories converted into proper modules.
+        | NOTE (2026-07): the duplicate `CommerceReport` and `StoreCreditWallet`
+        | directories were consolidated — `Reports` is the canonical analytics
+        | module (owns `commerce_report_snapshots`), and `Wallet` is the
+        | canonical store-credit module (owns `wallet_accounts`,
+        | `wallet_ledger_entries`, `wallet_holds`).
         |
         */
         'module_order' => [
@@ -177,7 +178,7 @@ return [
             // ---- Layer 9: cart & wallet ----
             'Cart',              // -> Tenant, User, Currency
             'Loyalty',           // -> Tenant, User
-            'Wallet',            // no migrations
+            'Wallet',            // -> Tenant, User, Currency (wallet_accounts, ledger, holds)
 
             // ---- Layer 10: order lifecycle ----
             'Order',       // -> Tenant, User, Currency
@@ -195,7 +196,7 @@ return [
             'ImportExport',     // no migrations
 
             // ---- Layer 12: analytics & aggregates ----
-            'Reports',       // no migrations
+            'Reports',       // commerce_report_snapshots
             'Dashboard',            // no migrations
             'AuditLog',             // no FK deps beyond base
             'RecommendationEngine', // no migrations

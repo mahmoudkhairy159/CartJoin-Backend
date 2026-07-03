@@ -42,16 +42,16 @@ Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecom
 
 ```
 Phase 0 (Foundation):   ✅ done — conventions, guards, module skeletons
-Phase 1 (Catalog):      Category ✅, Brand ✅, Product, ProductVariant, Pricing, Address
+Phase 1 (Catalog):      Category ✅, Brand ✅, Product, ProductVariant, Pricing
 Phase 2 (Vendor/Content): Vendor ✅, VendorAdmin ✅, FAQs ✅, ContactMessage ✅, Banner, FlashSale
 Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
 Phase 4 (Commerce):     Inventory, Order
 Phase 5 (Finance):      Payment, Tax ✅, Refund, Commission, SettlementPayout
 Phase 6 (Fulfillment):  Shipping, ShippingProvider
 Phase 7 (Storefront):   SEO, Storefront, Search
-Phase 8 (Analytics):    Reports (Reports), Dashboard
+Phase 8 (Analytics):    Reports, Dashboard
 Phase 9 (Post-order):   Review, Return (OrderReturn)
-Phase 10 (Rewards):     GiftCard, Loyalty, StoreCreditWallet
+Phase 10 (Rewards):     GiftCard, Loyalty, Wallet
 Phase 11 (Advanced):    PriceList + Product extensions
 Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
 Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,

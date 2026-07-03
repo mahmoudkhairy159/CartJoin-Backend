@@ -43,11 +43,11 @@ Module Status Matrix below for the per-module status.
 
 | Module | Priority |
 |---|---|
-| Branch, Settings, Address, MarketplaceOperations | P0/P1 - remaining marketplace-foundation gaps |
+| Branch, Settings, MarketplaceOperations | P0/P1 - remaining marketplace-foundation gaps |
 | Product, ProductVariant, Pricing, PriceList, Search | P1 - catalog and discovery |
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
-| Commission, Settlement/Payout, StoreCredit/Wallet | P1/P2 - finance and marketplace accounting |
+| Commission, Settlement/Payout, Wallet | P1/P2 - finance and marketplace accounting |
 | CMS, Banner, Review, Return | P1/P2 - content, trust, and post-purchase |
 | Dashboard, Reports, AuditLog, MediaUpload, ImportExport, Webhook, SEO, Storefront | P1/P3 - operations and platform services |
 | GiftCard, Loyalty, RecommendationEngine | P2/P3 - retention and growth |
@@ -124,7 +124,6 @@ should always agree with it.
 | Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
 | Search | Scaffolded — P1 | [modules/search.md](modules/search.md) |
 | Recommendation Engine | Deferred — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
-| Address | Planned — P1 (no module folder yet) | [modules/address.md](modules/address.md) |
 
 ### Shopping, Orders, and Fulfillment
 
@@ -162,9 +161,9 @@ should always agree with it.
 | Settlement/Payout | Scaffolded — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
 | GiftCard | Scaffolded — P2 | [modules/gift-card.md](modules/gift-card.md) |
 | Loyalty | Scaffolded — P2 | [modules/loyalty.md](modules/loyalty.md) |
-| Store Credit/Wallet | Scaffolded — P2 (folder is `Modules/StoreCreditWallet`; empty duplicate `Modules/Wallet` pending removal decision) | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
+| Wallet (store credit) | Scaffolded — P2 | [modules/wallet.md](modules/wallet.md) |
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
-| Reports | Scaffolded — P2 (duplicate `Modules/Reports` folder pending removal decision) | [modules/reports.md](modules/reports.md) |
+| Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
 | AuditLog | Scaffolded — P2 | [modules/audit-log.md](modules/audit-log.md) |
 | Media/Upload | Scaffolded — P2 | [modules/media-upload.md](modules/media-upload.md) |
 | Import/Export | Scaffolded — P2 | [modules/import-export.md](modules/import-export.md) |

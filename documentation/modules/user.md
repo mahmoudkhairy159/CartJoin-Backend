@@ -2,6 +2,8 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+
 **Namespace**: `Modules\User`
 **Guards**: `user-api` (user profile surface), `admin-api` (platform moderation), `tenant-api` (tenant-scoped management) — all JWT.
 **Route files**: `user-api.php`, `admin-api.php`, `tenant-api.php` (all under `/v1`)
@@ -11,6 +13,17 @@
 ## Responsibility
 
 Provides the user account base: profile management, notification preferences, FCM tokens, import/export, and account lifecycle management. Addresses are managed as a dedicated relationship via `user_addresses`. **Authentication, registration, OTP, password reset, and social login are owned by the Auth module** (`Modules\Auth`) and operate on the `User` model defined here.
+
+> **Address ownership (decision 2026-07):** there is **no standalone Address
+> module**. Each owning module manages its own address tables: user address
+> books live here (`user_addresses`), branch addresses in Tenant
+> (`branch_addresses`), vendor addresses in Vendor (`vendor_addresses`).
+> `Planned:` at checkout, the Order module will copy the selected
+> `UserAddress` into an immutable `order_addresses` snapshot (no FK back to
+> the address book — later edits never affect placed orders). Address area
+> IDs (`country_id`/`state_id`/`city_id`) must validate against active Area
+> records; phones are stored E.164-normalized via the same `PhoneNormalizer`
+> used by Auth.
 
 ## Models
 
@@ -279,17 +292,4 @@ POST             /api/tenant/v1/users/import/validate
 - **Soft self-delete**: `deleted_by_user_at` lets a user delete their own account without a hard delete. Platform admins can restore it via `POST /api/admin/v1/users/{id}/restore-account`.
 - **Audit trail**: `created_by` / `updated_by` are **polymorphic** (`nullableMorphs(...)` → `created_by_id` + `created_by_type`, and `updated_by_id` + `updated_by_type`) because the actor may be a platform admin, a tenant admin, or a system process. The `User` model exposes them as `createdBy()` / `updatedBy()` `morphTo()` relations. `UserFilter` exposes them through the `createdBy` / `updatedBy` query params, which map onto the `*_id` columns.
 - **`must_change_password`**: Set to `1` when an admin creates a user with a temporary password (`StoreUserRequest::passedValidation()`). Cleared after the user resets their own password (`UserRepository::updatePassword()`).
-- **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`.
-- **Login tracking**: `last_login_at` is stamped on each `GET /me/get` via `UserService::updateUserLastLoginAt()`. Failed attempts increment `login_attempts` and set `last_failed_login_at` (handled in the Auth module's `AuthService`).
-
-## Commerce Role of User Module
-
-The `User` model anchors all user-owned commerce records:
-- `user_id` on `wishlists`, `carts`, `orders`, `coupon_redemptions`, `contact_messages`
-- `user_id` + `tenant_id` on `user_addresses`, `order_addresses`
-- User-facing catalog browsing (public, no auth required)
-- Order history and shipment tracking (auth required)
-
-## Dependencies
-
-`BaseModule` (LocaleEnum), `Core`, `Tenant`, `Notification`, `Area`
+- **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`

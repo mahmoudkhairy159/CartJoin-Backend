@@ -26,8 +26,8 @@
 | A6 | High | `README.md` Postman table | Filenames are wrong — links use `Admin-APIs.postman_collection.json` (hyphens); actual files use spaces: `Admin APIs.postman_collection.json`. **All four links broken.** Request counts stale: doc says 194/96/54/42; actual collections contain **235/130/65/53** requests | Fixed in Batch 1 |
 | A7 | Medium | `api-reference.md` "API Surfaces" | Endpoint counts stale/typo'd: says 217/99/**267**/40. Live route files (grep of `Route::` verbs + `apiResource`) ≈ 218+/108+/73+/62+. `267` for user-api is clearly wrong | Re-verify with `php artisan route:list` and regenerate in Batch 2 |
 | A8 | Medium | `README.md` line "8-phase implementation roadmap" | Roadmap actually has 15 phases (0–14) | Fixed in Batch 1 |
-| A9 | Medium | Module count reconciliation | 57 folders vs 55 docs vs 55 entries in `modules_statuses.json` (missing `Reports`, `StoreCreditWallet`). Docs with no folder: `address.md` (no `Modules/Address`). Folders with no doc: `Reports`, `Wallet`, `TenantAdmin` (intentional — covered by `tenant.md`). Name mismatches: `return.md` ↔ `Modules/OrderReturn`, `reports.md` ↔ `Modules/Reports` **and** `Modules/Reports` | Matrix updated with explicit folder↔doc mapping (Batch 1); duplicates → Open Questions |
-| A10 | High | Duplicate scaffold folders | `Modules/Reports` vs `Modules/Reports` (both exist; docs only cover "Reports"); `Modules/Wallet` (empty) vs `Modules/StoreCreditWallet` (has 3 migrations/models) | Product decision needed — see Open Questions |
+| A9 | Medium | Module count reconciliation | 57 folders vs 55 docs vs 55 entries in `modules_statuses.json` (missing `Reports`, `StoreCreditWallet`). Originally: `address.md` had no folder; `CommerceReport`/`Wallet` folders had no docs; name mismatches `return.md` ↔ `Modules/OrderReturn`, `reports.md` ↔ two report folders. **Resolved 2026-07-03:** address.md folded into user.md; Reports/Wallet consolidated (see Resolutions); only `return.md` ↔ `OrderReturn` mapping note remains in the matrix | Matrix updated; resolutions recorded below |
+| A10 | High | Duplicate scaffold folders | Was: `Modules/CommerceReport` vs `Modules/Reports`, and `Modules/Wallet` vs `Modules/StoreCreditWallet` | **Resolved 2026-07-03** — `Reports` and `Wallet` are canonical; duplicates removed (see Resolutions) |
 | A11 | Medium | Sanctum references | Correctly clarified (historical notes only): `modules/auth.md`, `modules/vendor.md`. **Still stale:** `planning/04-auth-authorization.md`, `planning/09-api-code-structure.md`, `workflows/authentication.md`, `workflows/user-management.md` — vendor auth reality is JWT `vendor-api` | Batch 4 |
 | A12 | High | `AGENTS.md` + `.specify/memory/constitution.md` (Principle IV) | Say "**Three** JWT guards" and "Vendor Admin guard (`vendor`) is planned but not yet implemented". Reality: `vendor-api` guard is live in `config/auth.php` with 60+ vendor routes | Constitution governance requires a versioned amendment — see Open Questions. Docs must not copy this stale claim |
 | A13 | Medium | Status labels | README matrix labels all 39 non-active modules "Planned", but 38 have `Modules/<Name>/` folders (28 with real migrations/models) — they are **Scaffolded** per definitions. Only Address is genuinely Planned (no folder) | Fixed in Batch 1 — 4-status matrix |
@@ -138,18 +138,18 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 | P0 | 4-status Module Status Matrix (Scaffolded ≠ Planned) | ✅ Batch 1 |
 | P1 | api-reference endpoint counts re-verified via `route:list` | Batch 2 |
 | P1 | 16 module docs → template, code-verified | Batch 2 |
-| P1 | Business briefs for P0/P1 planned modules (Branch, Settings, Address, MarketplaceOperations first) | Batch 3 |
+| P1 | Business briefs for P0/P1 planned modules (Branch, Settings, MarketplaceOperations first — Address folded into User) | Batch 3 |
 | P2 | Sanctum cleanup in planning/04, planning/09, workflows/authentication, workflows/user-management | Batch 4 |
 | P2 | Workflow banners + vendor-onboarding workflow doc | Batch 4 |
 | P2 | project-overview phase-mapping note (0–8 ↔ 0–14) | Batch 4 |
 
 ---
 
-## Open Questions (need product-owner / maintainer decision)
+## Open Questions — Resolutions (product owner, 2026-07-03)
 
-1. **`Modules/Reports` vs `Modules/Reports`** — two scaffold folders for one domain. Which survives? (`modules_statuses.json` lists only `Reports`; docs only cover `reports.md`.)
-2. **`Modules/Wallet` vs `Modules/StoreCreditWallet`** — same duplication. `StoreCreditWallet` has the migrations; `Wallet` is empty.
-3. **Constitution amendment** — Principle IV states three guards and a planned `vendor` guard; code has four guards with `vendor-api` live. Amending requires a version bump + governance procedure (constitution §Governance). Docs in this audit do **not** copy the stale claim, but the constitution itself should be amended to v1.1.0.
-4. **`Subscription` module** — mentioned once in the old ai-context Phase 13; no folder, doc, or spec. In or out of the roadmap?
-5. **`Address` module** — doc exists, folder does not. Create scaffold now (P0/P1 gap) or fold into User (user addresses already exist in User module)?
+1. ~~`Modules/Reports` vs `Modules/CommerceReport`~~ — **RESOLVED: `Reports` is canonical.** The `CommerceReport` folder was removed; `Reports` received a full nwidart scaffold (module.json, providers, route stubs) and owns the `commerce_report_snapshots` migration. `modules_statuses.json` and `config/modules.php` updated.
+2. ~~`Modules/Wallet` vs `Modules/StoreCreditWallet`~~ — **RESOLVED: `Wallet` is canonical.** `StoreCreditWallet`'s models (`WalletAccount`, `WalletLedgerEntry`, `WalletHold`), filters, and 3 migrations were moved into `Modules/Wallet` (namespaces rewritten to `Modules\Wallet`); `StoreCreditWallet` deleted. Doc renamed `store-credit-wallet.md` → `wallet.md`.
+3. ~~Constitution amendment~~ — **RESOLVED: amended to v1.1.0** (2026-07-03). Principle IV now states **four** JWT guards including `vendor-api`, requires `config/vendor_acl.php` for vendor surfaces, and mandates dual scoping. `AGENTS.md` updated to match.
+4. **`Subscription` module** — still open: mentioned once in the old ai-context Phase 13; no folder, doc, or spec. In or out of the roadmap?
+5. ~~`Address` module~~ — **RESOLVED: folded into User (not a module).** `modules/address.md` deleted; ownership note added to `modules/user.md` (user addresses in User, branch addresses in Tenant, vendor addresses in Vendor, immutable `order_addresses` snapshots planned in Order). Matrix row removed.
 6. **Canonical phase scheme** — recommend declaring roadmap 0–14 canonical and adding a mapping table to project-overview's 0–8 summary. Confirm before Batch 4 rewrites.

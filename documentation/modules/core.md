@@ -2,8 +2,12 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+
 **Namespace**: `Modules\Core`
-**Route files**: all route files (provides shared utilities)
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface)
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` → prefix `/api/{surface}/v1/`
+**Permissions**: `config/acl.php` + `config/tenant_acl.php`
 
 ## Responsibility
 
@@ -116,6 +120,64 @@ Unique: `(workable_type, workable_id, day)`
 | `updated_at` | timestamp | — |
 
 ---
+
+## Active API Endpoints
+
+Verified against the route files (2026-07-03).
+
+### Admin (`admin-api` guard)
+
+```
+GET    /api/admin/v1/dashboard                      platform dashboard stats
+GET    /api/admin/v1/configs                        list configs
+PUT    /api/admin/v1/configs                        bulk update configs
+GET    /api/admin/v1/configs/tenant-terms           tenant terms document
+GET    /api/admin/v1/configs/client-terms           client terms document
+GET    /api/admin/v1/tags                           index
+GET    /api/admin/v1/tags/list-dropdown             dropdown
+GET    /api/admin/v1/tags/{id}                      show
+POST   /api/admin/v1/tags                           store
+PUT    /api/admin/v1/tags/{id}                      update
+DELETE /api/admin/v1/tags/{id}                      destroy
+GET    /api/admin/v1/colors                         index
+GET    /api/admin/v1/colors/list-dropdown           dropdown
+POST   /api/admin/v1/colors                         store
+PUT    /api/admin/v1/colors/{id}                    update
+DELETE /api/admin/v1/colors/{id}                    destroy
+GET    /api/admin/v1/import-templates               list import templates
+GET    /api/admin/v1/import-templates/{key}         download template
+POST   /api/admin/v1/presigned-upload               generate presigned upload URL
+```
+
+### Tenant (`tenant-api` guard, tenant-scoped)
+
+```
+GET    /api/tenant/v1/dashboard                     tenant dashboard stats
+GET    /api/tenant/v1/configs                       list configs
+GET    /api/tenant/v1/configs/web                   web storefront configs
+GET    /api/tenant/v1/configs/mobile                mobile configs
+GET    /api/tenant/v1/configs/terms                 terms
+GET    /api/tenant/v1/configs/client-terms          client terms
+GET    /api/tenant/v1/colors                        index (read-only)
+GET    /api/tenant/v1/tags                          index (read-only)
+GET    /api/tenant/v1/import-templates              list import templates
+GET    /api/tenant/v1/import-templates/{key}        download template
+POST   /api/tenant/v1/presigned-upload              generate presigned upload URL
+```
+
+### User (`user-api` guard; config/tag/color reads are public storefront routes)
+
+```
+GET    /api/user/v1/configs                         list configs
+GET    /api/user/v1/configs/web                     web configs
+GET    /api/user/v1/configs/mobile                  mobile configs
+GET    /api/user/v1/configs/terms                   terms
+GET    /api/user/v1/tags                            index (read-only)
+GET    /api/user/v1/colors                          index (read-only)
+POST   /api/user/v1/presigned-upload                generate presigned upload URL
+```
+
+There is no vendor surface (`vendor-api.php` is an empty stub).
 
 ## Commerce Usage
 

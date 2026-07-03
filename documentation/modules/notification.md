@@ -2,8 +2,12 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
+> **Status:** Active (infra) — code-verified 2026-07-03. Consumed by other
+> modules for delivery; also exposes the notification-inbox surfaces below.
+
 **Namespace**: `Modules\Notification`
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface yet)
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` → prefix `/api/{surface}/v1/notifications`
 
 ## Responsibility
 
@@ -233,6 +237,44 @@ Indexes: `INDEX(tenant_admin_id, is_active)`
 Indexes: `INDEX(admin_id, is_active)`, `INDEX(device_id, admin_id)`
 
 ---
+
+## Active API Endpoints
+
+Verified against the route files (2026-07-03).
+
+### Admin (`admin-api` guard)
+
+```
+GET    /api/admin/v1/notifications                        index (management)
+GET    /api/admin/v1/notifications/{id}                   show
+PUT    /api/admin/v1/notifications/{id}                   update
+DELETE /api/admin/v1/notifications/{id}                   destroy
+POST   /api/admin/v1/notifications/{id}/mark-as-read      markAsRead
+POST   /api/admin/v1/notifications/mark-all-as-read       markAllAsRead
+GET    /api/admin/v1/notifications/statistics/overview    statistics
+POST   /api/admin/v1/notifications/test                   test dispatch
+POST   /api/admin/v1/notifications/send-notification      sendNotification
+POST   /api/admin/v1/notifications/{id}/resend            reSendNotification
+GET    /api/admin/v1/me/notifications                     own inbox
+POST   /api/admin/v1/me/notifications/{id}/mark-as-read   own markAsRead
+POST   /api/admin/v1/me/notifications/mark-all-as-read    own markAllAsRead
+```
+
+### Tenant (`tenant-api` guard) and User (`user-api` guard) — identical shape
+
+```
+GET    /api/{tenant|user}/v1/notifications                       inbox
+GET    /api/{tenant|user}/v1/notifications/{id}                  show
+POST   /api/{tenant|user}/v1/notifications/{id}/mark-as-read     markAsRead
+POST   /api/{tenant|user}/v1/notifications/mark-all-as-read      markAllAsRead
+GET    /api/{tenant|user}/v1/notifications/topics                topics list
+GET    /api/{tenant|user}/v1/notifications/subscriptions         own subscriptions
+POST   /api/{tenant|user}/v1/notifications/topics/subscribe      subscribe
+POST   /api/{tenant|user}/v1/notifications/topics/unsubscribe    unsubscribe
+```
+
+> `Planned:` a vendor inbox surface (`vendor-api.php`) once vendor-facing
+> commerce events (order routed, payout settled) start emitting notifications.
 
 ## Dependencies
 

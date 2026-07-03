@@ -2,15 +2,21 @@
 
 <!--
 Sync Impact Report
-- Version change: (initial) → 1.0.0
-- Modified principles: N/A (initial ratification)
-- Added sections: Core Principles (I–VII), Tenant Isolation Mandate, Development Workflow, Governance
-- Removed sections: N/A
+- Version change: 1.0.0 → 1.1.0
+- Modified principles: IV (Layered Guards and RBAC) — the Vendor Admin guard is
+  no longer "planned": `vendor-api` is the fourth live JWT guard; vendor-facing
+  modules ship `config/vendor_acl.php` and MUST enforce dual scoping
+  (vendor_id + tenant_id) today.
+- Added sections: none
+- Removed sections: none
 - Templates requiring updates:
   - .specify/templates/plan-template.md ✅ (constitution check references align)
   - .specify/templates/spec-template.md ✅ (custom e-commerce template retained; sections align)
   - .specify/templates/tasks-template.md ✅ (task categories map to principles below)
 - Follow-up TODOs: none
+
+Previous amendment (initial → 1.0.0): initial ratification of Core Principles
+(I–VII), Tenant Isolation Mandate, Development Workflow, Governance.
 -->
 
 ## Core Principles
@@ -66,18 +72,22 @@ Reuse the established patterns rather than introducing new ones. A module is
 
 ### IV. Layered Guards and RBAC
 
-Authentication uses three JWT guards; authorization uses a custom per-module ACL.
+Authentication uses four JWT guards; authorization uses a custom per-module ACL.
 No endpoint ships without a guard AND a permission check.
 
 - Guards (all JWT, `php-open-source-saver/jwt-auth`):
-  `admin-api` (Platform Admins), `tenant-api` (Tenant Admins), `user-api` (Users).
+  `admin-api` (Platform Admins), `tenant-api` (Tenant Admins),
+  `vendor-api` (Vendor Admins), `user-api` (Users).
 - Permission enforcement: `permission:<key>` middleware for admin routes,
   `tenantPermission:<key>` middleware for tenant routes.
 - Every module MUST ship `config/acl.php` (admin keys) and `config/tenant_acl.php`
   (tenant keys) defining its permission catalog (e.g. `users.show`,
-  `users.create`).
-- A Vendor Admin guard (`vendor`) is planned but not yet implemented; every
-  vendor-facing module MUST enforce dual scoping once it exists.
+  `users.create`). Modules exposing a vendor surface MUST also ship
+  `config/vendor_acl.php` (vendor keys).
+- The Vendor Admin guard (`vendor-api`) authenticates the `VendorAdmin` model —
+  a separate table from `User` and `TenantAdmin`. Every vendor-facing request
+  MUST be dual-scoped: `vendor_id = auth.vendor_id AND tenant_id = current
+  tenant workspace`, with the tenant–vendor link `approved` in `tenant_vendors`.
 
 ### V. Migration Discipline
 
@@ -159,4 +169,4 @@ INVALID and must be sent back to research.
 - For runtime development guidance beyond governance, consult
   `documentation/feature-development-guide.md` and `documentation/architecture.md`.
 
-**Version**: 1.0.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-06-20
+**Version**: 1.1.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-07-03

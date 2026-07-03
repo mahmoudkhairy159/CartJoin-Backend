@@ -50,8 +50,10 @@ Every `/speckit.*` command reads `.specify/memory/`. You must too:
   with `Controller → ServiceInterface → Service → Repository → Model` layering.
   Use `ApiResponseTrait`, Form Requests, API Resources, eloquentfilter.
 - **No `app/` business logic.** Shared traits and framework helpers only.
-- **Three JWT guards:** `admin-api`, `tenant-api`, `user-api`. RBAC is custom
-  (config-driven `acl.php` / `tenant_acl.php`), NOT spatie.
+- **Four JWT guards:** `admin-api`, `tenant-api`, `vendor-api`, `user-api`.
+  RBAC is custom (config-driven `acl.php` / `tenant_acl.php` / `vendor_acl.php`
+  per module), NOT spatie. Vendor-facing requests are dual-scoped
+  (`vendor_id` + `tenant_id`).
 
 ## Useful commands
 
