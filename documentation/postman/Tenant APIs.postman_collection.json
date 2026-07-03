@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tenant APIs",
-    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
+    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The 47 ecommerce\nCRUD modules expose NO tenant-api routes (their CRUD lives under user-api/vendor-api/admin-api).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -3514,6 +3514,660 @@
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.question + {locale}.answer required per supported locale (en, ar). reorder rewrites sort_order for the given ids; all ids must belong to the tenant. faq_category_id is nullable."
+    },
+    {
+      "name": "Brands (tenant-scoped)",
+      "item": [
+        {
+          "name": "List Brands",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "websiteUrl",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Brand",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Brand",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "en.name",
+                  "value": ""
+                },
+                {
+                  "key": "ar.name",
+                  "value": ""
+                },
+                {
+                  "key": "en.description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.description",
+                  "value": ""
+                },
+                {
+                  "key": "website_url",
+                  "value": ""
+                },
+                {
+                  "key": "sort_order",
+                  "value": "0"
+                },
+                {
+                  "key": "is_active",
+                  "value": "1"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Brand",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "en.name",
+                  "value": ""
+                },
+                {
+                  "key": "ar.name",
+                  "value": ""
+                },
+                {
+                  "key": "en.description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.description",
+                  "value": ""
+                },
+                {
+                  "key": "website_url",
+                  "value": ""
+                },
+                {
+                  "key": "sort_order",
+                  "value": "0"
+                },
+                {
+                  "key": "is_active",
+                  "value": "1"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Brand Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands/:id/toggle-is-active",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Brand",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/brands/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. {locale}.name required per supported locale (en, ar); {locale}.description optional. slug auto-generated by eloquent-sluggable. image is a multipart file upload (logo). website_url nullable URL. is_active is tinyInteger (0/1)."
+    },
+    {
+      "name": "Categories (tenant-scoped)",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "parentId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Categories Dropdown",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/list-dropdown",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "parentId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Category Tree",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/tree",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                "tree"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Category",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "en.name",
+                  "value": ""
+                },
+                {
+                  "key": "ar.name",
+                  "value": ""
+                },
+                {
+                  "key": "en.slug",
+                  "value": ""
+                },
+                {
+                  "key": "ar.slug",
+                  "value": ""
+                },
+                {
+                  "key": "en.meta_title",
+                  "value": ""
+                },
+                {
+                  "key": "ar.meta_title",
+                  "value": ""
+                },
+                {
+                  "key": "en.meta_description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.meta_description",
+                  "value": ""
+                },
+                {
+                  "key": "en.description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.description",
+                  "value": ""
+                },
+                {
+                  "key": "parent_id",
+                  "value": ""
+                },
+                {
+                  "key": "sort_order",
+                  "value": "0"
+                },
+                {
+                  "key": "is_active",
+                  "value": "1"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "icon",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Category",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "en.name",
+                  "value": ""
+                },
+                {
+                  "key": "ar.name",
+                  "value": ""
+                },
+                {
+                  "key": "en.slug",
+                  "value": ""
+                },
+                {
+                  "key": "ar.slug",
+                  "value": ""
+                },
+                {
+                  "key": "en.meta_title",
+                  "value": ""
+                },
+                {
+                  "key": "ar.meta_title",
+                  "value": ""
+                },
+                {
+                  "key": "en.meta_description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.meta_description",
+                  "value": ""
+                },
+                {
+                  "key": "en.description",
+                  "value": ""
+                },
+                {
+                  "key": "ar.description",
+                  "value": ""
+                },
+                {
+                  "key": "parent_id",
+                  "value": ""
+                },
+                {
+                  "key": "sort_order",
+                  "value": "0"
+                },
+                {
+                  "key": "is_active",
+                  "value": "1"
+                },
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "icon",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Category Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/:id/toggle-is-active",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Category",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/category/categories/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id is auto-merged from auth context — do NOT send it in the body. Self-referencing via parent_id (adjacency list); parent must belong to the same tenant and cannot be the category itself. {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug). image/icon are multipart file uploads. is_active is tinyInteger (0/1). tree returns the nested subtree (any depth) for the authenticated tenant."
     },
     {
       "name": "Taxes (tenant-scoped)",

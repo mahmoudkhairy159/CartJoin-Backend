@@ -8,12 +8,12 @@ route inventory. The Postman collections in [`postman/`](postman/) are the
 authoritative, importable copy of every implemented endpoint — this file is the
 human-readable companion.
 
-> **Implementation status (as of June 2026):** Identity (admin/tenant/user/vendor
+> **Implementation status (as of July 2026):** Identity (admin/tenant/user/vendor
 > auth + RBAC), geo, core, notification, user-management, and vendor-portal
-> modules are implemented. The 47 e-commerce CRUD modules (Product, Category,
-> Order, Cart, etc.) are scaffolded but ship **empty** route files. The
-> "Planned API surface" section at the bottom lists what those modules will
-> expose once built.
+> modules are implemented, along with Brand and Category (catalog). The remaining
+> e-commerce CRUD modules (Product, Order, Cart, etc.) are scaffolded but ship
+> **empty** route files. The "Planned API surface" section at the bottom lists
+> what those modules will expose once built.
 
 ## How to read endpoints
 
@@ -243,6 +243,57 @@ PATCH  /faq-categories/{id}/toggle-is-active
 > Admin is global — `tenant_id` must be supplied on create. `{locale}.question`/
 > `{locale}.answer` (FAQ) and `{locale}.name` (FAQ Category) required per supported
 > locale (en, ar). `is_active` is tinyInteger (0/1).
+
+### Categories (admin surface; `permission:categories.*`)
+```
+GET    /category/categories                ?search=&isActive=&tenantId=&parentId=&dateRange=
+GET    /category/categories/list-dropdown  GET /category/categories/tree?tenant_id=   GET /category/categories/export
+POST   /category/categories                { tenant_id, parent_id?, image?, icon?, sort_order?, is_active, {locale}.{name,slug,meta_title?,meta_description?,description?} }
+GET    /category/categories/{id}           PUT /category/categories/{id}   DELETE /category/categories/{id}
+PATCH  /category/categories/{id}/toggle-is-active
+```
+### Categories (tenant surface; `tenantPermission:categories.*`)
+```
+GET    /category/categories                (auto-scoped to authenticated tenant)
+GET    /category/categories/list-dropdown  GET /category/categories/tree
+POST   /category/categories                { parent_id?, image?, icon?, sort_order?, is_active, {locale}.{name,slug,...} }
+GET    /category/categories/{id}           PUT /category/categories/{id}   DELETE /category/categories/{id}
+PATCH  /category/categories/{id}/toggle-is-active
+```
+### Categories (vendor & user surfaces; `auth:vendor-api` / `auth:user-api`, read-only, active only)
+```
+GET    /category/categories                (auto-scoped to authenticated tenant)
+GET    /category/categories/tree           GET /category/categories/{id}
+```
+> Hierarchy is adjacency-list (`parent_id`); `tree` returns the full nested subtree (any
+> depth) via a self-referencing recursive relation. `tenant_id` is never read from the
+> request (body or query) on tenant/user/vendor surfaces — always resolved from the
+> authenticated user's guard. Slug uniqueness is per (tenant, locale). `is_active` tinyInteger (0/1).
+
+### Brands (admin surface; `permission:brands.*`)
+```
+GET    /brands                             ?search=&isActive=&tenantId=&websiteUrl=&dateRange=
+GET    /brands/list-dropdown               GET /brands/export
+POST   /brands                             { tenant_id, website_url?, image?, sort_order?, is_active, {locale}.{name,description?} }
+GET    /brands/{id}                        PUT /brands/{id}   DELETE /brands/{id}
+PATCH  /brands/{id}/toggle-is-active
+```
+### Brands (tenant surface; `tenantPermission:brands.*`)
+```
+GET    /brands                             (auto-scoped to authenticated tenant)
+POST   /brands                             { website_url?, image?, sort_order?, is_active, {locale}.{name,description?} }
+GET    /brands/{id}                        PUT /brands/{id}   DELETE /brands/{id}
+PATCH  /brands/{id}/toggle-is-active
+```
+### Brands (vendor & user surfaces; read-only, active only)
+```
+GET    /brands                             (scoped to authenticated tenant, ordered by sort_order asc)
+GET    /brands/{id}
+```
+> `tenant_id` is never read from the body on tenant/user/vendor surfaces — stamped from
+> the authenticated user. `is_active` tinyInteger (0/1). Slugs are auto-generated
+> (`cviebrock/eloquent-sluggable`) from `{locale}.name` — never supplied by the client.
+> `image` is a multipart file upload. Vendor ACL only exposes `brands.show` (read-only).
 
 ### Notifications (management + own notifications)
 ```
@@ -620,7 +671,7 @@ The following module groups are scaffolded (`Modules/<Name>/`) but ship **empty*
 route files for all four guards. They will be implemented per the roadmap in
 `ecommerce-roadmap.md`. Listed here so consumers know the intended contract.
 
-- **Catalog & discovery:** Category, Brand, Product, ProductVariant, Pricing,
+- **Catalog & discovery:** Product, ProductVariant, Pricing,
   PriceList, Search, RecommendationEngine, Seo, Storefront
 - **Shopping & merchandising:** Wishlist, Cart, Coupon, Promotion, FlashSale,
   GiftCard

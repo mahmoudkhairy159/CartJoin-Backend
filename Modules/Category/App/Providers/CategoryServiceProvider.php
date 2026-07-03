@@ -2,7 +2,8 @@
 
 namespace Modules\Category\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\Services\CategoryService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CategoryServiceProvider extends ModuleServiceProvider
@@ -18,13 +19,6 @@ class CategoryServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'category';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -35,12 +29,39 @@ class CategoryServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(CategoryServiceInterface::class, CategoryService::class);
+    }
+
+    /**
+     * Register config. Delegates to the parent for normal module config,
+     * then merges ACL definitions into the global acl/tenant-acl keys.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+    }
 }

@@ -74,7 +74,7 @@ branch operating schedule and per-vendor branch access.
 ## Commerce Tables (To Create)
 
 ### Catalog
-`categories`, `category_translations`, `category_closures`,
+`categories`, `category_translations`,
 `brands`, `brand_translations`,
 `attribute_groups`, `attributes`, `attribute_values`,
 `vendors`, `vendor_translations`, `vendor_admins`, `vendor_admin_otps`,
@@ -186,7 +186,7 @@ Run in this sequence to satisfy all foreign key constraints:
 ```
 1.  tenant_settings
 2.  user_addresses
-3.  categories → category_translations → category_closures
+3.  categories → category_translations
 4.  brands → brand_translations
 5.  attribute_groups → attributes → attribute_values
 6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_working_hours → branch_vendor_access

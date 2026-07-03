@@ -38,7 +38,8 @@ const collection = {
       '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
       'Modules/Vendor (org profile, addresses, documents, payout accounts),',
       'Modules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),',
-      'Modules/Tax (read-only tax rates).',,
+      'Modules/Tax (read-only tax rates), Modules/Brand (read-only product brands),',
+      'Modules/Category (read-only, self-referencing product categories).',
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -120,7 +121,16 @@ const collection = {
     folder('Taxes (read-only)', [
       item('List Taxes', req('GET', 'taxes')),
       item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
-    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens.')
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens.'),
+    folder('Brands (read-only)', [
+      item('List Brands', req('GET', 'brands')),
+      item('Get Brand', req('GET', 'brands/:id', { v: { id: '1' } }))
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order.'),
+    folder('Categories (read-only)', [
+      item('List Categories', req('GET', 'category/categories', { query: [['search', '', true], ['parentId', '', true]] })),
+      item('Category Tree', req('GET', 'category/categories/tree')),
+      item('Get Category', req('GET', 'category/categories/:id', { v: { id: '1' } }))
+    ], 'Read-only access scoped to the vendor admin\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the vendor\'s tenant active categories.')
   ]
 };
 

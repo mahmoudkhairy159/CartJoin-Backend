@@ -1,0 +1,23 @@
+<?php
+
+namespace Modules\Category\App\resources\Tenant\Category;
+
+use Illuminate\Http\Resources\Json\ResourceCollection;
+
+class CategoryDropdownCollection extends ResourceCollection
+{
+    public function toArray($request)
+    {
+        return [
+            'data' => CategoryDropdownResource::collection($this->collection),
+            'pagination' => [
+                'total' => $this->total(),
+                'per_page' => $this->perPage(),
+                'current_page' => $this->currentPage(),
+                'last_page' => $this->lastPage(),
+                'from' => $this->firstItem(),
+                'to' => $this->lastItem(),
+            ],
+        ];
+    }
+}

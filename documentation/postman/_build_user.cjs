@@ -48,7 +48,9 @@ const collection = {
       'Sources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,',
       'Modules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),',
       'Modules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),',
-      'Modules/Tax (storefront read of applicable tax rates).',
+      'Modules/Tax (storefront read of applicable tax rates),',
+      'Modules/Brand (tenant-scoped product brands, storefront read),',
+      'Modules/Category (tenant-scoped, self-referencing product categories, storefront read).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -57,7 +59,7 @@ const collection = {
       'Note: identity accepts email OR phone (phone is auto-merged into identity).',
       'Verification & phone-change endpoints are registered but currently return 404 (disabled).',
       '',
-      'Scope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,',
+      'Scope: 45 e-commerce modules (auditlogs, banners, carts, categories, cms, coupons,',
       'products, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under',
       'user-api. They are intentionally NOT included here because they have no wired controllers/',
       'Form Requests yet and return errors. They will be added once each module is implemented.'
@@ -120,6 +122,15 @@ const collection = {
       item('List Taxes', req('GET', 'taxes')),
       item('Get Tax', req('GET', 'taxes/:id', { v: { id: '1' } }))
     ], 'Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens.'),
+    folder('Brands (storefront)', [
+      item('List Brands', req('GET', 'brands')),
+      item('Get Brand', req('GET', 'brands/:id', { v: { id: '1' } }))
+    ], 'Authenticated (auth:user-api). Storefront read access to brands scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order.'),
+    folder('Categories (storefront)', [
+      item('List Categories', req('GET', 'category/categories', { query: [['search', '', true], ['parentId', '', true]] })),
+      item('Category Tree', req('GET', 'category/categories/tree')),
+      item('Get Category', req('GET', 'category/categories/:id', { v: { id: '1' } }))
+    ], 'Authenticated (auth:user-api). Storefront read access to categories scoped to the authenticated user\'s tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the authenticated tenant\'s active categories.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),

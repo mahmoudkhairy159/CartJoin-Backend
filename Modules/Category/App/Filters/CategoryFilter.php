@@ -13,26 +13,35 @@ class CategoryFilter extends ModelFilter
         return $this->where(function ($q) use ($search) {
             $q->whereTranslationLike('name', "%$search%")
                 ->orWhereTranslationLike('slug', "%$search%")
-                ->orWhereHas('tenant', function ($q) use ($search) {
-                    $q->whereTranslationLike('name', "%$search%")
-                        ->orWhereLike('code', "%$search%");
+                ->orWhereHas('parent', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%");
                 });
         });
     }
 
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function parentId($id)
+    public function parentId($id): static
     {
         return $this->where('parent_id', $id);
     }
 
-    public function isActive($value)
+    public function isActive($value = true): static
     {
-        return $this->where('is_active', (bool) $value);
+        return $this->where('is_active', $value);
+    }
+
+    public function active($value = true): static
+    {
+        return $this->where('is_active', $value);
+    }
+
+    public function status($status): static
+    {
+        return $this->where('is_active', $status);
     }
 
     public function dateRange($dates): static

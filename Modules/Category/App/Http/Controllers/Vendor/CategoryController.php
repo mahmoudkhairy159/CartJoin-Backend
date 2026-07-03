@@ -1,0 +1,90 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Category\App\Http\Controllers\Vendor;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Category\App\Contracts\CategoryServiceInterface;
+use Modules\Category\App\resources\Vendor\Category\CategoryCollection;
+use Modules\Category\App\resources\Vendor\Category\CategoryResource;
+
+class CategoryController extends Controller
+{
+    use ApiResponseTrait;
+
+    protected string $guard;
+
+    public function __construct(
+        protected CategoryServiceInterface $categoryService
+    ) {
+        $this->guard = 'vendor-api';
+
+        Auth::setDefaultDriver($this->guard);
+
+        $this->middleware('auth:'.$this->guard);
+    }
+
+    /**
+     * Resolve the vendor admin's tenant_id from the active guard.
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        try {
+            $filters = array_merge(
+                $request->only(['search', 'parentId']),
+                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+            );
+
+            $data = $this->categoryService->getAll(
+                $filters,
+                with: ['translations'],
+                selected: ['id', 'parent_id', 'image', 'icon', 'sort_order', 'is_active'],
+                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
+            );
+
+            return $this->successResponse(new CategoryCollection($data));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $category = $this->categoryService->findOneById($id, with: ['translations']);
+
+            if (! $category->is_active || (int) $category->tenant_id !== $this->resolvedTenantId()) {
+                return $this->errorResponse([], __('category::app.categories.not-found'), 404);
+            }
+
+            return $this->successResponse(new CategoryResource($category));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('category::app.categories.not-found'), 404);
+        }
+    }
+
+    public function tree(): JsonResponse
+    {
+        try {
+            $tree = $this->categoryService->getTree($this->resolvedTenantId(), activeOnly: true);
+
+            return $this->successResponse(CategoryResource::collection($tree));
+        } catch (\Exception $e) {
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+}

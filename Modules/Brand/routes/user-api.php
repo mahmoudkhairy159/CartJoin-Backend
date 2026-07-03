@@ -5,15 +5,20 @@ use Modules\Brand\App\Http\Controllers\User\BrandController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Brand Module
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Storefront read-only brand browsing for authenticated customers.
+    | Results are scoped to the customer's tenant and active records only.
     |
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('brands', BrandController::class)->names('brand');
+Route::prefix('v1')->name('user-api.')->group(function () {
+
+    // Brands routes
+    Route::controller(BrandController::class)->prefix('brands')->name('brands.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show');
+    });
+
 });

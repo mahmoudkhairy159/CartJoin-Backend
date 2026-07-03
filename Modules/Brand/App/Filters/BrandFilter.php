@@ -21,14 +21,29 @@ class BrandFilter extends ModelFilter
         });
     }
 
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function isActive($value)
+    public function websiteUrl($url): static
     {
-        return $this->where('is_active', (bool) $value);
+        return $this->where('website_url', 'LIKE', "%$url%");
+    }
+
+    public function isActive($value = true): static
+    {
+        return $this->where('is_active', $value);
+    }
+
+    public function active($value = true): static
+    {
+        return $this->where('is_active', $value);
+    }
+
+    public function status($status): static
+    {
+        return $this->where('is_active', $status);
     }
 
     public function dateRange($dates): static

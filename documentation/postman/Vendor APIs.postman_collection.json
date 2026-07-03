@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vendor APIs",
-    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates).\n\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
+    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates), Modules/Brand (read-only product brands),\nModules/Category (read-only, self-referencing product categories).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1567,6 +1567,158 @@
         }
       ],
       "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used for displaying tax rates on vendor product/checkout screens."
+    },
+    {
+      "name": "Brands (read-only)",
+      "item": [
+        {
+          "name": "List Brands",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/brands",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Brand",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/brands/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order."
+    },
+    {
+      "name": "Categories (read-only)",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/category/categories",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "parentId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Category Tree",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/category/categories/tree",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                "tree"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/category/categories/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only access scoped to the vendor admin's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the vendor's tenant active categories."
     }
   ]
 }

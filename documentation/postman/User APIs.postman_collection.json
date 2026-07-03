@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "User APIs",
-    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 46 e-commerce modules (auditlogs, banners, brands, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
+    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: 45 e-commerce modules (auditlogs, banners, carts, categories, cms, coupons,\nproducts, orders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under\nuser-api. They are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1344,6 +1344,158 @@
         }
       ],
       "description": "Authenticated (auth:user-api). Storefront read access to tax rates scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Used to display applicable tax (e.g. VAT) on product and checkout screens."
+    },
+    {
+      "name": "Brands (storefront)",
+      "item": [
+        {
+          "name": "List Brands",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/brands",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Brand",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/brands/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "brands",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api). Storefront read access to brands scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Results ordered by sort_order ascending. Exposes id, name, slug, description, image_url, website_url, sort_order."
+    },
+    {
+      "name": "Categories (storefront)",
+      "item": [
+        {
+          "name": "List Categories",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/category/categories?",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "parentId",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Category Tree",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/category/categories/tree",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                "tree"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Category",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/category/categories/:id",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "category",
+                "categories",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api). Storefront read access to categories scoped to the authenticated user's tenant_id (resolved from auth, never the body) and active records only. Cross-tenant or inactive access returns 404, never 403. Self-referencing via parent_id. tree returns the nested subtree (any depth) for the authenticated tenant's active categories."
     },
     {
       "name": "Storefront / Catalog (public)",

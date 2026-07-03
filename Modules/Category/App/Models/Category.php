@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Category\App\Filters\CategoryFilter;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Models\Tenant;
 
 class Category extends Model implements TranslatableContract
@@ -22,12 +22,19 @@ class Category extends Model implements TranslatableContract
     use Filterable,
         HasActiveScope,
         HasFactory,
+        TracksUserActionsTrait,
         Translatable,
         UploadFileTrait;
 
     public const FILES_DIRECTORY = 'categories';
 
+    public const IS_INACTIVE = 0;
+
+    public const IS_ACTIVE = 1;
+
     protected $table = 'categories';
+
+    public $translationModel = CategoryTranslation::class;
 
     public $translatedAttributes = [
         'name',
@@ -56,6 +63,14 @@ class Category extends Model implements TranslatableContract
         'sort_order' => 'integer',
     ];
 
+    /**
+     * Directory used by UploadFileTrait / CustomBaseRepository to store files.
+     */
+    public function getFilesDirectory(): string
+    {
+        return self::FILES_DIRECTORY;
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(CategoryFilter::class);
@@ -83,21 +98,29 @@ class Category extends Model implements TranslatableContract
 
     public function children(): HasMany
     {
-        return $this->hasMany(Category::class, 'parent_id');
+        return $this->hasMany(Category::class, 'parent_id')
+            ->orderBy('sort_order', 'asc');
+    }
+
+    /**
+     * Full descendant subtree (adjacency-list, arbitrary depth). Each level
+     * eager-loads its own translations so the tree is fully hydrated in one query set.
+     */
+    public function childrenRecursive(): HasMany
+    {
+        return $this->children()->with(['translations', 'childrenRecursive']);
+    }
+
+    /**
+     * Same as childrenRecursive() but restricted to active categories at every level.
+     */
+    public function activeChildrenRecursive(): HasMany
+    {
+        return $this->children()->active()->with(['translations', 'activeChildrenRecursive']);
     }
 
     public function translations(): HasMany
     {
         return $this->hasMany(CategoryTranslation::class, 'category_id');
-    }
-
-    public function createdBy(): MorphTo
-    {
-        return $this->morphTo();
-    }
-
-    public function updatedBy(): MorphTo
-    {
-        return $this->morphTo();
     }
 }

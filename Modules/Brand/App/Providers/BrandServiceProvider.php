@@ -2,7 +2,8 @@
 
 namespace Modules\Brand\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Brand\App\Contracts\BrandServiceInterface;
+use Modules\Brand\App\Services\BrandService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class BrandServiceProvider extends ModuleServiceProvider
@@ -35,12 +36,44 @@ class BrandServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(BrandServiceInterface::class, BrandService::class);
+    }
+
+    /**
+     * Register config. Delegates to the parent for normal module config,
+     * then merges ACL definitions into the global acl/tenant-acl/vendor-acl keys.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
+    }
 }

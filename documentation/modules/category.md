@@ -1,88 +1,200 @@
-﻿# Category Module
+# Category Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can belong to multiple tenants. All architecture, workflows, and permissions must enforce strict tenant isolation.
 
 **Namespace**: `Modules\Category`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, public
-**Route files**: `admin-api.php`, `tenant-api.php`
-**Priority**: P1 — build first in the catalog phase
+**Guards**: `admin-api`, `tenant-api`, `vendor-api`, `user-api` (public)
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
+**Priority**: P1 — catalog phase
 
 ## Responsibility
 
 Manages tenant-scoped product category trees with multilingual translations,
-SEO-friendly slugs, storefront visibility controls, and display ordering.
-Categories form a nested hierarchy used to organise products, drive storefront
-navigation, and scope coupon and promotion eligibility.
+SEO-friendly slugs, image/icon media, storefront visibility, and display ordering.
+Categories form a nested hierarchy (adjacency-list via `parent_id`) used to organise
+products, drive storefront navigation, and scope promotions.
+
+## Layering (mirrors Area / Faqs modules)
+
+```
+Controller → ServiceInterface → Service → Repository → Model
+```
+
+All write surfaces extend `Modules\BaseModule\App\Http\Controllers\BaseController` and
+reuse the BaseModule CRUD action templates (`handleIndex`, `handleStore`, etc.).
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Category` | `categories` | `tenant_id`, `parent_id`, `image`, `icon`, `sort_order`, `is_active` |
-| `CategoryTranslation` | `category_translations` | `category_id`, `locale`, `name`, `slug`, `description`, `meta_title`, `meta_description` |
-| `CategoryClosure` | `category_closures` | `ancestor_id`, `descendant_id`, `depth` |
+| `Category` | `categories` | `tenant_id`, `parent_id`, `image`, `icon`, `sort_order`, `is_active`, audit morphs |
+| `CategoryTranslation` | `category_translations` | `category_id`, `locale`, `name`, `slug`, `meta_title`, `meta_description`, `description` |
+
+### Hierarchy approach
+Adjacency list only — `parent_id` self-reference with `parent()` / `children()` relations.
+Tree rendering (`CategoryRepository::getTree()`) uses `childrenRecursive()` /
+`activeChildrenRecursive()` — relations that eager-load their own `translations` and
+themselves again, so the full subtree (any depth) is hydrated in one eager-load call.
+No closure table, no nested set.
+
+### Traits used by `Category`
+`Filterable`, `HasActiveScope`, `HasFactory`, `Translatable` (astrotomic),
+`TracksUserActionsTrait` (auto-stamps `created_by_*` / `updated_by_*`), `UploadFileTrait`.
 
 ## Services & Contracts
 
 | Interface | Implementation |
 |---|---|
-| `CategoryServiceInterface` | `CategoryService` |
+| `Modules\Category\App\Contracts\CategoryServiceInterface` (extends `BaseServiceInterface`) | `Modules\Category\App\Services\CategoryService` |
 
 ### Key Service Methods
-- `getTree(int $tenantId): Collection` — full nested hierarchy via closure table
-- `getChildren(int $categoryId): Collection` — direct children only
-- `getAncestors(int $categoryId): Collection` — breadcrumb path
-- `getDescendantIds(int $categoryId): array` — all descendant IDs for product filtering
-- `create(array $data): Category`
-- `update(Category $category, array $data): Category`
-- `delete(Category $category): bool` — fails if category has active products
+- `createOne(array $data): Model` — admin supplies `tenant_id`; scoped guards (tenant/user/vendor) get it stamped from the authenticated user. `created_by_*`/`updated_by_*` are stamped automatically by `TracksUserActionsTrait`, not by the service.
+- `updateOne(array $data, int $id): bool` — `tenant_id` immutable for scoped guards (stripped from input)
+- `toggleIsActive(int $id): bool`
+- `getTree(int $tenantId, bool $activeOnly = true)` — nested category tree
+- `export(array $filters, int $chunkSize)` — admin-only Excel export
+- Inherits `getAll`, `findOneById`, `deleteOne` from `BaseService`
+
+### Tenant isolation (Constitution Principle II)
+- `tenant_id` is **never** read from the request body for `tenant-api`/`user-api`/`vendor-api` guards.
+- The service resolves it from `Auth::guard(...)->user()->tenant_id` and stamps it on create.
+- The Tenant controller's `requireTenantOwnership()` enforces 404 (not 403) on cross-tenant access.
 
 ## Repository
 
-`CategoryRepository` — handles all tree queries, closure table maintenance on
-create/update/delete, and translation syncing.
+`CategoryRepository extends CustomBaseRepository` — `model()`, `fileFields()` (image/icon),
+`countForExport()`, `toggleIsActive()`, `listForDropdown()`, `getTree()`.
 
-## ACL Permission Keys (`config/acl.php`)
+## ACL Permission Keys
 
+### Admin — `config/acl.php` (merged into global `acl`, checked via `permission:` middleware)
 ```
-catalog.categories.show
-catalog.categories.create
-catalog.categories.update
-catalog.categories.destroy
-catalog.categories.reorder
+categories.show
+categories.create
+categories.update
+categories.destroy
+categories.export
 ```
+
+### Tenant — `config/tenant_acl.php` (merged into global `tenant-acl`, checked via `tenantPermission:` middleware)
+```
+categories.show
+categories.create
+categories.update
+categories.destroy
+```
+
+Vendor and User surfaces are read-only, authenticated (`auth:vendor-api` / `auth:user-api`),
+and auto-scoped to the authenticated account's `tenant_id` — no ACL keys, no client-supplied `tenant_id`.
 
 ## API Endpoints
 
+### Admin surface (`auth:admin-api`, `permission:categories.*`)
 ```
-// Admin surface
-GET|POST         /api/admin/categories
-GET|PUT|DELETE   /api/admin/categories/{category}
-
-// Tenant admin surface
-GET              /api/tenant/categories          (full tree)
-POST             /api/tenant/categories
-GET|PUT|DELETE   /api/tenant/categories/{category}
-PUT              /api/tenant/categories/reorder   { ordered_ids[] }
-
-// Public surface (storefront)
-GET              /api/user/categories           (active tree, current tenant)
-GET              /api/user/categories/{slug}    (single + child categories)
+GET    /api/admin/v1/category/categories            list (filters: search, isActive, tenantId, parentId, dateRange)
+GET    /api/admin/v1/category/categories/list-dropdown
+GET    /api/admin/v1/category/categories/tree?tenant_id=...
+GET    /api/admin/v1/category/categories/export
+POST   /api/admin/v1/category/categories            { tenant_id, parent_id?, image?, icon?, sort_order?, is_active, <locale>.{name,slug,meta_title?,meta_description?,description?} }
+GET    /api/admin/v1/category/categories/{id}
+PUT    /api/admin/v1/category/categories/{id}
+PATCH  /api/admin/v1/category/categories/{id}/toggle-is-active
+DELETE /api/admin/v1/category/categories/{id}
 ```
+
+### Tenant surface (`auth:tenant-api`, `tenantPermission:categories.*`)
+```
+GET    /api/tenant/v1/category/categories           (auto-scoped to authenticated tenant)
+GET    /api/tenant/v1/category/categories/list-dropdown
+GET    /api/tenant/v1/category/categories/tree
+POST   /api/tenant/v1/category/categories           { parent_id?, image?, icon?, sort_order?, is_active, <locale>.{...} }
+GET    /api/tenant/v1/category/categories/{id}
+PUT    /api/tenant/v1/category/categories/{id}
+PATCH  /api/tenant/v1/category/categories/{id}/toggle-is-active
+DELETE /api/tenant/v1/category/categories/{id}
+```
+
+### Vendor surface (`auth:vendor-api`, read-only, tenant auto-scoped from guard)
+```
+GET    /api/vendor/v1/category/categories       (active only, scoped to authenticated vendor's tenant)
+GET    /api/vendor/v1/category/categories/tree
+GET    /api/vendor/v1/category/categories/{id}
+```
+
+### User surface (`auth:user-api`, read-only, tenant auto-scoped from guard)
+```
+GET    /api/user/v1/category/categories         (active only, scoped to authenticated customer's tenant)
+GET    /api/user/v1/category/categories/tree
+GET    /api/user/v1/category/categories/{id}
+```
+
+## Request / Response Shapes
+
+### Create (Admin) — `POST /api/admin/v1/category/categories`
+```json
+{
+  "tenant_id": "1",
+  "parent_id": null,
+  "image": null,
+  "icon": null,
+  "sort_order": "0",
+  "is_active": "1",
+  "en": { "name": "Electronics", "slug": "electronics", "meta_title": null, "meta_description": null, "description": null },
+  "ar": { "name": "إلكترونيات", "slug": "إلكترونيات", "meta_title": null, "meta_description": null, "description": null }
+}
+```
+
+### Resource (Admin) — `CategoryResource`
+```json
+{
+  "id": 1,
+  "tenant_id": 1,
+  "parent_id": null,
+  "image": "...",
+  "image_url": "https://...",
+  "icon": null,
+  "icon_url": null,
+  "name": "Electronics",
+  "slug": "electronics",
+  "meta_title": null,
+  "meta_description": null,
+  "description": null,
+  "sort_order": 0,
+  "is_active": 1,
+  "updated_at": "2026-07-03T...",
+  "created_at": "2026-07-03T...",
+  "parent": null,
+  "tenant": { "id": 1, "name": "Acme", "code": "acme" },
+  "created_by": { "id": 1, "name": "Admin", "email": "admin@example.com" },
+  "updated_by": null,
+  "children": [],
+  "translations": { "en": { "...": "..." }, "ar": { "...": "..." } }
+}
+```
+
+`parent`, `tenant`, `created_by`, `updated_by` and `children` are only present when their
+relation is eager-loaded (`whenLoaded`/`relationLoaded`). `children` is populated on the
+`tree` endpoints via `Category::childrenRecursive()` / `activeChildrenRecursive()` — a
+self-referencing recursive relation that eager-loads the full subtree (any depth) in one
+query set instead of a single fixed level.
+
+### Validation
+- Slug uniqueness is enforced **per (tenant, locale)** at the request layer
+  (custom `withValidator` rule queries `categories` + `category_translations`).
+- Tenant surface rejects `tenant_id` from body; parent must belong to the same tenant.
 
 ## Database Tables
 
 ### `categories`
-
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `parent_id` | bigint unsigned | nullable (self-referencing) |
+| `parent_id` | bigint unsigned | nullable (self-referencing adjacency list) |
 | `image` | varchar | nullable |
 | `icon` | varchar | nullable |
 | `sort_order` | integer | default `0` |
-| `is_active` | tinyint unsigned | default `1` |
+| `is_active` | tinyint unsigned | default `1` (1 = active, values start at 1) |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
 | `created_by_type` | varchar | nullable (nullableMorphs) |
 | `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
@@ -92,10 +204,7 @@ GET              /api/user/categories/{slug}    (single + child categories)
 
 Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, parent_id)`, `INDEX(tenant_id, is_active)`
 
----
-
 ### `category_translations`
-
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
@@ -107,35 +216,28 @@ Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, parent_id)`, `INDEX(tenant_id, is
 | `meta_description` | text | nullable |
 | `description` | text | nullable |
 
-Unique: `(category_id, locale)`. Indexes: `INDEX(category_id)`
+Unique: `(category_id, locale)`. Indexes: `INDEX(category_id)`.
 
----
-
-### `category_closures`
-
-| Column | Type | Notes |
-|---|---|---|
-| `ancestor_id` | bigint unsigned | PK (composite) |
-| `descendant_id` | bigint unsigned | PK (composite); index |
-| `depth` | integer | default `0` |
-
-Primary key: `(ancestor_id, descendant_id)`. Maintained by the repository on every create/move/delete.
-
----
-
-## Database Notes
-
-- `categories.parent_id` is `NULL` for root categories
-- Maximum nesting depth: **5 levels** — enforced in `CategoryService::create()`
+> Slug uniqueness per `(tenant_id, locale, slug)` is enforced in the FormRequest
+> validation layer (the translations table itself has no `tenant_id` column).
 
 ## Relationships
 
-- `Category` belongs to `Tenant`
-- `Category` has many `CategoryTranslation`
-- `Category` has many children `Category` (self-referencing)
-- `Category` belongs to many `Product` (via `product_category` pivot)
-- `Category` has many `Coupon` restrictions (via `coupon_categories` pivot)
+- `Category` belongsTo `Tenant`
+- `Category` belongsTo `Category` (parent, self-referencing)
+- `Category` hasMany `Category` (children, self-referencing, ordered by `sort_order`)
+- `Category` hasMany `Category` (childrenRecursive / activeChildrenRecursive — full subtree, any depth)
+- `Category` hasMany `CategoryTranslation`
+- `Category` belongsTo (morphTo, via `TracksUserActionsTrait`) `createdBy` / `updatedBy`
 
 ## Dependencies
 
-`Core`, `Tenant`
+- `Core` (`TracksUserActionsTrait`)
+- `Tenant`
+- `BaseModule` (`BaseController`, `BaseService`, `CustomBaseRepository`, `BaseFormRequest`, `BaseExportFile`)
+
+## Configuration & Lang
+
+- `config/acl.php` — admin permissions, merged into global `acl` key
+- `config/tenant_acl.php` — tenant permissions, merged into global `tenant-acl` key
+- `lang/en/app.php`, `lang/ar/app.php` — CRUD messages, permission labels, export messages
