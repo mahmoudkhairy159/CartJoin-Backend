@@ -26,6 +26,8 @@ class ProductController extends BaseController
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:catalog.products.show'])->only(['index', 'show']);
+        $this->middleware(['permission:catalog.products.create'])->only(['store']);
+        $this->middleware(['permission:catalog.products.update'])->only(['update']);
         $this->middleware(['permission:catalog.products.destroy'])->only(['destroy']);
     }
 

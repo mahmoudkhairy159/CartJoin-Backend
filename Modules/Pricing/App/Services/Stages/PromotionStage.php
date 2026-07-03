@@ -7,6 +7,7 @@ namespace Modules\Pricing\App\Services\Stages;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Promotion\App\Models\Promotion;
 
 /**
@@ -36,6 +37,16 @@ class PromotionStage implements PriceStage
 
         if (! $promotion) {
             return $quote->withSource('promotion', ['applied' => false]);
+        }
+
+        // Variant-level eligibility: if the promotion has product-targeting rules,
+        // only apply when this variant's product is among the targeted products.
+        if (! $this->isVariantEligible($promotion, $quote->variantId)) {
+            return $quote->withSource('promotion', [
+                'applied' => false,
+                'promotion_id' => $promotion->id,
+                'reason' => 'variant_not_targeted',
+            ]);
         }
 
         $reward = $this->resolveReward($promotion);
@@ -72,6 +83,47 @@ class PromotionStage implements PriceStage
             'suppresses_coupon' => ! $isStackable,
             'rule' => 'compound',
         ]);
+    }
+
+    /**
+     * Check whether the promotion targets specific products and, when it does,
+     * verify this variant's product is among them. Promotions with no
+     * product-targeting rules are considered eligible for all variants.
+     *
+     * Targeting is stored in promotion_rules rows with condition_type = 'product'
+     * and payload_json containing a 'product_id' key (or 'product_ids' array).
+     */
+    private function isVariantEligible(Promotion $promotion, int $variantId): bool
+    {
+        $productRules = $promotion->rules()
+            ->where('condition_type', 'product')
+            ->get();
+
+        // No product-targeting rules → promotion applies to all products.
+        if ($productRules->isEmpty()) {
+            return true;
+        }
+
+        $productId = ProductVariant::query()->where('id', $variantId)->value('product_id');
+
+        if ($productId === null) {
+            return false;
+        }
+
+        foreach ($productRules as $rule) {
+            $payload = is_array($rule->payload_json) ? $rule->payload_json : [];
+
+            // Supports single product_id or an array of product_ids in payload.
+            if (isset($payload['product_id']) && (int) $payload['product_id'] === (int) $productId) {
+                return true;
+            }
+
+            if (isset($payload['product_ids']) && in_array((int) $productId, array_map('intval', (array) $payload['product_ids']), true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

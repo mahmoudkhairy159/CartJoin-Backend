@@ -15,8 +15,7 @@ trait ResolvesTenantContext
 {
     protected function currentGuardIsAdmin(): bool
     {
-        return Auth::getDefaultDriver() === 'admin-api'
-            || Auth::guard('admin-api')->check();
+        return Auth::getDefaultDriver() === 'admin-api';
     }
 
     protected function currentGuardIsVendor(): bool

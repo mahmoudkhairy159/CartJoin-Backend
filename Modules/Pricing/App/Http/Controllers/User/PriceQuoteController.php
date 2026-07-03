@@ -9,6 +9,7 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\resources\User\PriceQuote\PriceQuoteResource;
@@ -53,32 +54,35 @@ class PriceQuoteController extends Controller
             }
 
             $userId = Auth::guard('user-api')->id();
-            $vendorId = Auth::guard('vendor-api')->check()
-                ? (int) Auth::guard('vendor-api')->user()->vendor_id
-                : null;
             $couponCode = $request->string('coupon_code')->toString() ?: null;
 
             $ctx = PriceContext::fromRequest(
                 request: $request,
                 tenantId: $tenantId,
-                vendorId: $vendorId,
+                vendorId: null,
                 userId: $userId,
                 currency: $currency,
             );
 
-            // Authenticated user with coupon → full cart quote.
-            // Otherwise → display quote (no tax/coupon).
-            $quote = $userId && $couponCode
+            // Authenticated users always get the full cart quote (promotion + coupon + tax).
+            // CouponStage handles missing coupon codes gracefully by returning early.
+            // Guests get the display quote only (base + price-list + flash sale, no tax).
+            $quote = $userId
                 ? $this->priceResolver->forCart($ctx, $variant)
                 : $this->priceResolver->forDisplay($ctx, $variant);
 
             $resource = (new PriceQuoteResource($quote))->additional([
                 'quantity' => $ctx->quantity,
-                'resolved_for' => ($userId && $couponCode) ? 'cart' : 'display',
+                'resolved_for' => $userId ? 'cart' : 'display',
             ]);
 
             return $this->successResponse($resource);
         } catch (\Exception $e) {
+            Log::error('PriceQuoteController: failed to resolve price quote', [
+                'error' => $e->getMessage(),
+                'trace' => $e->getTraceAsString(),
+            ]);
+
             return $this->errorResponse(
                 [$e->getMessage()],
                 __('basemodule::app.something-went-wrong'),

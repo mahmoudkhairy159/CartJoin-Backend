@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Product\App\Models\ProductImage;
 
@@ -33,11 +34,21 @@ class ProductImageRepository extends CustomBaseRepository
      */
     public function reorder(int $productId, array $orderedIds): void
     {
-        foreach ($orderedIds as $index => $id) {
-            $this->model
-                ->where('id', $id)
-                ->where('product_id', $productId)
-                ->update(['sort_order' => $index]);
-        }
+        DB::transaction(function () use ($productId, $orderedIds) {
+            foreach ($orderedIds as $index => $id) {
+                $this->model
+                    ->where('id', $id)
+                    ->where('product_id', $productId)
+                    ->update(['sort_order' => $index]);
+            }
+        });
+    }
+
+    /**
+     * Count total images belonging to a product.
+     */
+    public function countForProduct(int $productId): int
+    {
+        return $this->model->where('product_id', $productId)->count();
     }
 }

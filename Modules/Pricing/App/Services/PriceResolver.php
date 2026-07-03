@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services;
 
-use Illuminate\Support\Facades\Cache;
+use App\Traits\CacheTrait;
 use Illuminate\Support\Facades\Log;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\Money;
@@ -29,6 +29,8 @@ use Modules\Tenant\App\Models\Tenant;
  */
 class PriceResolver implements PriceResolverInterface
 {
+    use CacheTrait;
+
     public function __construct(
         protected BasePriceStage $basePriceStage,
         protected FlashSaleStage $flashSaleStage,
@@ -39,11 +41,18 @@ class PriceResolver implements PriceResolverInterface
 
     public function forDisplay(PriceContext $ctx, int $variantId): PriceQuote
     {
-        return Cache::remember(
-            $this->displayCacheKey($ctx, $variantId),
-            now()->addSeconds((int) config('pricing.display_cache_ttl', 300)),
-            fn () => $this->runDisplay($ctx, $variantId),
-        );
+        $key = $this->displayCacheKey($ctx, $variantId);
+        $cached = $this->getCache($key);
+
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $quote = $this->runDisplay($ctx, $variantId);
+        $ttl = now()->addSeconds((int) config('pricing.display_cache_ttl', 300));
+        $this->setCache($key, $quote, $ttl);
+
+        return $quote;
     }
 
     public function forCart(PriceContext $ctx, int $variantId): PriceQuote

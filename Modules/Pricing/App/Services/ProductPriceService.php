@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services;
 
+use App\Traits\CacheTrait;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Support\Facades\Cache;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
@@ -16,6 +16,7 @@ use Modules\Pricing\App\Traits\ResolvesTenantContext;
 
 class ProductPriceService extends BaseService implements ProductPriceServiceInterface
 {
+    use CacheTrait;
     use ResolvesTenantContext;
 
     public function __construct(
@@ -113,18 +114,9 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
 
     protected function forgetDisplayCache(int $tenantId, int $variantId): void
     {
-        // Tagged flush when supported (Redis/memcached).
-        try {
-            Cache::tags(["price:display:{$tenantId}"])->flush();
-
-            return;
-        } catch (\BadMethodCallException $e) {
-            // Array/file/database stores don't support tags — fall through.
-        }
-
-        // Best-effort key forget for non-tagged stores. The exact segment/qty
-        // suffixes vary; tests additionally rely on RefreshDatabase flush.
-        Cache::forget("price:display:{$tenantId}:{$variantId}");
+        // Best-effort key forget. The exact segment/qty suffixes vary;
+        // tests additionally rely on RefreshDatabase flush.
+        $this->deleteCache("price:display:{$tenantId}:{$variantId}");
     }
 
     /**

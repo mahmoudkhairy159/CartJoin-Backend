@@ -73,7 +73,11 @@ class BasePriceStage implements PriceStage
         $tier = ProductPrice::query()
             ->where('variant_id', $variantId)
             ->where('tenant_id', $ctx->tenantId)
-            ->when($ctx->vendorId, fn ($q) => $q->where('vendor_id', $ctx->vendorId))
+            ->when(
+                $ctx->vendorId !== null,
+                fn ($q) => $q->where('vendor_id', $ctx->vendorId),
+                fn ($q) => $q->whereNull('vendor_id')
+            )
             ->where('type', ProductPriceType::REGULAR)
             ->where('min_quantity', '<=', $ctx->quantity)
             ->where(function ($q) use ($ctx) {
@@ -108,6 +112,7 @@ class BasePriceStage implements PriceStage
         $list = PriceList::query()
             ->where('tenant_id', $ctx->tenantId)
             ->where('is_active', true)
+            ->where('currency', $ctx->currency)
             ->when($ctx->userGroupId, fn ($q) => $q->where('user_group_id', $ctx->userGroupId))
             ->where(function ($q) use ($ctx) {
                 $q->whereNull('valid_from')->orWhere('valid_from', '<=', $ctx->evaluatedAt());

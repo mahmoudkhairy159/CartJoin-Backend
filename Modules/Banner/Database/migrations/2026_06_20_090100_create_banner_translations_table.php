@@ -19,6 +19,7 @@ return new class extends Migration
             $table->string('slug');
             $table->string('subtitle')->nullable();
             $table->string('description')->nullable();
+            
 
             $table->unique(['banner_id', 'locale']);
         });

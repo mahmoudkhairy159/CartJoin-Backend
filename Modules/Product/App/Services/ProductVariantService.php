@@ -43,6 +43,10 @@ class ProductVariantService extends BaseService implements ProductVariantService
             return collect();
         }
 
+        // Load the tenant relation once before the loop to prevent N+1 queries
+        // inside buildVariantSku(), which accesses $product->tenant->code.
+        $product->loadMissing('tenant');
+
         return DB::transaction(function () use ($product, $tenantId, $combinations) {
             $created = [];
             $suffix = 1;
@@ -97,6 +101,16 @@ class ProductVariantService extends BaseService implements ProductVariantService
     public function deleteVariant(int $variantId): bool
     {
         return (bool) $this->variantRepository->deleteOne($variantId);
+    }
+
+    /**
+     * Delegate to the repository so controllers never touch the repo directly.
+     *
+     * @return \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model>
+     */
+    public function getForProduct(int $productId): Collection
+    {
+        return $this->variantRepository->getForProduct($productId);
     }
 
     /**

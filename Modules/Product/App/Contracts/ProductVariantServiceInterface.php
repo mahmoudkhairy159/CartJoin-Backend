@@ -23,4 +23,12 @@ interface ProductVariantServiceInterface extends BaseServiceInterface
     public function updateVariant(int $variantId, array $data): Model;
 
     public function deleteVariant(int $variantId): bool;
+
+    /**
+     * Return all variants belonging to a product, ordered by sort_order.
+     * Tenant ownership must be verified by the caller before invoking this.
+     *
+     * @return \Illuminate\Support\Collection<int, Model>
+     */
+    public function getForProduct(int $productId): Collection;
 }

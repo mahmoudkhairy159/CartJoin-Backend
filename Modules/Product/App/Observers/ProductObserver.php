@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Observers;
 
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Enums\ProductType;
@@ -21,7 +22,9 @@ class ProductObserver
     public function created(Product $product): void
     {
         if ($product->type === ProductType::SIMPLE) {
-            ProductVariant::create([
+            $authUser = Auth::guard('tenant-api')->user() ?? Auth::guard('vendor-api')->user();
+
+            $variantData = [
                 'product_id' => $product->id,
                 'tenant_id' => $product->tenant_id,
                 'sku' => $product->sku ? $product->sku.'-DEFAULT' : null,
@@ -29,7 +32,16 @@ class ProductObserver
                 'price' => 0,
                 'is_active' => 1,
                 'sort_order' => 0,
-            ]);
+            ];
+
+            if ($authUser !== null) {
+                $variantData['created_by_id'] = $authUser->id;
+                $variantData['created_by_type'] = get_class($authUser);
+                $variantData['updated_by_id'] = $authUser->id;
+                $variantData['updated_by_type'] = get_class($authUser);
+            }
+
+            ProductVariant::create($variantData);
         }
     }
 
@@ -44,7 +56,7 @@ class ProductObserver
 
         if ($product->status === ProductStatus::ACTIVE && $product->published_at !== null) {
             Event::dispatch(new ProductPublished($product));
-        } elseif ($product->getOriginal('status') === ProductStatus::ACTIVE) {
+        } elseif (ProductStatus::tryFrom($product->getOriginal('status')) === ProductStatus::ACTIVE) {
             Event::dispatch(new ProductUnpublished($product));
         }
     }

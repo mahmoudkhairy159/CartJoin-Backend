@@ -1,12 +1,12 @@
-﻿# Pricing Module
+# Pricing Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — `ProductPriceController` surfaces are live on `tenant-api` and `vendor-api`. `PriceQuoteController` is live on `user-api`. `PriceContext`, `PriceQuote`, and `PriceResolver` are fully implemented. Admin surface (`admin-api.php`) is intentionally empty — platform admins access pricing data through MarketplaceOperations.
 
 **Namespace**: `Modules\Pricing`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, public
-**Route files**: `tenant-api.php`, `vendor-api.php`
+**Guards**: `auth:tenant-api`, `auth:vendor-api`, public (`auth:user-api`)
+**Route files**: `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 - required for checkout correctness
 
 ## Responsibility
@@ -27,8 +27,8 @@ Centralizes price resolution for product variants, User groups, flash sales, cou
 
 | Object | Purpose |
 |---|---|
-| `PriceQuote` | Calculated price, discount, tax, subtotal, currency, and source metadata |
-| `PriceContext` | Tenant, User, vendor, channel, currency, date, and quantity |
+| `PriceQuote` | Calculated price, discount, tax, subtotal, currency, and source metadata — fully implemented |
+| `PriceContext` | Tenant, User, vendor, channel, currency, date, and quantity — fully implemented |
 | `Money` | Decimal-safe amount and currency value object |
 
 ## Database Tables
@@ -40,15 +40,17 @@ Centralizes price resolution for product variants, User groups, flash sales, cou
 | `id` | bigint unsigned | PK |
 | `variant_id` | bigint unsigned | FK → product_variants, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `vendor_id` | bigint unsigned | nullable; FK → vendors — set when a vendor owns this price row; null for tenant-owned prices |
 | `type` | enum(regular, wholesale, member) | default `regular` |
 | `price` | decimal(10,2) | — |
 | `min_quantity` | integer | default `1` |
+| `is_active` | boolean | default `true` — controls whether this price row participates in resolution |
 | `start_at` | timestamp | nullable |
 | `end_at` | timestamp | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`
+Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`, `INDEX(vendor_id)`
 
 ---
 
@@ -69,14 +71,46 @@ Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`
    (before tax) is the input the Commission module uses to calculate
    `commission_amount` — Pricing never calculates commission itself.
 
-## API Endpoints (planned)
+## API Endpoints
+
+### Tenant API Endpoints (`auth:tenant-api`)
+
+Tenant admins manage tenant-owned prices (`vendor_id IS NULL`). All endpoints
+are prefixed `api/tenant/v1/`.
 
 ```
-GET /api/user/v1/products/{id}/price-quote     ?quantity=1  — public, tenant-scoped preview price
+GET    /api/tenant/v1/product-prices              — list tenant-owned prices (paginated, filterable)
+POST   /api/tenant/v1/product-prices              — create a tenant-owned price
+GET    /api/tenant/v1/product-prices/{id}         — show a single price (with variant + tenant relations)
+PUT    /api/tenant/v1/product-prices/{id}         — update a tenant-owned price
+DELETE /api/tenant/v1/product-prices/{id}         — delete a tenant-owned price
 ```
 
-Most pricing is consumed internally by Cart/Order/Checkout services rather
-than exposed as a standalone endpoint surface.
+Permissions required: `pricing.product-prices.show` / `.create` / `.update` / `.destroy`.
+
+### Vendor API Endpoints (`auth:vendor-api`)
+
+Vendor admins manage prices dual-scoped to their `vendor_id` and the current
+`tenant_id`. All endpoints are prefixed `api/vendor/v1/`.
+
+```
+GET    /api/vendor/v1/product-prices              — list vendor's prices for the current tenant
+POST   /api/vendor/v1/product-prices              — create a vendor price
+GET    /api/vendor/v1/product-prices/{id}         — show a single price
+PUT    /api/vendor/v1/product-prices/{id}         — update a vendor price
+DELETE /api/vendor/v1/product-prices/{id}         — delete a vendor price
+```
+
+### User API Endpoints (public / `auth:user-api`)
+
+```
+GET /api/user/v1/products/{variant}/price-quote?quantity=1
+```
+
+Returns a resolved `PriceQuote` for the given `ProductVariant` ID (not a
+Product ID). The `{variant}` path parameter is a `ProductVariant` ID.
+Tenant is resolved from the authenticated user's context or the
+`X-Tenant-ID` header for guests.
 
 ## Rules
 
@@ -92,7 +126,6 @@ than exposed as a standalone endpoint surface.
 
 ## TODOs
 
-- [ ] Define `PriceResolver` contract and ordered resolver pipeline.
 - [ ] Add price audit snapshots to order items.
 - [ ] Add User-group and vendor-specific price overrides.
 

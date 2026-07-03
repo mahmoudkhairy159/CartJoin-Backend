@@ -1,0 +1,23 @@
+<?php
+
+namespace Modules\Product\App\resources\Tenant\Product;
+
+use Illuminate\Http\Resources\Json\ResourceCollection;
+
+class ProductVariantCollection extends ResourceCollection
+{
+    public function toArray($request): array
+    {
+        return [
+            'data' => ProductVariantResource::collection($this->collection),
+            'pagination' => [
+                'total' => $this->total(),
+                'per_page' => $this->perPage(),
+                'current_page' => $this->currentPage(),
+                'last_page' => $this->lastPage(),
+                'from' => $this->firstItem(),
+                'to' => $this->lastItem(),
+            ],
+        ];
+    }
+}

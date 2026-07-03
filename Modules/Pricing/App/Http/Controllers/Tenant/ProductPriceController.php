@@ -18,15 +18,11 @@ class ProductPriceController extends BaseController
 {
     protected string $guard;
 
-    protected ?int $tenantID;
-
     public function __construct(
         protected ProductPriceServiceInterface $productPriceService,
     ) {
         $this->guard = 'tenant-api';
         Auth::setDefaultDriver($this->guard);
-
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:pricing.product-prices.show'])->only(['index', 'show']);
@@ -58,7 +54,7 @@ class ProductPriceController extends BaseController
     {
         return array_merge(
             $request->only(['variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
-            ['tenantId' => $this->tenantID, 'vendorId' => null],
+            ['tenantId' => request()->user()?->tenant_id, 'vendorId' => null],
         );
     }
 

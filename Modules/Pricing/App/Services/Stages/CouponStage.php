@@ -49,7 +49,7 @@ class CouponStage implements PriceStage
         }
 
         // Coupon non-stackable and a discount already applied → skip.
-        $isStackable = (bool) $coupon->is_stackable ?? true;
+        $isStackable = (bool) ($coupon->is_stackable ?? true);
         if (! $isStackable && ! $quote->discount->isZero()) {
             return $quote->withSource('coupon', [
                 'applied' => false,

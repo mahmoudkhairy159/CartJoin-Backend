@@ -1,8 +1,8 @@
-﻿# Product Module
+# Product Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — all CRUD, publish/unpublish, variant generation, media management, and attribute surfaces are live. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Product`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
@@ -36,24 +36,30 @@ purchasable only when active, published, priced, and in stock.
 | `ProductServiceInterface` | `ProductService` |
 | `ProductVariantServiceInterface` | `ProductVariantService` |
 | `ProductMediaServiceInterface` | `ProductMediaService` |
+| `AttributeServiceInterface` | `AttributeService` |
+| `AttributeGroupServiceInterface` | `AttributeGroupService` |
+| `AttributeValueServiceInterface` | `AttributeValueService` |
+
+All interfaces are bound in `ProductServiceProvider::registerServices()`.
 
 ### Key Service Methods — ProductService
 - `list(array $filters): LengthAwarePaginator`
 - `create(array $data): Product`
 - `update(Product $product, array $data): Product`
 - `delete(Product $product): bool`
-- `publish(Product $product): Product` — sets `status = active`, `published_at = now()`
-- `unpublish(Product $product): Product` — sets `status = inactive`
+- `publish(int $id): Model` — sets `status = active`, `published_at = now()`
+- `unpublish(int $id): Model` — sets `status = inactive`
+- `submitForReview(int $id): Model` — moves status from `draft` to `under_review` (vendor surface)
 
 ### Key Service Methods — ProductVariantService
-- `generate(Product $product, array $attributeMatrix): Collection` — auto-generates all variant combinations
-- `updateVariant(ProductVariant $variant, array $data): ProductVariant`
-- `deleteVariant(ProductVariant $variant): bool`
+- `generate(Product $product, array $matrix): Collection` — auto-generates all variant combinations from an attribute-value matrix
+- `updateVariant(int $variantId, array $data): Model`
+- `deleteVariant(int $variantId): bool`
 
 ### Key Service Methods — ProductMediaService
-- `upload(Product $product, UploadedFile $file, array $meta): ProductImage`
-- `reorder(Product $product, array $orderedIds): void`
-- `delete(ProductImage $image): bool`
+- `upload(int $productId, UploadedFile $file, array $meta = []): Model` — uploads to S3; first image auto-becomes primary
+- `reorder(int $productId, array $orderedIds): void`
+- `delete(int $imageId): bool`
 
 ## Price Resolution Order
 
@@ -89,31 +95,95 @@ catalog.attributes.manage
 
 ## API Endpoints
 
-```
-// Admin surface (moderation)
-GET              /api/admin/products
-GET|PUT|DELETE   /api/admin/products/{product}
+All routes are registered inside a `v1` prefix group and a `product/` resource
+prefix. The full URL structure is shown below.
 
-// Tenant admin surface
-GET|POST         /api/tenant/products
-GET|PUT|DELETE   /api/tenant/products/{product}
-POST             /api/tenant/products/{product}/publish
-POST             /api/tenant/products/{product}/unpublish
-GET|POST         /api/tenant/products/{product}/variants
-PUT|DELETE       /api/tenant/products/{product}/variants/{variant}
-POST             /api/tenant/products/{product}/images
-DELETE           /api/tenant/products/{product}/images/{image}
-PUT              /api/tenant/products/{product}/images/reorder
-POST             /api/tenant/products/import
-GET              /api/tenant/products/export
-GET|POST         /api/tenant/attributes
-GET|PUT|DELETE   /api/tenant/attributes/{attribute}
+### Admin API Endpoints (`auth:admin-api`)
 
-// Public surface (storefront)
-GET              /api/user/products                  (paginated, filterable)
-GET              /api/user/products/{slug}           (detail + variants + images)
-GET              /api/user/search?q=keyword
+Platform-admin cross-tenant moderation surface. Prefixed `api/admin/v1/`.
+
 ```
+GET    /api/admin/v1/product/products              — list all products (cross-tenant)
+POST   /api/admin/v1/product/products              — create a product (admin-initiated)
+GET    /api/admin/v1/product/products/{id}         — show a product
+PUT    /api/admin/v1/product/products/{id}         — update a product
+DELETE /api/admin/v1/product/products/{id}         — delete a product
+```
+
+### Tenant API Endpoints (`auth:tenant-api`)
+
+Tenant admins manage their own tenant-scoped catalog. Prefixed `api/tenant/v1/`.
+
+```
+// Products
+GET    /api/tenant/v1/product/products                          — list products (paginated)
+GET    /api/tenant/v1/product/products/list-dropdown            — lightweight id+name list for select inputs
+GET    /api/tenant/v1/product/products/export                   — export products (async job)
+POST   /api/tenant/v1/product/products/import                   — import products (async job)
+POST   /api/tenant/v1/product/products                          — create a product
+GET    /api/tenant/v1/product/products/{id}                     — show a product
+PUT    /api/tenant/v1/product/products/{id}                     — update a product
+DELETE /api/tenant/v1/product/products/{id}                     — delete a product
+POST   /api/tenant/v1/product/products/{id}/publish             — publish a product
+POST   /api/tenant/v1/product/products/{id}/unpublish           — unpublish a product
+
+// Variants (nested under product)
+GET    /api/tenant/v1/product/products/{productId}/variants                         — list variants
+POST   /api/tenant/v1/product/products/{productId}/variants/generate                — auto-generate variants from attribute matrix
+PUT    /api/tenant/v1/product/products/{productId}/variants/{variantId}             — update a variant
+DELETE /api/tenant/v1/product/products/{productId}/variants/{variantId}             — delete a variant
+
+// Images (nested under product)
+POST   /api/tenant/v1/product/products/{productId}/images                           — upload an image
+PUT    /api/tenant/v1/product/products/{productId}/images/reorder                   — reorder images
+DELETE /api/tenant/v1/product/products/{productId}/images/{imageId}                 — delete an image
+
+// Attributes
+GET    /api/tenant/v1/product/attributes                        — list attributes
+POST   /api/tenant/v1/product/attributes                        — create an attribute
+GET    /api/tenant/v1/product/attributes/{id}                   — show an attribute
+PUT    /api/tenant/v1/product/attributes/{id}                   — update an attribute
+DELETE /api/tenant/v1/product/attributes/{id}                   — delete an attribute
+
+// Attribute Groups
+GET    /api/tenant/v1/product/attribute-groups                  — list attribute groups
+POST   /api/tenant/v1/product/attribute-groups                  — create an attribute group
+GET    /api/tenant/v1/product/attribute-groups/{id}             — show an attribute group
+PUT    /api/tenant/v1/product/attribute-groups/{id}             — update an attribute group
+DELETE /api/tenant/v1/product/attribute-groups/{id}             — delete an attribute group
+
+// Attribute Values
+GET    /api/tenant/v1/product/attribute-values                  — list attribute values
+POST   /api/tenant/v1/product/attribute-values                  — create an attribute value
+GET    /api/tenant/v1/product/attribute-values/{id}             — show an attribute value
+PUT    /api/tenant/v1/product/attribute-values/{id}             — update an attribute value
+DELETE /api/tenant/v1/product/attribute-values/{id}             — delete an attribute value
+```
+
+### Vendor API Endpoints (`auth:vendor-api`)
+
+Vendor admins manage their own dual-scoped products (`vendor_id + tenant_id`).
+Prefixed `api/vendor/v1/`.
+
+```
+GET    /api/vendor/v1/product/products                          — list own products for current tenant
+POST   /api/vendor/v1/product/products                          — create a product
+GET    /api/vendor/v1/product/products/{id}                     — show a product
+PUT    /api/vendor/v1/product/products/{id}                     — update a product
+DELETE /api/vendor/v1/product/products/{id}                     — delete a product
+POST   /api/vendor/v1/product/products/{id}/submit-for-review   — submit draft for tenant moderation
+```
+
+### User API Endpoints (`auth:user-api`)
+
+Storefront read-only browsing. Prefixed `api/user/v1/`.
+
+```
+GET    /api/user/v1/product/products                — list published products (paginated, filterable)
+GET    /api/user/v1/product/products/{slug}         — product detail with variants and images
+```
+
+> **Note:** A `GET /api/user/search?q=keyword` full-text search endpoint is **not yet implemented**.
 
 ### Public Product List Filters
 `category_id`, `brand_id`, `vendor_id`, `min_price`, `max_price`,
@@ -259,8 +329,8 @@ Indexes: `INDEX(product_id)`
 
 | Operation | Endpoint | Job | Queue |
 |---|---|---|---|
-| Import | `POST /api/tenant/products/import` | `ImportProductsJob` | `imports` |
-| Export | `GET /api/tenant/products/export` | `ExportProductsJob` | `exports` |
+| Import | `POST /api/tenant/v1/product/products/import` | `ImportProductsJob` | `imports` |
+| Export | `GET /api/tenant/v1/product/products/export` | `ExportProductsJob` | `exports` |
 
 ## Observers
 

@@ -25,6 +25,12 @@ class ProductController extends BaseController
     public function __construct(
         protected ProductServiceInterface $productService,
     ) {
+        // auth:user-api is required because resolvedTenantId() derives the
+        // tenant scope from the authenticated user's tenant_id field. This
+        // matches the Category, Brand, and all other User-facing storefront
+        // controllers in this codebase. Guest (unauthenticated) browsing is
+        // not yet supported; when it is, a request-level tenant resolver
+        // (e.g. subdomain middleware) will need to replace this mechanism.
         Auth::setDefaultDriver($this->guard);
         $this->middleware('auth:'.$this->guard);
     }

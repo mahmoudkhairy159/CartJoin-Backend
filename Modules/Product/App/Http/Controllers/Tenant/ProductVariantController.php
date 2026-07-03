@@ -12,7 +12,7 @@ use Modules\Product\App\Contracts\ProductVariantServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\Product\GenerateVariantsRequest;
 use Modules\Product\App\Http\Requests\Tenant\Product\UpdateVariantRequest;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\Repositories\ProductVariantRepository;
+use Modules\Product\App\resources\Tenant\Product\ProductVariantCollection;
 use Modules\Product\App\resources\Tenant\Product\ProductVariantResource;
 
 class ProductVariantController extends BaseController
@@ -43,7 +43,7 @@ class ProductVariantController extends BaseController
 
     protected function collectionClass(): string
     {
-        return ProductVariantResource::class;
+        return ProductVariantCollection::class;
     }
 
     protected function resolvedTenantId(): int
@@ -70,8 +70,7 @@ class ProductVariantController extends BaseController
     {
         try {
             $this->loadOwnedProduct($productId);
-            $variants = app(ProductVariantRepository::class)
-                ->getForProduct($productId);
+            $variants = $this->variantService->getForProduct($productId);
 
             return $this->successResponse(ProductVariantResource::collection($variants));
         } catch (\Exception $e) {

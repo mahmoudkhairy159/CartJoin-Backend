@@ -11,6 +11,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\AttributeGroup\StoreAttributeGroupRequest;
 use Modules\Product\App\Http\Requests\Tenant\AttributeGroup\UpdateAttributeGroupRequest;
+use Modules\Product\App\resources\Tenant\AttributeGroup\AttributeGroupCollection;
 use Modules\Product\App\resources\Tenant\AttributeGroup\AttributeGroupResource;
 
 class AttributeGroupController extends BaseController
@@ -39,7 +40,7 @@ class AttributeGroupController extends BaseController
 
     protected function collectionClass(): string
     {
-        return AttributeGroupResource::class;
+        return AttributeGroupCollection::class;
     }
 
     protected function indexFilters(Request $request): array

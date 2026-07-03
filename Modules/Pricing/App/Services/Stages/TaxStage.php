@@ -27,7 +27,8 @@ class TaxStage implements PriceStage
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
     {
         $taxMode = (string) config('pricing.tenant_tax_mode', 'exclusive');
-        $rate = $this->resolveRate($ctx, $quote->variantId);
+        $taxClassId = $this->taxClassIdFor($quote->variantId);
+        $rate = $this->resolveRate($ctx, $taxClassId);
         $taxable = $quote->gross; // post-discount gross for this line
         $currency = $ctx->currency;
 
@@ -39,6 +40,7 @@ class TaxStage implements PriceStage
                 'applied' => false,
                 'rate' => '0.0000',
                 'tax_mode' => $taxMode,
+                'tax_class_id' => $taxClassId,
             ]);
         }
 
@@ -64,29 +66,31 @@ class TaxStage implements PriceStage
             'rate' => $rate,
             'tax_mode' => $taxMode,
             'tax_amount' => $taxAmount->amount,
-            'tax_class_id' => $this->taxClassIdFor($quote->variantId),
+            'tax_class_id' => $taxClassId,
         ]);
     }
 
-    private function resolveRate(PriceContext $ctx, int $variantId): ?string
+    private function resolveRate(PriceContext $ctx, ?int $taxClassId): ?string
     {
-        $taxClassId = $this->taxClassIdFor($variantId);
-
-        $tax = Tax::query()
-            ->where('tenant_id', $ctx->tenantId)
-            ->where('is_active', true)
-            ->when($taxClassId, fn ($q) => $q->where('tax_class_id', $taxClassId))
-            ->orderByDesc('id')
-            ->first();
-
-        if (! $tax) {
-            // Fall back to any active tenant tax if no class-specific row.
+        if ($taxClassId !== null) {
+            // Class-specific lookup — if a class is defined but no Tax row matches,
+            // the product is zero-rated; do NOT fall back to the general tenant rate.
             $tax = Tax::query()
                 ->where('tenant_id', $ctx->tenantId)
                 ->where('is_active', true)
+                ->where('tax_class_id', $taxClassId)
                 ->orderByDesc('id')
                 ->first();
+
+            return $tax ? (string) $tax->rate : null;
         }
+
+        // No tax class on this product: fall back to the general tenant tax rate.
+        $tax = Tax::query()
+            ->where('tenant_id', $ctx->tenantId)
+            ->where('is_active', true)
+            ->orderByDesc('id')
+            ->first();
 
         return $tax ? (string) $tax->rate : null;
     }

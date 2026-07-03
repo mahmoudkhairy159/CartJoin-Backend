@@ -69,10 +69,6 @@ class Product extends Model implements TranslatableContract
         'meta_title',
         'meta_description',
         'published_at',
-        'created_by_id',
-        'created_by_type',
-        'updated_by_id',
-        'updated_by_type',
     ];
 
     protected $casts = [

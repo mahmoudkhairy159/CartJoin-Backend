@@ -34,7 +34,7 @@ class ProductVariantFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('sku', "%$search%")
-                ->orWhereLike('name', "%$search%");
+                ->orWhereTranslationLike('name', "%$search%");
         });
     }
 }
