@@ -1,0 +1,18 @@
+<?php
+
+return [
+    'flash-sales' => [
+        'name' => 'flashsale::app.admin.flash_sales.flash_sales',
+        'sort' => 70,
+        'permissions' => [
+            [
+                'key' => 'flash-sales.show',
+                'name' => 'flashsale::app.admin.flash_sales.show',
+            ],
+            [
+                'key' => 'flash-sales.update',
+                'name' => 'flashsale::app.admin.flash_sales.update',
+            ],
+        ],
+    ],
+];

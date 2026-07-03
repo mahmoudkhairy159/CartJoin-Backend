@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\FlashSale\App\Http\Controllers\Tenant;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
+use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\StoreFlashSaleRequest;
+use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\UpdateFlashSaleRequest;
+use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleCollection;
+use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleResource;
+
+class FlashSaleController extends BaseController
+{
+    protected ?int $tenantID;
+
+    public function __construct(
+        protected FlashSaleServiceInterface $flashSaleService
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:flash-sales.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:flash-sales.create')->only(['store']);
+        $this->middleware('tenantPermission:flash-sales.update')->only(['update']);
+        $this->middleware('tenantPermission:flash-sales.destroy')->only(['destroy']);
+        $this->middleware('tenantPermission:flash-sales.activate')->only(['activate']);
+        $this->middleware('tenantPermission:flash-sales.end')->only(['end']);
+        $this->middleware('tenantPermission:flash-sales.cancel')->only(['cancel']);
+    }
+
+    protected function getService(): FlashSaleServiceInterface
+    {
+        return $this->flashSaleService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return FlashSaleResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return FlashSaleCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        return array_merge(
+            $request->only(['search', 'status', 'dateRange']),
+            ['tenantId' => $this->tenantID],
+        );
+    }
+
+    protected function indexWithCount(): array
+    {
+        return ['products'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['products'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('flashsale::app.flash-sales.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('flashsale::app.flash-sales.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('flashsale::app.flash-sales.deleted-successfully');
+    }
+
+    protected function requireTenantOwnership(int $id): void
+    {
+        $flashSale = $this->flashSaleService->findOneById($id);
+
+        if ((int) $flashSale->tenant_id !== (int) $this->tenantID) {
+            throw new \Exception(__('basemodule::app.not-found'));
+        }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function store(StoreFlashSaleRequest $request): JsonResponse
+    {
+        try {
+            $data = $request->validated();
+            $data['tenant_id'] = $this->tenantID;
+
+            $this->flashSaleService->createOne($data);
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleShow($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function update(UpdateFlashSaleRequest $request, int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleUpdate($request, $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleDestroy($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function activate(int $id): JsonResponse
+    {
+        try {
+            $flashSale = $this->flashSaleService->findOneById($id);
+            $this->requireTenantOwnership($id);
+            $this->flashSaleService->activate($flashSale);
+
+            return $this->messageResponse(__('flashsale::app.flash-sales.activated-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function end(int $id): JsonResponse
+    {
+        try {
+            $flashSale = $this->flashSaleService->findOneById($id);
+            $this->requireTenantOwnership($id);
+            $this->flashSaleService->end($flashSale);
+
+            return $this->messageResponse(__('flashsale::app.flash-sales.ended-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function cancel(int $id): JsonResponse
+    {
+        try {
+            $flashSale = $this->flashSaleService->findOneById($id);
+            $this->requireTenantOwnership($id);
+            $this->flashSaleService->cancel($flashSale);
+
+            return $this->messageResponse(__('flashsale::app.flash-sales.cancelled-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+}

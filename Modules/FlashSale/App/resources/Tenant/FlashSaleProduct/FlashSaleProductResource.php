@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\FlashSale\App\resources\Tenant\FlashSaleProduct;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class FlashSaleProductResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'flash_sale_id' => $this->flash_sale_id,
+            'tenant_id' => $this->tenant_id,
+            'variant_id' => $this->variant_id,
+            'sale_price' => $this->sale_price,
+            'stock_limit' => $this->stock_limit,
+            'sold_count' => $this->sold_count,
+            'remaining_stock' => $this->stock_limit !== null
+                ? max(0, $this->stock_limit - $this->sold_count)
+                : null,
+            'is_active' => (bool) $this->is_active,
+        ];
+    }
+}

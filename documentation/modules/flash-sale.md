@@ -56,7 +56,16 @@ Used by Product, Cart, and Checkout services as the first step in price resoluti
 - `EndExpiredFlashSalesJob` runs every minute to end sales at `ends_at`
 - Flash sale cache is busted when status changes
 
-## ACL Permission Keys (`config/acl.php`)
+## ACL Permission Keys
+
+### `config/acl.php` (Admin guard)
+
+```
+flash_sales.show
+flash_sales.update
+```
+
+### `config/tenant_acl.php` (Tenant guard)
 
 ```
 flash_sales.show
@@ -65,6 +74,7 @@ flash_sales.update
 flash_sales.destroy
 flash_sales.activate
 flash_sales.end
+flash_sales.cancel
 ```
 
 ## API Endpoints
@@ -166,6 +176,23 @@ Unique: `(flash_sale_id, locale, slug)`
 Unique: `(flash_sale_id, variant_id)`. Indexes: `INDEX(tenant_id, flash_sale_id)`
 
 ---
+
+## Clarifications
+
+### Session 2026-07-04
+
+- Q: Should Vendor Admin endpoints be implemented in this phase? → A: Deferred — implement Admin + Tenant + User surfaces only; Vendor directory stubs left in place pending `auth:vendor-api` guard module.
+- Q: Should `FlashSalePriceResolverInterface` / `FlashSalePriceResolver` be created in the FlashSale module, or is the existing `FlashSaleStage` in Pricing sufficient? → A: Create `FlashSalePriceResolverInterface` + `FlashSalePriceResolver` in FlashSale module; refactor `FlashSaleStage` to inject and delegate to it.
+- Q: Where should `ActivateScheduledFlashSalesJob` and `EndExpiredFlashSalesJob` be registered? → A: Register both in `FlashSaleServiceProvider::boot()` via the `Schedule` contract (module-local, not in `Kernel.php`).
+- Q: Should `FlashSaleStarted` / `FlashSaleEnded` event listeners include full push notification wiring? → A: Listeners bust cache only; push notification call is a stub/comment for future Notification module wiring.
+- Q: How should Admin vs Tenant ACL permission keys be structured? → A: Two separate config files — `config/acl.php` for admin RBAC (`flash_sales.show`, `flash_sales.update`) and `config/tenant_acl.php` for tenant RBAC (full set: `show`, `create`, `update`, `destroy`, `activate`, `end`, `cancel`).
+
+## Implementation Decisions
+
+- `status` field on `flash_sales` is stored as `tinyInteger` (not DB enum); backed enum `FlashSaleStatus: int` with cases 1=DRAFT, 2=ACTIVE, 3=ENDED, 4=CANCELLED.
+- `is_active` on `flash_sale_products` remains `tinyInteger unsigned` (boolean 0/1); no separate enum class needed.
+- A `flash_sale_translations` migration must be created alongside the existing `flash_sales` and `flash_sale_products` migrations.
+- Vendor Admin surface (`auth:vendor-api`) is out of scope for this phase.
 
 ## Dependencies
 

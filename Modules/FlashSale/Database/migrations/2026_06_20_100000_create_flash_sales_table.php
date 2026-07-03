@@ -14,8 +14,8 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
-           
-            $table->enum('status', ['draft', 'active', 'ended', 'cancelled'])->default('draft');
+            // 1=draft, 2=active, 3=ended, 4=cancelled — backed by FlashSaleStatus enum
+            $table->unsignedTinyInteger('status')->default(1);
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('ends_at')->nullable();
             $table->string('image')->nullable();

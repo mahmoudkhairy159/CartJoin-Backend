@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Filters\FlashSaleFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -49,9 +50,30 @@ class FlashSale extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'status' => FlashSaleStatus::class,
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
     ];
+
+    public function isActive(): bool
+    {
+        return $this->status === FlashSaleStatus::ACTIVE;
+    }
+
+    public function isDraft(): bool
+    {
+        return $this->status === FlashSaleStatus::DRAFT;
+    }
+
+    public function isEnded(): bool
+    {
+        return $this->status === FlashSaleStatus::ENDED;
+    }
+
+    public function isCancelled(): bool
+    {
+        return $this->status === FlashSaleStatus::CANCELLED;
+    }
 
     public function modelFilter(): string
     {
