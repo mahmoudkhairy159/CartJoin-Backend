@@ -32,9 +32,15 @@ class ProductImage extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
+        'is_primary' => 'boolean',
     ];
 
     protected $appends = ['url'];
+
+    public function getFilesDirectory(): string
+    {
+        return self::FILES_DIRECTORY;
+    }
 
     public function modelFilter(): string
     {
@@ -49,5 +55,10 @@ class ProductImage extends Model
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 }

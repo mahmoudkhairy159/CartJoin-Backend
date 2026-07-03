@@ -78,7 +78,7 @@ tenant-vendor relationship.
 | **Branch** | P0/P1 | Tenant physical/operational locations, opening hours, address |
 | **Settings** | P0/P1 | Typed platform/tenant/vendor-tenant/user configuration registry |
 | **Address** | P1 | Normalized address book, order-address snapshots, geocoding |
-| **Product / ProductVariant** | P1 | Products, variants, attributes, pricing, media, publishing |
+| **Product** | P1 | Products, variants, attributes, pricing, media, publishing |
 | **Pricing / PriceList** | P1/P2 | Price resolution order, tiered/group/wholesale pricing |
 | **Search** | P1 | Full-text catalog search, facets, autocomplete, zero-result handling |
 | **Wishlist** | P1 | User saved products, per-tenant isolation |

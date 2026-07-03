@@ -82,9 +82,11 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/001-platform-multitenancy` (Phase 0 foundation).
+Currently: `specs/003-product-catalog` (Phase 1 — Product Catalog).
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
-shell commands, and other important information, read the current plan
+shell commands, and other important information, read the current plan:
+`specs/003-product-catalog/plan.md` (with `research.md`, `data-model.md`,
+`contracts/api-contracts.md`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->

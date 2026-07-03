@@ -39,7 +39,7 @@ Authentication guard: `auth:user-api`.
 
 ## 4. Managed Modules
 
-Auth, Customer/User, Address, Product, Product Variant, Category, Brand, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider tracking, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Store Credit/Wallet, Loyalty & Rewards, Returns & RMA, Recommendation Engine, Search.
+Auth, Customer/User, Address, Product (incl. variants), Category, Brand, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider tracking, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Store Credit/Wallet, Loyalty & Rewards, Returns & RMA, Recommendation Engine, Search.
 
 ## 5. Business Workflows
 

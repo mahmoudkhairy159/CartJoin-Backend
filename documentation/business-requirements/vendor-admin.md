@@ -39,7 +39,7 @@ Authentication guard: `auth:vendor-api`.
 
 ## 4. Managed Modules
 
-Auth, Vendor, Vendor Admin, Product, Product Variant, Category reference, Brand reference, Inventory, Pricing, Order, Refund, Shipment, Shipping Provider, Address reference, Promotion participation, Review & Rating responses, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Commission, Settlement/Payout, Returns & RMA, Search visibility, Marketplace Operations.
+Auth, Vendor, Vendor Admin, Product (incl. variants), Category reference, Brand reference, Inventory, Pricing, Order, Refund, Shipment, Shipping Provider, Address reference, Promotion participation, Review & Rating responses, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Commission, Settlement/Payout, Returns & RMA, Search visibility, Marketplace Operations.
 
 ## 5. Business Workflows
 

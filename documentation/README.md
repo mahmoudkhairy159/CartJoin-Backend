@@ -44,7 +44,7 @@ Module Status Matrix below for the per-module status.
 | Module | Priority |
 |---|---|
 | Branch, Settings, MarketplaceOperations | P0/P1 - remaining marketplace-foundation gaps |
-| Product, ProductVariant, Pricing, PriceList, Search | P1 - catalog and discovery |
+| Product, Pricing, PriceList, Search | P1 - catalog and discovery |
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
 | Commission, Settlement/Payout, Wallet | P1/P2 - finance and marketplace accounting |
@@ -119,7 +119,6 @@ should always agree with it.
 | Currency | **Active** | [modules/currency.md](modules/currency.md) |
 | Tax | **Active** | [modules/tax.md](modules/tax.md) |
 | Product | Scaffolded — P1 | [modules/product.md](modules/product.md) |
-| Product Variant | Scaffolded — P1 | [modules/product-variant.md](modules/product-variant.md) |
 | Pricing | Scaffolded — P1 | [modules/pricing.md](modules/pricing.md) |
 | Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
 | Search | Scaffolded — P1 | [modules/search.md](modules/search.md) |

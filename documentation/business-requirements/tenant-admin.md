@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-api`.
 
 ## 4. Managed Modules
 
-Tenant, Vendor, Vendor Admin relationship views, User/User, Branch, Product, Product Variant, Category, Brand, Inventory, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider, Address, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Search, Marketplace Operations.
+Tenant, Vendor, Vendor Admin relationship views, User/User, Branch, Product (incl. variants), Category, Brand, Inventory, Pricing, Cart, Wishlist, Order, Payment, Refund, Shipment, Shipping Provider, Address, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Search, Marketplace Operations.
 
 ## 5. Business Workflows
 

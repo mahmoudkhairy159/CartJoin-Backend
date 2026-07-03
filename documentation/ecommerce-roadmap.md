@@ -15,7 +15,7 @@
 module conventions for all commerce work that follows.
 
 **Marketplace-first priority update:** Before User checkout launches,
-complete the Auth, Vendor, VendorAdmin, Branch, Settings, ProductVariant,
+complete the Auth, Vendor, VendorAdmin, Branch, Settings,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
 AuditLog, MediaUpload, ImportExport, SupportTicket, and
 MarketplaceOperations plans enough that no module can bypass tenant isolation
@@ -344,7 +344,7 @@ or vendor-admin dual scoping.
 
 ```
 Phase 0:  Foundation
-Phase 1:  1. Category  2. Brand  3. Product  4. ProductVariant  5. Pricing  6. Address
+Phase 1:  1. Category  2. Brand  3. Product (incl. variants)  4. Pricing  5. Address
 Phase 2:  7. Vendor  8. VendorAdmin  9. Banner  10. FlashSale  11. FAQs  12. ContactMessage
 Phase 3:  13. Wishlist  14. Cart  15. Coupon  16. Promotion
 Phase 4:  17. Inventory  18. Order

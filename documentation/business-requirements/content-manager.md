@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-api` with content permissions.
 
 ## 4. Managed Modules
 
-CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted, Product Variant content view, Category, Brand, Vendor product review, Media/Upload, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
+CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted (incl. variant content), Category, Brand, Vendor product review, Media/Upload, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
 
 ## 5. Business Workflows
 

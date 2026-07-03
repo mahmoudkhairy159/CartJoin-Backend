@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-api` with marketing permissions.
 
 ## 4. Managed Modules
 
-Coupon, Promotion, Flash Sale, Banner, Product view, Product Variant view, Category, Brand, Vendor campaign participation, User segments, Notification, Dashboard, Reports, Loyalty & Rewards, Store Credit/Wallet campaign credit, Recommendation Engine, Search analytics, CMS placement reference, Audit Log.
+Coupon, Promotion, Flash Sale, Banner, Product view (incl. variants), Category, Brand, Vendor campaign participation, User segments, Notification, Dashboard, Reports, Loyalty & Rewards, Store Credit/Wallet campaign credit, Recommendation Engine, Search analytics, CMS placement reference, Audit Log.
 
 ## 5. Business Workflows
 

@@ -13,15 +13,18 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('vendor_id')->nullable();
             $table->unsignedBigInteger('brand_id')->nullable();
-            $table->enum('type', ['simple', 'variable'])->default('simple');
-            $table->enum('status', ['draft', 'active', 'inactive', 'archived', 'under_review'])->default('draft');
+
+            // Enum-backed tinyIntegers (see Modules\Product\App\Enums\*).
+            $table->unsignedTinyInteger('type')->default(1);     // ProductType::SIMPLE
+            $table->unsignedTinyInteger('status')->default(1);   // ProductStatus::DRAFT
+            $table->unsignedTinyInteger('weight_unit')->default(2); // WeightUnit::KG
+
             $table->string('sku')->nullable();
             $table->string('slug')->nullable();
             $table->string('image')->nullable();
             $table->integer('sort_order')->default(0);
             $table->unsignedTinyInteger('is_featured')->default(0);
             $table->decimal('weight', 10, 3)->nullable();
-            $table->enum('weight_unit', ['g', 'kg', 'lb'])->default('kg');
             $table->decimal('width', 10, 3)->nullable();
             $table->decimal('height', 10, 3)->nullable();
             $table->decimal('depth', 10, 3)->nullable();
@@ -30,11 +33,17 @@ return new class extends Migration
             $table->string('meta_title')->nullable();
             $table->text('meta_description')->nullable();
             $table->timestamp('published_at')->nullable();
+
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');
+
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+
+            // Per-tenant uniqueness for business identifiers (Constitution Principle I).
+            $table->unique(['tenant_id', 'sku']);
+            $table->unique(['tenant_id', 'slug']);
 
             $table->index('tenant_id');
             $table->index(['tenant_id', 'status']);

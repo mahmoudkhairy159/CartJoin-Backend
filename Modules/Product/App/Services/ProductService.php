@@ -1,0 +1,246 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Product\App\Services;
+
+use Exception;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
+use Maatwebsite\Excel\Facades\Excel;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Exports\ProductsExport;
+use Modules\Product\App\Jobs\ImportProductsJob;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Repositories\ProductRepository;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class ProductService extends BaseService implements ProductServiceInterface
+{
+    public function __construct(
+        protected ProductRepository $productRepository
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->productRepository;
+    }
+
+    /**
+     * Create a product. Tenant identity is never trusted from the request
+     * body for scoped guards — it is stamped from the authenticated user.
+     * Vendor surface also stamps vendor_id from the guard (dual-scoping).
+     */
+    public function createOne(array $data): Model
+    {
+        return DB::transaction(function () use ($data) {
+            $categories = $data['categories'] ?? null;
+
+            if (! $this->currentGuardIsAdmin()) {
+                unset($data['tenant_id']);
+
+                $tenantId = $this->resolvedTenantId();
+                if ($tenantId === null) {
+                    throw new Exception(__('basemodule::app.unauthenticated'));
+                }
+                $data['tenant_id'] = $tenantId;
+
+                // Vendor surface: vendor_id stamped from the guard, never the body.
+                if (Auth::guard('vendor-api')->check()) {
+                    $data['vendor_id'] = Auth::guard('vendor-api')->user()->vendor_id;
+                }
+            }
+
+            $data = $this->ensureUniqueSkuAndSlug($data, (int) ($data['tenant_id'] ?? 0));
+
+            $product = parent::createOne($data);
+
+            if ($categories !== null) {
+                $this->syncCategories($product, (array) $categories);
+            }
+
+            return $product->fresh(['translations', 'categories', 'brand', 'vendor']);
+        });
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        return DB::transaction(function () use ($data, $id) {
+            if (! $this->currentGuardIsAdmin()) {
+                // Tenant identity is immutable for scoped guards.
+                unset($data['tenant_id']);
+            }
+
+            $product = $this->productRepository->getOneById($id);
+            if (! $product) {
+                throw new Exception(__('basemodule::app.not-found'));
+            }
+
+            $data = $this->ensureUniqueSkuAndSlug($data, (int) $product->tenant_id, $id);
+
+            $updated = parent::updateOne($data, $id);
+
+            if (array_key_exists('categories', $data)) {
+                $product = $this->productRepository->getOneById($id);
+                $this->syncCategories($product, (array) $data['categories']);
+            }
+
+            return $updated;
+        });
+    }
+
+    public function publish(int $id): Model
+    {
+        $product = $this->productRepository->getOneById($id);
+        if (! $product) {
+            throw new Exception(__('product::app.products.not-found'));
+        }
+
+        $product->update([
+            'status' => ProductStatus::ACTIVE,
+            'published_at' => $product->published_at ?? now(),
+        ]);
+
+        return $product->fresh();
+    }
+
+    public function unpublish(int $id): Model
+    {
+        $product = $this->productRepository->getOneById($id);
+        if (! $product) {
+            throw new Exception(__('product::app.products.not-found'));
+        }
+
+        $product->update(['status' => ProductStatus::INACTIVE]);
+
+        return $product->fresh();
+    }
+
+    public function submitForReview(int $id): Model
+    {
+        $product = $this->productRepository->getOneById($id);
+        if (! $product) {
+            throw new Exception(__('product::app.products.not-found'));
+        }
+
+        $product->update(['status' => ProductStatus::UNDER_REVIEW]);
+
+        return $product->fresh();
+    }
+
+    public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
+    {
+        try {
+            $count = $this->productRepository->countForExport($filters);
+
+            if ($count === 0) {
+                return [
+                    'success' => false,
+                    'message' => __('product::app.products.export.no_products_found'),
+                    'data' => ['estimated_count' => 0],
+                ];
+            }
+
+            $export = new ProductsExport($filters, $chunkSize);
+            $fileName = 'products_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+
+            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
+                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            ]);
+        } catch (Exception $e) {
+            return [
+                'success' => false,
+                'message' => __('product::app.products.export.failed_to_start'),
+                'errors' => [$e->getMessage()],
+            ];
+        }
+    }
+
+    /**
+     * Dispatch the queued import job. The job handles duplicate-SKU replace
+     * semantics (spec edge case) and reports back via notification.
+     */
+    public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    {
+        $tenantId ??= $this->resolvedTenantId();
+
+        if ($tenantId === null) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.unauthenticated'),
+            ];
+        }
+
+        $path = $file->store('product-imports', 's3');
+
+        ImportProductsJob::dispatch($path, $tenantId, $chunkSize, $override);
+
+        return [
+            'success' => true,
+            'message' => __('product::app.products.import.dispatched'),
+            'data' => ['file' => $path],
+        ];
+    }
+
+    /**
+     * Enforce per-tenant SKU uniqueness (descriptive error) and per-tenant
+     * slug uniqueness (auto-suffix). Both per Constitution Principle I.
+     */
+    protected function ensureUniqueSkuAndSlug(array $data, int $tenantId, ?int $ignoreId = null): array
+    {
+        if ($tenantId === 0) {
+            return $data;
+        }
+
+        if (! empty($data['sku'])) {
+            if ($this->productRepository->skuExistsInTenant($data['sku'], $tenantId, $ignoreId)) {
+                throw new Exception(__('product::app.products.sku-already-taken'));
+            }
+        }
+
+        if (! empty($data['slug'])) {
+            $data['slug'] = $this->productRepository->uniqueSlugForTenant($data['slug'], $tenantId, $ignoreId);
+        }
+
+        return $data;
+    }
+
+    /**
+     * Sync the product ↔ category pivot, marking the first id as primary.
+     */
+    protected function syncCategories(Product $product, array $categoryIds): void
+    {
+        $tenantId = (int) $product->tenant_id;
+
+        $sync = [];
+        foreach (array_values(array_filter($categoryIds)) as $index => $id) {
+            $sync[$id] = ['is_primary' => $index === 0 ? 1 : 0];
+        }
+
+        $product->categories()->sync($sync);
+    }
+
+    protected function currentGuardIsAdmin(): bool
+    {
+        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
+    }
+
+    /**
+     * Resolve the authenticated tenant id from any scoped guard.
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return (int) Auth::guard($guard)->user()->tenant_id;
+            }
+        }
+
+        return null;
+    }
+}

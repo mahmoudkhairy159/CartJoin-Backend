@@ -121,7 +121,6 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | Vendor | ✗ on `vendors`; ✓ on pivot | `tenant_vendors` validates marketplace relationship |
 | VendorAdmin | ✗ | `vendor_id`; tenant resolved per request |
 | Product | ✓ | `vendor_id` for vendor-owned listings |
-| ProductVariant | ✓ | via `product_id` → `tenant_id` |
 | Pricing | ✓ | `user_group_id`, `vendor_id`, currency where applicable |
 | Banner | ✓ | — |
 | FlashSale | ✓ | — |

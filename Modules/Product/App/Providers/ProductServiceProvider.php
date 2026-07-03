@@ -2,7 +2,20 @@
 
 namespace Modules\Product\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Product\App\Contracts\AttributeGroupServiceInterface;
+use Modules\Product\App\Contracts\AttributeServiceInterface;
+use Modules\Product\App\Contracts\AttributeValueServiceInterface;
+use Modules\Product\App\Contracts\ProductMediaServiceInterface;
+use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Contracts\ProductVariantServiceInterface;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Observers\ProductObserver;
+use Modules\Product\App\Services\AttributeGroupService;
+use Modules\Product\App\Services\AttributeService;
+use Modules\Product\App\Services\AttributeValueService;
+use Modules\Product\App\Services\ProductMediaService;
+use Modules\Product\App\Services\ProductService;
+use Modules\Product\App\Services\ProductVariantService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ProductServiceProvider extends ModuleServiceProvider
@@ -18,13 +31,6 @@ class ProductServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'product';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -35,12 +41,59 @@ class ProductServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Boot module-level features: register the Product observer.
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        Product::observe(ProductObserver::class);
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(ProductServiceInterface::class, ProductService::class);
+        $this->app->bind(ProductVariantServiceInterface::class, ProductVariantService::class);
+        $this->app->bind(ProductMediaServiceInterface::class, ProductMediaService::class);
+        $this->app->bind(AttributeServiceInterface::class, AttributeService::class);
+        $this->app->bind(AttributeGroupServiceInterface::class, AttributeGroupService::class);
+        $this->app->bind(AttributeValueServiceInterface::class, AttributeValueService::class);
+    }
+
+    /**
+     * Register config. Delegates to the parent for normal module config,
+     * then merges ACL definitions into the global acl/tenant-acl/vendor-acl keys.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
+    }
 }

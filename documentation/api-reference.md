@@ -678,7 +678,7 @@ The following module groups are scaffolded (`Modules/<Name>/`) but ship **empty*
 route files for all four guards. They will be implemented per the roadmap in
 `ecommerce-roadmap.md`. Listed here so consumers know the intended contract.
 
-- **Catalog & discovery:** Product, ProductVariant, Pricing,
+- **Catalog & discovery:** Product (incl. variants), Pricing,
   PriceList, Search, RecommendationEngine, Seo, Storefront
 - **Shopping & merchandising:** Wishlist, Cart, Coupon, Promotion, FlashSale,
   GiftCard

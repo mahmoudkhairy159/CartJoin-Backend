@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-api` with warehouse/inventory permissions.
 
 ## 4. Managed Modules
 
-Branch, Inventory, Product Variant, Product reference, Order, Shipment, Shipping Provider, Address fulfillment view, Vendor stock view, Returns & RMA restocking, Notification, Dashboard, Reports, Audit Log, Import/Export.
+Branch, Inventory, Product reference (incl. variants), Order, Shipment, Shipping Provider, Address fulfillment view, Vendor stock view, Returns & RMA restocking, Notification, Dashboard, Reports, Audit Log, Import/Export.
 
 ## 5. Business Workflows
 

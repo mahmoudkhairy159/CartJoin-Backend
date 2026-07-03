@@ -8,20 +8,28 @@ use App\Traits\UploadFileTrait;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Brand\App\Models\Brand;
 use Modules\Category\App\Models\Category;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Enums\ProductType;
+use Modules\Product\App\Enums\WeightUnit;
 use Modules\Product\App\Filters\ProductFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 class Product extends Model implements TranslatableContract
 {
     use Filterable,
         HasFactory,
+        TracksUserActionsTrait,
         Translatable,
         UploadFileTrait;
 
@@ -68,13 +76,22 @@ class Product extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'type' => ProductType::class,
+        'status' => ProductStatus::class,
+        'weight_unit' => WeightUnit::class,
         'sort_order' => 'integer',
+        'is_featured' => 'boolean',
         'weight' => 'decimal:3',
         'width' => 'decimal:3',
         'height' => 'decimal:3',
         'depth' => 'decimal:3',
         'published_at' => 'datetime',
     ];
+
+    public function getFilesDirectory(): string
+    {
+        return self::FILES_DIRECTORY;
+    }
 
     public function modelFilter(): string
     {
@@ -86,9 +103,45 @@ class Product extends Model implements TranslatableContract
         return $this->image ? $this->getFileUrl($this->image) : null;
     }
 
+    /**
+     * Storefront-visible products: ACTIVE, published, with at least one
+     * active variant carrying a non-zero price (REQ-017 / product.md publishability).
+     */
+    public function scopePublished(Builder $query): Builder
+    {
+        return $query
+            ->where('status', ProductStatus::ACTIVE->value)
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now())
+            ->whereHas('variants', fn (Builder $q) => $q
+                ->where('is_active', 1)
+                ->where('price', '>', 0));
+    }
+
+    /**
+     * Resolve whether this single product satisfies the publishability rules.
+     */
+    public function isPublishable(): bool
+    {
+        return $this->status === ProductStatus::ACTIVE
+            && $this->published_at !== null
+            && $this->published_at->lessThanOrEqualTo(now())
+            && $this->variants->contains(fn ($v) => $v->is_active && $v->price > 0);
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
+    }
+
+    public function brand(): BelongsTo
+    {
+        return $this->belongsTo(Brand::class, 'brand_id');
     }
 
     public function categories(): BelongsToMany
@@ -98,7 +151,14 @@ class Product extends Model implements TranslatableContract
 
     public function images(): HasMany
     {
-        return $this->hasMany(ProductImage::class, 'product_id');
+        return $this->hasMany(ProductImage::class, 'product_id')
+            ->orderBy('sort_order', 'asc');
+    }
+
+    public function variants(): HasMany
+    {
+        return $this->hasMany(ProductVariant::class, 'product_id')
+            ->orderBy('sort_order', 'asc');
     }
 
     public function translations(): HasMany

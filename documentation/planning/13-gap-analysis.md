@@ -13,7 +13,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 |---|---|
 | Identity & access | Auth, Admin, Tenant, Vendor, VendorAdmin, User |
 | Marketplace relationships | Tenant, Vendor, VendorAdmin, Branch, MarketplaceOperations |
-| Catalog | Category, Brand, Product, ProductVariant, Pricing, PriceList, MediaUpload |
+| Catalog | Category, Brand, Product (incl. variants), Pricing, PriceList, MediaUpload |
 | Promotions | Banner, FlashSale, Coupon, Promotion |
 | Content | CMS, Storefront, SEO, FAQs, ContactMessage |
 | Shopping | Wishlist, Cart |

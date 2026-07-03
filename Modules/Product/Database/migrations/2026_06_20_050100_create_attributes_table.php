@@ -10,14 +10,22 @@ return new class extends Migration
     {
         Schema::create('attributes', function (Blueprint $table) {
             $table->id();
+            $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('attribute_group_id')->nullable();
-            $table->enum('type', ['select', 'text', 'color', 'boolean'])->default('select');
+            $table->string('name');
+
+            // Enum-backed tinyInteger (see Modules\Product\App\Enums\AttributeType).
+            $table->unsignedTinyInteger('type')->default(1); // AttributeType::SELECT
+
             $table->unsignedTinyInteger('is_filterable')->default(0);
             $table->unsignedTinyInteger('is_required')->default(0);
             $table->integer('sort_order')->default(0);
+            $table->timestamps();
 
+            $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
             $table->foreign('attribute_group_id')->references('id')->on('attribute_groups')->onDelete('set null');
 
+            $table->index('tenant_id');
             $table->index('attribute_group_id');
         });
     }

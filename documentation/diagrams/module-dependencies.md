@@ -26,7 +26,6 @@ flowchart TD
     Vendor
     VendorAdmin
     Product
-    ProductVariant
     Pricing
     Search
     RecommendationEngine
@@ -86,7 +85,6 @@ flowchart TD
   Vendor      --> Core & Notification
   VendorAdmin --> Vendor & Notification
   Product     --> Core & Tenant & Category & Brand & Vendor
-  ProductVariant --> Product
   Pricing     --> Product & Coupon & Tax
   Search      --> Product & Category & Brand & CMS
   RecommendationEngine --> Product & Search & Order
@@ -151,7 +149,7 @@ No circular dependencies allowed.
 10. VendorAdmin
 11. Branch / Address
 12. Category / Brand
-13. Product / ProductVariant / Pricing
+13. Product / Pricing
 14. Search / RecommendationEngine
 15. Banner / FlashSale / Promotion / FAQs / CMS / ContactMessage
 16. Wishlist / Coupon / Cart

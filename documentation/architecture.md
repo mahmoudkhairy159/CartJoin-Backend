@@ -198,7 +198,6 @@ Modules/{ModuleName}/
 | Category | admin + tenant + vendor + public | all storefront/catalog route files |
 | Brand | admin + tenant + vendor + public | all storefront/catalog route files |
 | Product | admin + tenant + vendor + user + public | all four API surfaces |
-| ProductVariant | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php` |
 | Pricing | admin + tenant + vendor + public | `tenant-api.php`, `vendor-api.php` |
 | Vendor | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | VendorAdmin | admin + vendor | `admin-api.php`, `vendor-api.php` |

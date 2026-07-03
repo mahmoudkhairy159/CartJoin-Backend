@@ -1,24 +1,15 @@
 <?php
 
 use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Support\Facades\Schema;
 
+/**
+ * Attribute groups are NOT translatable in Phase 1 (the AttributeGroup model
+ * uses a plain varchar `name` column). This migration is intentionally a
+ * no-op; full attribute i18n is deferred to Phase 15 (multi-currency-i18n).
+ */
 return new class extends Migration
 {
-    public function up(): void
-    {
-        Schema::create('attribute_group_translations', function (Blueprint $table) {
-            $table->id();
-            $table->foreignId('attribute_group_id')->constrained()->onDelete('cascade');
-            $table->string('locale')->index();
-            $table->string('name');
-            $table->unique(['attribute_group_id', 'locale']);
-        });
-    }
+    public function up(): void {}
 
-    public function down(): void
-    {
-        Schema::dropIfExists('attribute_group_translations');
-    }
+    public function down(): void {}
 };

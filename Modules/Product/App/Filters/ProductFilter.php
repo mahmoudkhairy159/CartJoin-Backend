@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Product\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\ProductVariant;
 
 class ProductFilter extends ModelFilter
 {
@@ -22,41 +24,100 @@ class ProductFilter extends ModelFilter
         });
     }
 
-    public function status($status)
+    public function status($status): static
     {
         return $this->where('status', $status);
     }
 
-    public function type($type)
+    public function type($type): static
     {
         return $this->where('type', $type);
     }
 
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function vendorId($id)
+    public function vendorId($id): static
     {
         return $this->where('vendor_id', $id);
     }
 
-    public function brandId($id)
+    public function brandId($id): static
     {
         return $this->where('brand_id', $id);
     }
 
-    public function categoryId($id)
+    public function categoryId($id): static
     {
         return $this->whereHas('categories', function ($q) use ($id) {
             $q->where('categories.id', $id);
         });
     }
 
-    public function isFeatured($value)
+    public function isFeatured($value): static
     {
         return $this->where('is_featured', (bool) $value);
+    }
+
+    /**
+     * Storefront-only flag: only publishable products (REQ-017).
+     */
+    public function published($value = true): static
+    {
+        if (! $value) {
+            return $this;
+        }
+
+        return $this->where('status', ProductStatus::ACTIVE->value)
+            ->whereNotNull('published_at')
+            ->where('published_at', '<=', now())
+            ->whereHas('variants', fn ($q) => $q->where('is_active', 1)->where('price', '>', 0));
+    }
+
+    public function minPrice($amount): static
+    {
+        return $this->whereHas('variants', fn ($q) => $q->where('price', '>=', $amount));
+    }
+
+    public function maxPrice($amount): static
+    {
+        return $this->whereHas('variants', fn ($q) => $q->where('price', '<=', $amount));
+    }
+
+    public function inStock($value = true): static
+    {
+        // Inventory module owns stock; until then treat any active variant as in-stock.
+        return $this->whereHas('variants', fn ($q) => $q->where('is_active', 1));
+    }
+
+    /**
+     * Storefront sort selector: price_asc|price_desc|newest|popular.
+     */
+    public function sort($sort): static
+    {
+        return match ($sort) {
+            'price_asc' => $this->orderBy(
+                ProductVariant::query()->select('price')
+                    ->whereColumn('product_variants.product_id', 'products.id')
+                    ->where('is_active', 1)
+                    ->orderBy('price', 'asc')
+                    ->take(1),
+                'asc'
+            ),
+            'price_desc' => $this->orderBy(
+                ProductVariant::query()->select('price')
+                    ->whereColumn('product_variants.product_id', 'products.id')
+                    ->where('is_active', 1)
+                    ->orderBy('price', 'desc')
+                    ->take(1),
+                'desc'
+            ),
+            'popular' => $this->latest('updated_at'),
+            'newest' => $this->latest('created_at'),
+            default => $this,
+        };
     }
 
     public function dateRange($dates): static

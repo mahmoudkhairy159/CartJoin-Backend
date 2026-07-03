@@ -29,7 +29,6 @@
     "Pricing": true,
     "PriceList": true,
     "Product": true,
-    "ProductVariant": true,
     "Promotion": true,
     "RecommendationEngine": true,
     "Refund": true,

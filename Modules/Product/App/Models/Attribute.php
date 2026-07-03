@@ -9,13 +9,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
+use Modules\Product\App\Enums\AttributeType;
 use Modules\Product\App\Filters\AttributeFilter;
 use Modules\Tenant\App\Models\Tenant;
 
 class Attribute extends Model
 {
     use Filterable,
-        HasFactory;
+        HasFactory,
+        TracksUserActionsTrait;
 
     protected $table = 'attributes';
 
@@ -30,7 +33,10 @@ class Attribute extends Model
     ];
 
     protected $casts = [
+        'type' => AttributeType::class,
         'sort_order' => 'integer',
+        'is_filterable' => 'boolean',
+        'is_required' => 'boolean',
     ];
 
     public function modelFilter(): string
@@ -50,6 +56,7 @@ class Attribute extends Model
 
     public function values(): HasMany
     {
-        return $this->hasMany(AttributeValue::class, 'attribute_id');
+        return $this->hasMany(AttributeValue::class, 'attribute_id')
+            ->orderBy('sort_order', 'asc');
     }
 }

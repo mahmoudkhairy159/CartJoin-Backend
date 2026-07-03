@@ -100,7 +100,6 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 | StoreCreditWallet | store-credit-wallet.md | S+ (3 mig) | 3 | Duplicate `Wallet` folder unresolved |
 | Reports | reports.md | S+ (1 mig) | 2 | Duplicate `Reports` folder unresolved |
 | Pricing | pricing.md | S+ (1 mig) | 2 | Resolution order (flash → tier → regular) not spec'd as invariant |
-| ProductVariant | product-variant.md | S+ (2 mig) | 2 | Attribute model undefined |
 | Wishlist | wishlist.md | S+ (2 mig) | 2 | Thin overall (87 lines) |
 | Branch | branch.md | S (empty) | 2 | P0/P1 priority but no data model |
 | Settings | settings.md | S (empty) | 2 | P0/P1 priority; 73 lines only |

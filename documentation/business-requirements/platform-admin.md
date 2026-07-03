@@ -48,7 +48,7 @@ The Platform Admin may bypass tenant scope only through explicit platform-admin 
 
 ## 4. Managed Modules
 
-Admin, Auth, Tenant, Vendor, Vendor Admin, User/User, Product, Product Variant, Category, Brand, Order, Payment, Refund, Shipping Provider, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Recommendation Engine, Search, Marketplace Operations.
+Admin, Auth, Tenant, Vendor, Vendor Admin, User/User, Product (incl. variants), Category, Brand, Order, Payment, Refund, Shipping Provider, Coupon, Promotion, Flash Sale, Review & Rating, CMS, Banner, FAQ, Notification, Support Ticket, Dashboard, Reports, Audit Log, Media/Upload, Import/Export, Settings, Tax, Commission, Settlement/Payout, Loyalty & Rewards, Store Credit/Wallet, Returns & RMA, Recommendation Engine, Search, Marketplace Operations.
 
 ## 5. Business Workflows
 

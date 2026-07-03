@@ -12,7 +12,8 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('product_id');
             $table->unsignedBigInteger('variant_id')->nullable();
-            $table->string('image');
+            $table->string('path');
+            $table->string('alt_text')->nullable();
             $table->integer('sort_order')->default(0);
             $table->unsignedTinyInteger('is_primary')->default(0);
             $table->timestamps();
@@ -20,6 +21,7 @@ return new class extends Migration
             $table->foreign('product_id')->references('id')->on('products')->onDelete('cascade');
 
             $table->index('product_id');
+            $table->index('variant_id');
         });
     }
 

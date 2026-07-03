@@ -22,7 +22,6 @@
 | **Category** | P1 | Tenant-scoped category trees with translations and SEO slugs |
 | **Brand** | P1 | Tenant-scoped brand records with media and catalog filtering |
 | **Product** | P1 | Products, variants, attributes, pricing, media, publishing |
-| **ProductVariant** | P1 | Sellable SKU variants, attributes, media, inventory identity |
 | **Pricing** | P1 | Server-side price resolution, price contexts, money handling |
 | **Search** | P1 | Full-text search, facets, autocomplete, search analytics |
 | **Vendor** | P1 | Vendor onboarding, approval, payout references, vendor-scoped catalog |
@@ -324,7 +323,6 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 | **Auth** | Standardizes guard-specific login, logout, password reset, OTP, token metadata, rate limits, and vendor tenant switching. |
 | **VendorAdmin** | Owns vendor team members, roles, invites, guard identity, and approved-tenant workspace selection. |
 | **Branch** | Extends tenant branches into warehouses, pickup points, shipping origins, and vendor-accessible fulfillment locations. |
-| **ProductVariant** | Owns sellable SKU variants, variant attributes, barcode/external SKU mapping, variant media, and variant-level purchasability. |
 | **Pricing** | Resolves base price, price list, flash sale, automatic promotion, coupon, tax, and immutable order price snapshots. |
 | **Address** | Normalizes User, branch, vendor, billing, shipping, and order snapshot addresses. |
 | **Promotion** | Coordinates automatic promotions such as buy X get Y, free gifts, tiered discounts, and stacking rules. |

@@ -37,7 +37,7 @@ Authentication guard: none.
 
 ## 4. Managed Modules
 
-Product, Product Variant, Category, Brand, Pricing, Cart, Coupon validation preview, Promotion, Flash Sale, Review & Rating public view, CMS, Banner, FAQ, ContactMessage, Search, Recommendation Engine, Shipping estimate, Guest Checkout.
+Product (incl. variants), Category, Brand, Pricing, Cart, Coupon validation preview, Promotion, Flash Sale, Review & Rating public view, CMS, Banner, FAQ, ContactMessage, Search, Recommendation Engine, Shipping estimate, Guest Checkout.
 
 ## 5. Business Workflows
 

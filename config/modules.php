@@ -154,8 +154,8 @@ return [
             'Product',     // -> Tenant
 
             // ---- Layer 6: product extensions ----
-            'ProductVariant', // -> Product, Tenant
-            'Pricing',        // -> ProductVariant, Tenant
+            // Note: variants live inside the Product module (product_variants table).
+            'Pricing',        // -> Product (product_variants), Tenant
             'Search',         // no migrations
             'MediaUpload',    // no migrations
 

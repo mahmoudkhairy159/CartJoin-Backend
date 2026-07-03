@@ -1,0 +1,18 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Product\App\Http\Requests\Tenant\AttributeGroup;
+
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+
+class StoreAttributeGroupRequest extends BaseFormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'name' => ['required', 'string', 'max:255'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
+        ];
+    }
+}

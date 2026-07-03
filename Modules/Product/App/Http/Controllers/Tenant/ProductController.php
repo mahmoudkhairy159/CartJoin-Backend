@@ -1,0 +1,233 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Product\App\Http\Controllers\Tenant;
+
+use App\Support\AdminDropdown;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Product\App\Contracts\ProductServiceInterface;
+use Modules\Product\App\Http\Requests\Tenant\Product\StoreProductRequest;
+use Modules\Product\App\Http\Requests\Tenant\Product\UpdateProductRequest;
+use Modules\Product\App\resources\Tenant\Product\ProductCollection;
+use Modules\Product\App\resources\Tenant\Product\ProductResource;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
+
+class ProductController extends BaseController
+{
+    protected string $guard;
+
+    public function __construct(
+        protected ProductServiceInterface $productService
+    ) {
+        $this->guard = 'tenant-api';
+
+        Auth::setDefaultDriver($this->guard);
+
+        $this->middleware('auth:'.$this->guard);
+        $this->middleware(['tenantPermission:catalog.products.show'])->only(['index', 'show', 'listDropdown']);
+        $this->middleware(['tenantPermission:catalog.products.create'])->only(['store']);
+        $this->middleware(['tenantPermission:catalog.products.update'])->only(['update', 'publish', 'unpublish']);
+        $this->middleware(['tenantPermission:catalog.products.destroy'])->only(['destroy']);
+        $this->middleware(['tenantPermission:catalog.products.export'])->only(['export']);
+        $this->middleware(['tenantPermission:catalog.products.import'])->only(['import']);
+    }
+
+    protected function getService(): ProductServiceInterface
+    {
+        return $this->productService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ProductResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ProductCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        // Force tenant scoping from the authenticated user — never the request body.
+        return array_merge(
+            $request->only(['search', 'status', 'type', 'vendorId', 'brandId', 'categoryId', 'isFeatured', 'dateRange']),
+            ['tenantId' => $this->resolvedTenantId()],
+        );
+    }
+
+    protected function indexWith(): array
+    {
+        return ['translations', 'brand', 'categories'];
+    }
+
+    protected function indexSelected(): array
+    {
+        return ['id', 'tenant_id', 'vendor_id', 'brand_id', 'type', 'status', 'sku', 'slug', 'image', 'sort_order', 'is_featured', 'published_at', 'created_at'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['translations', 'brand', 'vendor', 'categories', 'images', 'variants'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('product::app.products.created-successfully');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('product::app.products.updated-successfully');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('product::app.products.deleted-successfully');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('product::app.products.not-found');
+    }
+
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    /**
+     * Cross-tenant access returns 404 (not 403) per the constitution.
+     */
+    protected function requireTenantOwnership(int $id): void
+    {
+        $product = $this->productService->findOneById($id);
+
+        if ((int) $product->tenant_id !== $this->resolvedTenantId()) {
+            throw new \Exception(__('basemodule::app.not-found'));
+        }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleShow($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function store(StoreProductRequest $request): JsonResponse
+    {
+        return $this->handleStore($request);
+    }
+
+    public function update(UpdateProductRequest $request, int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleUpdate($request, $id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleDestroy($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function publish(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+            $this->productService->publish($id);
+
+            return $this->messageResponse(__('product::app.products.published-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function unpublish(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+            $this->productService->unpublish($id);
+
+            return $this->messageResponse(__('product::app.products.unpublished-successfully'), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function listDropdown(): JsonResponse
+    {
+        try {
+            $filters = array_merge(
+                request()->only(['search', 'status', 'type']),
+                ['tenantId' => $this->resolvedTenantId()],
+            );
+            $data = $this->productService->getAll(
+                $filters,
+                with: [],
+                selected: ['id', 'sku', 'image', 'sort_order', 'is_featured', 'created_at'],
+                perPage: AdminDropdown::perPageFromRequestDefault(10),
+            );
+
+            return $this->successResponse(['data' => $data]);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function export(): JsonResponse|BinaryFileResponse
+    {
+        return $this->handleExport();
+    }
+
+    protected function exportFilters(Request $request): array
+    {
+        return array_merge(
+            $request->only(['search', 'status', 'type', 'vendorId', 'brandId']),
+            ['tenantId' => $this->resolvedTenantId()],
+        );
+    }
+
+    public function import(Request $request): JsonResponse
+    {
+        try {
+            $request->validate(['file' => 'required|file|mimes:xlsx,xls,csv']);
+
+            $result = $this->productService->import(
+                $request->file('file'),
+                tenantId: $this->resolvedTenantId(),
+            );
+
+            return $this->handleImportResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+}

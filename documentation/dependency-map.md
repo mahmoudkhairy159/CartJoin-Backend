@@ -32,7 +32,6 @@ flowchart TD
     Vendor
     VendorAdmin
     Product
-    ProductVariant
     Pricing
     Search
     RecommendationEngine
@@ -112,7 +111,6 @@ flowchart TD
   Product     --> Category
   Product     --> Brand
   Product     --> Vendor
-  ProductVariant --> Product
   Pricing     --> Product
   Pricing     --> Coupon
   Pricing     --> Tax
@@ -248,7 +246,6 @@ flowchart TD
 | Vendor | Core, Notification *(global org — no Tenant dependency; linked via `tenant_vendors` pivot)* |
 | VendorAdmin | Vendor, Notification |
 | Product | Core, Tenant, Category, Brand, Vendor |
-| ProductVariant | Product, Pricing, Inventory |
 | Pricing | Product, Coupon, FlashSale, Tax |
 | Search | Product, Category, Brand, CMS |
 | RecommendationEngine | Product, Search, Order, Wishlist |

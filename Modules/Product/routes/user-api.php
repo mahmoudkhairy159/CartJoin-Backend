@@ -5,15 +5,18 @@ use Modules\Product\App\Http\Controllers\User\ProductController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Product Module
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Storefront read-only product browsing. Guard: user-api.
+    | Results scoped to the customer's tenant and published products only.
     |
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('products', ProductController::class)->names('product');
+Route::prefix('v1')->name('user-api.')->group(function () {
+
+    Route::controller(ProductController::class)->prefix('product/products')->name('products.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::get('/{slug}', 'show')->name('show');
+    });
+
 });

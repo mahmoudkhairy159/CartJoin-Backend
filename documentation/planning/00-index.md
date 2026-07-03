@@ -49,7 +49,7 @@ E-Commerce platform.
 `Branch`, `Settings`, `Address`, `MarketplaceOperations`
 
 **P1 - MVP Commerce Core (not yet built)**
-`Product`, `ProductVariant`, `Pricing`, `Search`,
+`Product` (incl. variants), `Pricing`, `Search`,
 `Wishlist`, `Cart`, `Coupon`, `Order`, `Inventory`, `Payment`, `Refund`,
 `Shipping`, `SEO`, `CMS`, `Storefront`, `Dashboard`
 

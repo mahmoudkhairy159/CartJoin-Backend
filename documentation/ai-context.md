@@ -42,7 +42,7 @@ Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecom
 
 ```
 Phase 0 (Foundation):   ✅ done — conventions, guards, module skeletons
-Phase 1 (Catalog):      Category ✅, Brand ✅, Product, ProductVariant, Pricing
+Phase 1 (Catalog):      Category ✅, Brand ✅, Product (incl. variants), Pricing
 Phase 2 (Vendor/Content): Vendor ✅, VendorAdmin ✅, FAQs ✅, ContactMessage ✅, Banner, FlashSale
 Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
 Phase 4 (Commerce):     Inventory, Order

@@ -152,7 +152,7 @@ No entire module should be removed. However, review the following
 | Vendor management | Vendor | P1 |
 | Vendor admin guard and team management | VendorAdmin, Auth | P1 |
 | Branches and fulfillment locations | Branch | P1 |
-| Product variants and pricing | ProductVariant, Pricing, PriceList | P1 |
+| Product variants and pricing | Product (variants), Pricing, PriceList | P1 |
 | Search and recommendations | Search, RecommendationEngine | P1/P3 |
 | Promotions (banners, flash sales) | Banner, FlashSale | P2 |
 | Automatic promotions | Promotion | P2 |
