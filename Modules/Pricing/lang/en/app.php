@@ -1,0 +1,22 @@
+<?php
+
+return [
+    'product-price' => [
+        'pricing' => 'Pricing',
+        'show' => 'View product prices',
+        'create' => 'Create product price',
+        'update' => 'Update product price',
+        'destroy' => 'Delete product price',
+
+        'type' => [
+            'regular' => 'Regular',
+            'wholesale' => 'Wholesale',
+            'member' => 'Member',
+        ],
+
+        'created-successfully' => 'Product price created successfully.',
+        'updated-successfully' => 'Product price updated successfully.',
+        'deleted-successfully' => 'Product price deleted successfully.',
+        'not-found' => 'Product price not found.',
+    ],
+];

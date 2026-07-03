@@ -1,19 +1,20 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Pricing\App\Http\Controllers\User\PricingController;
+use Modules\Pricing\App\Http\Controllers\User\PriceQuoteController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Pricing Module (quote preview)
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
+    | Public, tenant-scoped display/cart quote preview. Tenant resolved via
+    | auth guard or X-Tenant-ID header for guests. Only quantity and
+    | coupon_code are trusted client inputs.
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('pricings', PricingController::class)->names('pricing');
+Route::prefix('v1')->name('user-api.')->group(function () {
+
+    Route::get('products/{variant}/price-quote', [PriceQuoteController::class, 'show'])
+        ->name('pricing.price-quote.show');
+
 });

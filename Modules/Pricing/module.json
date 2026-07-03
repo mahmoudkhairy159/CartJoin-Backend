@@ -1,8 +1,8 @@
 {
     "name": "Pricing",
     "alias": "pricing",
-    "description": "",
-    "keywords": [],
+    "description": "Server-side price resolution pipeline (base + price-list + flash sale + promotion + coupon + tax) producing immutable PriceQuote snapshots for Cart/Order.",
+    "keywords": ["pricing", "price", "resolver", "quote", "tax", "discount"],
     "priority": 0,
     "providers": [
         "Modules\\Pricing\\App\\Providers\\PricingServiceProvider"

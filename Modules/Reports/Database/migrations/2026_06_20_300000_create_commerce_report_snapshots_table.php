@@ -24,8 +24,9 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->index(['tenant_id', 'report_type', 'period_start']);
-            $table->index(['tenant_id', 'period_granularity']);
+            // Explicit short names — auto-generated names exceed MySQL's 64-char identifier limit.
+            $table->index(['tenant_id', 'report_type', 'period_start'], 'crs_tenant_type_period_idx');
+            $table->index(['tenant_id', 'period_granularity'], 'crs_tenant_granularity_idx');
         });
     }
 
