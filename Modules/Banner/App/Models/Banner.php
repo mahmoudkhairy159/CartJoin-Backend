@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Filters\BannerFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -60,6 +61,7 @@ class Banner extends Model implements TranslatableContract
 
     protected $casts = [
         'sort_order' => 'integer',
+        'placement' => BannerPlacement::class,
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
     ];
@@ -67,6 +69,14 @@ class Banner extends Model implements TranslatableContract
     public function modelFilter(): string
     {
         return $this->provideFilter(BannerFilter::class);
+    }
+
+    /**
+     * Upload path used by CustomBaseRepository for image/mobile_image uploads.
+     */
+    public function getFilesDirectory(): string
+    {
+        return self::FILES_DIRECTORY;
     }
 
     protected function getImageUrlAttribute()

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Banner\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Banner\App\Enums\BannerPlacement;
 
 class BannerFilter extends ModelFilter
 {
@@ -27,9 +28,22 @@ class BannerFilter extends ModelFilter
         return $this->where('tenant_id', $id);
     }
 
+    /**
+     * Accepts either the int enum value or the machine key (e.g. "popup").
+     */
     public function placement($placement)
     {
-        return $this->where('placement', $placement);
+        // Already numeric (int enum value) — filter directly.
+        if (is_numeric($placement)) {
+            return $this->where('placement', (int) $placement);
+        }
+
+        // Otherwise resolve the machine key to the enum value.
+        $case = BannerPlacement::fromKey((string) $placement);
+
+        return $case
+            ? $this->where('placement', $case->value)
+            : $this->where('placement', -1); // unreachable — no rows match.
     }
 
     public function isActive($value)

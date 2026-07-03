@@ -5,15 +5,20 @@ use Modules\Banner\App\Http\Controllers\User\BannerController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User (Storefront) API Routes — Banner Module
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
+    | Auth middleware is applied inside the controller constructor to match
+    | the Product/Category storefront pattern. The single endpoint returns
+    | active banners for a placement on the authenticated tenant.
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('banners', BannerController::class)->names('banner');
+Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::controller(BannerController::class)
+        ->prefix('banners')
+        ->name('banners.')
+        ->group(function () {
+            Route::get('/{placement}', 'showByPlacement')
+                ->where('placement', '[a-z_]+')
+                ->name('showByPlacement');
+        });
 });

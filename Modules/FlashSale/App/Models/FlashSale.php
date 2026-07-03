@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\FlashSale\App\Filters\FlashSaleFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -21,7 +21,8 @@ class FlashSale extends Model implements TranslatableContract
     use Filterable,
         HasFactory,
         Translatable,
-        UploadFileTrait;
+        UploadFileTrait,
+        TracksUserActionsTrait;
 
     public const FILES_DIRECTORY = 'flash-sales';
 
@@ -77,13 +78,5 @@ class FlashSale extends Model implements TranslatableContract
         return $this->hasMany(FlashSaleTranslation::class, 'flash_sale_id');
     }
 
-    public function createdBy(): MorphTo
-    {
-        return $this->morphTo();
-    }
 
-    public function updatedBy(): MorphTo
-    {
-        return $this->morphTo();
-    }
 }

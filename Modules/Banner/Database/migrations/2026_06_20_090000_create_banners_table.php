@@ -18,7 +18,8 @@ return new class extends Migration
             $table->string('mobile_image')->nullable();
             $table->string('link_url')->nullable();
             $table->string('link_target')->default('_self');
-            $table->enum('placement', ['homepage_hero', 'category_top', 'sidebar', 'popup'])->default('homepage_hero');
+            // Placement is stored as a tinyInteger referencing BannerPlacement enum.
+            $table->unsignedTinyInteger('placement')->default(1);
             $table->integer('sort_order')->default(0);
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->timestamp('starts_at')->nullable();
