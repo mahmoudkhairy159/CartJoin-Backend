@@ -14,15 +14,21 @@ class UpdateAttributeRequest extends BaseFormRequest
     public function rules(): array
     {
         $tenantId = $this->resolvedTenantId();
+        $supportedLocales = core()->getSupportedLanguagesKeys();
+        $rules = [];
 
-        return [
-            'name' => ['sometimes', 'string', 'max:255'],
-            'type' => ['sometimes', 'integer', 'in:'.implode(',', AttributeType::values())],
-            'attribute_group_id' => ['nullable', 'integer', Rule::exists('attribute_groups', 'id')->where('tenant_id', $tenantId)],
-            'is_filterable' => ['nullable', 'in:0,1,true,false'],
-            'is_required' => ['nullable', 'in:0,1,true,false'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-        ];
+        // `name` is translatable — validated per locale.
+        foreach ($supportedLocales as $locale) {
+            $rules[$locale.'.name'] = ['sometimes', 'string', 'max:255'];
+        }
+
+        $rules['type'] = ['sometimes', 'integer', 'in:'.implode(',', AttributeType::values())];
+        $rules['attribute_group_id'] = ['nullable', 'integer', Rule::exists('attribute_groups', 'id')->where('tenant_id', $tenantId)];
+        $rules['is_filterable'] = ['nullable', 'in:0,1,true,false'];
+        $rules['is_required'] = ['nullable', 'in:0,1,true,false'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+
+        return $rules;
     }
 
     protected function resolvedTenantId(): ?int

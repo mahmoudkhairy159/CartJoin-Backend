@@ -14,19 +14,31 @@ class StoreAttributeRequest extends BaseFormRequest
     public function rules(): array
     {
         $tenantId = $this->resolvedTenantId();
+        $supportedLocales = core()->getSupportedLanguagesKeys();
+        $rules = [];
 
-        return [
-            'name' => ['required', 'string', 'max:255'],
-            'type' => ['required', 'integer', 'in:'.implode(',', AttributeType::values())],
-            'attribute_group_id' => ['nullable', 'integer', Rule::exists('attribute_groups', 'id')->where('tenant_id', $tenantId)],
-            'is_filterable' => ['nullable', 'in:0,1,true,false'],
-            'is_required' => ['nullable', 'in:0,1,true,false'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-            'values' => ['nullable', 'array'],
-            'values.*.label' => ['required_with:values', 'string', 'max:255'],
-            'values.*.value' => ['required_with:values', 'string', 'max:255'],
-            'values.*.color_hex' => ['nullable', 'string', 'max:7'],
-        ];
+        // `name` is translatable — validated per locale.
+        foreach ($supportedLocales as $locale) {
+            $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
+        }
+
+        $rules['type'] = ['required', 'integer', 'in:'.implode(',', AttributeType::values())];
+        $rules['attribute_group_id'] = ['nullable', 'integer', Rule::exists('attribute_groups', 'id')->where('tenant_id', $tenantId)];
+        $rules['is_filterable'] = ['nullable', 'in:0,1,true,false'];
+        $rules['is_required'] = ['nullable', 'in:0,1,true,false'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+
+        // Inline values are created via the separate attribute-values endpoints;
+        // each value's label/value are translatable and validated there.
+        $rules['values'] = ['nullable', 'array'];
+        $rules['values.*.color_hex'] = ['nullable', 'string', 'max:7'];
+        $rules['values.*.sort_order'] = ['nullable', 'integer', 'min:0'];
+        foreach ($supportedLocales as $locale) {
+            $rules["values.*.$locale.label"] = ['required_with:values', 'string', 'max:255'];
+            $rules["values.*.$locale.value"] = ['required_with:values', 'string', 'max:255'];
+        }
+
+        return $rules;
     }
 
     protected function resolvedTenantId(): ?int

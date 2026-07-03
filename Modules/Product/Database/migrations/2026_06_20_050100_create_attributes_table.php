@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('attribute_group_id')->nullable();
-            $table->string('name');
+            // `name` is translatable — stored in attribute_translations.
 
             // Enum-backed tinyInteger (see Modules\Product\App\Enums\AttributeType).
             $table->unsignedTinyInteger('type')->default(1); // AttributeType::SELECT

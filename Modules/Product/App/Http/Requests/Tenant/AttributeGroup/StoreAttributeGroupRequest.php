@@ -10,9 +10,15 @@ class StoreAttributeGroupRequest extends BaseFormRequest
 {
     public function rules(): array
     {
-        return [
-            'name' => ['required', 'string', 'max:255'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-        ];
+        $rules = [];
+
+        // `name` is translatable — validated per locale.
+        foreach (core()->getSupportedLanguagesKeys() as $locale) {
+            $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
+        }
+
+        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+
+        return $rules;
     }
 }

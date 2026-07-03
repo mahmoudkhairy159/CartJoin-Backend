@@ -11,8 +11,7 @@ return new class extends Migration
         Schema::create('attribute_values', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('attribute_id');
-            $table->string('label');
-            $table->string('value');
+            // `label` and `value` are translatable — stored in attribute_value_translations.
             $table->string('color_hex', 7)->nullable();
             $table->integer('sort_order')->default(0);
 

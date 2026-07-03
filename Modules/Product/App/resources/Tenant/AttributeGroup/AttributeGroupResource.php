@@ -12,6 +12,7 @@ class AttributeGroupResource extends JsonResource
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
             'name' => $this->name,
+            'translations' => $this->getTranslationsArray(),
             'sort_order' => $this->sort_order,
             'created_at' => $this->created_at?->toIso8601String(),
             'updated_at' => $this->updated_at?->toIso8601String(),

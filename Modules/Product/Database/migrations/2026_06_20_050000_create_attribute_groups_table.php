@@ -11,7 +11,7 @@ return new class extends Migration
         Schema::create('attribute_groups', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->string('name');
+            // `name` is translatable — stored in attribute_group_translations.
             $table->integer('sort_order')->default(0);
             $table->timestamps();
 

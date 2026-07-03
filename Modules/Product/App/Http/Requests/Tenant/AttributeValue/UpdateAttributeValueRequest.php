@@ -10,11 +10,18 @@ class UpdateAttributeValueRequest extends BaseFormRequest
 {
     public function rules(): array
     {
-        return [
-            'label' => ['sometimes', 'string', 'max:255'],
-            'value' => ['sometimes', 'string', 'max:255'],
-            'color_hex' => ['nullable', 'string', 'max:7'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-        ];
+        $supportedLocales = core()->getSupportedLanguagesKeys();
+        $rules = [];
+
+        // `label` and `value` are translatable — validated per locale.
+        foreach ($supportedLocales as $locale) {
+            $rules[$locale.'.label'] = ['sometimes', 'string', 'max:255'];
+            $rules[$locale.'.value'] = ['sometimes', 'string', 'max:255'];
+        }
+
+        $rules['color_hex'] = ['nullable', 'string', 'max:7'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+
+        return $rules;
     }
 }

@@ -13,6 +13,7 @@ class AttributeValueResource extends JsonResource
             'attribute_id' => $this->attribute_id,
             'label' => $this->label,
             'value' => $this->value,
+            'translations' => $this->getTranslationsArray(),
             'color_hex' => $this->color_hex,
             'sort_order' => $this->sort_order,
         ];

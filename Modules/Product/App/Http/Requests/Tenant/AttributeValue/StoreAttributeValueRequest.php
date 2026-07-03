@@ -13,14 +13,20 @@ class StoreAttributeValueRequest extends BaseFormRequest
     public function rules(): array
     {
         $tenantId = $this->resolvedTenantId();
+        $supportedLocales = core()->getSupportedLanguagesKeys();
+        $rules = [];
 
-        return [
-            'attribute_id' => ['required', 'integer', Rule::exists('attributes', 'id')->where('tenant_id', $tenantId)],
-            'label' => ['required', 'string', 'max:255'],
-            'value' => ['required', 'string', 'max:255'],
-            'color_hex' => ['nullable', 'string', 'max:7'],
-            'sort_order' => ['nullable', 'integer', 'min:0'],
-        ];
+        // `label` and `value` are translatable — validated per locale.
+        foreach ($supportedLocales as $locale) {
+            $rules[$locale.'.label'] = ['required', 'string', 'max:255'];
+            $rules[$locale.'.value'] = ['required', 'string', 'max:255'];
+        }
+
+        $rules['attribute_id'] = ['required', 'integer', Rule::exists('attributes', 'id')->where('tenant_id', $tenantId)];
+        $rules['color_hex'] = ['nullable', 'string', 'max:7'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+
+        return $rules;
     }
 
     protected function resolvedTenantId(): ?int

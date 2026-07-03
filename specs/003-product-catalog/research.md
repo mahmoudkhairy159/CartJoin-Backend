@@ -118,19 +118,14 @@ replaces the existing product record rather than creating a duplicate."
 
 ## 10. Migration of attribute sub-tables
 
-**Decision**: The existing attribute_group_translations /
-attribute_translations / attribute_value_translations migrations imply these
-entities are translatable. However the current `Attribute`,
-`AttributeGroup`, `AttributeValue` models are NOT marked `Translatable` and
-have plain `name`/`label`/`value` columns. For this phase we follow the
-**models as written** (non-translatable plain varchar names) and remove the
-stray translation migrations' effect by NOT making the models translatable.
-The translations migrations will be deleted since they reference columns
-(`name`, `label`, etc.) the rewritten parent tables do have — they will be
-kept only if they are valid; otherwise dropped. (Resolved in implementation:
-keep parent tables with `name`/`label`/`value`; delete the three
-`*_translations` migrations for attributes since the models are not
-translatable.)
+**Decision**: `AttributeGroup.name`, `Attribute.name`, and
+`AttributeValue.label`/`value` are all **translatable** via the Astrotomic
+`Translatable` pattern (matching `Product` and `ProductVariant`). The three
+`*_translations` migrations create real translation tables; the three parent
+models implement `TranslatableContract`; the plain varchar columns are
+removed from the parent tables (names/labels/values now live only in the
+translation tables).
 
-**Rationale**: The current models are non-translatable; adding full
-translation support for attributes is a Phase 15 (i18n) concern, not Phase 1.
+**Rationale**: The app supports multiple languages end-to-end; deferring
+attribute i18n to Phase 15 would leave an inconsistency where products and
+variants are translatable but their defining attributes are not.

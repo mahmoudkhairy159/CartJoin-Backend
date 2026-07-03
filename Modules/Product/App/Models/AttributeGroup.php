@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Models;
 
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,17 +15,21 @@ use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Product\App\Filters\AttributeGroupFilter;
 use Modules\Tenant\App\Models\Tenant;
 
-class AttributeGroup extends Model
+class AttributeGroup extends Model implements TranslatableContract
 {
     use Filterable,
         HasFactory,
-        TracksUserActionsTrait;
+        TracksUserActionsTrait,
+        Translatable;
 
     protected $table = 'attribute_groups';
 
+    public $translatedAttributes = ['name'];
+
+    public $translationModel = AttributeGroupTranslation::class;
+
     protected $fillable = [
         'tenant_id',
-        'name',
         'sort_order',
     ];
 
@@ -45,5 +51,10 @@ class AttributeGroup extends Model
     {
         return $this->hasMany(Attribute::class, 'attribute_group_id')
             ->orderBy('sort_order', 'asc');
+    }
+
+    public function translations(): HasMany
+    {
+        return $this->hasMany(AttributeGroupTranslation::class, 'attribute_group_id');
     }
 }
