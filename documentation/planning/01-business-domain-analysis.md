@@ -170,6 +170,6 @@ No entire module should be removed. However, review the following
 | Shipping provider integrations | ShippingProvider | P2 |
 | Tax, commission, settlement, payout | Tax, Commission, SettlementPayout | P1 |
 | Store credit and wallet | StoreCreditWallet, GiftCard, Loyalty | P2 |
-| Analytics and dashboards | CommerceReport, Dashboard | P1/P2 |
+| Analytics and dashboards | Reports, Dashboard | P1/P2 |
 | Audit, media, import/export | AuditLog, MediaUpload, ImportExport | P1 |
 | Marketplace operations | MarketplaceOperations | P1 |

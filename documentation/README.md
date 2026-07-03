@@ -35,7 +35,11 @@ Identity, marketplace-foundation, and initial-catalog modules are built and ship
 > consumed by them rather than exposing its own CRUD surface; see
 > [modules/notification.md](modules/notification.md).
 
-## Commerce Modules (To Build)
+## Commerce Modules (Scaffolded / Planned)
+
+Most of these already have `Modules/<Name>/` folders with stub routes (and many
+have migrations/models) — they are **Scaffolded**, not merely planned. See the
+Module Status Matrix below for the per-module status.
 
 | Module | Priority |
 |---|---|
@@ -67,8 +71,9 @@ Identity, marketplace-foundation, and initial-catalog modules are built and ship
 | [api-reference.md](api-reference.md) | Full API surface: Admin, Tenant, User, Public, Webhooks |
 | [feature-development-guide.md](feature-development-guide.md) | Step-by-step guide for adding commerce modules |
 | [dependency-map.md](dependency-map.md) | Module dependency graph and rules |
-| [ecommerce-roadmap.md](ecommerce-roadmap.md) | 8-phase implementation roadmap with task checklists |
+| [ecommerce-roadmap.md](ecommerce-roadmap.md) | 15-phase (0–14) implementation roadmap with task checklists |
 | [ai-context.md](ai-context.md) | AI assistant context: patterns, guards, enums, guardrails |
+| [AUDIT-REPORT.md](AUDIT-REPORT.md) | Documentation-vs-code audit: drift findings, spec scores, open questions |
 
 ---
 
@@ -78,6 +83,15 @@ Single source of truth for what's built vs planned. Update this table first
 whenever a module ships — the summary tables above and in
 [project-overview.md](project-overview.md) / [planning/00-index.md](planning/00-index.md)
 should always agree with it.
+
+**Status legend**
+
+| Status | Meaning |
+|---|---|
+| **Active** | Full business logic implemented — routes, controllers, services, migrations live |
+| **Scaffolded** | `Modules/<Name>/` folder exists; routes/controllers are stubs (many already ship migrations/models) |
+| **Planned** | Spec exists in docs; no module folder yet |
+| **Deferred** | Intentionally postponed (P3 / post-scale) |
 
 ### Marketplace Foundation
 
@@ -92,9 +106,9 @@ should always agree with it.
 | Area | **Active** | [modules/area.md](modules/area.md) |
 | Core | **Active** | [modules/core.md](modules/core.md) |
 | Notification | **Active** (infra) | [modules/notification.md](modules/notification.md) |
-| Branch | Planned — P0/P1 | [modules/branch.md](modules/branch.md) |
-| Settings | Planned — P0/P1 | [modules/settings.md](modules/settings.md) |
-| Marketplace Operations | Planned — P1 | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
+| Branch | Scaffolded — P0/P1 | [modules/branch.md](modules/branch.md) |
+| Settings | Scaffolded — P0/P1 | [modules/settings.md](modules/settings.md) |
+| Marketplace Operations | Scaffolded — P1 | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
 
 ### Catalog, Pricing, and Discovery
 
@@ -104,28 +118,28 @@ should always agree with it.
 | Brand | **Active** | [modules/brand.md](modules/brand.md) |
 | Currency | **Active** | [modules/currency.md](modules/currency.md) |
 | Tax | **Active** | [modules/tax.md](modules/tax.md) |
-| Product | Planned — P1 | [modules/product.md](modules/product.md) |
-| Product Variant | Planned — P1 | [modules/product-variant.md](modules/product-variant.md) |
-| Pricing | Planned — P1 | [modules/pricing.md](modules/pricing.md) |
-| Price List | Planned — P2 | [modules/price-list.md](modules/price-list.md) |
-| Search | Planned — P1 | [modules/search.md](modules/search.md) |
-| Recommendation Engine | Planned — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
-| Address | Planned — P1 | [modules/address.md](modules/address.md) |
+| Product | Scaffolded — P1 | [modules/product.md](modules/product.md) |
+| Product Variant | Scaffolded — P1 | [modules/product-variant.md](modules/product-variant.md) |
+| Pricing | Scaffolded — P1 | [modules/pricing.md](modules/pricing.md) |
+| Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
+| Search | Scaffolded — P1 | [modules/search.md](modules/search.md) |
+| Recommendation Engine | Deferred — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
+| Address | Planned — P1 (no module folder yet) | [modules/address.md](modules/address.md) |
 
 ### Shopping, Orders, and Fulfillment
 
 | Module | Status | Link |
 |---|---|---|
-| Wishlist | Planned — P1 | [modules/wishlist.md](modules/wishlist.md) |
-| Cart | Planned — P1 | [modules/cart.md](modules/cart.md) |
-| Coupon | Planned — P1 | [modules/coupon.md](modules/coupon.md) |
-| Promotion | Planned — P2 | [modules/promotion.md](modules/promotion.md) |
-| Order | Planned — P1 | [modules/order.md](modules/order.md) |
-| Inventory | Planned — P1 | [modules/inventory.md](modules/inventory.md) |
-| Payment | Planned — P1 | [modules/payment.md](modules/payment.md) |
-| Refund | Planned — P1 | [modules/refund.md](modules/refund.md) |
-| Shipping | Planned — P1 | [modules/shipping.md](modules/shipping.md) |
-| Shipping Provider | Planned — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
+| Wishlist | Scaffolded — P1 | [modules/wishlist.md](modules/wishlist.md) |
+| Cart | Scaffolded — P1 | [modules/cart.md](modules/cart.md) |
+| Coupon | Scaffolded — P1 | [modules/coupon.md](modules/coupon.md) |
+| Promotion | Scaffolded — P2 | [modules/promotion.md](modules/promotion.md) |
+| Order | Scaffolded — P1 | [modules/order.md](modules/order.md) |
+| Inventory | Scaffolded — P1 | [modules/inventory.md](modules/inventory.md) |
+| Payment | Scaffolded — P1 | [modules/payment.md](modules/payment.md) |
+| Refund | Scaffolded — P1 | [modules/refund.md](modules/refund.md) |
+| Shipping | Scaffolded — P1 | [modules/shipping.md](modules/shipping.md) |
+| Shipping Provider | Scaffolded — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
 
 ### Content, Support, and Trust
 
@@ -134,29 +148,29 @@ should always agree with it.
 | FAQ | **Active** | [modules/faqs.md](modules/faqs.md) |
 | ContactMessage | **Active** | [modules/contact-message.md](modules/contact-message.md) |
 | Support Ticket | **Active** | [modules/support-ticket.md](modules/support-ticket.md) |
-| CMS | Planned — P1 | [modules/cms.md](modules/cms.md) |
-| Banner | Planned — P2 | [modules/banner.md](modules/banner.md) |
-| FlashSale | Planned — P2 | [modules/flash-sale.md](modules/flash-sale.md) |
-| Review & Rating | Planned — P1 (post-launch) | [modules/review.md](modules/review.md) |
-| Returns & RMA | Planned — P1 (post-launch) | [modules/return.md](modules/return.md) |
+| CMS | Scaffolded — P1 | [modules/cms.md](modules/cms.md) |
+| Banner | Scaffolded — P2 | [modules/banner.md](modules/banner.md) |
+| FlashSale | Scaffolded — P2 | [modules/flash-sale.md](modules/flash-sale.md) |
+| Review & Rating | Scaffolded — P1 (post-launch) | [modules/review.md](modules/review.md) |
+| Returns & RMA | Scaffolded — P1 (post-launch; folder is `Modules/OrderReturn`) | [modules/return.md](modules/return.md) |
 
 ### Finance, Operations, and Platform Services
 
 | Module | Status | Link |
 |---|---|---|
-| Commission | Planned — P2 | [modules/commission.md](modules/commission.md) |
-| Settlement/Payout | Planned — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
-| GiftCard | Planned — P2 | [modules/gift-card.md](modules/gift-card.md) |
-| Loyalty | Planned — P2 | [modules/loyalty.md](modules/loyalty.md) |
-| Store Credit/Wallet | Planned — P2 | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
-| Dashboard | Planned — P1 | [modules/dashboard.md](modules/dashboard.md) |
-| Reports | Planned — P2 | [modules/reports.md](modules/reports.md) |
-| AuditLog | Planned — P2 | [modules/audit-log.md](modules/audit-log.md) |
-| Media/Upload | Planned — P2 | [modules/media-upload.md](modules/media-upload.md) |
-| Import/Export | Planned — P2 | [modules/import-export.md](modules/import-export.md) |
-| Webhook | Planned — P2 | [modules/webhook.md](modules/webhook.md) |
-| SEO | Planned — P1 | [modules/seo.md](modules/seo.md) |
-| Storefront | Planned — P1 | [modules/storefront.md](modules/storefront.md) |
+| Commission | Scaffolded — P2 | [modules/commission.md](modules/commission.md) |
+| Settlement/Payout | Scaffolded — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
+| GiftCard | Scaffolded — P2 | [modules/gift-card.md](modules/gift-card.md) |
+| Loyalty | Scaffolded — P2 | [modules/loyalty.md](modules/loyalty.md) |
+| Store Credit/Wallet | Scaffolded — P2 (folder is `Modules/StoreCreditWallet`; empty duplicate `Modules/Wallet` pending removal decision) | [modules/store-credit-wallet.md](modules/store-credit-wallet.md) |
+| Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
+| Reports | Scaffolded — P2 (duplicate `Modules/Reports` folder pending removal decision) | [modules/reports.md](modules/reports.md) |
+| AuditLog | Scaffolded — P2 | [modules/audit-log.md](modules/audit-log.md) |
+| Media/Upload | Scaffolded — P2 | [modules/media-upload.md](modules/media-upload.md) |
+| Import/Export | Scaffolded — P2 | [modules/import-export.md](modules/import-export.md) |
+| Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
+| SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
+| Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |
 
 ---
 
@@ -217,10 +231,10 @@ Importable Postman collections and environments live in
 
 | Collection | Guard | Base prefix | Requests |
 |---|---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | `admin-api` | `/api/admin/v1/` | 194 |
-| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | `tenant-api` | `/api/tenant/v1/` | 96 |
-| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | `user-api` | `/api/user/v1/` | 54 |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | `vendor-api` | `/api/vendor/v1/` | 42 |
+| [`Admin APIs.postman_collection.json`](postman/Admin%20APIs.postman_collection.json) | `admin-api` | `/api/admin/v1/` | 235 |
+| [`Tenant APIs.postman_collection.json`](postman/Tenant%20APIs.postman_collection.json) | `tenant-api` | `/api/tenant/v1/` | 130 |
+| [`User APIs.postman_collection.json`](postman/User%20APIs.postman_collection.json) | `user-api` | `/api/user/v1/` | 65 |
+| [`Vendor APIs.postman_collection.json`](postman/Vendor%20APIs.postman_collection.json) | `vendor-api` | `/api/vendor/v1/` | 53 |
 
 Environments (`postman/environments/`) define `{{adminUrl}}`, `{{tenantUrl}}`,
 `{{userUrl}}`, `{{vendorUrl}}` plus token/credential variables for Local, Dev,

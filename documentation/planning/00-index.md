@@ -58,7 +58,7 @@ E-Commerce platform.
 
 **P2 - Growth**
 `Promotion`, `Banner`, `FlashSale`,
-`CommerceReport`, `GiftCard`, `Loyalty`, `PriceList`,
+`Reports`, `GiftCard`, `Loyalty`, `PriceList`,
 `StoreCreditWallet`, `Commission`, `SettlementPayout`, `AuditLog`,
 `MediaUpload`, `ImportExport`, `ShippingProvider`, `Webhook`
 

@@ -109,7 +109,7 @@ return [
         |   satisfy the FK constraints; service-provider boot order is a
         |   separate concern handled by each module's provider.
         |
-        | Modules without migrations (Address, Auth, Branch, CommerceReport,
+        | Modules without migrations (Address, Auth, Branch, Reports,
         | Dashboard, ImportExport, MarketplaceOperations, MediaUpload,
         | RecommendationEngine, Search, Settings, VendorAdmin, Wallet) are
         | interleaved at the position dictated by their service-provider deps.
@@ -195,7 +195,7 @@ return [
             'ImportExport',     // no migrations
 
             // ---- Layer 12: analytics & aggregates ----
-            'CommerceReport',       // no migrations
+            'Reports',       // no migrations
             'Dashboard',            // no migrations
             'AuditLog',             // no FK deps beyond base
             'RecommendationEngine', // no migrations

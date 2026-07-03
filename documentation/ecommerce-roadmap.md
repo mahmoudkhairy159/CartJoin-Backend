@@ -206,7 +206,7 @@ or vendor-admin dual scoping.
 
 ## Phase 8 — Reporting & Analytics *(1–2 weeks)*
 
-**Modules**: CommerceReport, Dashboard
+**Modules**: Reports, Dashboard
 
 **Deliverables**:
 - Tenant admins can access all commerce reports with period filters (revenue, orders, inventory, coupons, payments)
@@ -218,7 +218,7 @@ or vendor-admin dual scoping.
 
 **Key technical work**:
 - `ReportService` with query builders per report type
-- `GenerateCommerceReportSnapshotsJob` running daily at 01:00
+- `GenerateReportsSnapshotsJob` running daily at 01:00
 - Cache invalidation hooks on order/inventory/payment changes
 - `DashboardService` — aggregates widget data with cache key `dashboard:{guard}:{actor_id}:{tenant_id}`
 - Dashboard cache invalidated on: new order, payment state change, inventory adjustment, new review
@@ -351,7 +351,7 @@ Phase 4:  17. Inventory  18. Order
 Phase 5:  19. Payment  20. Tax  21. Refund  22. Commission  23. SettlementPayout
 Phase 6:  24. Shipping  25. ShippingProvider
 Phase 7:  26. SEO  27. Storefront  28. Search
-Phase 8:  29. CommerceReport  30. Dashboard
+Phase 8:  29. Reports  30. Dashboard
 Phase 9:  31. Review  32. Return
 Phase 10: 33. GiftCard  34. Loyalty  35. StoreCreditWallet
 Phase 11: 36. PriceList  (+ Product extensions: pre-order, backorder, bundles)

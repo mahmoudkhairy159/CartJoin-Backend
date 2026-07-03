@@ -20,7 +20,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 | Fulfillment | Order, Inventory, Payment, Refund, Shipping, ShippingProvider, Address |
 | Finance | Tax, Commission, SettlementPayout, StoreCreditWallet, GiftCard, Loyalty |
 | Trust & support | Review, Return/RMA, SupportTicket, Notification, AuditLog |
-| Operations | Dashboard, CommerceReport, ImportExport, Search, RecommendationEngine, Webhook |
+| Operations | Dashboard, Reports, ImportExport, Search, RecommendationEngine, Webhook |
 
 ## Documentation Remediation Completed
 

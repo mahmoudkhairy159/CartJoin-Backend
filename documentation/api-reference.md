@@ -680,7 +680,7 @@ route files for all four guards. They will be implemented per the roadmap in
 - **Finance & marketplace:** Tax, Commission, SettlementPayout, Wallet,
   Loyalty, StoreCreditWallet
 - **Content, trust & support:** Cms, Banner, Faqs, Review
-- **Operations:** Dashboard, Reports, CommerceReport, AuditLog, MediaUpload,
+- **Operations:** Dashboard, Reports, Reports, AuditLog, MediaUpload,
   ImportExport, MarketplaceOperations, Webhook
 
 ---

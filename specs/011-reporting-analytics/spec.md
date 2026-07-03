@@ -121,7 +121,7 @@ This feature provides structured business intelligence to all relevant actors: T
 
 | Entity | Description | Tenant-Scoped? |
 |--------|-------------|----------------|
-| CommerceReportSnapshot | A precomputed daily summary of key metrics | Yes |
+| ReportsSnapshot | A precomputed daily summary of key metrics | Yes |
 | DashboardWidgetCache | Cached widget data per actor per tenant | Yes |
 | AsyncJob | Background export or snapshot job tracker | Yes |
 

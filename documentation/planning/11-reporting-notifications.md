@@ -163,8 +163,8 @@ CANNOT be opted out of — they are legally required.
 | Users | User | CSV |
 | Inventory levels | Inventory | CSV, Excel |
 | Coupon redemptions | Coupon | CSV |
-| Revenue report | CommerceReport | CSV, Excel |
-| Order items | CommerceReport | CSV, Excel |
+| Revenue report | Reports | CSV, Excel |
+| Order items | Reports | CSV, Excel |
 
 ### Export Flow
 ```

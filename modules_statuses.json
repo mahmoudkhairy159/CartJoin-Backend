@@ -34,7 +34,6 @@
     "RecommendationEngine": true,
     "Refund": true,
     "Review": true,
-    "CommerceReport": true,
     "Search": true,
     "Seo": true,
     "Settings": true,
@@ -53,5 +52,6 @@
     "Cms": true,
     "Currency": true,
     "BaseModule": true,
-    "TenantAdmin": true
+    "TenantAdmin": true,
+    "Reports": true
 }

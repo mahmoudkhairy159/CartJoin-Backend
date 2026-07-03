@@ -13,39 +13,55 @@ storefronts on shared infrastructure.
 
 ## Active Modules (Existing)
 
+> Canonical status source: [README.md → Module Status Matrix](README.md#module-status-matrix).
+> 16 active modules + Notification (infra). Everything else is Scaffolded or Planned.
+
 | Module | Namespace | Key Classes |
 |---|---|---|
+| Auth | `Modules\Auth` | Cross-cutting JWT login/refresh/password flows for all 4 guards (admin/tenant/vendor/user surfaces) |
 | Admin | `Modules\Admin` | `Admin`, `Role`, `AdminService`, `RoleService`, `PermissionService` |
-| Area | `Modules\Area` | `Country`, `State`, `City` (all with translations) |
-| ContactMessage | `Modules\ContactMessage` | `ContactMessage`, `ContactMessageReply`, `ContactMessageService` (int-backed `ContactMessageStatus` enum; admin + tenant + user surfaces) |
-| Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `WorkingHour` (shared infrastructure; contact/support extracted to their own modules) |
+| User | `Modules\User` | `User`, `UserAuthProvider` (admin + tenant + user surfaces) |
+| Tenant | `Modules\Tenant` | `Tenant`, `TenantBranch`, `TenantRole` |
+| TenantAdmin | `Modules\TenantAdmin` | `TenantAdmin`, tenant-scoped roles/permissions (documented in `modules/tenant.md`) |
+| Vendor | `Modules\Vendor` | `Vendor`, `TenantVendor` pivot (approval state machine), vendor documents, payout accounts, addresses (admin + tenant + vendor + user surfaces) |
+| VendorAdmin | `Modules\VendorAdmin` | `VendorAdmin` (`auth:vendor-api` guard), vendor roles/permissions, tenant workspace switching |
+| Area | `Modules\Area` | `Country`, `State`, `City` (all with translations; admin CRUD + read-only on all surfaces) |
 | Currency | `Modules\Currency` | `Currency`, `CurrencyTranslation`, `CurrencyService` (global ISO 4217 catalog; Admin CRUD + read-only tenant/vendor/user) |
-| Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels |
+| Tax | `Modules\Tax` | `Tax`, `TaxTranslation` (tenant-scoped rates; admin + tenant CRUD, vendor/user read-only) |
+| Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `WorkingHour` (shared infrastructure; contact/support extracted to their own modules) |
+| Brand | `Modules\Brand` | `Brand`, `BrandTranslation` (tenant-scoped; admin + tenant CRUD, vendor/user read-only; ships `vendor_acl.php`) |
+| Category | `Modules\Category` | `Category`, `CategoryTranslation` (tenant-scoped trees, SEO; admin + tenant CRUD, vendor/user read-only) |
+| FAQs | `Modules\Faqs` | `FaqCategory`, `Faq` with translations (admin + tenant + vendor + user surfaces) |
+| ContactMessage | `Modules\ContactMessage` | `ContactMessage`, `ContactMessageReply`, `ContactMessageService` (int-backed `ContactMessageStatus` enum; admin + tenant + user surfaces) |
 | SupportTicket | `Modules\SupportTicket` | `SupportTicket`, `SupportTicketMessage`, `SupportTicketAttachment`, `SupportTicketLink`, `SupportTicketService` (int-backed status/priority/visibility enums; admin + tenant + user surfaces) |
-| Tenant | `Modules\Tenant` | `Tenant`, `TenantAdmin`, `TenantBranch`, `TenantRole` |
-| User | `Modules\User` | `User`, `UserAuthProvider` |
+| Notification | `Modules\Notification` | `NotificationTopic`, `NotificationSubscription`, notification channels (infra — consumed by other modules) |
 
 ## Commerce Modules (To Build)
 
 Full phase-by-phase build order (canonical source: [`ecommerce-roadmap.md`](ecommerce-roadmap.md)):
 
 ```
-Phase 1 (Catalog):      Category, Brand, Product, ProductVariant, Pricing, Address
-Phase 2 (Vendor/Content): Vendor, VendorAdmin, Banner, FlashSale, FAQs, ContactMessage ✅ (implemented — see Active Modules)
+Phase 0 (Foundation):   ✅ done — conventions, guards, module skeletons
+Phase 1 (Catalog):      Category ✅, Brand ✅, Product, ProductVariant, Pricing, Address
+Phase 2 (Vendor/Content): Vendor ✅, VendorAdmin ✅, FAQs ✅, ContactMessage ✅, Banner, FlashSale
 Phase 3 (Shopping):     Wishlist, Cart, Coupon, Promotion
 Phase 4 (Commerce):     Inventory, Order
-Phase 5 (Finance):      Payment, Tax, Refund, Commission, SettlementPayout
+Phase 5 (Finance):      Payment, Tax ✅, Refund, Commission, SettlementPayout
 Phase 6 (Fulfillment):  Shipping, ShippingProvider
 Phase 7 (Storefront):   SEO, Storefront, Search
-Phase 8 (Analytics):    CommerceReport, Dashboard
-Phase 9 (Post-order):   Review, Return
+Phase 8 (Analytics):    Reports (Reports), Dashboard
+Phase 9 (Post-order):   Review, Return (OrderReturn)
 Phase 10 (Rewards):     GiftCard, Loyalty, StoreCreditWallet
 Phase 11 (Advanced):    PriceList + Product extensions
 Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
 Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
-                        MarketplaceOperations, Subscription
-Phase 14 (Hardening):   RecommendationEngine, SupportTicket ✅ (implemented — see Active Modules), rate limits, CDN
+                        MarketplaceOperations
+Phase 14 (Hardening):   RecommendationEngine (deferred), SupportTicket ✅, rate limits, CDN
 ```
+
+> Note: `project-overview.md` summarizes progress in a condensed 0–8 scheme;
+> this 0–14 scheme in `ecommerce-roadmap.md` / `planning/00-index.md` is canonical.
+> ✅ modules above are Active — see the Module Status Matrix.
 
 ## Reusable Patterns (Already Implemented)
 
@@ -60,7 +76,7 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket ✅ (implemented —
 | Import preview | `app/Support/ImportPreviewService` | Use in import controllers before dispatching job |
 | Notifications | `Modules\Notification\*` | Dispatch via existing notification infrastructure |
 | Permission check | `$admin->hasPermission('key')` | Use in controller `authorize()` or FormRequest |
-| ACL config | `config/acl.php` in each module | Defines permission keys for the permission seeder |
+| ACL config | `Modules/<Name>/config/acl.php` (admin keys), `tenant_acl.php` (tenant keys), `vendor_acl.php` (vendor keys — Brand, VendorAdmin so far) | Defines permission keys for the permission seeders; there is **no global** `config/acl.php` |
 
 ## Vendor Architecture Rules
 
@@ -87,21 +103,26 @@ Phase 14 (Hardening):   RecommendationEngine, SupportTicket ✅ (implemented —
 
 ## Guards
 
+All four guards use JWT (`php-open-source-saver/jwt-auth`), defined in `config/auth.php`:
+
 | Guard | Model | Table | Used on |
 |---|---|---|---|
-| `admin` | `Admin` | `admins` | Platform admin API routes |
-| `tenant-admin` | `TenantAdmin` | `tenant_admins` | Tenant admin API routes |
-| `vendor` | `VendorAdmin` | `vendor_admins` | Vendor admin API routes |
-| `api` | `User` | `users` | User API routes |
+| `admin-api` | `Admin` | `admins` | Platform admin API routes |
+| `tenant-api` | `TenantAdmin` | `tenant_admins` | Tenant admin API routes |
+| `vendor-api` | `VendorAdmin` | `vendor_admins` | Vendor admin API routes |
+| `user-api` | `User` | `users` | User API routes |
 
 ## Route File Mapping
 
 | File | Guard | Prefix |
 |---|---|---|
-| `admin-api.php` | `auth:admin-api` | `/api/admin/` |
-| `tenant-api.php` | `auth:tenant-api` | `/api/tenant/` |
-| `vendor-api.php` | `auth:vendor-api` | `/api/vendor/` |
-| `user-api.php` | `auth:user-api` | `/api/user/` |
+| `admin-api.php` | `auth:admin-api` | `/api/admin/v1/` |
+| `tenant-api.php` | `auth:tenant-api` | `/api/tenant/v1/` |
+| `vendor-api.php` | `auth:vendor-api` | `/api/vendor/v1/` |
+| `user-api.php` | `auth:user-api` | `/api/user/v1/` |
+
+The module `RouteServiceProvider` sets `api/{surface}`; each route file adds the
+`v1` prefix and the `{surface}-api.` route-name namespace.
 
 Controllers are organized by surface subfolder: `Http/Controllers/{Admin,Tenant,Vendor,User}/`.
 The user surface folder is `User/` (renamed from the earlier `Api/` convention), so

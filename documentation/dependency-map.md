@@ -74,7 +74,7 @@ flowchart TD
   subgraph Operations
     SupportTicket
     Dashboard
-    CommerceReport
+    Reports
     AuditLog
     MediaUpload
     ImportExport
@@ -208,16 +208,16 @@ flowchart TD
   StoreCreditWallet --> User
   StoreCreditWallet --> Order
 
-  CommerceReport --> Core
-  CommerceReport --> Tenant
-  CommerceReport --> Order
-  CommerceReport --> Inventory
-  CommerceReport --> Payment
-  CommerceReport --> Coupon
-  CommerceReport --> Shipping
-  CommerceReport --> User
-  CommerceReport --> Product
-  Dashboard   --> CommerceReport
+  Reports --> Core
+  Reports --> Tenant
+  Reports --> Order
+  Reports --> Inventory
+  Reports --> Payment
+  Reports --> Coupon
+  Reports --> Shipping
+  Reports --> User
+  Reports --> Product
+  Dashboard   --> Reports
   Dashboard   --> AuditLog
   SupportTicket --> User
   SupportTicket --> Vendor
@@ -274,8 +274,8 @@ flowchart TD
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |
 | SupportTicket | BaseModule, Tenant, User, Admin |
-| Dashboard | CommerceReport, AuditLog, Order, Inventory, Payment |
-| CommerceReport | Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product |
+| Dashboard | Reports, AuditLog, Order, Inventory, Payment |
+| Reports | Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product |
 | AuditLog | Core, Admin, Tenant, User, Vendor |
 | MediaUpload | Core, Tenant, Vendor |
 | ImportExport | Core, Product, Inventory, Order, Reports |

@@ -68,7 +68,7 @@ flowchart TD
   subgraph Operations["Operations"]
     SupportTicket
     Dashboard
-    CommerceReport
+    Reports
     AuditLog
     MediaUpload
     ImportExport
@@ -117,8 +117,8 @@ flowchart TD
   StoreCreditWallet --> User & Order & Refund
 
   SupportTicket --> BaseModule & Tenant & User & Admin
-  Dashboard   --> CommerceReport & AuditLog
-  CommerceReport --> Core & Tenant & Order & Inventory & Payment & Coupon & Shipping & User & Product
+  Dashboard   --> Reports & AuditLog
+  Reports --> Core & Tenant & Order & Inventory & Payment & Coupon & Shipping & User & Product
   AuditLog    --> Core
   MediaUpload --> Core & Tenant & Vendor
   ImportExport --> Core & Product & Inventory & Order
@@ -160,6 +160,6 @@ No circular dependencies allowed.
 19. Payment / Refund
 20. Shipping / ShippingProvider
 21. Tax / Commission / SettlementPayout / StoreCreditWallet
-22. SupportTicket / Dashboard / CommerceReport / AuditLog
+22. SupportTicket / Dashboard / Reports / AuditLog
 23. MediaUpload / ImportExport / MarketplaceOperations
 ```

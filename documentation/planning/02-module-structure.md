@@ -49,7 +49,7 @@
 | **Commission** | P1 | Vendor commission rules and order item commission snapshots |
 | **SettlementPayout** | P1 | Vendor settlement periods, payout runs, reconciliation |
 | **StoreCreditWallet** | P2 | Store credit, refund credit, wallet ledger, holds |
-| **CommerceReport** | P2 | Revenue, order, inventory, coupon, payment, User reporting |
+| **Reports** | P2 | Revenue, order, inventory, coupon, payment, User reporting |
 | **Dashboard** | P1 | Role-specific operational widgets and cached KPIs |
 | **AuditLog** | P1 | Actor activity, data changes, security-sensitive events |
 | **MediaUpload** | P1 | Secure upload, scans, transformations, CDN, signed URLs |
@@ -307,7 +307,7 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 - Shipment events / tracking updates
 - Carrier and tracking number references
 
-### CommerceReport (new)
+### Reports (new)
 - No persistent report tables (except optional snapshot cache)
 - Query-driven report services reading from finalized transactional tables
 - Report types: revenue, orders, top products, top categories, inventory levels,
@@ -373,7 +373,7 @@ Inventory   → Core, Tenant, Product, Area, Notification
 Payment     → Core, Tenant, User, Order, Notification
 Shipping    → Core, Tenant, Area, Order, Notification
 
-CommerceReport → Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product
+Reports → Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product
 ```
 
 **Rule**: Shared infrastructure modules (Core, Notification, Area) must never

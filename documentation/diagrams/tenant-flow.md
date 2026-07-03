@@ -49,11 +49,11 @@ flowchart TD
   end
 
   subgraph Reporting["Analytics"]
-    Orders --> CommerceReport["Commerce Reports\n(tenant-scoped)"]
-    Inventory --> CommerceReport
-    Coupons --> CommerceReport
-    PaymentGateways --> CommerceReport
-    ShippingZones --> CommerceReport
+    Orders --> Reports["Commerce Reports\n(tenant-scoped)"]
+    Inventory --> Reports
+    Coupons --> Reports
+    PaymentGateways --> Reports
+    ShippingZones --> Reports
   end
 ```
 

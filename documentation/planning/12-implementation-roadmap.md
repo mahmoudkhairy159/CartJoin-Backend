@@ -230,7 +230,7 @@ establish module conventions for commerce.
 
 **Goal**: Tenant admins and platform admins can view commerce reports and dashboard widgets.
 
-### Modules: CommerceReport, Dashboard
+### Modules: Reports, Dashboard
 
 - [ ] ReportService: query builders for revenue, orders, inventory, coupons, payments
 - [ ] DashboardService: aggregates widget data with cache key `dashboard:{guard}:{actor_id}:{tenant_id}`
@@ -238,7 +238,7 @@ establish module conventions for commerce.
 - [ ] Vendor API: vendor-scoped revenue and order reports
 - [ ] Admin API: platform aggregate reports
 - [ ] Export support for all reports
-- [ ] GenerateCommerceReportSnapshotsJob (daily at 01:00)
+- [ ] GenerateReportsSnapshotsJob (daily at 01:00)
 - [ ] Cache invalidation hooks on order/inventory/payment/review changes
 - [ ] Tests: report query isolation, dashboard cache invalidation
 

@@ -1,8 +1,8 @@
-﻿# CommerceReport Module
+﻿# Reports Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-**Namespace**: `Modules\CommerceReport`
+**Namespace**: `Modules\Reports`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
 **Priority**: P2 — build after Order, Payment, Inventory, Shipping are live
@@ -90,7 +90,7 @@ Indexes: `INDEX(tenant_id, report_type, period_start)`, `INDEX(tenant_id, period
 
 | Job | Schedule | Purpose |
 |---|---|---|
-| `GenerateCommerceReportSnapshotsJob` | Daily 01:00 | Pre-compute daily/monthly aggregates into `commerce_report_snapshots` |
+| `GenerateReportsSnapshotsJob` | Daily 01:00 | Pre-compute daily/monthly aggregates into `commerce_report_snapshots` |
 | `CleanOldReportSnapshotsJob` | Weekly | Delete snapshots older than 90 days |
 
 ## Dependencies

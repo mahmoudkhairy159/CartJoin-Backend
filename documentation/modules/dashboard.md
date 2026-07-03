@@ -28,7 +28,7 @@ Provides role-specific dashboard widgets and KPIs for platform admins, tenants, 
 
 Dashboard itself owns no transactional data — every widget query reads
 from `Order`, `Payment`, `Inventory`, `Product`, `Vendor`, `SupportTicket`,
-and `CommerceReport` snapshot tables via read-only query builders.
+and `Reports` snapshot tables via read-only query builders.
 
 ## Key Workflows
 
@@ -64,7 +64,7 @@ GET /api/vendor/v1/dashboard/widgets/{key}   vendorPermission:dashboard.show
 ## Dependencies
 
 `Order`, `Payment`, `Inventory`, `Product`, `Vendor`, `SupportTicket`,
-`CommerceReport` (reads only), `Core` (cache helpers).
+`Reports` (reads only), `Core` (cache helpers).
 
 ## TODOs
 

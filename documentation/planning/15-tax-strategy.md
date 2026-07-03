@@ -137,7 +137,7 @@ Every order should generate a tax breakdown:
 - Total tax in `orders.tax_total`
 - Tenant's tax registration number on invoice (stored in `tenant_settings.tax_number`)
 
-Tax reports (in CommerceReport module):
+Tax reports (in Reports module):
 ```
 GET /api/tenant/reports/tax?period=monthly&from=...&to=...
 → total_tax_collected, breakdown_by_rate, breakdown_by_zone

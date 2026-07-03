@@ -226,7 +226,7 @@ Modules/{ModuleName}/
 | Loyalty | tenant + user | `tenant-api.php`, `user-api.php` |
 | Notification | all guards | all authenticated route files |
 | Dashboard | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
-| CommerceReport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+| Reports | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |
 | MediaUpload | all authenticated guards | all authenticated route files |
 | ImportExport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
