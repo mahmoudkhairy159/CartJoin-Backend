@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "User APIs",
-    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read),\nModules/Product (storefront catalog: published products only),\nModules/Pricing (price-quote preview for a variant),\nModules/FlashSale (storefront: active flash sales),\nModules/Banner (storefront: active banners by placement).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: remaining e-commerce modules (auditlogs, banners, carts, cms, coupons,\norders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under user-api.\nThey are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.\nProduct and Pricing ARE included (implemented).",
+    "description": "Guard: user-api  |  Base URL: {{userUrl}}/v1  (resolves to /api/user/v1/...)\n\nSources: Modules/Auth (user-api), Modules/User, Modules/Core, Modules/Notification,\nModules/Tenant (tenant-branches), Modules/Area (public read), Modules/Currency (public read),\nModules/ContactMessage, Modules/SupportTicket, Modules/Faqs (storefront read),\nModules/Tax (storefront read of applicable tax rates),\nModules/Brand (tenant-scoped product brands, storefront read),\nModules/Category (tenant-scoped, self-referencing product categories, storefront read),\nModules/Product (storefront catalog: published products only),\nModules/Pricing (price-quote preview for a variant),\nModules/FlashSale (storefront: active flash sales),\nModules/Banner (storefront: active banners by placement),\nModules/Wishlist (buyer-surface: per-user saved variants).\n\nAuth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,\nreset-password, social-login, configs, tags, colors, area/countries|states|cities,\ncurrencies, tenant-branches) do not require a token.\n\nNote: identity accepts email OR phone (phone is auto-merged into identity).\nVerification & phone-change endpoints are registered but currently return 404 (disabled).\n\nScope: remaining e-commerce modules (auditlogs, banners, carts, cms, coupons,\norders, reviews, wishlists, ...) ship scaffolded apiResource CRUD stubs under user-api.\nThey are intentionally NOT included here because they have no wired controllers/\nForm Requests yet and return errors. They will be added once each module is implemented.\nProduct and Pricing ARE included (implemented).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1714,6 +1714,138 @@
         }
       ],
       "description": "Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user's tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window)."
+    },
+    {
+      "name": "Wishlist (buyer)",
+      "item": [
+        {
+          "name": "List Wishlist",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/wishlist?",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wishlist"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Add Item to Wishlist",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"variant_id\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/wishlist/items",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wishlist",
+                "items"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove Item from Wishlist",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/wishlist/items/:variantId",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wishlist",
+                "items",
+                ":variantId"
+              ],
+              "variable": [
+                {
+                  "key": "variantId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Move Item to Cart",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/wishlist/items/:variantId/move-to-cart",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wishlist",
+                "items",
+                ":variantId",
+                "move-to-cart"
+              ],
+              "variable": [
+                {
+                  "key": "variantId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Authenticated (auth:user-api). Per-buyer wishlist saved for the tenant resolved from the X-Tenant-Id header (or ?tenant_id query param), NEVER the body — set the X-Tenant-Id header on every request. index returns the wishlist with items and an availability badge per item (422 when tenant unresolved). store is idempotent: returns 201 when newly added, 200 when already saved. StoreWishlistItemRequest: variant_id (required, exists in product_variants). destroy removes by variantId (404 when not in wishlist). move-to-cart moves a single item (qty=1) to the buyer's cart — 404 when not in wishlist, 422 when the variant is unavailable or the cart call fails."
     },
     {
       "name": "Storefront / Catalog (public)",

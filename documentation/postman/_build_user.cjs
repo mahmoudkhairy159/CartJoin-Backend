@@ -54,7 +54,8 @@ const collection = {
       'Modules/Product (storefront catalog: published products only),',
       'Modules/Pricing (price-quote preview for a variant),',
       'Modules/FlashSale (storefront: active flash sales),',
-      'Modules/Banner (storefront: active banners by placement).',
+      'Modules/Banner (storefront: active banners by placement),',
+      'Modules/Wishlist (buyer-surface: per-user saved variants).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -149,6 +150,12 @@ const collection = {
     folder('Banners (storefront)', [
       item('Banners by Placement', req('GET', 'banners/:placement', { v: { placement: 'homepage_hero' } }))
     ], 'Storefront read of active banners for a single placement on the authenticated tenant. placement is the BannerPlacement machine key (homepage_hero, homepage_promo, category_top, product_page_side, popup, sidebar_sticky). Scoped to the authenticated user\'s tenant_id (resolved from auth, never the body). Returns only banners where is_active=1 and (starts_at/ends_at are null or current time falls within the window).'),
+    folder('Wishlist (buyer)', [
+      item('List Wishlist', req('GET', 'wishlist', { query: [['tenant_id', '', true]] })),
+      item('Add Item to Wishlist', req('POST', 'wishlist/items', { body: { variant_id: '1' } })),
+      item('Remove Item from Wishlist', req('DELETE', 'wishlist/items/:variantId', { v: { variantId: '1' } })),
+      item('Move Item to Cart', req('POST', 'wishlist/items/:variantId/move-to-cart', { v: { variantId: '1' } }))
+    ], 'Authenticated (auth:user-api). Per-buyer wishlist saved for the tenant resolved from the X-Tenant-Id header (or ?tenant_id query param), NEVER the body — set the X-Tenant-Id header on every request. index returns the wishlist with items and an availability badge per item (422 when tenant unresolved). store is idempotent: returns 201 when newly added, 200 when already saved. StoreWishlistItemRequest: variant_id (required, exists in product_variants). destroy removes by variantId (404 when not in wishlist). move-to-cart moves a single item (qty=1) to the buyer\'s cart — 404 when not in wishlist, 422 when the variant is unavailable or the cart call fails.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
