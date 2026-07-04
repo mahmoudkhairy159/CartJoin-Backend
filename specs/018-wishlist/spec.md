@@ -18,6 +18,7 @@ saved items are never lost when they switch devices.
 ### Session 2026-07-04
 
 - Q: Does move-to-cart let the buyer choose a quantity, and what's the resulting Cart port signature? → A: Always quantity = 1; Cart port `addItem(Cart $cart, int $variantId, int $qty = 1): CartItem` — buyers adjust quantity in the cart.
+- Q: What's the source of truth for the "unavailable" badge in MVP? → A: ProductVariant + Product active state only (exists, variant.is_active, product.is_active); stock and vendor-suspension gating deferred.
 
 ## Actors
 
@@ -77,7 +78,7 @@ saved items are never lost when they switch devices.
 - Acceptance: Adding beyond a configurable maximum number of items (default **200**) is rejected with a clear error. The cap is configurable per deployment.
 
 **REQ-018-011**: Saved items are kept even when the variant becomes unavailable.
-- Acceptance: A variant that is deleted, deactivated, or whose vendor is suspended stays in the list and is shown with an "unavailable" badge; it is excluded from move-to-cart.
+- Acceptance: A variant that is deleted or deactivated stays in the list and is shown with an "unavailable" badge; it is excluded from move-to-cart. In MVP, "available" means the variant exists, the variant is active, and its product is active. Stock-level and vendor-suspension gating are deferred to a later phase (when Inventory/Vendor surfaces are ready); the badge today means "variant missing or inactive".
 
 ### FlashSale fix (piggyback, in-scope bug)
 
@@ -125,7 +126,7 @@ saved items are never lost when they switch devices.
 - The MVP item cap is **200**, configurable via the module's `config.php`.
 - Back-in-stock notifications, price-drop alerts, guest wishlist merge, and shared/public wishlists are **Phase 2** and explicitly out of scope.
 - No enum-typed columns are required for Wishlist in MVP (the documented schema has none). The "tinyInteger + backed enum" rule will be applied wherever a real status/enum field is introduced.
-- Out-of-stock / vendor-suspended detection for the "unavailable" badge relies on reading the variant's active state and the vendor's state at list/move time.
+- Out-of-stock / vendor-suspended detection for the "unavailable" badge relies on reading the variant's active state and the vendor's state at list/move time. In MVP the badge is computed from ProductVariant + Product active state only (Option A); stock/vendor gating is layered in later.
 
 ## Dependencies
 
