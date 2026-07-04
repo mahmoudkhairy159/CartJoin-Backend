@@ -7,10 +7,13 @@ namespace Modules\ShippingProvider\App\Models;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\ShippingProvider\App\Filters\ShippingProviderFilter;
 
 class ShippingProvider extends Model
 {
+    // NOTE: ActiveScope hard-codes `is_active`, but this table uses `status`.
+    // Deliberately does NOT use HasActiveScope; status filtering is manual.
     use Filterable,
         HasFactory;
 
@@ -25,10 +28,37 @@ class ShippingProvider extends Model
     ];
 
     protected $casts = [
+        'status' => 'integer',
+        'supports_labels' => 'boolean',
+        'supports_tracking' => 'boolean',
     ];
 
     public function modelFilter(): string
     {
         return $this->provideFilter(ShippingProviderFilter::class);
+    }
+
+    /**
+     * Direct tenant activations of this provider.
+     */
+    public function tenantBindings(): HasMany
+    {
+        return $this->hasMany(TenantShippingProvider::class, 'provider_id');
+    }
+
+    /**
+     * Rate quotes recorded against this provider across all tenants.
+     */
+    public function rateQuotes(): HasMany
+    {
+        return $this->hasMany(ProviderRateQuote::class, 'provider_id');
+    }
+
+    /**
+     * Labels generated/stored against this provider across all tenants.
+     */
+    public function labels(): HasMany
+    {
+        return $this->hasMany(ShipmentLabel::class, 'provider_id');
     }
 }

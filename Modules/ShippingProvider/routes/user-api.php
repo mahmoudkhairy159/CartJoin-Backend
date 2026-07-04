@@ -1,19 +1,16 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\ShippingProvider\App\Http\Controllers\User\ShippingProviderController;
-
-/*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
-*/
+use Modules\ShippingProvider\App\Http\Controllers\User\ShipmentTrackingController;
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('shippingproviders', ShippingProviderController::class)->names('shippingprovider');
+
+    // Shipment tracking (read-only, tenant-scoped from session header)
+    Route::controller(ShipmentTrackingController::class)
+        ->name('shipping.')
+        ->prefix('/shipments')
+        ->group(function () {
+            Route::get('/{id}/track', 'track')->name('track')->whereNumber('id');
+        });
+
 });

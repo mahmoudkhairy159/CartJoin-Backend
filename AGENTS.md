@@ -82,11 +82,14 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/019-cart` (Cart Module — server-priced shopping cart).
+Currently: `specs/020-shipping-provider` (Shipping Provider Module —
+carrier adapter layer with Manual driver MVP, encrypted credentials,
+manual rate quotes, label storage, tracking read endpoint, and webhook
+ingestion scaffold).
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/019-cart/plan.md` (with `research.md`, `data-model.md`,
+`specs/020-shipping-provider/plan.md` (with `research.md`, `data-model.md`,
 `contracts/api-contracts.md`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->

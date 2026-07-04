@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\ShippingProvider\App\Models;
 
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Currency\App\Models\Currency;
 use Modules\ShippingProvider\App\Filters\ProviderRateQuoteFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -34,9 +36,29 @@ class ProviderRateQuote extends Model
         'metadata' => 'array',
     ];
 
+    protected $appends = [
+        'is_expired',
+    ];
+
     public function modelFilter(): string
     {
         return $this->provideFilter(ProviderRateQuoteFilter::class);
+    }
+
+    /**
+     * Quotes that have not expired (or have no expiry).
+     */
+    public function scopeUnexpired(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+        });
+    }
+
+    public function getIsExpiredAttribute(): bool
+    {
+        return $this->expires_at !== null
+            && $this->expires_at->lessThanOrEqualTo(now());
     }
 
     public function tenant(): BelongsTo
@@ -47,5 +69,10 @@ class ProviderRateQuote extends Model
     public function provider(): BelongsTo
     {
         return $this->belongsTo(ShippingProvider::class, 'provider_id');
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class, 'currency_id');
     }
 }

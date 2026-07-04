@@ -30,8 +30,10 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Define the routes for the application.
      *
-     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
-     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
+     * Six surfaces are mapped: admin/tenant/vendor/user (JWT) plus an
+     * unauthenticated webhook surface and the web group. The webhook
+     * surface is registered under `api/webhooks/...` with no auth
+     * middleware — the carrier signature is its trust boundary.
      */
     public function map(): void
     {
@@ -40,6 +42,7 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
         $this->mapApiRoutes();
+        $this->mapWebhookRoutes();
     }
 
     /**
@@ -91,5 +94,17 @@ class RouteServiceProvider extends ServiceProvider
         Route::prefix('api/user')
             ->middleware('api')
             ->group(module_path($this->name, '/routes/user-api.php'));
+    }
+
+    /**
+     * Unauthenticated carrier webhook surface — prefix "api/webhooks",
+     * served without a JWT guard. The carrier signature verified by the
+     * resolved driver is the trust boundary.
+     */
+    protected function mapWebhookRoutes(): void
+    {
+        Route::prefix('api')
+            ->middleware('api')
+            ->group(module_path($this->name, '/routes/webhook.php'));
     }
 }

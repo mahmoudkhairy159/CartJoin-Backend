@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Shipping\App\Models\Shipment;
 use Modules\ShippingProvider\App\Filters\ShipmentLabelFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -50,5 +51,15 @@ class ShipmentLabel extends Model
     public function provider(): BelongsTo
     {
         return $this->belongsTo(ShippingProvider::class, 'provider_id');
+    }
+
+    /**
+     * Soft reference to the Shipping module's Shipment row. Not a constrained
+     * FK at the Eloquent level (the rows live in different modules) so the
+     * relation resolves lazily and tolerates a missing shipment row.
+     */
+    public function shipment(): BelongsTo
+    {
+        return $this->belongsTo(Shipment::class, 'shipment_id');
     }
 }
