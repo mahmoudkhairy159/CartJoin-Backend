@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Pricing\App\Services;
 
 use App\Traits\CacheTrait;
+use App\Traits\ResolvesTenantContext;
 use Exception;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +13,6 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Pricing\App\Contracts\ProductPriceServiceInterface;
 use Modules\Pricing\App\Repositories\ProductPriceRepository;
-use Modules\Pricing\App\Traits\ResolvesTenantContext;
 
 class ProductPriceService extends BaseService implements ProductPriceServiceInterface
 {
@@ -125,7 +125,7 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
      */
     public function scopeForCurrentGuard(): Builder
     {
-        $query = $this->productPriceRepository->model->newQuery();
+        $query = $this->productPriceRepository->newQuery();
 
         if ($this->currentGuardIsVendor()) {
             $vendorId = $this->resolvedVendorId();

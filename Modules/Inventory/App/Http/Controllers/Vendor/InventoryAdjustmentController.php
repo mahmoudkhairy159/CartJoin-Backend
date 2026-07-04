@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Http\Controllers\Vendor;
 
 use App\Traits\ApiResponseTrait;
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Http\Requests\Vendor\InventoryAdjustment\StoreInventoryAdjustmentRequest;
 use Modules\Inventory\App\Models\InventoryAdjustment;
@@ -17,6 +20,7 @@ use Modules\Inventory\App\resources\Tenant\InventoryAdjustment\InventoryAdjustme
 class InventoryAdjustmentController extends Controller
 {
     use ApiResponseTrait;
+    use ResolvesTenantContext;
 
     public function __construct(
         private readonly InventoryServiceInterface $inventoryService,
@@ -27,15 +31,19 @@ class InventoryAdjustmentController extends Controller
 
     public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
     {
-        $vendor   = Auth::guard('vendor-api')->user();
-        $tenantId = $vendor->tenant_id;
+        // tenant_id from resolved auth context, never the request body (Principle I, IV).
+        $tenantId = $this->resolvedTenantId() ?? Auth::guard('vendor-api')->user()->tenant_id;
+        $vendor = Auth::guard('vendor-api')->user();
         $location = $this->inventoryService->getDefaultLocation($tenantId);
 
-        // Validate all variants belong to this vendor
         $variantIds = collect($request->input('items'))->pluck('variant_id');
-        $ownedCount = \DB::table('product_variants')
+
+        // Vendor can only adjust stock on variants owned by its own products
+        // in the active tenant. Dual-scoped: vendor_id + tenant_id.
+        $ownedCount = DB::table('product_variants')
             ->join('products', 'products.id', '=', 'product_variants.product_id')
-            ->where('products.vendor_id', $vendor->id)
+            ->where('products.vendor_id', $vendor->vendor_id)
+            ->where('products.tenant_id', $tenantId)
             ->whereIn('product_variants.id', $variantIds)
             ->count();
 
@@ -44,26 +52,31 @@ class InventoryAdjustmentController extends Controller
         }
 
         $adjustment = InventoryAdjustment::create([
-            'tenant_id'       => $tenantId,
-            'location_id'     => $location->id,
-            'reason'          => $request->input('reason'),
-            'notes'           => $request->input('notes'),
-            'created_by_id'   => $vendor->id,
+            'tenant_id' => $tenantId,
+            'location_id' => $location->id,
+            'reason' => $request->input('reason'),
+            'notes' => $request->input('notes'),
+            'created_by_id' => $vendor->id,
             'created_by_type' => $vendor->getMorphClass(),
         ]);
 
-        foreach ($request->input('items') as $item) {
-            InventoryAdjustmentItem::create([
-                'adjustment_id'   => $adjustment->id,
-                'variant_id'      => $item['variant_id'],
-                'quantity_change' => $item['quantity_change'],
-            ]);
-        }
+        $this->persistItems($adjustment, $request->input('items'));
 
         $this->inventoryService->applyAdjustment($adjustment);
 
         $adjustment->load('items');
 
         return $this->successResponse(new InventoryAdjustmentResource($adjustment), 201);
+    }
+
+    private function persistItems(InventoryAdjustment $adjustment, array $items): void
+    {
+        Collection::make($items)->each(function (array $item) use ($adjustment) {
+            InventoryAdjustmentItem::create([
+                'adjustment_id' => $adjustment->id,
+                'variant_id' => $item['variant_id'],
+                'quantity_change' => $item['quantity_change'],
+            ]);
+        });
     }
 }

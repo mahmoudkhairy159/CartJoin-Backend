@@ -51,7 +51,8 @@ const collection = {
       'Modules/Category (tenant-scoped, self-referencing product categories),',
       'Modules/Product (cross-tenant catalog moderation — admin is global),',
       'Modules/FlashSale (cross-tenant read + status moderation),',
-      'Modules/Banner (cross-tenant banner moderation).',
+      'Modules/Banner (cross-tenant banner moderation),',
+      'Modules/Inventory (cross-tenant balance oversight — read-only).',
       '',
       'Auth: bearer token via {{adminToken}}.',
       '',
@@ -302,6 +303,9 @@ const collection = {
       item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
     ], 'Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.'),
+    folder('Inventory Balances (cross-tenant)', [
+      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['tenantId', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
+    ], 'Cross-tenant read-only balance oversight. Admin sees across tenants — tenantId is a filter, not a fixed scope. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations, adjustments, and movements have NO admin surface — they are tenant/vendor-managed.'),
     folder('Import Templates', [
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))

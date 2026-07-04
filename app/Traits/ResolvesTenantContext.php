@@ -2,14 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Modules\Pricing\App\Traits;
+namespace App\Traits;
 
 use Illuminate\Support\Facades\Auth;
 
 /**
  * Shared helpers for resolving tenant_id / vendor_id from the active guard.
- * Used by ProductPriceService and the controllers to stamp scope from auth
- * context — never from the request body (constitution Principle I, IV).
+ *
+ * Used to stamp scope from auth context — NEVER from the request body
+ * (constitution Principle I, IV). Tenant isolation is absolute.
  */
 trait ResolvesTenantContext
 {
@@ -24,6 +25,10 @@ trait ResolvesTenantContext
             || Auth::guard('vendor-api')->check();
     }
 
+    /**
+     * Resolve the active tenant id from whichever non-admin guard is authenticated.
+     * Admin guard intentionally returns null (admin is cross-tenant).
+     */
     protected function resolvedTenantId(): ?int
     {
         foreach (['tenant-api', 'vendor-api', 'user-api'] as $guard) {

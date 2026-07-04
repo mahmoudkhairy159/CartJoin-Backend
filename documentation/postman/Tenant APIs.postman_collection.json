@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tenant APIs",
-    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (tenant catalog: products, variants, images, attributes,\nattribute groups, attribute values),\nModules/FlashSale (tenant flash sales + nested flash-sale products),\nModules/Banner (tenant-scoped storefront banners).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The remaining\necommerce CRUD modules expose NO tenant-api routes (their CRUD lives under\nuser-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.",
+    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (tenant catalog: products, variants, images, attributes,\nattribute groups, attribute values),\nModules/FlashSale (tenant flash sales + nested flash-sale products),\nModules/Banner (tenant-scoped storefront banners),\nModules/Inventory (locations, balances, adjustments, movements).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The remaining\necommerce CRUD modules expose NO tenant-api routes (their CRUD lives under\nuser-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -6292,6 +6292,440 @@
         }
       ],
       "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}."
+    },
+    {
+      "name": "Inventory Locations (tenant)",
+      "item": [
+        {
+          "name": "List Locations",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/locations",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "locations"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Location",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/locations/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "locations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Location",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"\",\n  \"name\": {\n    \"en\": \"\",\n    \"ar\": \"\"\n  },\n  \"type\": \"1\",\n  \"tenant_branch_id\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/locations",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "locations"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Location",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"\",\n  \"name\": {\n    \"en\": \"\"\n  },\n  \"type\": \"1\",\n  \"tenant_branch_id\": \"\",\n  \"is_active\": \"1\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/locations/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "locations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Location",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/locations/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "locations",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth. StoreInventoryLocationRequest: code (required, max 50, unique per tenant), name (translatable array; name.en required, name.ar nullable), type ∈ InventoryLocationType (1=warehouse, 2=store, 3=virtual), tenant_branch_id nullable FK, is_active nullable boolean. Permissions: inventory.locations.{show,create,update,destroy}."
+    },
+    {
+      "name": "Inventory Balances (tenant)",
+      "item": [
+        {
+          "name": "List Balances",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/balances",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "balances"
+              ],
+              "query": [
+                {
+                  "key": "variantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "locationId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "lowStock",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Balance by Variant",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/balances/:variantId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "balances",
+                ":variantId"
+              ],
+              "variable": [
+                {
+                  "key": "variantId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant. show returns the balance aggregate for a single variant (across the tenant's locations). lowStock filters to balances at/below their threshold. Permission: inventory.balances.show."
+    },
+    {
+      "name": "Inventory Adjustments (tenant)",
+      "item": [
+        {
+          "name": "List Adjustments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/adjustments",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "adjustments"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "locationId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Adjustment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"\",\n  \"notes\": \"\",\n  \"items\": [\n    {\n      \"variant_id\": \"1\",\n      \"quantity_change\": \"0\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/adjustments",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "adjustments"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Adjustment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/adjustments/:id",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "adjustments",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Force-scoped to the authenticated tenant. StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (must belong to this tenant) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). status ∈ InventoryAdjustmentStatus (1=pending, 2=applied). Permissions: inventory.adjustments.{show,create}."
+    },
+    {
+      "name": "Inventory Movements (tenant)",
+      "item": [
+        {
+          "name": "List Movements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/inventory/movements",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "inventory",
+                "movements"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "variantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "locationId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show."
     }
   ]
 }

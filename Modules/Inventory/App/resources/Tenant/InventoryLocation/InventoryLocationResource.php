@@ -11,18 +11,18 @@ class InventoryLocationResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'               => $this->id,
-            'code'             => $this->code,
-            'tenant_id'        => $this->tenant_id,
-            'name'             => $this->name,
-            'type'             => [
+            'id' => $this->id,
+            'code' => $this->code,
+            'tenant_id' => $this->tenant_id,
+            'name' => $this->name,
+            'type' => [
                 'value' => $this->type->value,
                 'label' => $this->type->label(),
             ],
             'tenant_branch_id' => $this->tenant_branch_id,
-            'is_active'        => $this->is_active,
-            'created_at'       => $this->created_at,
-            'updated_at'       => $this->updated_at,
+            'is_active' => $this->is_active,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
         ];
     }
 }

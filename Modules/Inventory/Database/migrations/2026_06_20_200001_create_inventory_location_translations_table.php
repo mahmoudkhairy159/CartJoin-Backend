@@ -13,7 +13,6 @@ return new class extends Migration
             $table->unsignedBigInteger('inventory_location_id');
             $table->string('locale', 10);
             $table->string('name');
-        
 
             $table->foreign('inventory_location_id')->references('id')->on('inventory_locations')->onDelete('cascade');
 

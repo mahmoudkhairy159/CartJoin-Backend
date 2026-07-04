@@ -11,14 +11,14 @@ class InventoryBalanceResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'                  => $this->id,
-            'variant_id'          => $this->variant_id,
-            'location_id'         => $this->location_id,
-            'on_hand'             => $this->on_hand,
-            'reserved'            => $this->reserved,
-            'available'           => $this->available,
+            'id' => $this->id,
+            'variant_id' => $this->variant_id,
+            'location_id' => $this->location_id,
+            'on_hand' => $this->on_hand,
+            'reserved' => $this->reserved,
+            'available' => $this->available,
             'low_stock_threshold' => $this->low_stock_threshold,
-            'is_low_stock'        => $this->low_stock_threshold !== null && $this->available <= $this->low_stock_threshold,
+            'is_low_stock' => $this->low_stock_threshold !== null && $this->available <= $this->low_stock_threshold,
         ];
     }
 }

@@ -26,7 +26,8 @@ class InventoryBalanceFilter extends ModelFilter
     public function lowStock($value = true): static
     {
         return $this->when($value, function ($q) {
-            $q->whereColumn('available', '<=', 'low_stock_threshold')
+            // available is derived (on_hand - reserved); never stored.
+            $q->whereRaw('(on_hand - reserved) <= low_stock_threshold')
                 ->whereNotNull('low_stock_threshold');
         });
     }

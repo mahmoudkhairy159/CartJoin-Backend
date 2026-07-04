@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Http\Requests\Tenant\InventoryAdjustment\StoreInventoryAdjustmentRequest;
 use Modules\Inventory\App\Models\InventoryAdjustment;
@@ -31,7 +32,7 @@ class InventoryAdjustmentController extends Controller
     public function index(Request $request): JsonResponse
     {
         $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
-        $filters  = array_merge(
+        $filters = array_merge(
             $request->only(['search', 'status', 'locationId', 'dateRange']),
             ['tenantId' => $tenantId]
         );
@@ -47,6 +48,7 @@ class InventoryAdjustmentController extends Controller
     {
         $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
 
+        // Wrong-tenant reads 404, not 403 (constitution).
         $adjustment = InventoryAdjustment::where('tenant_id', $tenantId)
             ->with(['items'])
             ->findOrFail($id);
@@ -57,22 +59,35 @@ class InventoryAdjustmentController extends Controller
     public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
     {
         $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
-        $user     = Auth::guard('tenant-api')->user();
+        $user = Auth::guard('tenant-api')->user();
         $location = $this->inventoryService->getDefaultLocation($tenantId);
 
+        $variantIds = collect($request->input('items'))->pluck('variant_id');
+
+        // Tenant can only adjust stock on variants belonging to THIS tenant.
+        // Defends against cross-tenant variant injection via `exists:product_variants,id`.
+        $ownedCount = DB::table('product_variants')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $variantIds)
+            ->count();
+
+        if ($ownedCount !== $variantIds->count()) {
+            return $this->errorResponse('One or more variants do not belong to this tenant.', 403);
+        }
+
         $adjustment = InventoryAdjustment::create([
-            'tenant_id'       => $tenantId,
-            'location_id'     => $location->id,
-            'reason'          => $request->input('reason'),
-            'notes'           => $request->input('notes'),
-            'created_by_id'   => $user->id,
+            'tenant_id' => $tenantId,
+            'location_id' => $location->id,
+            'reason' => $request->input('reason'),
+            'notes' => $request->input('notes'),
+            'created_by_id' => $user->id,
             'created_by_type' => $user->getMorphClass(),
         ]);
 
         foreach ($request->input('items') as $item) {
             InventoryAdjustmentItem::create([
-                'adjustment_id'  => $adjustment->id,
-                'variant_id'     => $item['variant_id'],
+                'adjustment_id' => $adjustment->id,
+                'variant_id' => $item['variant_id'],
                 'quantity_change' => $item['quantity_change'],
             ]);
         }

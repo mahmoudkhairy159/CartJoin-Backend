@@ -41,7 +41,8 @@ const collection = {
       'Modules/Tax (read-only tax rates), Modules/Brand (read-only product brands),',
       'Modules/Category (read-only, self-referencing product categories),',
       'Modules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),',
-      'Modules/Pricing (vendor-owned product prices, dual-scoped).',
+      'Modules/Pricing (vendor-owned product prices, dual-scoped),',
+      'Modules/Inventory (vendor-owned balances + adjustments, dual-scoped).',
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -147,7 +148,13 @@ const collection = {
       item('Create Product Price', req('POST', 'product-prices', { body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
       item('Update Product Price', req('PUT', 'product-prices/:id', { v: { id: '1' }, body: { variant_id: '1', type: '1', price: '0.00', min_quantity: '1', start_at: '', end_at: '' } })),
       item('Delete Product Price', req('DELETE', 'product-prices/:id', { v: { id: '1' } }))
-    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id stamped from auth — never the body. StoreProductPriceRequest: variant_id (exists), type ∈ ProductPriceType (1=regular, 2=wholesale, 3=member), price decimal(0,2) >= 0, min_quantity integer >= 1, start_at/end_at nullable dates (end >= start). Permissions: pricing.product-prices.{show,create,update,destroy}.')
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). vendor_id + tenant_id stamped from auth — never the body. StoreProductPriceRequest: variant_id (exists), type ∈ ProductPriceType (1=regular, 2=wholesale, 3=member), price decimal(0,2) >= 0, min_quantity integer >= 1, start_at/end_at nullable dates (end >= start). Permissions: pricing.product-prices.{show,create,update,destroy}.'),
+    folder('Inventory Balances (vendor)', [
+      item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). Returns balances for the vendor\'s own variants only. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations and movements have NO vendor surface — tenant-managed.'),
+    folder('Inventory Adjustments (vendor)', [
+      item('Create Adjustment', req('POST', 'inventory/adjustments', { body: { reason: '', notes: '', items: [{ variant_id: '1', quantity_change: '0' }] } }))
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (exists) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). Vendor adjustments apply immediately to the vendor\'s own variants. Permission: inventory.adjustments.create. No list/show endpoint on the vendor surface — audit trail is tenant-only.')
   ]
 };
 

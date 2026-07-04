@@ -36,7 +36,7 @@ class InventoryLocation extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-        'type'      => InventoryLocationType::class,
+        'type' => InventoryLocationType::class,
         'is_active' => 'boolean',
     ];
 

@@ -18,8 +18,8 @@ return new class extends Migration
             $table->string('reason');
             $table->string('reference_type')->nullable();
             $table->unsignedBigInteger('reference_id')->nullable();
+            // Append-only audit log: only created_by morph, no updated_by / updated_at.
             $table->nullableMorphs('created_by');
-            $table->nullableMorphs('updated_by');
 
             $table->timestamp('created_at')->useCurrent();
 

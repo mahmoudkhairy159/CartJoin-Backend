@@ -4,13 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Admin;
 
+use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
+use Illuminate\Routing\Controller;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\resources\Admin\InventoryBalance\InventoryBalanceCollection;
-use App\Traits\ApiResponseTrait;
-use Illuminate\Routing\Controller;
 
 class InventoryBalanceController extends Controller
 {

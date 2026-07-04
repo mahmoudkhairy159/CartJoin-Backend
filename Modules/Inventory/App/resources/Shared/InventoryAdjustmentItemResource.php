@@ -11,11 +11,11 @@ class InventoryAdjustmentItemResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'              => $this->id,
-            'variant_id'      => $this->variant_id,
+            'id' => $this->id,
+            'variant_id' => $this->variant_id,
             'quantity_before' => $this->quantity_before,
             'quantity_change' => $this->quantity_change,
-            'quantity_after'  => $this->quantity_after,
+            'quantity_after' => $this->quantity_after,
         ];
     }
 }

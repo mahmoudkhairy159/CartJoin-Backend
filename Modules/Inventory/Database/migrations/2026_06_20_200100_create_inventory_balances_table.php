@@ -15,7 +15,6 @@ return new class extends Migration
             $table->unsignedBigInteger('location_id');
             $table->integer('on_hand')->default(0);
             $table->integer('reserved')->default(0);
-            $table->integer('available')->default(0);
             $table->integer('low_stock_threshold')->nullable();
             $table->timestamps();
 

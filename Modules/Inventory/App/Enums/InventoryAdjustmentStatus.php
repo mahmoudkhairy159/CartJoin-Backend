@@ -11,14 +11,21 @@ enum InventoryAdjustmentStatus: int
 
     public function label(): string
     {
-        return match($this) {
+        return match ($this) {
             self::PENDING => 'Pending',
             self::APPLIED => 'Applied',
         };
     }
 
-    public function isPending(): bool { return $this === self::PENDING; }
-    public function isApplied(): bool { return $this === self::APPLIED; }
+    public function isPending(): bool
+    {
+        return $this === self::PENDING;
+    }
+
+    public function isApplied(): bool
+    {
+        return $this === self::APPLIED;
+    }
 
     public static function values(): array
     {
@@ -27,6 +34,6 @@ enum InventoryAdjustmentStatus: int
 
     public static function labels(): array
     {
-        return array_map(fn($case) => $case->label(), self::cases());
+        return array_map(fn ($case) => $case->label(), self::cases());
     }
 }

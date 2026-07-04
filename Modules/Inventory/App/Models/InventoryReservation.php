@@ -32,9 +32,9 @@ class InventoryReservation extends Model
     ];
 
     protected $casts = [
-        'quantity'   => 'integer',
+        'quantity' => 'integer',
         'expires_at' => 'datetime',
-        'status'     => InventoryReservationStatus::class,
+        'status' => InventoryReservationStatus::class,
     ];
 
     public function modelFilter(): string

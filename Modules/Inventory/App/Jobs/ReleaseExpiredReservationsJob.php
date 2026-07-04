@@ -16,6 +16,7 @@ class ReleaseExpiredReservationsJob implements ShouldQueue
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
     public int $tries = 3;
+
     public int $timeout = 60;
 
     public function handle(InventoryServiceInterface $inventoryService): void

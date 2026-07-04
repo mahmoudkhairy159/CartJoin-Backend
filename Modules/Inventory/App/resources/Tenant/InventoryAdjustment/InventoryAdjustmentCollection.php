@@ -11,13 +11,13 @@ class InventoryAdjustmentCollection extends ResourceCollection
     public function toArray($request): array
     {
         return [
-            'data'       => InventoryAdjustmentResource::collection($this->collection),
+            'data' => InventoryAdjustmentResource::collection($this->collection),
             'pagination' => [
-                'total'        => $this->resource->total(),
-                'count'        => $this->resource->count(),
-                'per_page'     => $this->resource->perPage(),
+                'total' => $this->resource->total(),
+                'count' => $this->resource->count(),
+                'per_page' => $this->resource->perPage(),
                 'current_page' => $this->resource->currentPage(),
-                'total_pages'  => $this->resource->lastPage(),
+                'total_pages' => $this->resource->lastPage(),
             ],
         ];
     }

@@ -45,7 +45,8 @@ const collection = {
       'Modules/Product (tenant catalog: products, variants, images, attributes,',
       'attribute groups, attribute values),',
       'Modules/FlashSale (tenant flash sales + nested flash-sale products),',
-      'Modules/Banner (tenant-scoped storefront banners).',
+      'Modules/Banner (tenant-scoped storefront banners),',
+      'Modules/Inventory (locations, balances, adjustments, movements).',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
@@ -295,7 +296,26 @@ const collection = {
       item('Update Banner', req('PUT', 'banners/:id', { v: { id: '1' }, formdata: [{ key: 'en.title', value: '', type: 'text' }, { key: 'ar.title', value: '', type: 'text' }, { key: 'en.subtitle', value: '', type: 'text' }, { key: 'ar.subtitle', value: '', type: 'text' }, { key: 'en.description', value: '', type: 'text' }, { key: 'ar.description', value: '', type: 'text' }, { key: 'link_url', value: '', type: 'text' }, { key: 'link_target', value: '_self', type: 'text' }, { key: 'placement', value: '1', type: 'text' }, { key: 'sort_order', value: '0', type: 'text' }, { key: 'is_active', value: '1', type: 'text' }, { key: 'starts_at', value: '', type: 'text' }, { key: 'ends_at', value: '', type: 'text' }, { key: 'image', type: 'file', src: [] }, { key: 'mobile_image', type: 'file', src: [] }] })),
       item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
-    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.')
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth — do NOT send it. Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.'),
+    folder('Inventory Locations (tenant)', [
+      item('List Locations', req('GET', 'inventory/locations', { query: [['search', '', true], ['type', '', true], ['isActive', '', true]] })),
+      item('Get Location', req('GET', 'inventory/locations/:id', { v: { id: '1' } })),
+      item('Create Location', req('POST', 'inventory/locations', { body: { code: '', name: { en: '', ar: '' }, type: '1', tenant_branch_id: '', is_active: '1' } })),
+      item('Update Location', req('PUT', 'inventory/locations/:id', { v: { id: '1' }, body: { code: '', name: { en: '' }, type: '1', tenant_branch_id: '', is_active: '1' } })),
+      item('Delete Location', req('DELETE', 'inventory/locations/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant (404, never 403 cross-tenant). tenant_id auto-merged from auth. StoreInventoryLocationRequest: code (required, max 50, unique per tenant), name (translatable array; name.en required, name.ar nullable), type ∈ InventoryLocationType (1=warehouse, 2=store, 3=virtual), tenant_branch_id nullable FK, is_active nullable boolean. Permissions: inventory.locations.{show,create,update,destroy}.'),
+    folder('Inventory Balances (tenant)', [
+      item('List Balances', req('GET', 'inventory/balances', { query: [['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] })),
+      item('Get Balance by Variant', req('GET', 'inventory/balances/:variantId', { v: { variantId: '1' } }))
+    ], 'Force-scoped to the authenticated tenant. show returns the balance aggregate for a single variant (across the tenant\'s locations). lowStock filters to balances at/below their threshold. Permission: inventory.balances.show.'),
+    folder('Inventory Adjustments (tenant)', [
+      item('List Adjustments', req('GET', 'inventory/adjustments', { query: [['search', '', true], ['status', '', true], ['locationId', '', true], ['dateRange', '', true]] })),
+      item('Create Adjustment', req('POST', 'inventory/adjustments', { body: { reason: '', notes: '', items: [{ variant_id: '1', quantity_change: '0' }] } })),
+      item('Get Adjustment', req('GET', 'inventory/adjustments/:id', { v: { id: '1' } }))
+    ], 'Force-scoped to the authenticated tenant. StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (must belong to this tenant) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). status ∈ InventoryAdjustmentStatus (1=pending, 2=applied). Permissions: inventory.adjustments.{show,create}.'),
+    folder('Inventory Movements (tenant)', [
+      item('List Movements', req('GET', 'inventory/movements', { query: [['type', '', true], ['variantId', '', true], ['locationId', '', true], ['dateRange', '', true], ['search', '', true]] }))
+    ], 'Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show.')
   ]
 };
 

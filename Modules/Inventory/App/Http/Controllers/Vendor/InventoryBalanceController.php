@@ -24,7 +24,7 @@ class InventoryBalanceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $vendor  = Auth::guard('vendor-api')->user();
+        $vendor = Auth::guard('vendor-api')->user();
         $filters = array_merge(
             $request->only(['variantId', 'locationId', 'lowStock']),
             ['vendorId' => $vendor->id]

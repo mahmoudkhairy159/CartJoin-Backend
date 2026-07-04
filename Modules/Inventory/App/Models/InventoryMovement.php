@@ -33,13 +33,14 @@ class InventoryMovement extends Model
         'reference_id',
         'created_by_id',
         'created_by_type',
-        'created_at',
+        // `created_at` intentionally NOT mass-assignable: append-only audit log
+        // is timestamped by the database (useCurrent) to prevent backdating.
     ];
 
     protected $casts = [
-        'quantity'   => 'integer',
+        'quantity' => 'integer',
         'created_at' => 'datetime',
-        'type'       => InventoryMovementType::class,
+        'type' => InventoryMovementType::class,
     ];
 
     public function modelFilter(): string

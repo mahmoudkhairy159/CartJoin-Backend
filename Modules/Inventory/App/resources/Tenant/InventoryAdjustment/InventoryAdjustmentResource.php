@@ -12,18 +12,18 @@ class InventoryAdjustmentResource extends JsonResource
     public function toArray($request): array
     {
         return [
-            'id'          => $this->id,
-            'tenant_id'   => $this->tenant_id,
+            'id' => $this->id,
+            'tenant_id' => $this->tenant_id,
             'location_id' => $this->location_id,
-            'reason'      => $this->reason,
-            'notes'       => $this->notes,
-            'status'      => [
+            'reason' => $this->reason,
+            'notes' => $this->notes,
+            'status' => [
                 'value' => $this->status->value,
                 'label' => $this->status->label(),
             ],
-            'items'       => InventoryAdjustmentItemResource::collection($this->whenLoaded('items')),
-            'created_at'  => $this->created_at,
-            'updated_at'  => $this->updated_at,
+            'items' => InventoryAdjustmentItemResource::collection($this->whenLoaded('items')),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
         ];
     }
 }

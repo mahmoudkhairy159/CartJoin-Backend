@@ -5,12 +5,13 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
+use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Enums\InventoryMovementType;
 use Modules\Inventory\App\Enums\InventoryReservationStatus;
-use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Events\LowStockThresholdReached;
 use Modules\Inventory\App\Events\StockAdjusted;
 use Modules\Inventory\App\Events\StockConfirmed;
@@ -25,16 +26,19 @@ use Modules\Inventory\App\Models\InventoryReservation;
 
 class InventoryService implements InventoryServiceInterface
 {
-    public function getOrCreateBalance(int $variantId, int $locationId, int $tenantId): InventoryBalance
+    /**
+     * Resolve a location for the given tenant. Defaults to the active
+     * tenant's primary location; auto-creates a "Default Warehouse" only
+     * when none exists yet (idempotent, deterministic code per tenant).
+     */
+    public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
     {
-        return InventoryBalance::firstOrCreate(
-            ['tenant_id' => $tenantId, 'variant_id' => $variantId, 'location_id' => $locationId],
-            ['on_hand' => 0, 'reserved' => 0, 'available' => 0],
-        );
-    }
+        if ($locationId !== null) {
+            return InventoryLocation::where('tenant_id', $tenantId)
+                ->where('is_active', true)
+                ->findOrFail($locationId);
+        }
 
-    public function getDefaultLocation(int $tenantId): InventoryLocation
-    {
         $location = InventoryLocation::where('tenant_id', $tenantId)
             ->where('is_active', true)
             ->orderBy('id')
@@ -42,10 +46,10 @@ class InventoryService implements InventoryServiceInterface
 
         if (! $location) {
             $location = InventoryLocation::create([
-                'tenant_id'  => $tenantId,
-                'code'       => 'DEFAULT-' . $tenantId,
-                'type'       => InventoryLocationType::WAREHOUSE,
-                'is_active'  => true,
+                'tenant_id' => $tenantId,
+                'code' => 'DEFAULT-'.$tenantId,
+                'type' => InventoryLocationType::WAREHOUSE,
+                'is_active' => true,
             ]);
             $location->translateOrNew('en')->name = 'Default Warehouse';
             $location->translateOrNew('ar')->name = 'المستودع الافتراضي';
@@ -55,21 +59,71 @@ class InventoryService implements InventoryServiceInterface
         return $location;
     }
 
-    public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId): InventoryReservation
+    public function getOrCreateBalance(int $variantId, int $locationId, int $tenantId): InventoryBalance
     {
-        return DB::transaction(function () use ($variantId, $qty, $referenceable, $tenantId) {
-            $location = $this->getDefaultLocation($tenantId);
+        return InventoryBalance::firstOrCreate(
+            ['tenant_id' => $tenantId, 'variant_id' => $variantId, 'location_id' => $locationId],
+            ['on_hand' => 0, 'reserved' => 0],
+        );
+    }
 
-            $this->getOrCreateBalance($variantId, $location->id, $tenantId);
+    /**
+     * Called on variant creation to ensure a balance row exists. Mirrors
+     * the documented `initBalance(ProductVariant, ?int $locationId)` contract.
+     */
+    public function initBalance(Model $variant, ?int $locationId = null, ?int $tenantId = null): InventoryBalance
+    {
+        $tenantId ??= (int) $variant->tenant_id;
+        $location = $this->getDefaultLocation($tenantId, $locationId);
+
+        return $this->getOrCreateBalance((int) $variant->getKey(), $location->id, $tenantId);
+    }
+
+    public function getBalance(int $variantId, int $tenantId, ?int $locationId = null): ?InventoryBalance
+    {
+        $query = InventoryBalance::where('tenant_id', $tenantId)
+            ->where('variant_id', $variantId);
+
+        if ($locationId !== null) {
+            $query->where('location_id', $locationId);
+        }
+
+        return $query->first();
+    }
+
+    public function getLowStockItems(int $tenantId): Collection
+    {
+        return InventoryBalance::where('tenant_id', $tenantId)
+            ->whereNotNull('low_stock_threshold')
+            ->whereRaw('(on_hand - reserved) <= low_stock_threshold')
+            ->get();
+    }
+
+    /**
+     * Atomic reservation using the documented single-statement conditional UPDATE.
+     *
+     *     UPDATE inventory_balances
+     *     SET reserved = reserved + :qty
+     *     WHERE tenant_id, variant_id, location_id
+     *       AND (on_hand - reserved) >= :qty
+     *
+     * 0 rows affected → insufficient stock → throws → checkout aborts.
+     * No application-level lock required; the row-level UPDATE is the lock.
+     */
+    public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
+    {
+        return DB::transaction(function () use ($variantId, $qty, $referenceable, $tenantId, $locationId) {
+            $location = $this->getDefaultLocation($tenantId, $locationId);
+            $balance = $this->getOrCreateBalance($variantId, $location->id, $tenantId);
 
             $updated = DB::table('inventory_balances')
+                ->where('id', $balance->id)
                 ->where('tenant_id', $tenantId)
                 ->where('variant_id', $variantId)
                 ->where('location_id', $location->id)
-                ->where('available', '>=', $qty)
+                ->whereRaw('(on_hand - reserved) >= ?', [$qty])
                 ->update([
-                    'reserved'  => DB::raw('reserved + ' . $qty),
-                    'available' => DB::raw('available - ' . $qty),
+                    'reserved' => DB::raw('reserved + '.(int) $qty),
                 ]);
 
             if (! $updated) {
@@ -77,14 +131,14 @@ class InventoryService implements InventoryServiceInterface
             }
 
             $reservation = InventoryReservation::create([
-                'tenant_id'          => $tenantId,
-                'variant_id'         => $variantId,
-                'location_id'        => $location->id,
+                'tenant_id' => $tenantId,
+                'variant_id' => $variantId,
+                'location_id' => $location->id,
                 'referenceable_type' => $referenceable->getMorphClass(),
-                'referenceable_id'   => $referenceable->getKey(),
-                'quantity'           => $qty,
-                'status'             => InventoryReservationStatus::ACTIVE,
-                'expires_at'         => now()->addMinutes(config('inventory.reservation_ttl_minutes', 15)),
+                'referenceable_id' => $referenceable->getKey(),
+                'quantity' => $qty,
+                'status' => InventoryReservationStatus::ACTIVE,
+                'expires_at' => now()->addMinutes((int) config('inventory.reservation_ttl_minutes', 15)),
             ]);
 
             event(new StockReserved($reservation));
@@ -93,121 +147,211 @@ class InventoryService implements InventoryServiceInterface
         });
     }
 
-    public function releaseReservation(int $reservationId): void
+    public function releaseReservation(InventoryReservation|int $reservation): void
     {
-        DB::transaction(function () use ($reservationId) {
-            $reservation = InventoryReservation::lockForUpdate()->findOrFail($reservationId);
+        DB::transaction(function () use ($reservation) {
+            $id = $reservation instanceof InventoryReservation ? $reservation->id : $reservation;
+            $locked = InventoryReservation::lockForUpdate()->findOrFail($id);
 
-            if (! $reservation->status->isActive()) {
+            if (! $locked->status->isActive()) {
                 return;
             }
 
             DB::table('inventory_balances')
-                ->where('tenant_id', $reservation->tenant_id)
-                ->where('variant_id', $reservation->variant_id)
-                ->where('location_id', $reservation->location_id)
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('variant_id', $locked->variant_id)
+                ->where('location_id', $locked->location_id)
                 ->update([
-                    'reserved'  => DB::raw('reserved - ' . $reservation->quantity),
-                    'available' => DB::raw('available + ' . $reservation->quantity),
+                    'reserved' => DB::raw('GREATEST(reserved - '.(int) $locked->quantity.', 0)'),
                 ]);
 
-            $reservation->update(['status' => InventoryReservationStatus::RELEASED]);
+            $locked->update(['status' => InventoryReservationStatus::RELEASED]);
 
-            event(new StockReleased($reservation));
+            event(new StockReleased($locked));
         });
     }
 
-    public function confirmReservation(int $reservationId): void
+    public function confirmReservation(InventoryReservation $reservation): void
     {
-        DB::transaction(function () use ($reservationId) {
-            $reservation = InventoryReservation::lockForUpdate()->findOrFail($reservationId);
+        DB::transaction(function () use ($reservation) {
+            $locked = InventoryReservation::lockForUpdate()->findOrFail($reservation->id);
 
-            if (! $reservation->status->isActive()) {
+            if (! $locked->status->isActive()) {
                 return;
             }
 
+            // Decrement on_hand AND reserved together. available (= on_hand - reserved)
+            // stays invariant: on_hand drops by qty, reserved drops by qty.
             DB::table('inventory_balances')
-                ->where('tenant_id', $reservation->tenant_id)
-                ->where('variant_id', $reservation->variant_id)
-                ->where('location_id', $reservation->location_id)
+                ->where('tenant_id', $locked->tenant_id)
+                ->where('variant_id', $locked->variant_id)
+                ->where('location_id', $locked->location_id)
                 ->update([
-                    'on_hand'  => DB::raw('on_hand - ' . $reservation->quantity),
-                    'reserved' => DB::raw('reserved - ' . $reservation->quantity),
+                    'on_hand' => DB::raw('on_hand - '.(int) $locked->quantity),
+                    'reserved' => DB::raw('GREATEST(reserved - '.(int) $locked->quantity.', 0)'),
                 ]);
 
             InventoryMovement::create([
-                'tenant_id'      => $reservation->tenant_id,
-                'variant_id'     => $reservation->variant_id,
-                'location_id'    => $reservation->location_id,
-                'type'           => InventoryMovementType::OUT,
-                'quantity'       => $reservation->quantity,
-                'reason'         => 'reservation_confirmed',
+                'tenant_id' => $locked->tenant_id,
+                'variant_id' => $locked->variant_id,
+                'location_id' => $locked->location_id,
+                'type' => InventoryMovementType::OUT,
+                'quantity' => $locked->quantity,
+                'reason' => 'reservation_confirmed',
                 'reference_type' => InventoryReservation::class,
-                'reference_id'   => $reservation->id,
+                'reference_id' => $locked->id,
             ]);
 
-            $reservation->update(['status' => InventoryReservationStatus::CONFIRMED]);
+            $locked->update(['status' => InventoryReservationStatus::CONFIRMED]);
 
-            event(new StockConfirmed($reservation));
+            event(new StockConfirmed($locked));
+
+            // A confirmed sale is the most common low-stock trigger — evaluate after commit.
+            $balance = $this->getBalance($locked->variant_id, $locked->tenant_id, $locked->location_id);
+            if ($balance && $balance->isLowStock()) {
+                event(new LowStockThresholdReached($balance));
+            }
         });
     }
 
     public function applyAdjustment(InventoryAdjustment $adjustment): void
     {
         DB::transaction(function () use ($adjustment) {
-            $adjustment->load('items');
+            // Re-load with a pessimistic lock so concurrent adjustments on the
+            // same items cannot race on quantity_before/after bookkeeping.
+            $locked = InventoryAdjustment::lockForUpdate()->with(['items'])->findOrFail($adjustment->id);
 
-            foreach ($adjustment->items as $item) {
-                $balance = $this->getOrCreateBalance($item->variant_id, $adjustment->location_id, $adjustment->tenant_id);
+            if ($locked->status->isApplied()) {
+                return; // idempotent: never double-apply.
+            }
 
-                $quantityBefore = $balance->on_hand;
-                $quantityAfter  = $quantityBefore + $item->quantity_change;
+            foreach ($locked->items as $item) {
+                $balance = $this->getOrCreateBalance(
+                    $item->variant_id,
+                    $locked->location_id,
+                    $locked->tenant_id,
+                );
+
+                $before = (int) $balance->on_hand;
+                $change = (int) $item->quantity_change;
+                $after = $before + $change;
 
                 $item->update([
-                    'quantity_before' => $quantityBefore,
-                    'quantity_after'  => $quantityAfter,
+                    'quantity_before' => $before,
+                    'quantity_after' => $after,
                 ]);
 
+                // Keep on_hand >= 0 for positive-stock policy; negative adjustments
+                // beyond current stock are clamped (records the true delta in the ledger).
                 DB::table('inventory_balances')
                     ->where('id', $balance->id)
                     ->update([
-                        'on_hand'   => DB::raw('on_hand + ' . $item->quantity_change),
-                        'available' => DB::raw('available + ' . $item->quantity_change),
+                        'on_hand' => DB::raw('GREATEST(on_hand + '.$change.', 0)'),
                     ]);
 
                 InventoryMovement::create([
-                    'tenant_id'       => $adjustment->tenant_id,
-                    'variant_id'      => $item->variant_id,
-                    'location_id'     => $adjustment->location_id,
-                    'type'            => InventoryMovementType::ADJUSTMENT,
-                    'quantity'        => $item->quantity_change,
-                    'reason'          => $adjustment->reason,
-                    'reference_type'  => InventoryAdjustment::class,
-                    'reference_id'    => $adjustment->id,
-                    'created_by_id'   => $adjustment->created_by_id,
-                    'created_by_type' => $adjustment->created_by_type,
+                    'tenant_id' => $locked->tenant_id,
+                    'variant_id' => $item->variant_id,
+                    'location_id' => $locked->location_id,
+                    'type' => $change >= 0
+                        ? InventoryMovementType::ADJUSTMENT_IN
+                        : InventoryMovementType::ADJUSTMENT_OUT,
+                    'quantity' => $change,
+                    'reason' => $locked->reason,
+                    'reference_type' => InventoryAdjustment::class,
+                    'reference_id' => $locked->id,
+                    'created_by_id' => $locked->created_by_id,
+                    'created_by_type' => $locked->created_by_type,
                 ]);
 
                 $balance->refresh();
-                if ($balance->low_stock_threshold !== null && $balance->available <= $balance->low_stock_threshold) {
+                if ($balance->isLowStock()) {
                     event(new LowStockThresholdReached($balance));
                 }
             }
 
-            $adjustment->update(['status' => InventoryAdjustmentStatus::APPLIED]);
+            $locked->update(['status' => InventoryAdjustmentStatus::APPLIED]);
         });
 
+        // Fired only after the transaction commits.
         event(new StockAdjusted($adjustment));
+    }
+
+    /**
+     * Move stock between two locations within the same tenant. Writes a
+     * transfer_out movement at the source and a transfer_in movement at the
+     * destination, atomically. Both locations must belong to the tenant.
+     */
+    public function transfer(int $variantId, int $fromLocationId, int $toLocationId, int $qty, int $tenantId): void
+    {
+        if ($qty <= 0) {
+            throw new \InvalidArgumentException('Transfer quantity must be positive.');
+        }
+
+        if ($fromLocationId === $toLocationId) {
+            throw new \InvalidArgumentException('Source and destination locations must differ.');
+        }
+
+        DB::transaction(function () use ($variantId, $fromLocationId, $toLocationId, $qty, $tenantId) {
+            $from = InventoryLocation::where('tenant_id', $tenantId)->findOrFail($fromLocationId);
+            $to = InventoryLocation::where('tenant_id', $tenantId)->findOrFail($toLocationId);
+
+            $source = $this->getOrCreateBalance($variantId, $from->id, $tenantId);
+
+            // Atomically decrement source if it has enough available stock.
+            $updated = DB::table('inventory_balances')
+                ->where('id', $source->id)
+                ->whereRaw('(on_hand - reserved) >= ?', [$qty])
+                ->update([
+                    'on_hand' => DB::raw('on_hand - '.$qty),
+                ]);
+
+            if (! $updated) {
+                throw new InsufficientStockException($variantId, $qty);
+            }
+
+            $destination = $this->getOrCreateBalance($variantId, $to->id, $tenantId);
+
+            DB::table('inventory_balances')
+                ->where('id', $destination->id)
+                ->update([
+                    'on_hand' => DB::raw('on_hand + '.$qty),
+                ]);
+
+            InventoryMovement::create([
+                'tenant_id' => $tenantId,
+                'variant_id' => $variantId,
+                'location_id' => $from->id,
+                'type' => InventoryMovementType::TRANSFER_OUT,
+                'quantity' => $qty,
+                'reason' => 'transfer_out',
+            ]);
+
+            InventoryMovement::create([
+                'tenant_id' => $tenantId,
+                'variant_id' => $variantId,
+                'location_id' => $to->id,
+                'type' => InventoryMovementType::TRANSFER_IN,
+                'quantity' => $qty,
+                'reason' => 'transfer_in',
+            ]);
+        });
     }
 
     public function releaseExpiredReservations(): void
     {
-        $expired = InventoryReservation::where('status', InventoryReservationStatus::ACTIVE)
+        // Chunked + bounded to stay safe on a table that grows with every checkout.
+        InventoryReservation::where('status', InventoryReservationStatus::ACTIVE)
             ->where('expires_at', '<=', now())
-            ->get();
-
-        foreach ($expired as $reservation) {
-            $this->releaseReservation($reservation->id);
-        }
+            ->select(['id'])
+            ->chunkById(200, function ($chunk) {
+                foreach ($chunk as $reservation) {
+                    try {
+                        $this->releaseReservation($reservation);
+                    } catch (\Throwable $e) {
+                        report($e); // keep the sweep alive; per-row failures are logged.
+                    }
+                }
+            });
     }
 }
