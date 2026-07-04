@@ -3,25 +3,23 @@
 namespace Modules\Inventory\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Inventory\App\Events\LowStockThresholdReached;
+use Modules\Inventory\App\Events\StockReleased;
+use Modules\Inventory\App\Listeners\NotifyLowStockThresholdReached;
+use Modules\Inventory\App\Listeners\NotifyStockReleased;
 
 class EventServiceProvider extends ServiceProvider
 {
-    /**
-     * The event handler mappings for the application.
-     *
-     * @var array<string, array<int, string>>
-     */
-    protected $listen = [];
+    protected $listen = [
+        LowStockThresholdReached::class => [
+            NotifyLowStockThresholdReached::class,
+        ],
+        StockReleased::class => [
+            NotifyStockReleased::class,
+        ],
+    ];
 
-    /**
-     * Indicates if events should be discovered.
-     *
-     * @var bool
-     */
-    protected static $shouldDiscoverEvents = true;
+    protected static $shouldDiscoverEvents = false;
 
-    /**
-     * Configure the proper event listeners for email verification.
-     */
     protected function configureEmailVerification(): void {}
 }

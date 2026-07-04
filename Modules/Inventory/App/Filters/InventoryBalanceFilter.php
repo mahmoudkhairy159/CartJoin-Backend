@@ -8,17 +8,17 @@ use EloquentFilter\ModelFilter;
 
 class InventoryBalanceFilter extends ModelFilter
 {
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function variantId($id)
+    public function variantId($id): static
     {
         return $this->where('variant_id', $id);
     }
 
-    public function locationId($id)
+    public function locationId($id): static
     {
         return $this->where('location_id', $id);
     }
@@ -28,6 +28,16 @@ class InventoryBalanceFilter extends ModelFilter
         return $this->when($value, function ($q) {
             $q->whereColumn('available', '<=', 'low_stock_threshold')
                 ->whereNotNull('low_stock_threshold');
+        });
+    }
+
+    public function vendorId($vendorId): static
+    {
+        return $this->whereIn('variant_id', function ($query) use ($vendorId) {
+            $query->select('product_variants.id')
+                ->from('product_variants')
+                ->join('products', 'products.id', '=', 'product_variants.product_id')
+                ->where('products.vendor_id', $vendorId);
         });
     }
 

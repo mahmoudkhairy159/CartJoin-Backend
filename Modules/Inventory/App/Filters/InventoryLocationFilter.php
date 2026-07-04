@@ -10,25 +10,27 @@ class InventoryLocationFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('name', "%$search%");
+        return $this->whereHas('translations', function ($q) use ($search) {
+            $q->where('name', 'like', "%$search%");
+        });
     }
 
-    public function type($type)
+    public function type($type): static
     {
         return $this->where('type', $type);
     }
 
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function branchId($id)
+    public function branchId($id): static
     {
-        return $this->where('branch_id', $id);
+        return $this->where('tenant_branch_id', $id);
     }
 
-    public function isActive($value)
+    public function isActive($value): static
     {
         return $this->where('is_active', (bool) $value);
     }

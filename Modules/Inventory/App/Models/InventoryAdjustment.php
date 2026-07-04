@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Inventory\App\Enums\InventoryAdjustmentStatus;
 use Modules\Inventory\App\Filters\InventoryAdjustmentFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -19,6 +20,10 @@ class InventoryAdjustment extends Model
         HasFactory;
 
     protected $table = 'inventory_adjustments';
+
+    protected $casts = [
+        'status' => InventoryAdjustmentStatus::class,
+    ];
 
     protected $fillable = [
         'tenant_id',

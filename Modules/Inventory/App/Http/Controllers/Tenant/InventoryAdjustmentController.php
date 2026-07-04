@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Inventory\App\Http\Controllers\Tenant;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Http\Requests\Tenant\InventoryAdjustment\StoreInventoryAdjustmentRequest;
+use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryAdjustmentItem;
+use Modules\Inventory\App\resources\Tenant\InventoryAdjustment\InventoryAdjustmentCollection;
+use Modules\Inventory\App\resources\Tenant\InventoryAdjustment\InventoryAdjustmentResource;
+
+class InventoryAdjustmentController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        private readonly InventoryServiceInterface $inventoryService,
+    ) {
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:inventory.adjustments.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:inventory.adjustments.create')->only(['store']);
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $filters  = array_merge(
+            $request->only(['search', 'status', 'locationId', 'dateRange']),
+            ['tenantId' => $tenantId]
+        );
+
+        $adjustments = InventoryAdjustment::filter($filters)
+            ->with(['items'])
+            ->paginate($request->input('perPage', 15));
+
+        return $this->successResponse(new InventoryAdjustmentCollection($adjustments));
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+
+        $adjustment = InventoryAdjustment::where('tenant_id', $tenantId)
+            ->with(['items'])
+            ->findOrFail($id);
+
+        return $this->successResponse(new InventoryAdjustmentResource($adjustment));
+    }
+
+    public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
+    {
+        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $user     = Auth::guard('tenant-api')->user();
+        $location = $this->inventoryService->getDefaultLocation($tenantId);
+
+        $adjustment = InventoryAdjustment::create([
+            'tenant_id'       => $tenantId,
+            'location_id'     => $location->id,
+            'reason'          => $request->input('reason'),
+            'notes'           => $request->input('notes'),
+            'created_by_id'   => $user->id,
+            'created_by_type' => $user->getMorphClass(),
+        ]);
+
+        foreach ($request->input('items') as $item) {
+            InventoryAdjustmentItem::create([
+                'adjustment_id'  => $adjustment->id,
+                'variant_id'     => $item['variant_id'],
+                'quantity_change' => $item['quantity_change'],
+            ]);
+        }
+
+        $this->inventoryService->applyAdjustment($adjustment);
+
+        $adjustment->load('items');
+
+        return $this->successResponse(new InventoryAdjustmentResource($adjustment), 201);
+    }
+}

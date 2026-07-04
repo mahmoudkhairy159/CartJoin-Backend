@@ -1,5 +1,6 @@
 <?php
 
 return [
-    'name' => 'Inventory',
+    'name'                    => 'Inventory',
+    'reservation_ttl_minutes' => 15,
 ];

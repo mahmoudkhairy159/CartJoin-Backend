@@ -13,7 +13,7 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->unsignedBigInteger('variant_id');
             $table->unsignedBigInteger('location_id');
-            $table->enum('type', ['in', 'out', 'transfer', 'adjustment'])->default('in');
+            $table->unsignedTinyInteger('type')->default(1);
             $table->integer('quantity');
             $table->string('reason');
             $table->string('reference_type')->nullable();

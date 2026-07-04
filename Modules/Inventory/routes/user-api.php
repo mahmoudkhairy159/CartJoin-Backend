@@ -1,19 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Inventory\App\Http\Controllers\User\InventoryController;
 
-/*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
-*/
-
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('inventories', InventoryController::class)->names('inventory');
+Route::prefix('v1')->name('user-api.')->group(function () {
+    // Inventory is read internally by other services (e.g. Pricing); no public user endpoints.
 });

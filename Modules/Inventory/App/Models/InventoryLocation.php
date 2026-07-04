@@ -5,32 +5,39 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Models;
 
 use App\Traits\HasActiveScope;
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Inventory\App\Enums\InventoryLocationType;
 use Modules\Inventory\App\Filters\InventoryLocationFilter;
 use Modules\Tenant\App\Models\Tenant;
 
-class InventoryLocation extends Model
+class InventoryLocation extends Model implements TranslatableContract
 {
     use Filterable,
         HasActiveScope,
-        HasFactory;
+        HasFactory,
+        Translatable;
 
     protected $table = 'inventory_locations';
 
+    public $translatedAttributes = ['name'];
+
     protected $fillable = [
         'tenant_id',
-        'name',
+        'code',
         'type',
-        'branch_id',
+        'tenant_branch_id',
         'is_active',
     ];
 
     protected $casts = [
-
+        'type'      => InventoryLocationType::class,
+        'is_active' => 'boolean',
     ];
 
     public function modelFilter(): string

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->unsignedBigInteger('referenceable_id');
             $table->integer('quantity');
             $table->timestamp('expires_at')->nullable();
-            $table->enum('status', ['active', 'released', 'confirmed'])->default('active');
+            $table->unsignedTinyInteger('status')->default(1);
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');

@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->string('code')->unique();
             $table->unsignedBigInteger('tenant_id');
-            $table->enum('type', ['warehouse', 'store', 'virtual'])->default('warehouse');
+            $table->unsignedTinyInteger('type')->default(1);
             $table->unsignedBigInteger('tenant_branch_id')->references('id')->on('tenant_branches')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->timestamps();

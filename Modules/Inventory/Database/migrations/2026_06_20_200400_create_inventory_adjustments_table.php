@@ -14,7 +14,7 @@ return new class extends Migration
             $table->unsignedBigInteger('location_id');
             $table->string('reason');
             $table->text('notes')->nullable();
-            $table->enum('status', ['pending', 'applied'])->default('pending');
+            $table->unsignedTinyInteger('status')->default(1);
             $table->nullableMorphs('created_by');
             $table->timestamps();
 

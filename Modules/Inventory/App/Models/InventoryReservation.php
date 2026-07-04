@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
 use Modules\Inventory\App\Filters\InventoryReservationFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -31,8 +32,9 @@ class InventoryReservation extends Model
     ];
 
     protected $casts = [
-        'quantity' => 'integer',
+        'quantity'   => 'integer',
         'expires_at' => 'datetime',
+        'status'     => InventoryReservationStatus::class,
     ];
 
     public function modelFilter(): string
