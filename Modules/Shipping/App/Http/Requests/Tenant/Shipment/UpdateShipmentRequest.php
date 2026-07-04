@@ -6,16 +6,14 @@ namespace Modules\Shipping\App\Http\Requests\Tenant\Shipment;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 
 class UpdateShipmentRequest extends BaseFormRequest
 {
     public function rules(): array
     {
         return [
-            'status' => ['sometimes', Rule::in([
-                'pending', 'picked', 'packed', 'dispatched',
-                'in_transit', 'delivered', 'returned',
-            ])],
+            'status' => ['sometimes', 'integer', Rule::in(ShipmentStatus::values())],
             'carrier' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_number' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_url' => ['sometimes', 'nullable', 'string', 'max:255'],

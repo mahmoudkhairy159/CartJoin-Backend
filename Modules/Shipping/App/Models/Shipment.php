@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Order\App\Models\Order;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Filters\ShipmentFilter;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Models\Vendor;
@@ -38,6 +39,7 @@ class Shipment extends Model
     ];
 
     protected $casts = [
+        'status' => ShipmentStatus::class,
         'shipped_at' => 'datetime',
         'delivered_at' => 'datetime',
     ];

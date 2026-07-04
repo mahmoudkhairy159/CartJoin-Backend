@@ -19,7 +19,8 @@ class ShipmentResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'order_id' => $this->order_id,
             'vendor_id' => $this->vendor_id,
-            'status' => $this->status,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
             'carrier' => $this->carrier,
             'tracking_number' => $this->tracking_number,
             'tracking_url' => $this->tracking_url,
@@ -33,7 +34,8 @@ class ShipmentResource extends JsonResource
             'shipping_method' => $this->whenLoaded('shippingMethod', fn () => [
                 'id' => $this->shippingMethod->id,
                 'name' => $this->shippingMethod->name,
-                'type' => $this->shippingMethod->type,
+                'type' => $this->shippingMethod->type?->value,
+                'type_label' => $this->shippingMethod->type?->label(),
             ]),
             'vendor' => $this->whenLoaded('vendor', fn () => $this->vendor ? [
                 'id' => $this->vendor->id,

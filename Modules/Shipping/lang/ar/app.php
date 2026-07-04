@@ -74,4 +74,21 @@ return [
         'zone-not-resolved' => 'لا توجد منطقة شحن تطابق عنوان الوجهة.',
         'vendor-not-authorized' => 'السجل غير موجود.',
     ],
+    'enums' => [
+        'method_type' => [
+            'flat_rate' => 'سعر ثابت',
+            'weight_based' => 'حسب الوزن',
+            'free' => 'مجاني',
+            'pickup' => 'استلام',
+        ],
+        'shipment_status' => [
+            'pending' => 'قيد الانتظار',
+            'picked' => 'تم التحضير',
+            'packed' => 'تم التغليف',
+            'dispatched' => 'تم الشحن',
+            'in_transit' => 'في الطريق',
+            'delivered' => 'تم التوصيل',
+            'returned' => 'تم الإرجاع',
+        ],
+    ],
 ];

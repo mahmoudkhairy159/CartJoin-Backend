@@ -16,7 +16,8 @@ class ShipmentResource extends JsonResource
     {
         return [
             'id' => $this->id,
-            'status' => $this->status,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
             'carrier' => $this->carrier,
             'tracking_number' => $this->tracking_number,
             'tracking_url' => $this->tracking_url,

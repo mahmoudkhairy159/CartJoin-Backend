@@ -74,4 +74,21 @@ return [
         'zone-not-resolved' => 'No shipping zone matches the destination address.',
         'vendor-not-authorized' => 'Record not found.',
     ],
+    'enums' => [
+        'method_type' => [
+            'flat_rate' => 'Flat Rate',
+            'weight_based' => 'Weight Based',
+            'free' => 'Free',
+            'pickup' => 'Pickup',
+        ],
+        'shipment_status' => [
+            'pending' => 'Pending',
+            'picked' => 'Picked',
+            'packed' => 'Packed',
+            'dispatched' => 'Dispatched',
+            'in_transit' => 'In Transit',
+            'delivered' => 'Delivered',
+            'returned' => 'Returned',
+        ],
+    ],
 ];

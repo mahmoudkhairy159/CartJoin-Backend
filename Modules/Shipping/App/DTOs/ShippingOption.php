@@ -13,7 +13,7 @@ final class ShippingOption
     public function __construct(
         public readonly int $methodId,
         public readonly string $methodName,
-        public readonly string $methodType,
+        public readonly int $methodType,
         public readonly string $rate,
         public readonly ?int $estimatedDays = null,
         public readonly ?string $carrier = null,

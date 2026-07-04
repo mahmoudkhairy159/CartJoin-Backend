@@ -12,6 +12,7 @@ use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Shipping\App\DTOs\ShippingOption;
+use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingZone;
 
@@ -103,7 +104,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         $method->loadMissing('rates');
 
         // free / pickup: zero rate, optionally gated by min_order_amount.
-        if (in_array($method->type, ['free', 'pickup'], true)) {
+        if (in_array($method->type, [ShippingMethodType::FREE, ShippingMethodType::PICKUP], true)) {
             $gate = $method->rates->first();
             if ($gate && $gate->min_order_amount !== null && $cartSubtotal < (float) $gate->min_order_amount) {
                 return null;
@@ -112,7 +113,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
             return new ShippingOption(
                 methodId: $method->id,
                 methodName: $method->name,
-                methodType: $method->type,
+                methodType: $method->type->value,
                 rate: '0.00',
                 estimatedDays: $method->estimated_days,
                 carrier: $method->carrier,
@@ -124,11 +125,13 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
             if (! $this->rateMatchesContext($rate, $method->type, $cartSubtotal, $cartWeight)) {
                 continue;
             }
+            // $method->type is the ShippingMethodType enum here (free/pickup
+            // returned earlier); rateMatchesContext compares against the enum.
 
             return new ShippingOption(
                 methodId: $method->id,
                 methodName: $method->name,
-                methodType: $method->type,
+                methodType: $method->type->value,
                 rate: $rate->is_free ? '0.00' : (string) $rate->rate,
                 estimatedDays: $method->estimated_days,
                 carrier: $method->carrier,
@@ -187,8 +190,10 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
 
     /**
      * Does this rate rule apply given the cart subtotal + weight?
+     *
+     * @param  ShippingMethodType  $methodType  the method's type enum
      */
-    protected function rateMatchesContext($rate, string $methodType, float $cartSubtotal, float $cartWeight): bool
+    protected function rateMatchesContext($rate, ShippingMethodType $methodType, float $cartSubtotal, float $cartWeight): bool
     {
         // Subtotal band (applies to flat_rate + weight_based).
         if ($rate->min_order_amount !== null && $cartSubtotal < (float) $rate->min_order_amount) {
@@ -199,7 +204,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
         }
 
         // Weight band (weight_based only).
-        if ($methodType === 'weight_based') {
+        if ($methodType === ShippingMethodType::WEIGHT_BASED) {
             if ($rate->min_weight !== null && $cartWeight < (float) $rate->min_weight) {
                 return false;
             }
