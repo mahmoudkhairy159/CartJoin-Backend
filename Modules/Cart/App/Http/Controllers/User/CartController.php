@@ -1,56 +1,250 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Cart\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Exception;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Exceptions\CartItemNotFoundException;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Http\Requests\User\Cart\ApplyCouponRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\ShippingEstimateRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\StoreCartItemRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\UpdateCartItemRequest;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\App\resources\User\Cart\CartItemResource;
+use Modules\Cart\App\resources\User\Cart\CartResource;
 
 class CartController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        return view('cart::index');
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected CartServiceInterface $cartService,
+    ) {
+        Auth::setDefaultDriver('user-api');
+
+        $this->middleware('auth:user-api');
     }
 
     /**
-     * Show the form for creating a new resource.
+     * Resolve the tenant id from the storefront context (X-Tenant-Id header),
+     * never from the request body. Returns null when unresolved.
      */
-    public function create()
+    protected function resolveTenantId(Request $request): ?int
     {
-        return view('cart::create');
+        $tenantId = $request->header('X-Tenant-Id') ?? $request->query('tenant_id');
+
+        return $tenantId !== null ? (int) $tenantId : null;
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Resolve (or create) the buyer's cart for the resolved tenant.
      */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    protected function resolveCart(Request $request): Cart
     {
-        return view('cart::show');
+        $tenantId = $this->resolveTenantId($request);
+        $userId = (int) Auth::guard('user-api')->id();
+
+        return $this->cartService->getOrCreateForUser($userId, $tenantId);
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Resolve a cart item scoped to the buyer's cart + tenant. Wrong owner →
+     * null (caller turns this into a 404). Explicit itemId param keeps the
+     * 404 path in the controller's hands.
      */
-    public function edit($id)
+    protected function resolveOwnedItem(int $itemId, int $tenantId, int $userId): ?CartItem
     {
-        return view('cart::edit');
+        return CartItem::query()
+            ->where('id', $itemId)
+            ->where('tenant_id', $tenantId)
+            ->whereHas('cart', fn ($q) => $q->where('user_id', $userId))
+            ->first();
     }
 
     /**
-     * Update the specified resource in storage.
+     * GET /api/user/v1/cart — view active cart with server-priced totals.
      */
-    public function update(Request $request, $id) {}
+    public function index(Request $request): JsonResponse
+    {
+        try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
+            $cart = $this->resolveCart($request);
+            $cart = $this->cartService->list($cart);
+
+            return $this->successResponse(new CartResource($cart), __('cart::app.cart.retrieved'));
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
 
     /**
-     * Remove the specified resource from storage.
+     * POST /api/user/v1/cart/items — add a variant.
      */
-    public function destroy($id) {}
+    public function store(StoreCartItemRequest $request): JsonResponse
+    {
+        try {
+            $cart = $this->resolveCart($request);
+            $data = $request->validated();
+
+            $item = $this->cartService->addItem(
+                $cart,
+                (int) $data['variant_id'],
+                (int) ($data['quantity'] ?? 1),
+            );
+
+            $wasCreated = $this->cartService->consumeWasCreated();
+            $adjustment = $this->cartService->consumeAdjustment();
+
+            $statusCode = $wasCreated ? 201 : 200;
+            $message = $adjustment !== null
+                ? __('cart::app.cart-item.quantity-adjusted')
+                : __('cart::app.cart-item.added');
+
+            $payload = ['item' => new CartItemResource($item)];
+            if ($adjustment !== null) {
+                $payload['meta'] = $adjustment;
+            }
+
+            return $this->successResponse($payload, $message, $statusCode);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        }
+    }
+
+    /**
+     * PUT /api/user/v1/cart/items/{itemId} — update quantity (0 removes).
+     */
+    public function update(UpdateCartItemRequest $request, int $itemId): JsonResponse
+    {
+        try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
+            $userId = (int) Auth::guard('user-api')->id();
+            $item = $this->resolveOwnedItem($itemId, $tenantId, $userId);
+            if (! $item) {
+                throw new CartItemNotFoundException;
+            }
+
+            $qty = (int) $request->validated('quantity');
+            $updated = $this->cartService->updateItem($item, $qty);
+
+            if ($updated === null) {
+                return $this->messageResponse(__('cart::app.cart-item.removed'), true, 200);
+            }
+
+            $adjustment = $this->cartService->consumeAdjustment();
+            $message = $adjustment !== null
+                ? __('cart::app.cart-item.quantity-adjusted')
+                : __('cart::app.cart-item.updated');
+
+            $payload = ['item' => new CartItemResource($updated)];
+            if ($adjustment !== null) {
+                $payload['meta'] = $adjustment;
+            }
+
+            return $this->successResponse($payload, $message);
+        } catch (CartItemNotFoundException $e) {
+            return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        }
+    }
+
+    /**
+     * DELETE /api/user/v1/cart/items/{itemId} — remove a line.
+     */
+    public function destroy(Request $request, int $itemId): JsonResponse
+    {
+        try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
+            $userId = (int) Auth::guard('user-api')->id();
+            $item = $this->resolveOwnedItem($itemId, $tenantId, $userId);
+            if (! $item) {
+                throw new CartItemNotFoundException;
+            }
+
+            $this->cartService->removeItem($item);
+
+            return $this->messageResponse(__('cart::app.cart-item.removed'), true, 200);
+        } catch (CartItemNotFoundException $e) {
+            return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    /**
+     * POST /api/user/v1/cart/coupon — apply a coupon (lazy port).
+     */
+    public function applyCoupon(ApplyCouponRequest $request): JsonResponse
+    {
+        try {
+            $cart = $this->resolveCart($request);
+            $cart = $this->cartService->applyCoupon($cart, (string) $request->validated('code'));
+
+            return $this->successResponse(new CartResource($cart));
+        } catch (FeatureUnavailableException $e) {
+            return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        }
+    }
+
+    /**
+     * DELETE /api/user/v1/cart/coupon — remove the applied coupon (lazy port).
+     */
+    public function removeCoupon(Request $request): JsonResponse
+    {
+        try {
+            $cart = $this->resolveCart($request);
+            $cart = $this->cartService->removeCoupon($cart);
+
+            return $this->successResponse(new CartResource($cart));
+        } catch (FeatureUnavailableException $e) {
+            return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        }
+    }
+
+    /**
+     * POST /api/user/v1/cart/shipping-estimate — estimate shipping (lazy port).
+     */
+    public function shippingEstimate(ShippingEstimateRequest $request): JsonResponse
+    {
+        try {
+            $cart = $this->resolveCart($request);
+            $methods = $this->cartService->estimateShipping($cart, (array) $request->validated('address'));
+
+            if (empty($methods)) {
+                return $this->successResponse([], __('cart::app.cart.estimates-empty'), 200);
+            }
+
+            return $this->successResponse($methods, __('cart::app.cart.shipping-estimates'));
+        } catch (FeatureUnavailableException $e) {
+            return $this->errorResponse([], __('cart::app.cart.shipping-unavailable'), 422);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+        }
+    }
 }

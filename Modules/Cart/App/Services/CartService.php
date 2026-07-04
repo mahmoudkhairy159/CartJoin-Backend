@@ -1,0 +1,522 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cart\App\Services;
+
+use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Contracts\CouponEligibilityInterface;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Cart\App\DTOs\CartValidationResult;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Models\Cart;
+use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\App\Repositories\CartItemRepository;
+use Modules\Cart\App\Repositories\CartRepository;
+use Modules\Currency\App\Models\Currency;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Pricing\App\Contracts\PriceResolverInterface;
+use Modules\Pricing\App\DTOs\PriceContext;
+use Modules\Pricing\App\DTOs\PriceQuote;
+use Modules\Product\App\Models\ProductVariant;
+
+class CartService extends BaseService implements CartServiceInterface
+{
+    /**
+     * Response metadata for the most recent add/update that soft-clamped
+     * quantity. Read once by the controller via consumeAdjustment().
+     */
+    protected ?array $lastAdjustment = null;
+
+    protected bool $lastInventoryChecked = true;
+
+    /**
+     * Whether the most recent addItem() call created a brand-new line (true)
+     * or summed into an existing one (false). Read once via
+     * consumeWasCreated() so the controller can pick 201 vs 200.
+     */
+    protected bool $lastItemCreated = false;
+
+    public function __construct(
+        protected readonly CartRepository $cartRepository,
+        protected readonly CartItemRepository $cartItemRepository,
+        protected readonly PriceResolverInterface $priceResolver,
+        protected readonly InventoryServiceInterface $inventoryService,
+        protected readonly Container $container,
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->cartRepository;
+    }
+
+    // ---------------------------------------------------------------------
+    // Active-cart resolution
+    // ---------------------------------------------------------------------
+
+    public function getOrCreateForUser(int $userId, int $tenantId): Cart
+    {
+        return DB::transaction(function () use ($userId, $tenantId) {
+            // Lock-for-update on the lookup so two concurrent first-or-create
+            // calls do not duplicate the (tenant_id, user_id) active cart.
+            $existing = Cart::active()
+                ->where('tenant_id', $tenantId)
+                ->where('user_id', $userId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                return $existing;
+            }
+
+            return Cart::create([
+                'tenant_id' => $tenantId,
+                'user_id' => $userId,
+                'currency_id' => $this->resolveCurrencyId(),
+                'coupon_discount' => 0,
+                'subtotal' => 0,
+                'discount_total' => 0,
+                'tax_total' => 0,
+                'shipping_total' => 0,
+                'grand_total' => 0,
+                'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
+            ]);
+        });
+    }
+
+    /**
+     * Resolve the currency id for a new cart. Uses the configured default
+     * currency code; falls back to the first row in the currencies table.
+     */
+    protected function resolveCurrencyId(): int
+    {
+        $code = (string) config('cart.default_currency', 'USD');
+
+        $currency = Currency::where('code', $code)->first()
+            ?? Currency::query()->orderBy('id')->first();
+
+        if (! $currency) {
+            throw new \RuntimeException('No currency is configured. Seed the currencies table.');
+        }
+
+        return (int) $currency->id;
+    }
+
+    // ---------------------------------------------------------------------
+    // Read + recalculation
+    // ---------------------------------------------------------------------
+
+    public function list(Cart $cart): Cart
+    {
+        // Lazy expiry-reset on read: clear items and refresh expires_at so the
+        // buyer sees an empty cart instead of stale lines.
+        if ($cart->isExpired()) {
+            DB::transaction(function () use ($cart) {
+                $cart->items()->delete();
+                $cart->forceFill([
+                    'subtotal' => 0,
+                    'discount_total' => 0,
+                    'tax_total' => 0,
+                    'grand_total' => 0,
+                    'coupon_id' => null,
+                    'coupon_code' => null,
+                    'coupon_discount' => 0,
+                    'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
+                ])->save();
+            });
+            $cart->refresh();
+        }
+
+        return $this->recalculate($cart)
+            ->load([
+                'currency',
+                'items.variant.product',
+                'items.variant.image',
+                'items' => fn ($q) => $q->orderBy('created_at', 'desc'),
+            ])
+            ->loadCount(['items']);
+    }
+
+    public function recalculate(Cart $cart): Cart
+    {
+        return DB::transaction(function () use ($cart) {
+            $items = $cart->items()
+                ->orderBy('created_at', 'desc')
+                ->get();
+
+            $currency = $this->cartCurrencyCode($cart);
+
+            $subtotal = '0.00';
+            $discountLines = '0.00';
+            $taxTotal = '0.00';
+
+            foreach ($items as $item) {
+                $quote = $this->resolveQuote($cart, $item, $currency);
+
+                $qty = max(1, (int) $item->quantity);
+
+                // Per-line snapshot from the quote. The resolver's subtotal
+                // already factors in quantity (via PriceContext), so line_total
+                // = quote.subtotal; unit_* are derived by dividing by qty.
+                $lineSubtotal = $quote->subtotal->amount;
+                $lineDiscount = $quote->discount->amount;
+                $lineTax = $quote->tax->amount;
+
+                $unitPrice = $this->safeDiv($quote->base->amount, (string) $qty);
+                $unitDiscount = $this->safeDiv($lineDiscount, (string) $qty);
+                $unitTax = $this->safeDiv($lineTax, (string) $qty);
+
+                $item->forceFill([
+                    'unit_price' => $unitPrice,
+                    'unit_discount' => $unitDiscount,
+                    'tax_amount' => $unitTax,
+                    'line_total' => $lineSubtotal,
+                ])->save();
+
+                $subtotal = bcadd($subtotal, $lineSubtotal, 2);
+                $discountLines = bcadd($discountLines, $lineDiscount, 2);
+                $taxTotal = bcadd($taxTotal, $lineTax, 2);
+            }
+
+            $couponDiscount = (string) ($cart->coupon_discount ?? 0);
+            $discountTotal = bcadd($discountLines, $couponDiscount, 2);
+
+            // grand = subtotal - discount + tax + shipping
+            $afterDiscount = bcsub($subtotal, $discountTotal, 2);
+            $afterDiscount = $this->clampNegative($afterDiscount);
+            $grand = bcadd($afterDiscount, bcadd($taxTotal, (string) ($cart->shipping_total ?? 0), 2), 2);
+
+            $cart->forceFill([
+                'subtotal' => $subtotal,
+                'discount_total' => $discountTotal,
+                'tax_total' => $taxTotal,
+                'grand_total' => $grand,
+                'expires_at' => $cart->isExpired()
+                    ? now()->addDays((int) config('cart.expiry_days', 7))
+                    : now()->addDays((int) config('cart.expiry_days', 7)),
+            ])->save();
+
+            return $cart->refresh();
+        });
+    }
+
+    /**
+     * Run the full Pricing pipeline for a single cart line.
+     */
+    protected function resolveQuote(Cart $cart, CartItem $item, string $currency): PriceQuote
+    {
+        $ctx = new PriceContext(
+            tenantId: (int) $cart->tenant_id,
+            userId: (int) $cart->user_id,
+            quantity: max(1, (int) $item->quantity),
+            currency: $currency,
+            couponCode: $cart->coupon_code,
+            evaluatedAt: now(),
+            channel: 'web',
+        );
+
+        return $this->priceResolver->forCart($ctx, (int) $item->variant_id);
+    }
+
+    protected function cartCurrencyCode(Cart $cart): string
+    {
+        $code = $cart->relationLoaded('currency') && $cart->currency
+            ? $cart->currency->code
+            : null;
+
+        return $code ?: (string) config('cart.default_currency', 'USD');
+    }
+
+    public function validate(Cart $cart): CartValidationResult
+    {
+        $issues = [];
+        foreach ($cart->items as $item) {
+            if (! $item->isAvailable()) {
+                foreach ($item->issues() as $code) {
+                    $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
+                }
+            }
+        }
+
+        return CartValidationResult::fromIssues($issues);
+    }
+
+    // ---------------------------------------------------------------------
+    // Items — add / update / remove
+    // ---------------------------------------------------------------------
+
+    public function addItem(Cart $cart, int $variantId, int $qty = 1): mixed
+    {
+        $qty = max(1, (int) $qty);
+
+        $variant = ProductVariant::find($variantId);
+        if (! $variant) {
+            throw new \RuntimeException(__('cart::app.cart-item.variant-not-found'));
+        }
+        if (! (bool) $variant->is_active) {
+            throw new \RuntimeException(__('cart::app.cart-item.variant-inactive'));
+        }
+
+        [$appliedQty, $adjusted, $checked] = $this->clampQuantity(
+            (int) $cart->tenant_id,
+            $variantId,
+            $qty,
+            $cart->items()->where('variant_id', $variantId)->value('quantity') ?? 0
+        );
+
+        $item = DB::transaction(function () use ($cart, $variantId, $appliedQty) {
+            $existing = $cart->items()->where('variant_id', $variantId)->first();
+
+            if ($existing) {
+                $existing->forceFill([
+                    'quantity' => (int) $existing->quantity + $appliedQty,
+                ])->save();
+
+                return $existing->refresh();
+            }
+
+            return CartItem::create([
+                'cart_id' => $cart->id,
+                'tenant_id' => $cart->tenant_id,
+                'variant_id' => $variantId,
+                'quantity' => $appliedQty,
+                'unit_price' => 0,
+                'line_total' => 0,
+            ]);
+        });
+
+        // Capture wasRecentlyCreated BEFORE fresh() — fresh() rebuilds the
+        // model from the DB and resets the flag to false.
+        $this->lastItemCreated = (bool) $item->wasRecentlyCreated;
+
+        $this->recalculate($cart);
+
+        $this->lastAdjustment = $adjusted ? [
+            'requested' => $qty,
+            'applied' => $appliedQty,
+            'available' => $adjusted['available'],
+        ] : null;
+        $this->lastInventoryChecked = $checked;
+
+        return $item->fresh(['variant.product', 'variant.image']);
+    }
+
+    public function updateItem(CartItem $item, int $qty): ?CartItem
+    {
+        $qty = (int) $qty;
+
+        if ($qty <= 0) {
+            $this->removeItem($item);
+            $this->lastAdjustment = null;
+            $this->lastInventoryChecked = true;
+
+            return null;
+        }
+
+        [$appliedQty, $adjusted, $checked] = $this->clampQuantity(
+            (int) $item->tenant_id,
+            (int) $item->variant_id,
+            $qty,
+        );
+
+        DB::transaction(function () use ($item, $appliedQty) {
+            $item->forceFill(['quantity' => $appliedQty])->save();
+        });
+
+        $cart = $item->cart()->first();
+        $this->recalculate($cart);
+
+        $this->lastAdjustment = $adjusted ? [
+            'requested' => $qty,
+            'applied' => $appliedQty,
+            'available' => $adjusted['available'],
+        ] : null;
+        $this->lastInventoryChecked = $checked;
+
+        return $item->fresh(['variant.product', 'variant.image']);
+    }
+
+    public function removeItem(CartItem $item): bool
+    {
+        $cart = $item->cart()->first();
+
+        $deleted = DB::transaction(fn () => (bool) $item->delete());
+
+        if ($cart) {
+            $this->recalculate($cart);
+        }
+
+        $this->lastAdjustment = null;
+        $this->lastInventoryChecked = true;
+
+        return $deleted;
+    }
+
+    /**
+     * Soft-clamp the requested quantity against available inventory stock.
+     * Never rejects — returns the clamped qty and an adjustment descriptor
+     * when clamping occurred. When the Inventory port cannot resolve, the
+     * requested qty is returned as-is with checked=false.
+     *
+     * @param  int|null  $existingQty  quantity already in the cart (for add-sum clamp)
+     * @return array{0:int, 1:?array{available:int}, 2:bool}
+     *                                                       [appliedQty, adjustment|null, inventoryChecked]
+     */
+    protected function clampQuantity(int $tenantId, int $variantId, int $requested, ?int $existingQty = null): array
+    {
+        try {
+            $balance = $this->inventoryService->getBalance($variantId, $tenantId);
+        } catch (\Throwable $e) {
+            // Inventory module disabled or row missing — apply requested qty.
+            return [$requested, null, false];
+        }
+
+        if (! $balance) {
+            return [$requested, null, false];
+        }
+
+        // InventoryBalance exposes availability via the `available` accessor
+        // (on_hand - reserved), not a persisted column.
+        $available = (int) ($balance->available ?? 0);
+        $toApply = $requested + (int) $existingQty;
+
+        if ($available > 0 && $toApply > $available) {
+            // Clamp the DELTA so the cart total lands on `available`.
+            $clampedDelta = max(1, $available - (int) $existingQty);
+
+            return [$clampedDelta, ['available' => $available], true];
+        }
+
+        return [$requested, null, true];
+    }
+
+    /**
+     * Controller-side accessor that reads (and clears) the most recent
+     * quantity-adjustment metadata so it can be attached to the response.
+     */
+    public function consumeAdjustment(): ?array
+    {
+        $adj = $this->lastAdjustment;
+        $this->lastAdjustment = null;
+
+        return $adj === null ? null : [
+            'quantity_adjusted' => $adj,
+            'inventory_checked' => $this->lastInventoryChecked,
+        ];
+    }
+
+    /**
+     * Controller-side accessor: read (and clear) whether the most recent
+     * addItem() created a brand-new line (→ 201) vs summed into an existing
+     * one (→ 200). Must be captured before fresh() resets the flag.
+     */
+    public function consumeWasCreated(): bool
+    {
+        $created = $this->lastItemCreated;
+        $this->lastItemCreated = false;
+
+        return $created;
+    }
+
+    // ---------------------------------------------------------------------
+    // Coupon (lazy port)
+    // ---------------------------------------------------------------------
+
+    public function applyCoupon(Cart $cart, string $code): Cart
+    {
+        $service = $this->resolveCoupon();
+
+        $coupon = $service->findValidByCode((int) $cart->tenant_id, $code);
+        if (! $coupon) {
+            throw new \RuntimeException(__('cart::app.cart.coupon-unavailable'));
+        }
+
+        $cart->forceFill([
+            'coupon_id' => method_exists($coupon, 'getKey') ? $coupon->getKey() : ($coupon->id ?? null),
+            'coupon_code' => $code,
+        ])->save();
+
+        $discount = $service->computeDiscount($cart);
+        $cart->forceFill(['coupon_discount' => $discount])->save();
+
+        return $this->recalculate($cart);
+    }
+
+    public function removeCoupon(Cart $cart): Cart
+    {
+        // If a coupon is already absent, recalculate and return.
+        if ($cart->coupon_id === null && $cart->coupon_code === null) {
+            return $this->recalculate($cart);
+        }
+
+        // We only need the port to RE-VALIDATE removal semantics later; for
+        // the MVP we clear the fields and recalculate.
+        $cart->forceFill([
+            'coupon_id' => null,
+            'coupon_code' => null,
+            'coupon_discount' => 0,
+        ])->save();
+
+        return $this->recalculate($cart);
+    }
+
+    protected function resolveCoupon(): CouponEligibilityInterface
+    {
+        try {
+            return $this->container->make(CouponEligibilityInterface::class);
+        } catch (BindingResolutionException $e) {
+            throw new FeatureUnavailableException('coupon', __('cart::app.cart.coupon-unavailable'), 0, $e);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Shipping (lazy port)
+    // ---------------------------------------------------------------------
+
+    public function estimateShipping(Cart $cart, array $address): array
+    {
+        $estimator = $this->resolveShipping();
+
+        $cart = $this->recalculate($cart);
+
+        return $estimator->estimate($cart, $address);
+    }
+
+    protected function resolveShipping(): ShippingEstimatorInterface
+    {
+        try {
+            return $this->container->make(ShippingEstimatorInterface::class);
+        } catch (BindingResolutionException $e) {
+            throw new FeatureUnavailableException('shipping', __('cart::app.cart.shipping-unavailable'), 0, $e);
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Decimal-safe division by qty at scale 2.
+     */
+    protected function safeDiv(string $amount, string $divisor): string
+    {
+        if (bccomp($divisor, '0', 2) === 0) {
+            return '0.00';
+        }
+
+        return bcdiv($amount, $divisor, 2);
+    }
+
+    /**
+     * Floor a decimal string at zero (negative clamp).
+     */
+    protected function clampNegative(string $amount): string
+    {
+        return bccomp($amount, '0', 2) < 0 ? '0.00' : $amount;
+    }
+}

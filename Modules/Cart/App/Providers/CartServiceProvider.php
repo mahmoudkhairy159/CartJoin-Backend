@@ -3,6 +3,9 @@
 namespace Modules\Cart\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Jobs\ExpireCartsJob;
+use Modules\Cart\App\Services\CartService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CartServiceProvider extends ModuleServiceProvider
@@ -35,12 +38,34 @@ class CartServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind the Cart service contract to its concrete implementation.
+     *
+     * NOTE: CouponEligibilityInterface and ShippingEstimatorInterface are
+     * intentionally NOT bound here — their owning modules (Coupon, Shipping)
+     * register the bindings when implemented. Cart resolves them lazily out
+     * of the container and degrades to a 422 "feature-unavailable" until then.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(CartServiceInterface::class, CartService::class);
+    }
+
+    /**
+     * Register the scheduled ExpireCartsJob — runs every 15 minutes.
+     * Constitution Principle VII (scheduled jobs registered + documented).
+     */
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        $schedule->job(ExpireCartsJob::class)->everyFifteenMinutes();
+    }
 }
