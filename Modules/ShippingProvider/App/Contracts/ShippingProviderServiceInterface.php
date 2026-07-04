@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Contracts;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\ShippingProvider\App\Models\TenantShippingProvider;
+
+interface ShippingProviderServiceInterface extends BaseServiceInterface
+{
+    /**
+     * List providers enabled by a tenant (tenant-scoped).
+     */
+    public function listTenantProviders(int $tenantId, array $filters = []): LengthAwarePaginator;
+
+    /**
+     * Enable a global provider for a tenant. Throws on duplicate activation.
+     *
+     * @throws \Exception when already enabled.
+     */
+    public function enableForTenant(int $tenantId, int $providerId): TenantShippingProvider;
+
+    /**
+     * Persist encrypted credentials for an enabled provider.
+     *
+     * @throws \Exception when the provider is not enabled for the tenant.
+     */
+    public function updateCredentials(int $tenantId, int $providerId, array $credentials): bool;
+
+    /**
+     * Toggle the is_active flag on a tenant-provider binding.
+     */
+    public function toggleActive(int $tenantId, int $providerId, bool $active): bool;
+
+    /**
+     * Detach a provider from a tenant (delete the binding).
+     */
+    public function detachFromTenant(int $tenantId, int $providerId): bool;
+}

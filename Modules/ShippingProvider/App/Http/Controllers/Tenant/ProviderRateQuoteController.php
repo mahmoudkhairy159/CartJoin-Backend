@@ -1,0 +1,103 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\ShippingProvider\App\Contracts\ProviderRateQuoteServiceInterface;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ProviderRateQuote\StoreProviderRateQuoteRequest;
+use Modules\ShippingProvider\App\resources\Tenant\ProviderRateQuote\ProviderRateQuoteCollection;
+use Modules\ShippingProvider\App\resources\Tenant\ProviderRateQuote\ProviderRateQuoteResource;
+
+class ProviderRateQuoteController extends BaseController
+{
+    protected ?int $tenantID;
+
+    public function __construct(
+        protected ProviderRateQuoteServiceInterface $rateQuoteService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:shipping-rate-quotes.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:shipping-rate-quotes.create')->only(['store']);
+        $this->middleware('tenantPermission:shipping-rate-quotes.destroy')->only(['destroy']);
+    }
+
+    protected function getService(): ProviderRateQuoteServiceInterface
+    {
+        return $this->rateQuoteService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ProviderRateQuoteResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ProviderRateQuoteCollection::class;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $data = $this->rateQuoteService->listForTenant(
+            (int) $this->tenantID,
+            $request->only(['search', 'providerId', 'isActive', 'dateRange']),
+        );
+
+        return $this->successResponse(new ProviderRateQuoteCollection($data));
+    }
+
+    public function store(StoreProviderRateQuoteRequest $request): JsonResponse
+    {
+        try {
+            $quote = $this->rateQuoteService->createForTenant(
+                (int) $this->tenantID,
+                $request->validated(),
+            );
+
+            return $this->successResponse(
+                new ProviderRateQuoteResource($quote->load(['provider', 'currency'])),
+                __('shippingprovider::app.tenant.rate_quotes.created-successfully'),
+                201,
+            );
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $quote = $this->rateQuoteService->findOneForTenant((int) $this->tenantID, $id);
+
+            return $this->successResponse(new ProviderRateQuoteResource($quote->load(['provider', 'currency'])));
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            // findOneForTenant already enforced tenant scope; delete the
+            // resolved instance directly to avoid a second unscoped lookup.
+            $quote = $this->rateQuoteService->findOneForTenant((int) $this->tenantID, $id);
+            $quote->delete();
+
+            return $this->messageResponse(
+                __('shippingprovider::app.tenant.rate_quotes.deleted-successfully'),
+                true,
+                200,
+            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+}

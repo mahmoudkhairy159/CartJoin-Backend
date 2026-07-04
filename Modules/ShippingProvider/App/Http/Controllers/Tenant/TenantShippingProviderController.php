@@ -1,0 +1,144 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
+
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\ShippingProvider\App\Contracts\ShippingProviderServiceInterface;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\EnableShippingProviderRequest;
+use Modules\ShippingProvider\App\Http\Requests\Tenant\ShippingProvider\UpdateCredentialsRequest;
+use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippingProviderCollection;
+use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippingProviderResource;
+
+class TenantShippingProviderController extends BaseController
+{
+    protected ?int $tenantID;
+
+    public function __construct(
+        protected ShippingProviderServiceInterface $providerService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:shipping-providers.show')->only(['index']);
+        $this->middleware('tenantPermission:shipping-providers.enable')->only(['enable', 'activate', 'deactivate']);
+        $this->middleware('tenantPermission:shipping-providers.credentials')->only(['credentials']);
+        $this->middleware('tenantPermission:shipping-providers.destroy')->only(['destroy']);
+    }
+
+    protected function getService(): ShippingProviderServiceInterface
+    {
+        return $this->providerService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return TenantShippingProviderResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return TenantShippingProviderCollection::class;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $data = $this->providerService->listTenantProviders(
+            (int) $this->tenantID,
+            $request->only(['search', 'isActive', 'dateRange']),
+        );
+
+        return $this->successResponse(new TenantShippingProviderCollection($data));
+    }
+
+    public function enable(EnableShippingProviderRequest $request, int $providerId): JsonResponse
+    {
+        try {
+            $binding = $this->providerService->enableForTenant(
+                (int) $this->tenantID,
+                $providerId,
+            );
+
+            return $this->successResponse(
+                new TenantShippingProviderResource($binding->load('provider')),
+                __('shippingprovider::app.tenant.shipping_providers.created-successfully'),
+                201,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse(
+                [$e->getMessage()],
+                $e->getMessage(),
+                str_contains($e->getMessage(), 'already-enabled') ? 422 : 404,
+            );
+        }
+    }
+
+    public function credentials(UpdateCredentialsRequest $request, int $providerId): JsonResponse
+    {
+        try {
+            $this->providerService->updateCredentials(
+                (int) $this->tenantID,
+                $providerId,
+                $request->validated()['credentials'],
+            );
+
+            return $this->messageResponse(
+                __('shippingprovider::app.tenant.shipping_providers.credentials-updated'),
+                true,
+                200,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+        }
+    }
+
+    public function activate(int $providerId): JsonResponse
+    {
+        try {
+            $this->providerService->toggleActive((int) $this->tenantID, $providerId, true);
+
+            return $this->messageResponse(
+                __('shippingprovider::app.tenant.shipping_providers.activated-successfully'),
+                true,
+                200,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+        }
+    }
+
+    public function deactivate(int $providerId): JsonResponse
+    {
+        try {
+            $this->providerService->toggleActive((int) $this->tenantID, $providerId, false);
+
+            return $this->messageResponse(
+                __('shippingprovider::app.tenant.shipping_providers.deactivated-successfully'),
+                true,
+                200,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+        }
+    }
+
+    public function destroy(int $providerId): JsonResponse
+    {
+        try {
+            $this->providerService->detachFromTenant((int) $this->tenantID, $providerId);
+
+            return $this->messageResponse(
+                __('shippingprovider::app.tenant.shipping_providers.detached-successfully'),
+                true,
+                200,
+            );
+        } catch (\Exception $e) {
+            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 404);
+        }
+    }
+}
