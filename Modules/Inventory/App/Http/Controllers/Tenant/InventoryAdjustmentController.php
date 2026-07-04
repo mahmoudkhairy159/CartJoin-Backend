@@ -75,24 +75,28 @@ class InventoryAdjustmentController extends Controller
             return $this->errorResponse('One or more variants do not belong to this tenant.', 403);
         }
 
-        $adjustment = InventoryAdjustment::create([
-            'tenant_id' => $tenantId,
-            'location_id' => $location->id,
-            'reason' => $request->input('reason'),
-            'notes' => $request->input('notes'),
-            'created_by_id' => $user->id,
-            'created_by_type' => $user->getMorphClass(),
-        ]);
-
-        foreach ($request->input('items') as $item) {
-            InventoryAdjustmentItem::create([
-                'adjustment_id' => $adjustment->id,
-                'variant_id' => $item['variant_id'],
-                'quantity_change' => $item['quantity_change'],
+        $adjustment = DB::transaction(function () use ($request, $tenantId, $user, $location) {
+            $adjustment = InventoryAdjustment::create([
+                'tenant_id' => $tenantId,
+                'location_id' => $location->id,
+                'reason' => $request->input('reason'),
+                'notes' => $request->input('notes'),
+                'created_by_id' => $user->id,
+                'created_by_type' => $user->getMorphClass(),
             ]);
-        }
 
-        $this->inventoryService->applyAdjustment($adjustment);
+            foreach ($request->input('items') as $item) {
+                InventoryAdjustmentItem::create([
+                    'adjustment_id' => $adjustment->id,
+                    'variant_id' => $item['variant_id'],
+                    'quantity_change' => $item['quantity_change'],
+                ]);
+            }
+
+            $this->inventoryService->applyAdjustment($adjustment);
+
+            return $adjustment;
+        });
 
         $adjustment->load('items');
 

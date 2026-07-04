@@ -27,7 +27,7 @@ class InventoryBalanceController extends Controller
         $vendor = Auth::guard('vendor-api')->user();
         $filters = array_merge(
             $request->only(['variantId', 'locationId', 'lowStock']),
-            ['vendorId' => $vendor->id]
+            ['vendorId' => $vendor->vendor_id]
         );
 
         $balances = InventoryBalance::filter($filters)

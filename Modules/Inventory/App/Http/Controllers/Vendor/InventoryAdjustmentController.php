@@ -51,18 +51,22 @@ class InventoryAdjustmentController extends Controller
             return $this->errorResponse('One or more variants do not belong to this vendor.', 403);
         }
 
-        $adjustment = InventoryAdjustment::create([
-            'tenant_id' => $tenantId,
-            'location_id' => $location->id,
-            'reason' => $request->input('reason'),
-            'notes' => $request->input('notes'),
-            'created_by_id' => $vendor->id,
-            'created_by_type' => $vendor->getMorphClass(),
-        ]);
+        $adjustment = DB::transaction(function () use ($request, $tenantId, $vendor, $location) {
+            $adjustment = InventoryAdjustment::create([
+                'tenant_id' => $tenantId,
+                'location_id' => $location->id,
+                'reason' => $request->input('reason'),
+                'notes' => $request->input('notes'),
+                'created_by_id' => $vendor->id,
+                'created_by_type' => $vendor->getMorphClass(),
+            ]);
 
-        $this->persistItems($adjustment, $request->input('items'));
+            $this->persistItems($adjustment, $request->input('items'));
 
-        $this->inventoryService->applyAdjustment($adjustment);
+            $this->inventoryService->applyAdjustment($adjustment);
+
+            return $adjustment;
+        });
 
         $adjustment->load('items');
 

@@ -45,15 +45,25 @@ class InventoryService implements InventoryServiceInterface
             ->first();
 
         if (! $location) {
-            $location = InventoryLocation::create([
-                'tenant_id' => $tenantId,
-                'code' => 'DEFAULT-'.$tenantId,
-                'type' => InventoryLocationType::WAREHOUSE,
-                'is_active' => true,
-            ]);
-            $location->translateOrNew('en')->name = 'Default Warehouse';
-            $location->translateOrNew('ar')->name = 'المستودع الافتراضي';
-            $location->save();
+            try {
+                $location = InventoryLocation::create([
+                    'tenant_id' => $tenantId,
+                    'code' => 'DEFAULT-'.$tenantId,
+                    'type' => InventoryLocationType::WAREHOUSE,
+                    'is_active' => true,
+                ]);
+                $location->translateOrNew('en')->name = 'Default Warehouse';
+                $location->translateOrNew('ar')->name = 'المستودع الافتراضي';
+                $location->save();
+            } catch (\Illuminate\Database\QueryException $e) {
+                // Concurrent request created the default location first; fetch it.
+                if ($e->getCode() !== '23000') {
+                    throw $e;
+                }
+                $location = InventoryLocation::where('tenant_id', $tenantId)
+                    ->where('code', 'DEFAULT-'.$tenantId)
+                    ->firstOrFail();
+            }
         }
 
         return $location;
@@ -187,7 +197,7 @@ class InventoryService implements InventoryServiceInterface
                 ->where('variant_id', $locked->variant_id)
                 ->where('location_id', $locked->location_id)
                 ->update([
-                    'on_hand' => DB::raw('on_hand - '.(int) $locked->quantity),
+                    'on_hand' => DB::raw('GREATEST(on_hand - '.(int) $locked->quantity.', 0)'),
                     'reserved' => DB::raw('GREATEST(reserved - '.(int) $locked->quantity.', 0)'),
                 ]);
 
@@ -234,35 +244,38 @@ class InventoryService implements InventoryServiceInterface
 
                 $before = (int) $balance->on_hand;
                 $change = (int) $item->quantity_change;
-                $after = $before + $change;
+                // Clamp so quantity_after matches what GREATEST writes to the DB.
+                $after = max(0, $before + $change);
+                $realDelta = $after - $before; // actual on_hand change (may differ from $change when clamped)
 
                 $item->update([
                     'quantity_before' => $before,
                     'quantity_after' => $after,
                 ]);
 
-                // Keep on_hand >= 0 for positive-stock policy; negative adjustments
-                // beyond current stock are clamped (records the true delta in the ledger).
                 DB::table('inventory_balances')
                     ->where('id', $balance->id)
                     ->update([
                         'on_hand' => DB::raw('GREATEST(on_hand + '.$change.', 0)'),
                     ]);
 
-                InventoryMovement::create([
-                    'tenant_id' => $locked->tenant_id,
-                    'variant_id' => $item->variant_id,
-                    'location_id' => $locked->location_id,
-                    'type' => $change >= 0
-                        ? InventoryMovementType::ADJUSTMENT_IN
-                        : InventoryMovementType::ADJUSTMENT_OUT,
-                    'quantity' => $change,
-                    'reason' => $locked->reason,
-                    'reference_type' => InventoryAdjustment::class,
-                    'reference_id' => $locked->id,
-                    'created_by_id' => $locked->created_by_id,
-                    'created_by_type' => $locked->created_by_type,
-                ]);
+                // Only write a movement when something actually changed.
+                if ($realDelta !== 0) {
+                    InventoryMovement::create([
+                        'tenant_id' => $locked->tenant_id,
+                        'variant_id' => $item->variant_id,
+                        'location_id' => $locked->location_id,
+                        'type' => $realDelta > 0
+                            ? InventoryMovementType::ADJUSTMENT_IN
+                            : InventoryMovementType::ADJUSTMENT_OUT,
+                        'quantity' => $realDelta,
+                        'reason' => $locked->reason,
+                        'reference_type' => InventoryAdjustment::class,
+                        'reference_id' => $locked->id,
+                        'created_by_id' => $locked->created_by_id,
+                        'created_by_type' => $locked->created_by_type,
+                    ]);
+                }
 
                 $balance->refresh();
                 if ($balance->isLowStock()) {
