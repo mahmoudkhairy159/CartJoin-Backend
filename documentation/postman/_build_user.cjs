@@ -55,7 +55,8 @@ const collection = {
       'Modules/Pricing (price-quote preview for a variant),',
       'Modules/FlashSale (storefront: active flash sales),',
       'Modules/Banner (storefront: active banners by placement),',
-      'Modules/Wishlist (buyer-surface: per-user saved variants).',
+      'Modules/Wishlist (buyer-surface: per-user saved variants),',
+      'Modules/Cart (buyer-surface: server-priced cart + coupon/shipping).',
       '',
       'Auth: bearer token via {{userToken}}. Public endpoints (auth/login, forgot-password,',
       'reset-password, social-login, configs, tags, colors, area/countries|states|cities,',
@@ -156,6 +157,15 @@ const collection = {
       item('Remove Item from Wishlist', req('DELETE', 'wishlist/items/:variantId', { v: { variantId: '1' } })),
       item('Move Item to Cart', req('POST', 'wishlist/items/:variantId/move-to-cart', { v: { variantId: '1' } }))
     ], 'Authenticated (auth:user-api). Per-buyer wishlist saved for the tenant resolved from the X-Tenant-Id header (or ?tenant_id query param), NEVER the body — set the X-Tenant-Id header on every request. index returns the wishlist with items and an availability badge per item (422 when tenant unresolved). store is idempotent: returns 201 when newly added, 200 when already saved. StoreWishlistItemRequest: variant_id (required, exists in product_variants). destroy removes by variantId (404 when not in wishlist). move-to-cart moves a single item (qty=1) to the buyer\'s cart — 404 when not in wishlist, 422 when the variant is unavailable or the cart call fails.'),
+    folder('Cart (buyer)', [
+      item('View Cart', req('GET', 'cart', { query: [['tenant_id', '', true]] })),
+      item('Add Cart Item', req('POST', 'cart/items', { body: { variant_id: '1', quantity: '1' } })),
+      item('Update Cart Item', req('PUT', 'cart/items/:itemId', { v: { itemId: '1' }, body: { quantity: '1' } })),
+      item('Remove Cart Item', req('DELETE', 'cart/items/:itemId', { v: { itemId: '1' } })),
+      item('Apply Coupon', req('POST', 'cart/coupon', { body: { code: '' } })),
+      item('Remove Coupon', req('DELETE', 'cart/coupon')),
+      item('Shipping Estimate', req('POST', 'cart/shipping-estimate', { body: { address: { country: 'US', region: 'CA', city: '', postal_code: '' } } }))
+    ], 'Authenticated (auth:user-api). Server-priced cart for the tenant resolved from the X-Tenant-Id header (or ?tenant_id query), NEVER the body — set the X-Tenant-Id header on every request (422 tenant-missing when unresolved). index returns the active cart with server-computed totals. Add: StoreCartItemRequest{variant_id (exists), quantity (int >= 1)}; returns 201 when newly added or 200 when the variant was already in the cart (quantity merged; a meta.adjustment block is returned when stock capped the requested quantity). Update: UpdateCartItemRequest{quantity (int >= 0)} — quantity=0 is the explicit remove-via-update path (returns removed message, null item). destroy removes a line by itemId (404 when not owned by the buyer / wrong tenant — never 403). applyCoupon/removeCoupon: ApplyCouponRequest{code (string, max 64)} — returns 422 coupon-unavailable when the Coupons module is not wired. shippingEstimate: ShippingEstimateRequest{address{country (max 4), region (max 120), city?, postal_code?}} — returns available shipping methods or 422 shipping-unavailable.'),
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
