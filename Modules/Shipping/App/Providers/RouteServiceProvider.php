@@ -30,8 +30,9 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Define the routes for the application.
      *
-     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
-     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
+     * Four API surfaces are mapped, mirroring the guards defined in
+     * config/auth.php: admin-api, tenant-api, vendor-api, and user-api,
+     * plus the web surface.
      */
     public function map(): void
     {
@@ -39,13 +40,11 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
-        $this->mapApiRoutes();
+        $this->mapUserApiRoutes();
     }
 
     /**
      * Define the "web" routes for the application.
-     *
-     * These routes all receive session state, CSRF protection, etc.
      */
     protected function mapWebRoutes(): void
     {
@@ -86,7 +85,7 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * User API routes — prefix "api/user", served under the user-api guard.
      */
-    protected function mapApiRoutes(): void
+    protected function mapUserApiRoutes(): void
     {
         Route::prefix('api/user')
             ->middleware('api')

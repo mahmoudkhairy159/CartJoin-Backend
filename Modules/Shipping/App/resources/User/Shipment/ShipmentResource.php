@@ -1,0 +1,28 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\resources\User\Shipment;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
+
+/**
+ * User-facing shipment tracking view. Omits tenant/vendor internals.
+ */
+class ShipmentResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'status' => $this->status,
+            'carrier' => $this->carrier,
+            'tracking_number' => $this->tracking_number,
+            'tracking_url' => $this->tracking_url,
+            'shipped_at' => $this->shipped_at,
+            'delivered_at' => $this->delivered_at,
+            'events' => $this->whenLoaded('events', fn () => ShipmentEventResource::collection($this->events)),
+        ];
+    }
+}

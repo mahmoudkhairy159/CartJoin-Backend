@@ -1,0 +1,305 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Services;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\Models\Shipment;
+use Modules\Shipping\App\Models\ShipmentEvent;
+use Modules\Shipping\App\Repositories\ShipmentRepository;
+
+class ShipmentService extends BaseService implements ShipmentServiceInterface
+{
+    public function __construct(
+        private readonly ShipmentRepository $shipmentRepository,
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->shipmentRepository;
+    }
+
+    // ---------------------------------------------------------------------
+    // Tenant-scoped
+    // ---------------------------------------------------------------------
+
+    public function listForTenant(int $tenantId, array $filters = []): LengthAwarePaginator
+    {
+        $filters = array_merge($filters, ['tenantId' => $tenantId]);
+
+        return $this->shipmentRepository
+            ->getAll(filters: $filters, with: ['order', 'shippingMethod', 'vendor', 'events'])
+            ->paginate(15);
+    }
+
+    public function findOneForTenant(int $tenantId, int $id): Shipment
+    {
+        $shipment = Shipment::query()
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->with(['order', 'shippingMethod', 'vendor', 'events'])
+            ->first();
+
+        if (! $shipment) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+
+        return $shipment;
+    }
+
+    public function updateForTenant(int $tenantId, int $id, array $data): Shipment
+    {
+        $shipment = $this->findOneForTenant($tenantId, $id);
+
+        DB::transaction(function () use ($shipment, $data): void {
+            $this->applyLifecycleUpdate($shipment, $data);
+        });
+
+        return $shipment->fresh(['order', 'shippingMethod', 'vendor', 'events']);
+    }
+
+    public function addTracking(int $tenantId, int $shipmentId, array $data): Shipment
+    {
+        $shipment = $this->findOneForTenant($tenantId, $shipmentId);
+
+        DB::transaction(function () use ($shipment, $data): void {
+            $shipment->fill([
+                'carrier' => $data['carrier'] ?? $shipment->carrier,
+                'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
+                'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
+            ]);
+            $this->stampDispatched($shipment);
+            $shipment->save();
+        });
+
+        return $shipment->fresh(['order', 'shippingMethod', 'vendor', 'events']);
+    }
+
+    public function addEvent(int $tenantId, int $shipmentId, array $data): ShipmentEvent
+    {
+        $shipment = $this->findOneForTenant($tenantId, $shipmentId);
+
+        return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
+            $event = $this->persistEvent($shipment, $data);
+
+            // Sync the shipment's status from the event when present.
+            if (! empty($data['status'])) {
+                $shipment->status = $data['status'];
+                $this->stampDelivered($shipment);
+                $shipment->save();
+            }
+
+            return $event;
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Vendor-scoped (dual-scoped tenant_id + vendor_id)
+    // ---------------------------------------------------------------------
+
+    public function listForVendor(int $tenantId, int $vendorId, array $filters = []): LengthAwarePaginator
+    {
+        $filters = array_merge($filters, [
+            'tenantId' => $tenantId,
+            'vendorId' => $vendorId,
+        ]);
+
+        return $this->shipmentRepository
+            ->getAll(filters: $filters, with: ['order', 'shippingMethod', 'events'])
+            ->paginate(15);
+    }
+
+    public function findOneForVendor(int $tenantId, int $vendorId, int $id): Shipment
+    {
+        $shipment = Shipment::query()
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('id', $id)
+            ->with(['order', 'shippingMethod', 'events'])
+            ->first();
+
+        if (! $shipment) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+
+        return $shipment;
+    }
+
+    public function createForVendor(int $tenantId, int $vendorId, array $data): Shipment
+    {
+        // Verify the vendor owns at least one order item in the order
+        // (Principle I — wrong-scope looks like not-found, returns 404 path).
+        $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, (int) $data['order_id']);
+
+        return DB::transaction(function () use ($tenantId, $vendorId, $data): Shipment {
+            $shipment = Shipment::create([
+                'tenant_id' => $tenantId,
+                'order_id' => (int) $data['order_id'],
+                'vendor_id' => $vendorId,
+                'status' => $data['status'] ?? 'pending',
+                'carrier' => $data['carrier'] ?? null,
+                'tracking_number' => $data['tracking_number'] ?? null,
+                'tracking_url' => $data['tracking_url'] ?? null,
+                'shipping_method_id' => $data['shipping_method_id'] ?? null,
+            ]);
+
+            // Stamp shipped_at if a tracking number was supplied up-front.
+            $this->stampDispatched($shipment);
+            $shipment->save();
+
+            return $shipment->fresh(['order', 'shippingMethod', 'events']);
+        });
+    }
+
+    public function addTrackingForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): Shipment
+    {
+        // Reuse the tenant path after verifying vendor ownership.
+        $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
+
+        DB::transaction(function () use ($shipment, $data): void {
+            $shipment->fill([
+                'carrier' => $data['carrier'] ?? $shipment->carrier,
+                'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
+                'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
+            ]);
+            $this->stampDispatched($shipment);
+            $shipment->save();
+        });
+
+        return $shipment->fresh(['order', 'shippingMethod', 'events']);
+    }
+
+    public function addEventForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): ShipmentEvent
+    {
+        $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
+
+        return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
+            $event = $this->persistEvent($shipment, $data);
+
+            if (! empty($data['status'])) {
+                $shipment->status = $data['status'];
+                $this->stampDelivered($shipment);
+                $shipment->save();
+            }
+
+            return $event;
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // User-scoped
+    // ---------------------------------------------------------------------
+
+    public function listForUserOrder(int $userId, int $orderId): Collection
+    {
+        // Resolve through the user's own order (Principle I — wrong-user → empty/404).
+        $owns = DB::table('orders')
+            ->where('id', $orderId)
+            ->where('user_id', $userId)
+            ->exists();
+
+        if (! $owns) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+
+        return Shipment::query()
+            ->where('order_id', $orderId)
+            ->with(['events'])
+            ->get();
+    }
+
+    public function findForUser(int $userId, int $shipmentId): Shipment
+    {
+        $shipment = Shipment::query()
+            ->where('id', $shipmentId)
+            ->whereHas('order', function ($q) use ($userId): void {
+                $q->where('user_id', $userId);
+            })
+            ->with(['events'])
+            ->first();
+
+        if (! $shipment) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+
+        return $shipment;
+    }
+
+    // ---------------------------------------------------------------------
+    // Shared helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Apply a tenant update payload: status + tracking fields. Stamps
+     * shipped_at / delivered_at on the relevant transitions.
+     */
+    protected function applyLifecycleUpdate(Shipment $shipment, array $data): void
+    {
+        $shipment->fill([
+            'status' => $data['status'] ?? $shipment->status,
+            'carrier' => $data['carrier'] ?? $shipment->carrier,
+            'tracking_number' => $data['tracking_number'] ?? $shipment->tracking_number,
+            'tracking_url' => $data['tracking_url'] ?? $shipment->tracking_url,
+        ]);
+
+        $this->stampDispatched($shipment);
+        $this->stampDelivered($shipment);
+
+        $shipment->save();
+    }
+
+    protected function stampDispatched(Shipment $shipment): void
+    {
+        if ($shipment->status === 'dispatched' && ! $shipment->shipped_at) {
+            $shipment->shipped_at = now();
+        }
+    }
+
+    protected function stampDelivered(Shipment $shipment): void
+    {
+        if ($shipment->status === 'delivered' && ! $shipment->delivered_at) {
+            $shipment->delivered_at = now();
+        }
+    }
+
+    protected function persistEvent(Shipment $shipment, array $data): ShipmentEvent
+    {
+        return ShipmentEvent::create([
+            'shipment_id' => $shipment->id,
+            'tenant_id' => $shipment->tenant_id,
+            'status' => $data['status'],
+            'description' => $data['description'] ?? null,
+            'location' => $data['location'] ?? null,
+            'occurred_at' => $data['occurred_at'] ?? now(),
+        ]);
+    }
+
+    /**
+     * Verify the vendor owns at least one order_item in the order via the
+     * order_items → products.vendor_id join.
+     *
+     * @throws ModelNotFoundException when the vendor has no items in the order
+     *                                (Principle I — wrong-scope → 404, not 403).
+     */
+    protected function ensureVendorOwnsOrderItems(int $tenantId, int $vendorId, int $orderId): void
+    {
+        $owns = DB::table('order_items')
+            ->join('products', 'products.id', '=', 'order_items.product_id')
+            ->where('order_items.order_id', $orderId)
+            ->where('order_items.tenant_id', $tenantId)
+            ->where('products.vendor_id', $vendorId)
+            ->where('products.tenant_id', $tenantId)
+            ->exists();
+
+        if (! $owns) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+    }
+}
