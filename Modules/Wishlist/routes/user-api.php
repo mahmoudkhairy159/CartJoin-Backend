@@ -5,15 +5,21 @@ use Modules\Wishlist\App\Http\Controllers\User\WishlistController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Wishlist
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Buyer-surface wishlist endpoints. Tenant context is resolved from the
+    | X-Tenant-Id header inside the controller, never from the body.
     |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('wishlists', WishlistController::class)->names('wishlist');
+
+    Route::controller(WishlistController::class)->name('wishlist.')->prefix('/wishlist')->group(function () {
+        Route::get('/', 'index')->name('index');
+
+        Route::post('/items', 'store')->name('items.store');
+        Route::delete('/items/{variantId}', 'destroy')->name('items.destroy');
+        Route::post('/items/{variantId}/move-to-cart', 'moveToCart')->name('items.move-to-cart');
+    });
+
 });

@@ -14,5 +14,7 @@ class BustFlashSaleEndedCache
             // TODO: bust display price cache per variant once Pricing cache contract is available
             // Cache::forget("price.display.{$product->tenant_id}.{$product->variant_id}");
         });
+
+        // TODO: update sold_count reporting / notify subscribed users via push notification (Notification module)
     }
 }

@@ -4,12 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Wishlist\App\Models;
 
+use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Wishlist\App\Filters\WishlistItemFilter;
 
 class WishlistItem extends Model
 {
+    use Filterable;
+
     public $timestamps = false;
 
     public const CREATED_AT = 'added_at';
@@ -27,6 +32,11 @@ class WishlistItem extends Model
         'added_at' => 'datetime',
     ];
 
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(WishlistItemFilter::class);
+    }
+
     public function wishlist(): BelongsTo
     {
         return $this->belongsTo(Wishlist::class, 'wishlist_id');
@@ -35,5 +45,26 @@ class WishlistItem extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Soft reference to the product variant (no FK — deleted variants survive).
+     */
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
+    }
+
+    /**
+     * A saved item is "available" iff the variant exists, is active, and its
+     * product exists and is active. Eager-load `variant.product` to avoid N+1.
+     * Stock-level and vendor-suspension gating are layered in later.
+     */
+    public function isAvailable(): bool
+    {
+        return $this->variant !== null
+            && (bool) $this->variant->is_active
+            && $this->variant->product !== null
+            && (bool) $this->variant->product->is_active;
     }
 }
