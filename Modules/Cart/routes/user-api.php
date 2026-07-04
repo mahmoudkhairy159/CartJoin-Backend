@@ -5,15 +5,24 @@ use Modules\Cart\App\Http\Controllers\User\CartController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Cart
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Buyer-facing cart surface under api/user/v1, guarded by the user-api
+    | JWT guard. Tenant is resolved from the X-Tenant-Id header inside the
+    | controller; tenant_id never appears in the request body.
     |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('carts', CartController::class)->names('cart');
+    // Cart root — view + (coupon / shipping helpers)
+    Route::get('cart', [CartController::class, 'index'])->name('cart.index');
+    Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
+    Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');
+    Route::post('cart/shipping-estimate', [CartController::class, 'shippingEstimate'])->name('cart.shipping-estimate');
+
+    // Cart items
+    Route::post('cart/items', [CartController::class, 'store'])->name('cart.items.store');
+    Route::put('cart/items/{itemId}', [CartController::class, 'update'])->name('cart.items.update');
+    Route::delete('cart/items/{itemId}', [CartController::class, 'destroy'])->name('cart.items.destroy');
 });

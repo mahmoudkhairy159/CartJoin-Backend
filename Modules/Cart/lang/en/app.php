@@ -1,0 +1,23 @@
+<?php
+
+return [
+    'cart' => [
+        'retrieved' => 'Cart retrieved.',
+        'tenant-missing' => 'Tenant context is required.',
+        'coupon-unavailable' => 'Coupon service is not available right now.',
+        'shipping-unavailable' => 'Shipping service is not available right now.',
+        'shipping-estimates' => 'Shipping estimates retrieved.',
+        'expired' => 'Your cart has expired and was reset.',
+        'estimates-empty' => 'No shipping methods available for this destination.',
+    ],
+    'cart-item' => [
+        'added' => 'Item added to cart.',
+        'updated' => 'Cart item updated.',
+        'removed' => 'Item removed from cart.',
+        'not-found' => 'Cart item not found.',
+        'variant-not-found' => 'Selected variant does not exist.',
+        'variant-inactive' => 'Selected variant is not available.',
+        'quantity-adjusted' => 'Requested quantity exceeded available stock and was adjusted.',
+        'inventory-unchecked' => 'Stock could not be verified; quantity applied as requested.',
+    ],
+];

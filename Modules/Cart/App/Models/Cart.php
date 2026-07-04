@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Models;
 
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 use Modules\Cart\App\Filters\CartFilter;
+use Modules\Coupon\App\Models\Coupon;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -63,5 +67,46 @@ class Cart extends Model
     public function items(): HasMany
     {
         return $this->hasMany(CartItem::class, 'cart_id');
+    }
+
+    /**
+     * Applied coupon (soft ref; Coupon module ships the binding later).
+     */
+    public function coupon(): BelongsTo
+    {
+        return $this->belongsTo(Coupon::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
+
+    // ----- Scopes -----
+
+    /**
+     * Carts whose expires_at is null or in the future.
+     */
+    public function scopeActive(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+        });
+    }
+
+    /**
+     * Carts whose expires_at has passed.
+     */
+    public function scopeExpired(Builder $query): Builder
+    {
+        return $query->whereNotNull('expires_at')->where('expires_at', '<=', now());
+    }
+
+    /**
+     * True when the cart's expires_at is set and in the past.
+     */
+    public function isExpired(): bool
+    {
+        return $this->expires_at !== null && Carbon::parse($this->expires_at)->lessThanOrEqualTo(now());
     }
 }

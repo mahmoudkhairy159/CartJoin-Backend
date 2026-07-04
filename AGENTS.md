@@ -82,11 +82,11 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/018-wishlist` (Wishlist Module — buyer saved-products list).
+Currently: `specs/019-cart` (Cart Module — server-priced shopping cart).
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/018-wishlist/plan.md` (with `research.md`, `data-model.md`,
+`specs/019-cart/plan.md` (with `research.md`, `data-model.md`,
 `contracts/api-contracts.md`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->
