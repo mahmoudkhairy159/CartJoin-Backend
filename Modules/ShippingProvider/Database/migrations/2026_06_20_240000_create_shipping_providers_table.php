@@ -14,7 +14,7 @@ return new class extends Migration
             $table->string('code')->unique();
             $table->string('name');
 
-            $table->enum('status', ['active', 'inactive'])->default('active');
+            $table->unsignedTinyInteger('is_active')->default(1);
 
             $table->unsignedTinyInteger('supports_labels')->default(0);
             $table->unsignedTinyInteger('supports_tracking')->default(0);

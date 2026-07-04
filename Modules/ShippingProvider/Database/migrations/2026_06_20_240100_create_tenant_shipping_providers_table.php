@@ -20,7 +20,6 @@ return new class extends Migration
             $table->text('credentials')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
 
-            $table->enum('status', ['active', 'inactive'])->default('active');
 
             $table->timestamps();
 
