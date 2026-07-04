@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (Feature 021) — zones/methods/rates CRUD, rate calculator bound to Cart's ShippingEstimatorInterface, shipment lifecycle with vendor sub-order fulfillment, polymorphic Area linkage, enum-backed types, translatable names. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Shipping`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public (carrier webhooks)
@@ -19,13 +19,27 @@ User address and cart contents.
 
 ## Models
 
+> **Conventions** (apply to this module):
+> - Enum columns are stored as `tinyInt` and backed by a PHP native enum
+>   (`Modules\Shipping\App\Enums\*`). See `ShippingMethodType` and
+>   `ShipmentStatus`.
+> - Translatable text (zone/method names + descriptions) is stored in a
+>   companion `*_translations` table per locale and managed via
+>   `astrotomic/laravel-translatable`. See `ShippingZoneTranslation` /
+>   `ShippingMethodTranslation`.
+> - Zone regions link polymorphically to the `Area` module's
+>   `Country`/`State`/`City` via `regionable_type`/`regionable_id` (morph
+>   aliases `country`/`state`/`city` registered in `ShippingServiceProvider`).
+
 | Model | Table | Key Fields |
 |---|---|---|
-| `ShippingZone` | `shipping_zones` | `tenant_id`, `name`, `is_active`, `sort_order` |
-| `ShippingZoneRegion` | `shipping_zone_regions` | `shipping_zone_id`, `region_type` (country\|state\|city), `region_id` |
-| `ShippingMethod` | `shipping_methods` | `tenant_id`, `shipping_zone_id`, `name`, `type` (flat_rate\|weight_based\|free\|pickup), `is_active`, `sort_order`, `estimated_days`, `carrier` |
+| `ShippingZone` | `shipping_zones` | `tenant_id`, `is_active`, `sort_order` — **name is translatable** (`shipping_zone_translations`) |
+| `ShippingZoneTranslation` | `shipping_zone_translations` | `shipping_zone_id`, `locale`, `name` |
+| `ShippingZoneRegion` | `shipping_zone_regions` | `shipping_zone_id`, `regionable_type` (morph alias: country\|state\|city), `regionable_id` |
+| `ShippingMethod` | `shipping_methods` | `tenant_id`, `shipping_zone_id`, `type` (tinyInt → `ShippingMethodType` enum: 1=flat_rate, 2=weight_based, 3=free, 4=pickup), `is_active`, `sort_order`, `estimated_days`, `carrier` — **name + description are translatable** |
+| `ShippingMethodTranslation` | `shipping_method_translations` | `shipping_method_id`, `locale`, `name`, `description` |
 | `ShippingRate` | `shipping_rates` | `shipping_method_id`, `tenant_id`, `min_order_amount`, `max_order_amount`, `min_weight`, `max_weight`, `rate`, `is_free` |
-| `Shipment` | `shipments` | `tenant_id`, `order_id`, `status` (pending\|picked\|packed\|dispatched\|in_transit\|delivered\|returned), `carrier`, `tracking_number`, `tracking_url`, `shipping_method_id`, `shipped_at`, `delivered_at` |
+| `Shipment` | `shipments` | `tenant_id`, `order_id`, `vendor_id` (nullable, vendor sub-orders), `status` (tinyInt → `ShipmentStatus` enum: 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit, 6=delivered, 7=returned), `carrier`, `tracking_number`, `tracking_url`, `shipping_method_id`, `shipped_at`, `delivered_at` |
 | `ShipmentEvent` | `shipment_events` | `shipment_id`, `tenant_id`, `status`, `description`, `location`, `occurred_at` |
 
 ## Services & Contracts
@@ -64,14 +78,18 @@ computed rates for the current cart.
 
 ## Shipment Status Lifecycle
 
+Statuses are stored as `tinyInt` and surfaced via the `ShipmentStatus` enum
+(`Modules\Shipping\App\Enums\ShipmentStatus`). Labels are localized via
+`shipping::app.enums.shipment_status.*` lang keys.
+
 ```
-pending
-  └── picked       (items picked from warehouse)
-       └── packed   (items packaged)
-            └── dispatched   (handed to carrier)
-                 └── in_transit   (tracking events arriving)
-                      ├── delivered   (confirmed delivered)
-                      └── returned    (returned to sender)
+PENDING (1)
+  └── PICKED (2)        items picked from warehouse
+       └── PACKED (3)   items packaged
+            └── DISPATCHED (4)   handed to carrier — stamps shipped_at
+                 └── IN_TRANSIT (5)   tracking events arriving
+                      ├── DELIVERED (6)   confirmed — stamps delivered_at
+                      └── RETURNED (7)    returned to sender
 ```
 
 Every transition creates a `shipment_events` record.
@@ -148,13 +166,25 @@ webhooks (`shipment_events.idempotency_key`).
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `name` | varchar | — |
 | `is_active` | tinyint unsigned | default `1` |
 | `sort_order` | integer | default `0` |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, is_active)`
+Indexes: `INDEX(tenant_id, is_active)`. **Name is translatable** — see `shipping_zone_translations`.
+
+---
+
+### `shipping_zone_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `shipping_zone_id` | bigint unsigned | FK → shipping_zones, cascade |
+| `locale` | varchar(10) | e.g. `en`, `ar` |
+| `name` | varchar | translated zone name |
+
+Indexes: `UNIQUE(shipping_zone_id, locale)`, `INDEX(shipping_zone_id)`
 
 ---
 
@@ -164,10 +194,10 @@ Indexes: `INDEX(tenant_id, is_active)`
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `shipping_zone_id` | bigint unsigned | FK → shipping_zones, cascade |
-| `region_type` | enum(country, state, city) | default `country` |
-| `region_id` | bigint unsigned | soft ref (no FK) |
+| `regionable_type` | varchar | morph alias (`country` \| `state` \| `city`) — resolves to Area models |
+| `regionable_id` | bigint unsigned | morph FK target (Country/State/City id) |
 
-Indexes: `INDEX(shipping_zone_id)`
+Indexes: `INDEX(shipping_zone_id)`, `INDEX(regionable_type, regionable_id)`
 
 ---
 
@@ -178,8 +208,7 @@ Indexes: `INDEX(shipping_zone_id)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `shipping_zone_id` | bigint unsigned | FK → shipping_zones, cascade |
-| `name` | varchar | — |
-| `type` | enum(flat_rate, weight_based, free, pickup) | default `flat_rate` |
+| `type` | tinyint unsigned | → `ShippingMethodType` enum (1=flat_rate, 2=weight_based, 3=free, 4=pickup). default `1` |
 | `is_active` | tinyint unsigned | default `1` |
 | `sort_order` | integer | default `0` |
 | `estimated_days` | integer | nullable |
@@ -187,7 +216,21 @@ Indexes: `INDEX(shipping_zone_id)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, shipping_zone_id, is_active)`
+Indexes: `INDEX(tenant_id, shipping_zone_id, is_active)`. **Name + description are translatable** — see `shipping_method_translations`.
+
+---
+
+### `shipping_method_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `shipping_method_id` | bigint unsigned | FK → shipping_methods, cascade |
+| `locale` | varchar(10) | e.g. `en`, `ar` |
+| `name` | varchar | translated method name |
+| `description` | text | nullable |
+
+Indexes: `UNIQUE(shipping_method_id, locale)`, `INDEX(shipping_method_id)`
 
 ---
 
@@ -218,7 +261,8 @@ Indexes: `INDEX(shipping_method_id)`, `INDEX(tenant_id)`
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `order_id` | bigint unsigned | soft ref (no FK) |
-| `status` | enum(pending, picked, packed, dispatched, in_transit, delivered, returned) | default `pending` |
+| `vendor_id` | bigint unsigned | nullable; soft ref → vendors (vendor sub-orders) |
+| `status` | tinyint unsigned | → `ShipmentStatus` enum (1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit, 6=delivered, 7=returned). default `1` |
 | `carrier` | varchar | nullable |
 | `tracking_number` | varchar | nullable; indexed |
 | `tracking_url` | varchar | nullable |
@@ -230,7 +274,7 @@ Indexes: `INDEX(shipping_method_id)`, `INDEX(tenant_id)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status)`, `INDEX(tracking_number)`
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status)`, `INDEX(tenant_id, vendor_id)`, `INDEX(tracking_number)`
 
 ---
 

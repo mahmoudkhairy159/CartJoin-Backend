@@ -11,7 +11,7 @@ class ShippingZoneFilter extends ModelFilter
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
-            $q->whereLike('name', "%$search%")
+            $q->whereTranslationLike('name', "%$search%")
                 ->orWhereHas('tenant', function ($q) use ($search) {
                     $q->whereTranslationLike('name', "%$search%")
                         ->orWhereLike('code', "%$search%");

@@ -6,14 +6,17 @@ namespace Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Shipping\App\Enums\ShippingMethodType;
 
 class StoreShippingMethodRequest extends BaseFormRequest
 {
     public function rules(): array
     {
         return [
+            // Translatable name (astrotomic) — accept both scalar + locale map.
             'name' => ['required', 'string', 'max:255'],
-            'type' => ['required', Rule::in(['flat_rate', 'weight_based', 'free', 'pickup'])],
+            'description' => ['sometimes', 'nullable', 'string'],
+            'type' => ['required', 'integer', Rule::in(ShippingMethodType::values())],
             'is_active' => ['sometimes', 'boolean'],
             'sort_order' => ['sometimes', 'integer', 'min:0'],
             'estimated_days' => ['sometimes', 'nullable', 'integer', 'min:0'],

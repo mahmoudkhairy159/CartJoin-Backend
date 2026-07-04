@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Models;
 
 use App\Traits\HasActiveScope;
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,13 +15,20 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Shipping\App\Filters\ShippingZoneFilter;
 use Modules\Tenant\App\Models\Tenant;
 
-class ShippingZone extends Model
+class ShippingZone extends Model implements TranslatableContract
 {
     use Filterable,
         HasActiveScope,
-        HasFactory;
+        HasFactory,
+        Translatable;
 
     protected $table = 'shipping_zones';
+
+    /**
+     * Attributes handled by astrotomic/laravel-translatable via the
+     * shipping_zone_translations table.
+     */
+    public $translatedAttributes = ['name'];
 
     protected $fillable = [
         'tenant_id',
@@ -29,7 +38,6 @@ class ShippingZone extends Model
     ];
 
     protected $casts = [
-
         'sort_order' => 'integer',
     ];
 
@@ -51,5 +59,10 @@ class ShippingZone extends Model
     public function methods(): HasMany
     {
         return $this->hasMany(ShippingMethod::class, 'shipping_zone_id');
+    }
+
+    public function translations(): HasMany
+    {
+        return $this->hasMany(ShippingZoneTranslation::class, 'shipping_zone_id');
     }
 }

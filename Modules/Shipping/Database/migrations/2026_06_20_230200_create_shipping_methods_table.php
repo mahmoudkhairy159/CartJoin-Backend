@@ -17,9 +17,9 @@ return new class extends Migration
             $table->unsignedBigInteger('shipping_zone_id');
             $table->foreign('shipping_zone_id')->references('id')->on('shipping_zones')->onDelete('cascade');
 
-            $table->string('name');
-
-            $table->enum('type', ['flat_rate', 'weight_based', 'free', 'pickup'])->default('flat_rate');
+            // tinyInt backed by the ShippingMethodType enum (PHP native enum).
+            // 1=flat_rate, 2=weight_based, 3=free, 4=pickup (see App/Enums/ShippingMethodType).
+            $table->unsignedTinyInteger('type')->default(1);
 
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->integer('sort_order')->default(0);
@@ -30,10 +30,24 @@ return new class extends Migration
 
             $table->index(['tenant_id', 'shipping_zone_id', 'is_active']);
         });
+
+        // Translatable names per locale (astrotomic/laravel-translatable).
+        Schema::create('shipping_method_translations', function (Blueprint $table) {
+            $table->id();
+            $table->unsignedBigInteger('shipping_method_id');
+            $table->string('locale', 10);
+            $table->string('name');
+            $table->text('description')->nullable();
+
+            $table->foreign('shipping_method_id')->references('id')->on('shipping_methods')->onDelete('cascade');
+            $table->unique(['shipping_method_id', 'locale']);
+            $table->index('shipping_method_id');
+        });
     }
 
     public function down(): void
     {
+        Schema::dropIfExists('shipping_method_translations');
         Schema::dropIfExists('shipping_methods');
     }
 };

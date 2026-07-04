@@ -10,7 +10,7 @@ class ShippingMethodFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->whereLike('name', "%$search%");
+        return $this->whereTranslationLike('name', "%$search%");
     }
 
     public function type($type)

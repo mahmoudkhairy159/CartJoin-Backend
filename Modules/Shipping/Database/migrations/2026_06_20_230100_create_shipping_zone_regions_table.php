@@ -14,10 +14,14 @@ return new class extends Migration
             $table->unsignedBigInteger('shipping_zone_id');
             $table->foreign('shipping_zone_id')->references('id')->on('shipping_zones')->onDelete('cascade');
 
-            $table->enum('region_type', ['country', 'state', 'city'])->default('country');
-            $table->unsignedBigInteger('region_id');
+            // Polymorphic link to the Area module's Country/State/City models.
+            // regionable_type stores the short morph alias ("country"/"state"/"city")
+            // registered additively in ShippingServiceProvider::boot().
+            $table->string('regionable_type');
+            $table->unsignedBigInteger('regionable_id');
 
             $table->index(['shipping_zone_id']);
+            $table->index(['regionable_type', 'regionable_id']);
         });
     }
 

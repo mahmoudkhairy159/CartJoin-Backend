@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Repositories\ShipmentRepository;
@@ -143,7 +144,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $data['order_id'],
                 'vendor_id' => $vendorId,
-                'status' => $data['status'] ?? 'pending',
+                'status' => $data['status'] ?? ShipmentStatus::PENDING,
                 'carrier' => $data['carrier'] ?? null,
                 'tracking_number' => $data['tracking_number'] ?? null,
                 'tracking_url' => $data['tracking_url'] ?? null,
@@ -257,14 +258,14 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     protected function stampDispatched(Shipment $shipment): void
     {
-        if ($shipment->status === 'dispatched' && ! $shipment->shipped_at) {
+        if ($shipment->status === ShipmentStatus::DISPATCHED && ! $shipment->shipped_at) {
             $shipment->shipped_at = now();
         }
     }
 
     protected function stampDelivered(Shipment $shipment): void
     {
-        if ($shipment->status === 'delivered' && ! $shipment->delivered_at) {
+        if ($shipment->status === ShipmentStatus::DELIVERED && ! $shipment->delivered_at) {
             $shipment->delivered_at = now();
         }
     }

@@ -15,16 +15,13 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->unsignedBigInteger('order_id');
+            // Soft ref to vendors (no FK) so vendor deletion preserves shipment history.
+            $table->unsignedBigInteger('vendor_id')->nullable();
 
-            $table->enum('status', [
-                'pending',
-                'picked',
-                'packed',
-                'dispatched',
-                'in_transit',
-                'delivered',
-                'returned',
-            ])->default('pending');
+            // tinyInt backed by the ShipmentStatus enum (PHP native enum).
+            // 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit,
+            // 6=delivered, 7=returned (see App/Enums/ShipmentStatus).
+            $table->unsignedTinyInteger('status')->default(1);
 
             $table->string('carrier')->nullable();
             $table->string('tracking_number')->nullable();
@@ -40,7 +37,8 @@ return new class extends Migration
 
             $table->index(['tenant_id', 'order_id']);
             $table->index(['tenant_id', 'status']);
-            $table->index(['tracking_number']);
+            $table->index(['tenant_id', 'vendor_id']);
+            $table->index('tracking_number');
         });
     }
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Requests\Vendor\Shipment;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 
 class StoreVendorShipmentRequest extends BaseFormRequest
 {
@@ -16,7 +18,7 @@ class StoreVendorShipmentRequest extends BaseFormRequest
             'carrier' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_number' => ['sometimes', 'nullable', 'string', 'max:255'],
             'tracking_url' => ['sometimes', 'nullable', 'string', 'max:255'],
-            'status' => ['sometimes', 'string', 'in:pending,picked,packed,dispatched,in_transit,delivered,returned'],
+            'status' => ['sometimes', 'integer', Rule::in(ShipmentStatus::values())],
         ];
     }
 }
