@@ -15,7 +15,7 @@
 module conventions for all commerce work that follows.
 
 **Marketplace-first priority update:** Before User checkout launches,
-complete the Auth, Vendor, VendorAdmin, Branch, Settings,
+complete the Auth, Vendor, VendorAdmin, Settings,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
 AuditLog, MediaUpload, ImportExport, SupportTicket, and
 MarketplaceOperations plans enough that no module can bypass tenant isolation

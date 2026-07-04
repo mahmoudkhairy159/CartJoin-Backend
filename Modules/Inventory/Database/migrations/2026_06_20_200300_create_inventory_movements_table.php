@@ -19,6 +19,8 @@ return new class extends Migration
             $table->string('reference_type')->nullable();
             $table->unsignedBigInteger('reference_id')->nullable();
             $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
+
             $table->timestamp('created_at')->useCurrent();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');

@@ -47,7 +47,6 @@
     "Wallet": true,
     "Webhook": true,
     "Wishlist": true,
-    "Branch": true,
     "Cms": true,
     "Currency": true,
     "BaseModule": true,

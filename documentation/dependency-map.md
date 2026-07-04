@@ -60,7 +60,6 @@ flowchart TD
     Shipping
     ShippingProvider
     Address
-    Branch
   end
 
   subgraph Finance
@@ -193,8 +192,6 @@ flowchart TD
   ShippingProvider --> Shipping
   Address     --> Area
   Address     --> User
-  Branch      --> Tenant
-  Branch      --> Address
 
   Tax         --> Area
   Tax         --> Product
@@ -264,8 +261,7 @@ flowchart TD
 | Refund | Payment, Order, StoreCreditWallet, AuditLog |
 | Shipping | Core, Tenant, Area, Order, Notification |
 | ShippingProvider | Shipping, Notification |
-| Address | Area, User, Order, Branch |
-| Branch | Tenant, Address, Inventory, Shipping |
+| Address | Area, User, Order |
 | Tax | Area, Product, Order |
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |

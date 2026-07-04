@@ -75,7 +75,6 @@ tenant-vendor relationship.
 
 | Module | Priority | Core Responsibility |
 |---|---|---|
-| **Branch** | P0/P1 | Tenant physical/operational locations, opening hours, address |
 | **Settings** | P0/P1 | Typed platform/tenant/vendor-tenant/user configuration registry |
 | **Address** | P1 | Normalized address book, order-address snapshots, geocoding |
 | **Product** | P1 | Products, variants, attributes, pricing, media, publishing |

@@ -194,7 +194,6 @@ Modules/{ModuleName}/
 | Module | Guards served | Route files used |
 |---|---|---|
 | Auth | all guards | all route files |
-| Branch | admin + tenant + vendor + public | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Category | admin + tenant + vendor + public | all storefront/catalog route files |
 | Brand | admin + tenant + vendor + public | all storefront/catalog route files |
 | Product | admin + tenant + vendor + user + public | all four API surfaces |

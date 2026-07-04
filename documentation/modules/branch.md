@@ -1,26 +1,33 @@
-# Branch Module
+# Branch (Tenant Branches)
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** **Active** — implemented inside the [Tenant module](tenant.md), not as a separate module. This document is the business-feature brief for the branch sub-domain; `tenant.md` is the canonical source for tables, routes, and the resource contract.
 
-**Namespace**: `Modules\Tenant\App\Branch`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
-**Priority**: P1 - required for inventory, pickup, shipping origins, and operations
+**Implementing module**: [`Modules/Tenant`](tenant.md)
+**Models namespace**: `Modules\Tenant\App\Models`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (vendor delegation is modeled via `branch_vendor_access`, see below)
+**Route prefix**: `tenant-branches` (not `branches`) — see [Endpoints](#api-endpoints)
+**Priority**: P1 — required for inventory, pickup, shipping origins, and operations
 
 ## Responsibility
 
-Represents tenant physical locations such as stores, warehouses, pickup counters, and fulfillment branches. Branches are tenant-owned and can optionally be exposed to vendor admins when inventory or fulfillment is delegated by tenant-vendor policy.
+Represents tenant physical locations such as stores, warehouses, pickup counters,
+and fulfillment branches. Branches are tenant-owned and can optionally be exposed
+to vendor admins when inventory or fulfillment is delegated by tenant-vendor policy.
+
+> Branch is a **sub-domain of Tenant**, not a standalone module. There is no
+> `Modules/Branch/`; all code lives under `Modules/Tenant` and is exposed
+> through the Tenant module's controllers, routes, and resources.
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` (physical address is a 1:1 `BranchAddress`) |
-| `TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
-| `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
+| `Modules\Tenant\App\Models\TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` (physical address is a 1:1 `BranchAddress`) |
+| `Modules\Tenant\App\Models\TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
+| `Modules\Tenant\App\Models\BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
+| `Modules\Tenant\App\Models\BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 
 ## Database Tables
 
@@ -99,6 +106,42 @@ Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_i
 
 ---
 
+## API Endpoints
+
+Branch endpoints are served by the Tenant module under the `tenant-branches`
+resource. The full route list (admin/tenant/user) and request/response contracts
+are in [tenant.md](tenant.md). Summary:
+
+```
+# Admin (auth:admin-api) — cross-tenant view + moderation
+GET    /api/admin/v1/tenant-branches                      index
+GET    /api/admin/v1/tenant-branches/list-dropdown        dropdown
+GET    /api/admin/v1/tenant-branches/tenant/{tenantId}    getByTenantId
+GET    /api/admin/v1/tenant-branches/{id}                 show
+POST   /api/admin/v1/tenant-branches                      store
+PUT    /api/admin/v1/tenant-branches/{id}                 update
+DELETE /api/admin/v1/tenant-branches/{id}                 destroy
+POST   /api/admin/v1/tenant-branches/export|import|import/validate
+
+# Tenant (auth:tenant-api) — own-tenant only
+GET    /api/tenant/v1/tenant-branches                     index (own tenant)
+GET    /api/tenant/v1/tenant-branches/tenant/{tenantId}   getByTenantId
+GET    /api/tenant/v1/tenant-branches/{id}                show
+POST   /api/tenant/v1/tenant-branches                     store
+PUT    /api/tenant/v1/tenant-branches/{id}                update
+DELETE /api/tenant/v1/tenant-branches/{id}                destroy
+
+# User (auth:user-api) — public storefront read
+GET    /api/user/v1/tenant-branches                       storefront branch list
+GET    /api/user/v1/tenant-branches/tenant/{tenantId}     branches of a tenant
+GET    /api/user/v1/tenant-branches/{id}                  branch detail
+```
+
+> **Vendor delegation (planned surface).** Vendor-facing access is governed by
+> `branch_vendor_access` (per-branch `can_stock` / `can_fulfill` grants). The
+> vendor-facing `tenant-branches` surface under `auth:vendor-api` is planned —
+> see [Key Workflows](#key-workflows) and the business brief below.
+
 ## Key Workflows
 
 1. **Tenant provisioning** — tenant admin creates one or more branches with
@@ -112,19 +155,10 @@ Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_i
    assignments and new shipment-origin selection, but existing inventory
    balances and historical orders keep their `branch_id` reference intact.
 
-## API Endpoints (planned)
-
-```
-GET|POST        /api/tenant/v1/branches                    tenantPermission:branches.manage
-PUT|DELETE      /api/tenant/v1/branches/{id}
-POST            /api/tenant/v1/branches/{id}/vendor-access   { vendor_id, can_stock, can_fulfill }
-GET             /api/vendor/v1/branches                      vendor's accessible branches for current tenant only
-GET             /api/admin/v1/branches                       permission:branches.show — cross-tenant view
-```
-
 ## Business Rules
 
 - Branches always belong to exactly one tenant.
+- `tenant_id` is taken from resolved tenant context, never from the request body. Wrong-tenant branch access returns **404, not 403**.
 - Inventory locations may map to branches but can also represent internal warehouses.
 - Vendor admins can use only branches explicitly assigned to their vendor for the current tenant.
 - Branch deactivation blocks new pickup/shipping assignments but preserves historical order data.
@@ -132,10 +166,11 @@ GET             /api/admin/v1/branches                       permission:branches
 
 ## Dependencies
 
-`Tenant`, `Area` (city/state/country reference), `Vendor`, `Inventory`, `Shipping`.
+`Tenant` (implementing module), `Area` (city/state/country reference), `Vendor`, `Inventory`, `Shipping`.
 
 ## TODOs
 
+- [ ] Vendor-facing `auth:vendor-api` surface for `tenant-branches` (read granted branches only, dual-scoped by `vendor_id` + `tenant_id`).
 - [ ] Separate public pickup branches from internal warehouses.
 - [ ] Add branch-level operating hours and holiday closures.
 - [ ] Add branch assignment rules for shipment routing and inventory transfer.
@@ -146,7 +181,11 @@ GET             /api/admin/v1/branches                       permission:branches
 
 ### Problem & outcome
 
-Tenants operate from physical locations (stores, warehouses, pickup counters) but the platform has no location model beyond the implemented `tenant_branches` CRUD in the Tenant module. Inventory, shipping origins, and vendor fulfillment delegation all need a branch to hang off. Outcome: every tenant can model its locations, designate fulfillment origins, and selectively delegate stock/fulfillment rights to vendors per branch.
+Tenants operate from physical locations (stores, warehouses, pickup counters).
+Inventory, shipping origins, and vendor fulfillment delegation all need a
+branch to hang off. Outcome: every tenant can model its locations, designate
+fulfillment origins, and selectively delegate stock/fulfillment rights to
+vendors per branch.
 
 ### Primary actors & permissions
 

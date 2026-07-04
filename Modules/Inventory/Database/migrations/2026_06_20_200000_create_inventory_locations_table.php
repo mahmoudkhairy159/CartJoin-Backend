@@ -10,10 +10,10 @@ return new class extends Migration
     {
         Schema::create('inventory_locations', function (Blueprint $table) {
             $table->id();
+            $table->string('code')->unique();
             $table->unsignedBigInteger('tenant_id');
-            $table->string('name');
             $table->enum('type', ['warehouse', 'store', 'virtual'])->default('warehouse');
-            $table->unsignedBigInteger('branch_id')->nullable();
+            $table->unsignedBigInteger('tenant_branch_id')->references('id')->on('tenant_branches')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->timestamps();
 
