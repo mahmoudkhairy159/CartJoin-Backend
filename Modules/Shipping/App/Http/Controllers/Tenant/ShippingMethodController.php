@@ -1,0 +1,125 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Http\Controllers\Tenant;
+
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
+use Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod\StoreShippingMethodRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\ShippingMethod\UpdateShippingMethodRequest;
+use Modules\Shipping\App\resources\Tenant\ShippingMethod\ShippingMethodCollection;
+use Modules\Shipping\App\resources\Tenant\ShippingMethod\ShippingMethodResource;
+
+class ShippingMethodController extends BaseController
+{
+    protected ?int $tenantID;
+
+    public function __construct(
+        protected ShippingMethodServiceInterface $methodService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:shipping-methods.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:shipping-methods.create')->only(['store']);
+        $this->middleware('tenantPermission:shipping-methods.update')->only(['update']);
+        $this->middleware('tenantPermission:shipping-methods.destroy')->only(['destroy']);
+    }
+
+    protected function getService(): ShippingMethodServiceInterface
+    {
+        return $this->methodService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ShippingMethodResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ShippingMethodCollection::class;
+    }
+
+    /**
+     * List all methods for the tenant (optionally filtered by zone).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $data = $this->methodService->listForTenant(
+            (int) $this->tenantID,
+            $request->only(['search', 'type', 'shippingZoneId', 'isActive', 'dateRange']),
+        );
+
+        return $this->successResponse(new ShippingMethodCollection($data));
+    }
+
+    /**
+     * Methods under a specific zone owned by the tenant.
+     */
+    public function listForZone(int $zone): JsonResponse
+    {
+        try {
+            $data = $this->methodService->listForZone((int) $this->tenantID, $zone);
+
+            return $this->successResponse(ShippingMethodResource::collection($data));
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function show(int $method): JsonResponse
+    {
+        try {
+            $data = $this->methodService->findOneForTenant((int) $this->tenantID, $method);
+
+            return $this->successResponse(new ShippingMethodResource($data));
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function store(StoreShippingMethodRequest $request, int $zone): JsonResponse
+    {
+        try {
+            $this->methodService->createForZone((int) $this->tenantID, $zone, $request->validated());
+
+            return $this->messageResponse(__('shipping::app.tenant.methods.created-successfully'), true, 201);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function update(UpdateShippingMethodRequest $request, int $method): JsonResponse
+    {
+        try {
+            $this->methodService->updateForTenant((int) $this->tenantID, $method, $request->validated());
+
+            return $this->messageResponse(__('shipping::app.tenant.methods.updated-successfully'), true, 200);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $method): JsonResponse
+    {
+        try {
+            $this->methodService->deleteForTenant((int) $this->tenantID, $method);
+
+            return $this->messageResponse(__('shipping::app.tenant.methods.deleted-successfully'), true, 200);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('shipping::app.errors.not-found');
+    }
+}

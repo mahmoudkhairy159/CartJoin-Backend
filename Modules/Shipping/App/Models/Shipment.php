@@ -10,8 +10,10 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Order\App\Models\Order;
 use Modules\Shipping\App\Filters\ShipmentFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 class Shipment extends Model
 {
@@ -23,6 +25,7 @@ class Shipment extends Model
     protected $fillable = [
         'tenant_id',
         'order_id',
+        'vendor_id',
         'status',
         'carrier',
         'tracking_number',
@@ -47,6 +50,32 @@ class Shipment extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Soft reference to the order (no FK at the DB level by design).
+     */
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    /**
+     * Vendor that created this shipment, when applicable (vendor-admin
+     * fulfilling their own sub-orders). Soft reference — preserves history
+     * if a vendor is deleted.
+     */
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class, 'vendor_id');
+    }
+
+    /**
+     * Soft reference to the chosen shipping method.
+     */
+    public function shippingMethod(): BelongsTo
+    {
+        return $this->belongsTo(ShippingMethod::class, 'shipping_method_id');
     }
 
     public function events(): HasMany

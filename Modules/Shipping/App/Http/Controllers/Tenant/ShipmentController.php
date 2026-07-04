@@ -1,0 +1,110 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Http\Controllers\Tenant;
+
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddShipmentEventRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\AddTrackingRequest;
+use Modules\Shipping\App\Http\Requests\Tenant\Shipment\UpdateShipmentRequest;
+use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentCollection;
+use Modules\Shipping\App\resources\Tenant\Shipment\ShipmentResource;
+use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
+
+class ShipmentController extends BaseController
+{
+    protected ?int $tenantID;
+
+    public function __construct(
+        protected ShipmentServiceInterface $shipmentService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:shipments.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:shipments.update')->only(['update']);
+        $this->middleware('tenantPermission:shipments.tracking')->only(['addTracking']);
+        $this->middleware('tenantPermission:shipments.events')->only(['addEvent']);
+    }
+
+    protected function getService(): ShipmentServiceInterface
+    {
+        return $this->shipmentService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ShipmentResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ShipmentCollection::class;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $data = $this->shipmentService->listForTenant(
+            (int) $this->tenantID,
+            $request->only(['search', 'status', 'orderId', 'dateRange']),
+        );
+
+        return $this->successResponse(new ShipmentCollection($data));
+    }
+
+    public function show(int $shipment): JsonResponse
+    {
+        try {
+            $data = $this->shipmentService->findOneForTenant((int) $this->tenantID, $shipment);
+
+            return $this->successResponse(new ShipmentResource($data));
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function update(UpdateShipmentRequest $request, int $shipment): JsonResponse
+    {
+        try {
+            $this->shipmentService->updateForTenant((int) $this->tenantID, $shipment, $request->validated());
+
+            return $this->messageResponse(__('shipping::app.tenant.shipments.updated-successfully'), true, 200);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function addTracking(AddTrackingRequest $request, int $shipment): JsonResponse
+    {
+        try {
+            $this->shipmentService->addTracking((int) $this->tenantID, $shipment, $request->validated());
+
+            return $this->messageResponse(__('shipping::app.tenant.shipments.tracking-added'), true, 200);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function addEvent(AddShipmentEventRequest $request, int $shipment): JsonResponse
+    {
+        try {
+            $event = $this->shipmentService->addEvent((int) $this->tenantID, $shipment, $request->validated());
+
+            return $this->successResponse(new ShipmentEventResource($event), __('shipping::app.tenant.shipments.event-added'), 201);
+        } catch (ModelNotFoundException $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('shipping::app.errors.not-found');
+    }
+}

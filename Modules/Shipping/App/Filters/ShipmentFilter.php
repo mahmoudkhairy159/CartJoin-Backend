@@ -31,6 +31,11 @@ class ShipmentFilter extends ModelFilter
         return $this->where('order_id', $id);
     }
 
+    public function vendorId($id)
+    {
+        return $this->where('vendor_id', $id);
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

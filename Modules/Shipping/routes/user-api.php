@@ -1,19 +1,24 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
-use Modules\Shipping\App\Http\Controllers\User\ShippingController;
+use Modules\Shipping\App\Http\Controllers\User\ShipmentController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Shipping Module
     |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Order shipment listing + tracking. Resolved through the user's own
+    | order (wrong-user → 404). Guard: user-api.
     |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('shippings', ShippingController::class)->names('shipping');
+
+    Route::controller(ShipmentController::class)
+        ->name('shipments.')
+        ->prefix('shipments')
+        ->group(function () {
+            Route::get('/orders/{order}', 'listForOrder')->name('list-for-order')->whereNumber('order');
+            Route::get('/{shipment}/tracking', 'track')->name('tracking')->whereNumber('shipment');
+        });
 });

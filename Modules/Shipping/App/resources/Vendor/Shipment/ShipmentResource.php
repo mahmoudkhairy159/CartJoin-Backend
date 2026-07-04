@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\resources\Vendor\Shipment;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
+
+/**
+ * Vendor-portal shipment view. Vendor_id is always the authenticated vendor;
+ * omitted from the payload (it's implicit).
+ */
+class ShipmentResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'order_id' => $this->order_id,
+            'status' => $this->status,
+            'carrier' => $this->carrier,
+            'tracking_number' => $this->tracking_number,
+            'tracking_url' => $this->tracking_url,
+            'shipping_method_id' => $this->shipping_method_id,
+            'shipped_at' => $this->shipped_at,
+            'delivered_at' => $this->delivered_at,
+            'order' => $this->whenLoaded('order', fn () => [
+                'id' => $this->order->id,
+                'order_number' => $this->order->order_number,
+            ]),
+            'shipping_method' => $this->whenLoaded('shippingMethod', fn () => [
+                'id' => $this->shippingMethod->id,
+                'name' => $this->shippingMethod->name,
+            ]),
+            'events' => $this->whenLoaded('events', fn () => ShipmentEventResource::collection($this->events)),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

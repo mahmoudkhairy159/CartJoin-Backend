@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Shipping\App\Services;
+
+use Illuminate\Support\Collection;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\State;
+use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Cart\App\Models\Cart;
+use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Shipping\App\DTOs\ShippingOption;
+use Modules\Shipping\App\Models\ShippingMethod;
+use Modules\Shipping\App\Models\ShippingZone;
+
+/**
+ * Resolves shipping zones for a destination address and computes per-method
+ * rates.
+ *
+ * Implements BOTH:
+ *   - ShippingCalculatorServiceInterface (the Shipping module's own contract).
+ *   - Modules\Cart\App\Contracts\ShippingEstimatorInterface (Cart's lazy port)
+ *     — estimate() adapts the internal results into Cart's
+ *     [{method, rate, eta}] shape.
+ *
+ * Bound in ShippingServiceProvider so cart-time estimates work end-to-end.
+ */
+class ShippingCalculatorService implements ShippingCalculatorServiceInterface, ShippingEstimatorInterface
+{
+    /**
+     * Map of address-key → [morph-alias, model-class] probed in order during
+     * zone resolution.
+     */
+    protected const RESOLUTION_MAP = [
+        'city_id' => ['city', City::class],
+        'state_id' => ['state', State::class],
+        'country_id' => ['country', Country::class],
+    ];
+
+    public function resolveZone(int $tenantId, array $address): ?ShippingZone
+    {
+        foreach (config('shipping.resolution_order', ['city', 'state', 'country']) as $level) {
+            $lookup = $this->lookupForLevel($level);
+            if ($lookup === null) {
+                continue;
+            }
+
+            [$key, $alias] = $lookup;
+            $regionId = $address[$key] ?? null;
+
+            if (! $regionId) {
+                continue;
+            }
+
+            $zone = ShippingZone::query()
+                ->where('is_active', 1)
+                ->where('tenant_id', $tenantId)
+                ->whereHas('regions', function ($q) use ($alias, $regionId): void {
+                    $q->where('regionable_type', $alias)
+                        ->where('regionable_id', $regionId);
+                })
+                ->orderBy('sort_order')
+                ->first();
+
+            if ($zone) {
+                return $zone;
+            }
+        }
+
+        return null;
+    }
+
+    public function getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array
+    {
+        $zone = $this->resolveZone($tenantId, $address);
+
+        if (! $zone) {
+            return [];
+        }
+
+        $options = [];
+
+        $zone->methods()
+            ->where('is_active', 1)
+            ->orderBy('sort_order')
+            ->with('rates')
+            ->chunk(100, function (Collection $methods) use ($cartSubtotal, $cartWeight, &$options): void {
+                foreach ($methods as $method) {
+                    $option = $this->calculateRate($method, $cartSubtotal, $cartWeight);
+                    if ($option !== null) {
+                        $options[] = $option;
+                    }
+                }
+            });
+
+        return $options;
+    }
+
+    public function calculateRate(ShippingMethod $method, float $cartSubtotal, float $cartWeight = 0): ?ShippingOption
+    {
+        $method->loadMissing('rates');
+
+        // free / pickup: zero rate, optionally gated by min_order_amount.
+        if (in_array($method->type, ['free', 'pickup'], true)) {
+            $gate = $method->rates->first();
+            if ($gate && $gate->min_order_amount !== null && $cartSubtotal < (float) $gate->min_order_amount) {
+                return null;
+            }
+
+            return new ShippingOption(
+                methodId: $method->id,
+                methodName: $method->name,
+                methodType: $method->type,
+                rate: '0.00',
+                estimatedDays: $method->estimated_days,
+                carrier: $method->carrier,
+            );
+        }
+
+        // flat_rate / weight_based: find the first matching rate rule.
+        foreach ($method->rates->sortBy('min_order_amount') as $rate) {
+            if (! $this->rateMatchesContext($rate, $method->type, $cartSubtotal, $cartWeight)) {
+                continue;
+            }
+
+            return new ShippingOption(
+                methodId: $method->id,
+                methodName: $method->name,
+                methodType: $method->type,
+                rate: $rate->is_free ? '0.00' : (string) $rate->rate,
+                estimatedDays: $method->estimated_days,
+                carrier: $method->carrier,
+            );
+        }
+
+        return null;
+    }
+
+    // ---------------------------------------------------------------------
+    // ShippingEstimatorInterface (Cart binding)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Cart's lazy port. Returns [{method, rate, eta}] for the cart given a
+     * destination address. Empty array when no zone matches.
+     *
+     * @param  array{country?: string, region?: string, city?: ?string, postal_code?: ?string}  $address
+     */
+    public function estimate(Cart $cart, array $address): array
+    {
+        // Normalize Cart's address shape (country/state/city as strings or
+        // ids) to the {country_id, state_id, city_id} shape the resolver
+        // expects. Accept both id keys and shorthand.
+        $normalized = $this->normalizeAddress($address);
+
+        $options = $this->getAvailableMethods(
+            tenantId: (int) $cart->tenant_id,
+            address: $normalized,
+            cartSubtotal: (float) ($cart->subtotal ?? 0),
+            cartWeight: $this->computeCartWeight($cart),
+        );
+
+        return array_map(fn (ShippingOption $o) => $o->toEstimatorArray(), $options);
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    /**
+     * Map a resolution level to its [address-key, morph-alias] tuple.
+     *
+     * @return array{0: string, 1: string}|null
+     */
+    protected function lookupForLevel(string $level): ?array
+    {
+        foreach (self::RESOLUTION_MAP as $key => [$alias, $_]) {
+            if ($alias === $level) {
+                return [$key, $alias];
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Does this rate rule apply given the cart subtotal + weight?
+     */
+    protected function rateMatchesContext($rate, string $methodType, float $cartSubtotal, float $cartWeight): bool
+    {
+        // Subtotal band (applies to flat_rate + weight_based).
+        if ($rate->min_order_amount !== null && $cartSubtotal < (float) $rate->min_order_amount) {
+            return false;
+        }
+        if ($rate->max_order_amount !== null && $cartSubtotal > (float) $rate->max_order_amount) {
+            return false;
+        }
+
+        // Weight band (weight_based only).
+        if ($methodType === 'weight_based') {
+            if ($rate->min_weight !== null && $cartWeight < (float) $rate->min_weight) {
+                return false;
+            }
+            if ($rate->max_weight !== null && $cartWeight > (float) $rate->max_weight) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Normalize the varied address shapes (Cart passes country/region/city
+     * which may be string codes or ids) into the {country_id, state_id,
+     * city_id} shape the zone resolver expects.
+     *
+     * Accepts both id keys (preferred) and shorthand keys.
+     */
+    protected function normalizeAddress(array $address): array
+    {
+        return [
+            'country_id' => $this->resolveAddressId($address, 'country', 'country_id'),
+            'state_id' => $this->resolveAddressId($address, 'state', 'state_id', 'region'),
+            'city_id' => $this->resolveAddressId($address, 'city', 'city_id'),
+        ];
+    }
+
+    /**
+     * Resolve an address component to an integer id. Accepts id keys first,
+     * then shorthand aliases.
+     */
+    protected function resolveAddressId(array $address, string $short, string ...$aliases): ?int
+    {
+        foreach ($aliases as $key) {
+            if (isset($address[$key]) && is_numeric($address[$key])) {
+                return (int) $address[$key];
+            }
+        }
+        if (isset($address[$short]) && is_numeric($address[$short])) {
+            return (int) $address[$short];
+        }
+
+        return null;
+    }
+
+    /**
+     * Sum variant weights across the cart's items. Forward-compatible: when
+     * variants carry a weight column, this picks it up automatically; today
+     * variants lack weight so the result is 0.
+     */
+    protected function computeCartWeight(Cart $cart): float
+    {
+        return (float) $cart->items->sum(function ($item): float {
+            $variant = $item->variant ?? null;
+
+            return $variant && isset($variant->weight)
+                ? (float) $variant->weight * (int) $item->quantity
+                : 0.0;
+        });
+    }
+}

@@ -82,14 +82,14 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/020-shipping-provider` (Shipping Provider Module —
-carrier adapter layer with Manual driver MVP, encrypted credentials,
-manual rate quotes, label storage, tracking read endpoint, and webhook
-ingestion scaffold).
+Currently: `specs/021-shipping` (Shipping Module — zone-based shipping
+rules with polymorphic Area linkage, rate calculator bound to Cart's
+ShippingEstimatorInterface, shipment lifecycle, and vendor sub-order
+fulfillment).
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/020-shipping-provider/plan.md` (with `research.md`, `data-model.md`,
+`specs/021-shipping/plan.md` (with `research.md`, `data-model.md`,
 `contracts/api-contracts.md`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->
