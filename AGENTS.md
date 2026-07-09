@@ -18,10 +18,15 @@ write feature code directly — follow the spec workflow.
 **Workflow per feature:**
 
 ```
-/speckit.constitution  →  /speckit.specify  →  /speckit.plan  →  /speckit.tasks  →  /speckit.implement  →  /speckit.converge
+/speckit.constitution  →  /speckit.specify  →  /speckit.clarify  →  /speckit.plan  →  /speckit.tasks  →  /speckit.taskstoissues
 ```
 
-1. **Specs** live in `specs/NNN-<slug>/spec.md` (16 exist, mapping to the roadmap).
+`/speckit.implement` and `/speckit.converge` are deliberate, human-run,
+per-module steps — outside the agent's default loop. The agent never runs
+them as part of routine module work.
+
+1. **Specs** live in `specs/NNN-<slug>/spec.md`. `specs/SPEC-KIT-BACKLOG.md`
+   tracks which module is in which pipeline stage across the full rollout.
 2. The **active feature** is tracked in `.specify/feature.json`.
 3. Slash commands live in `.claude/commands/speckit.*.md` (Claude) and
    `.opencode/command/speckit.*.md` (opencode).
@@ -60,8 +65,8 @@ Every `/speckit.*` command reads `.specify/memory/`. You must too:
 ```bash
 composer install
 php artisan key:generate
-php artisan migrate --graceful
-php artisan db:seed
+php artisan module:migrate-fresh-ordered 
+php artisan migrate --seed
 php artisan test              # PHPUnit (NOT Pest)
 ./vendor/bin/pint             # code style
 composer dev                  # server + queue + logs + vite (local)
@@ -82,14 +87,16 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/021-shipping` (Shipping Module — zone-based shipping
-rules with polymorphic Area linkage, rate calculator bound to Cart's
-ShippingEstimatorInterface, shipment lifecycle, and vendor sub-order
-fulfillment).
+Currently: `specs/022-core-audit` (Core module compliance audit — review existing
+implementation against `documentation/` and the constitution, then plan refactors).
+
+See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout
+tracker — every module's bucket (audit/implement), dependency tier, spec
+slug, and pipeline stage.
 
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/021-shipping/plan.md` (with `research.md`, `data-model.md`,
-`contracts/api-contracts.md`, `quickstart.md`, and `tasks.md`).
+`specs/022-core-audit/plan.md` (with `research.md`, `data-model.md`,
+`contracts/`, `quickstart.md`, and `tasks.md` once generated).
 <!-- SPECKIT END -->

@@ -8,15 +8,26 @@ A **multitenant e-commerce marketplace platform**: Laravel 12 modular monolith (
 
 ## Spec-Driven Development — read before writing feature code
 
-This repo follows [GitHub Spec Kit](https://github.com/github/spec-kit). Feature code is not written ad hoc; it follows:
+This repo follows [GitHub Spec Kit](https://github.com/github/spec-kit). See **Mandatory Spec-Kit Pipeline** below for the full agent workflow.
 
-```
-/speckit.constitution → /speckit.specify → /speckit.plan → /speckit.tasks → /speckit.implement
-```
-
-- Specs live in `specs/NNN-<slug>/spec.md`. The active feature is tracked in `.specify/feature.json`.
+- Specs live in `specs/NNN-<slug>/spec.md`. Rollout tracker: `specs/SPEC-KIT-BACKLOG.md`. Active feature: `.specify/feature.json`.
 - **`.specify/memory/constitution.md`** is the non-negotiable rulebook — it supersedes any other doc, including this one, when they conflict. Re-read it before planning tenant-isolation or RBAC work.
-- `.specify/memory/{tech-stack,project,product}.md` are planning references for spec-kit commands, but treat their "current state" snapshots as historical — they lag behind reality (e.g. they still describe only 6 modules; there are 45+ now). For ground truth on what's built, check `Modules/` directly and `documentation/README.md`'s module status matrix.
+- `.specify/memory/{tech-stack,project,product}.md` are planning references for spec-kit commands (updated 2026-07-07). For ground truth on what's built, still verify against `Modules/` and `documentation/README.md`'s module status matrix — those can lag too.
+
+## Mandatory Spec-Kit Pipeline (read before touching any module)
+
+Every module — whether it already has business logic or not — goes through the same fixed pipeline before a human writes or approves code:
+
+```
+/speckit.constitution (verify/amend only if a real gap is found) → /speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues
+```
+
+**`/speckit.implement` and `/speckit.converge` are never run by the agent as part of routine module work — only a human runs them, deliberately, per module.** This is a hard rule, not a suggestion.
+
+- For a module that **already has code**, the spec's job is to audit it against `documentation/` (architecture, business-rules, api-reference, the relevant `documentation/modules/<name>.md`, `ai-context.md`, `multitenancy.md`) and against `.specify/memory/constitution.md`, then spec out the refactor to close any gap — not to re-describe the feature from scratch.
+- For a module with **no real code yet**, the spec is written from `documentation/` plus the nearest already-audited/implemented sibling module as the pattern reference (name 1–2 concrete siblings to imitate, e.g. "Order should mirror Cart's service/repository split and Shipping's polymorphic linkage pattern").
+- `documentation/README.md`'s Module Status Matrix is the index into all per-module docs and must be treated as a starting point only — always verify current status against the actual `Modules/<Name>/` folder, since the matrix can lag reality.
+- `specs/SPEC-KIT-BACKLOG.md` is the live tracker of which module is in which pipeline stage — always check it before starting or resuming this work.
 
 ## Commands
 

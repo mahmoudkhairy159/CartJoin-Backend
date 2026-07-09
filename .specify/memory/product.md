@@ -17,8 +17,8 @@ just a multi-store SaaS.
 
 ## Why It Matters
 
-- **For tenants**: a business can launch a full commerce operation without
-  provisioning infrastructure — provisioned instantly by a platform admin.
+- **For tenants**: launch a full commerce operation without provisioning
+  infrastructure — provisioned instantly by a platform admin.
 - **For vendors**: sell across multiple stores from one identity, with
   per-tenant approval and commission tracking.
 - **For the platform operator**: economies of scale on one database while
@@ -28,13 +28,13 @@ just a multi-store SaaS.
 
 | Actor | Guard | Primary Goal |
 |-------|-------|--------------|
-| Platform Admin | `admin-api` (`auth:admin`) | Govern the whole platform: provision/suspend tenants, cross-tenant oversight, vendor dispute resolution. |
-| Tenant Admin | `tenant-api` (`auth:tenant-admin`) | Run their own store: catalog, orders, customers, settings, staff roles. Zero visibility into other tenants. |
-| Vendor Admin | `vendor` (planned) | Manage their vendor's products on approved tenants; dual-scoped to vendor + active tenant. Can hold sessions on multiple tenants at once. |
-| Customer | `user-api` (`auth:api`) | Shop within a single tenant's store: browse, cart, checkout, track orders, review, returns, loyalty. Data private to the one store they shopped at. |
+| Platform Admin | `admin-api` | Govern the whole platform: provision/suspend tenants, cross-tenant oversight, vendor dispute resolution. |
+| Tenant Admin | `tenant-api` | Run their own store: catalog, orders, customers, settings, staff roles. Zero visibility into other tenants. |
+| Vendor Admin | `vendor-api` | Manage their vendor's products on approved tenants; dual-scoped to vendor + active tenant (`X-Tenant-ID`). Can hold sessions on multiple tenants. |
+| Customer | `user-api` | Shop within a single tenant's store: browse, cart, checkout, track orders, review, returns, loyalty. |
 | Guest | (unauthenticated) | Browse storefront, use guest checkout, contact the tenant. |
 
-See `documentation/business-requirements/*.md` for per-actor detailed needs
+Per-actor detailed needs: `documentation/business-requirements/*.md`
 (platform-admin, tenant-admin, tenant-owner, vendor-admin, customer, guest-user,
 marketing-manager, finance-admin, operations-admin, warehouse-manager,
 content-manager, support-agent).
@@ -42,9 +42,9 @@ content-manager, support-agent).
 ## Core Invariants (never compromise these)
 
 1. **Tenant isolation**: no tenant ever sees or affects another tenant's data.
-   A wrong-tenant resource request returns 404, not 403.
-2. **Vendor dual-scoping**: a vendor admin's every action validates BOTH the
-   vendor identity AND the active tenant's approval of that vendor.
+   A wrong-tenant resource request returns **404**, not 403.
+2. **Vendor dual-scoping**: every vendor admin action validates BOTH the vendor
+   identity AND the active tenant's approval of that vendor.
 3. **Tenant provisioning is instant**: a newly created tenant is immediately
    operational (default settings, tax class, storefront pages) without manual DB work.
 4. **Tenant suspension is immediate**: a suspended tenant blocks all customer and
@@ -52,24 +52,37 @@ content-manager, support-agent).
 
 ## Product Phases (the roadmap)
 
-Driven by `documentation/ecommerce-roadmap.md` and mirrored in `specs/NNN-*`:
+Driven by `documentation/ecommerce-roadmap.md` (15 phases, 0–14). The
+**module-level spec rollout** is tracked in `specs/SPEC-KIT-BACKLOG.md` with
+dependency tiers — that file is the live execution order for spec-kit work.
 
-- **Phase 0** (spec 001–002): Foundation — multitenancy hardening + auth/RBAC.
-- **Phase 1** (spec 003): Product Catalog — categories, brands, products, variants.
-- **Phase 2** (spec 004–005): Vendor marketplace + promotions/content.
-- **Phase 3** (spec 006): Cart, wishlist, coupons.
-- **Phase 4** (spec 007): Orders + inventory.
-- **Phase 5** (spec 008): Payments, tax, refunds, commission, payouts.
-- **Phase 6** (spec 009): Shipping + carriers.
-- **Phase 7** (spec 010): SEO, storefront CMS, search.
-- **Phase 8** (spec 011): Reporting + dashboards.
-- **Phase 9** (spec 012): Reviews + returns.
-- **Phase 10** (spec 013): Gift cards, loyalty, store wallet.
-- **Phase 11** (spec 014): Price lists, pre-order/backorder, bulk pricing.
-- **Phase 12** (spec 015): Multi-currency, i18n, RTL.
-- **Phase 13** (spec 016): Platform ops — audit log, webhooks, media, import/export.
+| Phase | Focus | Representative modules |
+|-------|-------|------------------------|
+| 0 | Foundation cleanup, multitenancy hardening | Core, Auth, Tenant, Settings |
+| 1 | Product catalog | Category, Brand, Product, Pricing |
+| 2 | Promotions & content | Banner, FlashSale, Faqs, Vendor |
+| 3 | Cart, wishlist, coupons, promotions | Wishlist, Cart, Coupon, Promotion |
+| 4 | Orders & inventory | Order, Inventory |
+| 5 | Payments, tax, refunds, commission | Payment, Refund, Tax, Commission |
+| 6 | Shipping & carriers | Shipping, ShippingProvider |
+| 7 | SEO, storefront, CMS, search | Seo, Storefront, Cms, Search |
+| 8 | Reporting & dashboards | Reports, Dashboard |
+| 9 | Reviews & returns | Review, OrderReturn |
+| 10 | Gift cards, loyalty, wallet | GiftCard, Loyalty, Wallet |
+| 11 | Price lists, advanced pricing | PriceList |
+| 12 | Multi-currency, i18n | Currency |
+| 13 | Platform ops | AuditLog, Webhook, MediaUpload, ImportExport, MarketplaceOperations |
+| 14 | Hardening & scale | RecommendationEngine, performance, security |
 
-Every later phase depends on Phase 0. The build order is strict.
+Later phases depend on earlier ones. The build order in the backlog respects
+`documentation/dependency-map.md`.
+
+## Spec Types
+
+- **AUDIT** — module has real code today; spec documents current behavior,
+  compliance gaps vs `documentation/` and the constitution, and the refactor plan.
+- **IMPLEMENT** — module is scaffolded or missing; spec is written from
+  `documentation/modules/<name>.md` and reference implementations.
 
 ## What "Done" Means for the Product
 

@@ -2,21 +2,19 @@
 
 <!--
 Sync Impact Report
-- Version change: 1.0.0 → 1.1.0
-- Modified principles: IV (Layered Guards and RBAC) — the Vendor Admin guard is
-  no longer "planned": `vendor-api` is the fourth live JWT guard; vendor-facing
-  modules ship `config/vendor_acl.php` and MUST enforce dual scoping
-  (vendor_id + tenant_id) today.
-- Added sections: none
-- Removed sections: none
+- Version change: 1.1.0 → 1.2.0
+- Modified sections: Development Workflow — full agent pipeline through
+  `/speckit.taskstoissues`; `/speckit.implement` and `/speckit.converge` marked
+  human-run only; added `/speckit.clarify` and module AUDIT vs IMPLEMENT spec types.
 - Templates requiring updates:
   - .specify/templates/plan-template.md ✅ (constitution check references align)
-  - .specify/templates/spec-template.md ✅ (custom e-commerce template retained; sections align)
+  - .specify/templates/spec-template.md ✅ (AUDIT/IMPLEMENT sections added)
   - .specify/templates/tasks-template.md ✅ (task categories map to principles below)
+  - .specify/memory/{project,product,tech-stack}.md ✅ (synced 2026-07-07)
 - Follow-up TODOs: none
 
-Previous amendment (initial → 1.0.0): initial ratification of Core Principles
-(I–VII), Tenant Isolation Mandate, Development Workflow, Governance.
+Previous amendment (1.0.0 → 1.1.0): Vendor Admin guard (`vendor-api`) live;
+vendor_acl.php and dual-scoping required for vendor surfaces.
 -->
 
 ## Core Principles
@@ -141,18 +139,34 @@ INVALID and must be sent back to research.
 ## Development Workflow
 
 1. **Spec first.** No code is written until a spec exists in `specs/NNN-*/spec.md`
-   and has passed the `/speckit.checklist` quality gate.
-2. **Plan before tasks.** `/speckit.plan` produces `plan.md`, `data-model.md`,
-   `contracts/`, and `research.md` for the feature. Tasks cannot be generated
-   without an approved plan.
-3. **Tasks are atomic.** `/speckit.tasks` breaks the plan into ordered, independently
+   and has passed the `/speckit.checklist` quality gate (or `/speckit.clarify` for
+   unresolved ambiguities).
+2. **Clarify before planning.** `/speckit.clarify` resolves ambiguities and records
+   answers in the spec's Clarifications section. Skip only when the spec is fully
+   unambiguous (document why).
+3. **Plan before tasks.** `/speckit.plan` produces `plan.md`, `data-model.md`,
+   `contracts/`, `research.md`, and `quickstart.md`. Tasks cannot be generated
+   without an approved plan that passes the Constitution Check gate.
+4. **Tasks are atomic.** `/speckit.tasks` breaks the plan into ordered, independently
    verifiable tasks. Each task maps to one commit-sized unit of work.
-4. **Implement in order.** `/speckit.implement` executes tasks sequentially,
-   respecting the dependency order in the roadmap (Phase 0 before Phase 1, etc.).
-5. **Converge before declaring done.** `/speckit.converge` re-checks the codebase
-   against the spec/plan/tasks and appends any remaining work.
-6. **Branch per feature.** Each spec gets its own branch via
+5. **Issues from tasks.** `/speckit.taskstoissues` creates GitHub issues from the
+   task list. This is the **end of the agent pipeline** for routine module work.
+6. **Implement manually.** `/speckit.implement` is run by a human, per module, after
+   reviewing the spec, plan, tasks, and issued GitHub issues. Agents do NOT run
+   `/speckit.implement` as part of the default spec-kit rollout.
+7. **Converge manually.** `/speckit.converge` is a human-run verification pass after
+   implementation — agents do NOT run it routinely.
+8. **Branch per feature.** Each spec gets its own branch via
    `create-new-feature.sh` / `.specify/feature.json`.
+9. **Rollout tracker.** `specs/SPEC-KIT-BACKLOG.md` tracks every module's bucket
+   (AUDIT vs IMPLEMENT), dependency tier, spec slug, and pipeline stage.
+
+### Spec types
+
+- **AUDIT** — module has real code; spec audits against `documentation/` and this
+  constitution, then plans refactors to close gaps without regressing correct behavior.
+- **IMPLEMENT** — module is scaffolded or missing; spec is written from
+  `documentation/` and reference implementations (e.g. `Pricing`, `Cart`, `Shipping`).
 
 ## Governance
 
@@ -169,4 +183,4 @@ INVALID and must be sent back to research.
 - For runtime development guidance beyond governance, consult
   `documentation/feature-development-guide.md` and `documentation/architecture.md`.
 
-**Version**: 1.1.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-07-03
+**Version**: 1.2.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-07-07

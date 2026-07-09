@@ -1,0 +1,86 @@
+# Tasks: Area Module — Compliance Audit
+
+**Input**: Design documents from `/specs/023-area-audit/`
+**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
+
+**Tests**: Included — Constitution Principle VII.
+
+**Organization**: Tasks grouped by requirement group; US1 = Migration Correctness (CRITICAL), US2 = ACL Structural Compliance (HIGH), US3 = Repository Interface Consistency (optional/LOW).
+
+## Format: `[ID] [P?] [Story] Description`
+
+## Phase 1: Setup
+
+- [ ] T001 Confirm current branch is `023-area-audit` and working tree is clean (`git status`)
+
+---
+
+## Phase 2: US1 — Migration Correctness (CRITICAL)
+
+**Goal**: Cities migration `down()` reverses `cities`, not `countries`.
+
+**Independent Test**: `php artisan migrate:rollback` on this migration succeeds; `countries` table untouched.
+
+- [ ] T002 [US1] Fix `down()` in `Modules/Area/Database/migrations/2024_03_02_122413_create_cities_table.php` to target `cities` (drop FKs/indexes on `cities` or rely on `Schema::dropIfExists('cities')` alone) instead of `countries`
+- [ ] T003 [US1] Feature/integration test: migration rollback succeeds without error, in `Modules/Area/tests/Feature/CitiesMigrationRollbackTest.php` (depends on T002)
+
+**Checkpoint**: US1 complete.
+
+---
+
+## Phase 3: US2 — ACL Structural Compliance (HIGH)
+
+**Goal**: Area ships `tenant_acl.php`/`vendor_acl.php`; `countries.export` permission is registered.
+
+**Independent Test**: New config files load via `AreaServiceProvider`; countries export endpoint respects the permission grant instead of always denying.
+
+- [ ] T004 [P] [US2] Add `countries.export` permission entry to `Modules/Area/config/acl.php`, alongside existing `states.export`/`cities.export`
+- [ ] T005 [P] [US2] Create `Modules/Area/config/tenant_acl.php` mirroring `acl.php`'s structure (countries/states/cities groups; no new gated actions wired to routes)
+- [ ] T006 [P] [US2] Create `Modules/Area/config/vendor_acl.php` mirroring `acl.php`'s structure (countries/states/cities groups; no new gated actions wired to routes)
+- [ ] T007 [US2] Confirm `Modules/Area/App/Providers/AreaServiceProvider.php::registerConfig()` merges both new config files into `config('tenant_acl')`/`config('vendor_acl')` the same way it merges `acl.php` (depends on T005, T006)
+- [ ] T008 [US2] Feature test: admin without `countries.export` gets 403, admin with it gets 200 on the countries export endpoint, in `Modules/Area/tests/Feature/CountriesExportPermissionTest.php` (depends on T004)
+- [ ] T009 [US2] Feature test: existing Tenant/Vendor read endpoints return identical responses before/after (regression guard), in `Modules/Area/tests/Feature/AreaAclRegressionTest.php` (depends on T007)
+
+**Checkpoint**: US2 complete.
+
+---
+
+## Phase 4: US3 — Repository Interface Consistency (optional, LOW)
+
+**Goal**: Country/State/City repositories resolve behind interfaces.
+
+**Independent Test**: `app(CountryRepositoryInterface::class)` resolves; service behavior unchanged.
+
+- [ ] T010 [P] [US3] Create `Modules/Area/App/Contracts/CountryRepositoryInterface.php`, `StateRepositoryInterface.php`, `CityRepositoryInterface.php`
+- [ ] T011 [US3] Implement the interfaces on `CountryRepository`, `StateRepository`, `CityRepository` and bind them in `AreaServiceProvider::register()` (depends on T010)
+- [ ] T012 [US3] Update `CountryService`, `StateService`, `CityService` constructors to type-hint the interface instead of the concrete repository class (depends on T011)
+
+**Checkpoint**: US3 complete (optional — can be deferred without blocking the audit's core outcome).
+
+---
+
+## Phase 5: Polish & Cross-Cutting Concerns
+
+- [ ] T013 [P] Run `./vendor/bin/pint` against all modified `Modules/Area` files
+- [ ] T014 Run `specs/023-area-audit/quickstart.md` scenarios 1–5 end-to-end
+- [ ] T015 Update `documentation/modules/area.md` to note the corrected migration and the new ACL files
+- [ ] T016 Update `specs/SPEC-KIT-BACKLOG.md` row for `023-area-audit` to `issued` once GitHub issues are created
+
+---
+
+## Dependencies & Execution Order
+
+- **Setup (Phase 1)**: No dependencies.
+- **US1 (Phase 2)**: No dependency on US2/US3 — the highest-severity fix, should land first.
+- **US2 (Phase 3)**: Independent of US1; T004/T005/T006 parallel, T007 depends on T005+T006, T008/T009 depend on the config being wired.
+- **US3 (Phase 4)**: Fully independent, optional — can be dropped from an MVP cut without affecting US1/US2.
+- **Polish (Phase 5)**: Depends on all desired stories being complete.
+
+## Implementation Strategy
+
+### MVP First
+
+1. Setup → US1 (fix the migration bug — this is the only CRITICAL item).
+2. US2 (close the ACL structural gap and the export-permission gap).
+3. **STOP and VALIDATE** with quickstart.md scenarios 1–3.
+4. US3 is optional hardening — include only if time permits; it does not block declaring the audit's core outcome met.
