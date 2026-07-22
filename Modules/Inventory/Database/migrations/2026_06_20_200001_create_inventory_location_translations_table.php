@@ -16,7 +16,7 @@ return new class extends Migration
 
             $table->foreign('inventory_location_id')->references('id')->on('inventory_locations')->onDelete('cascade');
 
-            $table->unique(['inventory_location_id', 'locale']);
+            $table->unique(['inventory_location_id', 'locale'], 'inv_loc_trans_unique');
             $table->index('inventory_location_id');
         });
     }
