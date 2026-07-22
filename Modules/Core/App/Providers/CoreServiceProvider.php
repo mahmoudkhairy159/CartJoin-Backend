@@ -112,6 +112,10 @@ class CoreServiceProvider extends ServiceProvider
             module_path($this->moduleName, 'config/tenant_acl.php'),
             'tenant_acl'
         );
+        $this->mergeConfigFrom(
+            module_path($this->moduleName, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
     }
 
     /**

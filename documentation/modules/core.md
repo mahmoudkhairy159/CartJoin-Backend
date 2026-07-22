@@ -204,6 +204,29 @@ POST   /api/user/v1/presigned-upload                generate presigned upload UR
 
 There is no vendor surface (`vendor-api.php` is an empty stub).
 
+### Vendor (`vendor-api` guard; read-only reference data + uploads)
+
+```
+GET    /api/vendor/v1/colors                        index (read-only, general platform set)
+GET    /api/vendor/v1/colors/{id}                   show (read-only)
+GET    /api/vendor/v1/tags                          index (read-only)
+GET    /api/vendor/v1/configs                       storefront configs (general + contacts only — vendor.configs.show)
+POST   /api/vendor/v1/presigned-upload              generate presigned upload URL (vendor.uploads.generate)
+```
+
+> The vendor surface (added in `062-core-vendor-surface`) lets vendor admins
+> read platform-wide reference data and mint presigned upload URLs for their
+> own media. Colors/Tags/CoreConfig are platform-wide (not tenant-scoped), so
+> no tenant filtering applies. The config endpoint returns **only** the
+> `general` + `contacts` sections — `credentials`/`mobile`/`terms` never leak
+> (enforced by `getWebClientConfigs()`).
+>
+> **Deferred follow-ups** (out of scope per the 062 spec's Clarifications):
+> (1) `ResolveVendorTenantMiddleware` / `VendorAdmin.tenant_id` — platform
+> infrastructure that all vendor endpoints will inherit; (2) vendor-scoped S3
+> key namespacing (`vendors/{vendorId}/...`) — the vendor upload endpoint
+> currently reuses the generic key shape.
+
 ## Commerce Usage
 
 - **Uploads**: `UploadFileTrait` used by Product, Brand, Category, Banner, Vendor, User, Tenant models for image management

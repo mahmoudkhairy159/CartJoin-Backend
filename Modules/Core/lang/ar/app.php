@@ -61,6 +61,17 @@ return [
         'generate' => 'إنشاء رابط رفع مسبق التوقيع',
     ],
 
+    'vendor-acl' => [
+        'colors' => 'ألوان البائع',
+        'colors.show' => 'عرض الألوان',
+        'tags' => 'وسوم البائع',
+        'tags.show' => 'عرض الوسوم',
+        'configs' => 'إعدادات البائع',
+        'configs.show' => 'عرض إعدادات واجهة المتجر',
+        'uploads' => 'رفعات البائع',
+        'uploads.generate' => 'إنشاء رابط رفع مسبق التوقيع',
+    ],
+
     'support-tickets' => [
         // moved to the Modules/SupportTicket module
     ],

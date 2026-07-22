@@ -1,0 +1,106 @@
+<?php
+
+namespace Modules\Core\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
+use Tests\TestCase;
+
+/**
+ * REQ-062-004 / US3 — Vendor generates presigned upload URLs.
+ *
+ * Constitution Principle IV: vendor-api guard + vendorPermission:vendor.uploads.generate.
+ * Returns the same payload shape as the admin/tenant/user surfaces. Reuses the
+ * existing generic S3 key shape (no vendor namespacing — deferred per Q2).
+ *
+ * NOTE: uses RefreshDatabase — see VendorColorReadTest note on the repo-wide
+ * migration-ordering test-infra gap. S3 presigning is a local crypto op (no
+ * live S3 call), but filesystems.disks.s3 config must be present.
+ */
+class VendorPresignedUploadTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function vendorAdmin(array $permissions): VendorAdmin
+    {
+        $role = VendorRole::create([
+            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permissions' => $permissions,
+        ]);
+
+        return VendorAdmin::create([
+            'vendor_id' => 1,
+            'role_id' => $role->id,
+            'name' => 'Vendor Admin',
+            'email' => 'vendor-'.uniqid().'@example.test',
+            'password' => 'secret',
+            'is_active' => 1,
+        ]);
+    }
+
+    private function validSinglePayload(): array
+    {
+        return [
+            'upload_group_uuid' => '11111111-1111-1111-1111-111111111111',
+            'model' => 'CoreConfig',
+            'file_name' => 'logo.png',
+            'file_type' => 'image/png',
+        ];
+    }
+
+    private function validBatchPayload(): array
+    {
+        return [
+            'upload_group_uuid' => '22222222-2222-2222-2222-222222222222',
+            'model' => 'CoreConfig',
+            'files' => [
+                ['file_name' => 'a.png', 'file_type' => 'image/png'],
+                ['file_name' => 'b.png', 'file_type' => 'image/png'],
+            ],
+        ];
+    }
+
+    public function test_vendor_with_permission_can_generate_single_presigned_url(): void
+    {
+        $vendor = $this->vendorAdmin(['vendor.uploads.generate']);
+
+        $response = $this->actingAs($vendor, 'vendor-api')
+            ->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
+
+        $response->assertOk();
+        $response->assertJsonStructure([
+            'data' => ['upload_url', 's3_key', 'expires_at', 'file_name', 'file_type'],
+        ]);
+    }
+
+    public function test_vendor_with_permission_can_generate_batch_presigned_urls(): void
+    {
+        $vendor = $this->vendorAdmin(['vendor.uploads.generate']);
+
+        $response = $this->actingAs($vendor, 'vendor-api')
+            ->postJson('/api/vendor/v1/presigned-upload', $this->validBatchPayload());
+
+        $response->assertOk();
+        $response->assertJsonPath('data.count', 2);
+        $response->assertJsonStructure(['data' => ['files', 'expires_at', 'count']]);
+    }
+
+    public function test_vendor_without_permission_is_denied(): void
+    {
+        $vendor = $this->vendorAdmin([]); // no vendor.uploads.generate
+
+        $response = $this->actingAs($vendor, 'vendor-api')
+            ->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
+
+        $response->assertUnauthorized();
+        $response->assertJsonPath('statusCode', 403);
+    }
+
+    public function test_unauthenticated_request_is_rejected(): void
+    {
+        $response = $this->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
+
+        $response->assertUnauthorized();
+    }
+}
