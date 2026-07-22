@@ -56,6 +56,11 @@ return [
         'deleted-failed' => 'فشل حذف اللون',
     ],
 
+    'uploads' => [
+        'uploads' => 'الرفعات',
+        'generate' => 'إنشاء رابط رفع مسبق التوقيع',
+    ],
+
     'support-tickets' => [
         // moved to the Modules/SupportTicket module
     ],

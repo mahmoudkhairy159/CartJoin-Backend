@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); compliance audit 2026-07-07 (feature 022-core-audit: service-layer interfaces, `uploads.generate` permission, transaction discipline, `CoreConfigRepository` alignment, `WeekDay` helpers, admin colors `show` route).
 
 **Namespace**: `Modules\Core`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface)
@@ -35,6 +35,9 @@ not depend on any other module — it is the base infrastructure layer.
 | `UploadFileTrait` | `app/Traits/UploadFileTrait` | File upload, URL generation, deletion |
 | `HasActiveScope` | `app/Traits/HasActiveScope` | `scopeActive()` on models with `is_active` |
 | `TracksUserActionsTrait` | `Modules/Core/App/Traits/` | Auto-fills `created_by_id/type`, `updated_by_id/type` |
+| `CoreConfigServiceInterface` | `Modules/Core/App/Contracts/` | Service layer over `CoreConfigRepository` (bound in `CoreServiceProvider`) |
+| `PresignedUploadServiceInterface` | `Modules/Core/App/Contracts/` | Presigned S3 URL generation (bound in `CoreServiceProvider`) |
+| `WorkingHoursServiceInterface` | `Modules/Core/App/Contracts/` | Polymorphic working-hours/slots sync (bound in `CoreServiceProvider`) |
 | `ImportPreviewService` | `app/Support/ImportPreviewService` | Validates CSV headers and previews first rows |
 | `BelongsToTenant` *(package)* | `Stancl\Tenancy\Database\Concerns\BelongsToTenant` | Auto-scopes primary models to the active tenant; provided by `stancl/tenancy` |
 | `BelongsToPrimaryModel` *(package)* | `Stancl\Tenancy\Database\Concerns\BelongsToPrimaryModel` | Auto-scopes secondary models through their parent; provided by `stancl/tenancy` |
@@ -140,12 +143,30 @@ PUT    /api/admin/v1/tags/{id}                      update
 DELETE /api/admin/v1/tags/{id}                      destroy
 GET    /api/admin/v1/colors                         index
 GET    /api/admin/v1/colors/list-dropdown           dropdown
+GET    /api/admin/v1/colors/{id}                    show
 POST   /api/admin/v1/colors                         store
 PUT    /api/admin/v1/colors/{id}                    update
 DELETE /api/admin/v1/colors/{id}                    destroy
 GET    /api/admin/v1/import-templates               list import templates
 GET    /api/admin/v1/import-templates/{key}         download template
-POST   /api/admin/v1/presigned-upload               generate presigned upload URL
+POST   /api/admin/v1/presigned-upload               generate presigned upload URL (requires `uploads.generate`)
+```
+
+### Permission catalog
+
+| Surface | Permission key | Gates |
+|---|---|---|
+| admin | `configs.show` | `GET configs` |
+| admin | `configs.update` | `PUT configs` |
+| admin | `colors.show` | `GET colors`, `GET colors/{id}`, dropdown |
+| admin | `colors.create` / `colors.update` / `colors.destroy` | `POST` / `PUT` / `DELETE colors` |
+| admin | `tags.*` | full Tag CRUD |
+| admin, tenant | `uploads.generate` | `POST presigned-upload` (admin uses `permission:`, tenant uses `tenantPermission:`) |
+
+The `uploads.generate` key is a dedicated resource permission (registered in
+both `config/acl.php` and `config/tenant_acl.php`) — presigned uploads are not
+tied to a single entity, so a generic `uploads` resource models the grant
+honestly rather than borrowing an unrelated entity's permission.
 ```
 
 ### Tenant (`tenant-api` guard, tenant-scoped)
@@ -172,8 +193,14 @@ GET    /api/user/v1/configs/mobile                  mobile configs
 GET    /api/user/v1/configs/terms                   terms
 GET    /api/user/v1/tags                            index (read-only)
 GET    /api/user/v1/colors                          index (read-only)
-POST   /api/user/v1/presigned-upload                generate presigned upload URL
+POST   /api/user/v1/presigned-upload                generate presigned upload URL (auth:user-api required)
 ```
+
+> Presigned-upload generation on the user surface **requires an authenticated
+> customer** (`auth:user-api`). Guest access was removed because presigned
+> URLs grant real S3 write access and incur storage cost — tying every
+> generated URL to an account limits abuse and matches how uploads work in
+> every other module.
 
 There is no vendor surface (`vendor-api.php` is an empty stub).
 

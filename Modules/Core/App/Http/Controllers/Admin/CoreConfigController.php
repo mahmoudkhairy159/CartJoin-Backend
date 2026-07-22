@@ -6,25 +6,25 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\CoreConfig\UpdateCoreConfigRequest;
-use Modules\Core\App\Repositories\CoreConfigRepository;
 
 class CoreConfigController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $coreConfigRepository;
+    protected $coreConfigService;
 
     protected $_config;
 
     protected $guard;
 
-    public function __construct(CoreConfigRepository $coreConfigRepository)
+    public function __construct(CoreConfigServiceInterface $coreConfigService)
     {
         $this->guard = 'admin-api';
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        $this->coreConfigRepository = $coreConfigRepository;
+        $this->coreConfigService = $coreConfigService;
         // permissions
         $this->middleware('auth:'.$this->guard, ['except' => ['terms', 'tenantTerms', 'clientTerms']]);
         $this->middleware(['permission:configs.show'])->only(['index']);
@@ -37,7 +37,7 @@ class CoreConfigController extends Controller
     public function index()
     {
         try {
-            $data = $this->coreConfigRepository->getConfigs();
+            $data = $this->coreConfigService->getConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -57,7 +57,7 @@ class CoreConfigController extends Controller
 
         try {
             $requestConfigs = $request->validated();
-            $updated = $this->coreConfigRepository->updateConfigs($requestConfigs);
+            $updated = $this->coreConfigService->updateConfigs($requestConfigs);
 
             if ($updated) {
                 return $this->messageResponse(
@@ -85,7 +85,7 @@ class CoreConfigController extends Controller
     public function terms()
     {
         try {
-            $data = $this->coreConfigRepository->getTermsConfigs();
+            $data = $this->coreConfigService->getTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -100,7 +100,7 @@ class CoreConfigController extends Controller
     public function tenantTerms()
     {
         try {
-            $data = $this->coreConfigRepository->getTenantTermsConfigs();
+            $data = $this->coreConfigService->getTenantTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -115,7 +115,7 @@ class CoreConfigController extends Controller
     public function clientTerms()
     {
         try {
-            $data = $this->coreConfigRepository->getClientTermsConfigs();
+            $data = $this->coreConfigService->getClientTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {

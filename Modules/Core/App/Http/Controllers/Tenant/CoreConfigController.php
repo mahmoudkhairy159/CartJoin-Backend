@@ -6,24 +6,24 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Support\Facades\Auth;
-use Modules\Core\App\Repositories\CoreConfigRepository;
+use Modules\Core\App\Contracts\CoreConfigServiceInterface;
 
 class CoreConfigController extends Controller
 {
     use ApiResponseTrait;
 
-    protected $coreConfigRepository;
+    protected $coreConfigService;
 
     protected $_config;
 
     protected $guard;
 
-    public function __construct(CoreConfigRepository $coreConfigRepository)
+    public function __construct(CoreConfigServiceInterface $coreConfigService)
     {
         $this->guard = 'tenant-api';
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        $this->coreConfigRepository = $coreConfigRepository;
+        $this->coreConfigService = $coreConfigService;
     }
 
     /**
@@ -33,7 +33,7 @@ class CoreConfigController extends Controller
     {
 
         try {
-            $data = $this->coreConfigRepository->getAllTenantConfigs();
+            $data = $this->coreConfigService->getAllTenantConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -51,7 +51,7 @@ class CoreConfigController extends Controller
     public function terms()
     {
         try {
-            $data = $this->coreConfigRepository->getTenantTermsConfigs();
+            $data = $this->coreConfigService->getTenantTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -69,7 +69,7 @@ class CoreConfigController extends Controller
     public function web()
     {
         try {
-            $data = $this->coreConfigRepository->getWebTenantConfigs();
+            $data = $this->coreConfigService->getWebTenantConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -84,7 +84,7 @@ class CoreConfigController extends Controller
     public function mobile()
     {
         try {
-            $data = $this->coreConfigRepository->getMobileTenantConfigs();
+            $data = $this->coreConfigService->getMobileTenantConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {
@@ -99,7 +99,7 @@ class CoreConfigController extends Controller
     public function clientTerms()
     {
         try {
-            $data = $this->coreConfigRepository->getClientTermsConfigs();
+            $data = $this->coreConfigService->getClientTermsConfigs();
 
             return $this->successResponse($data);
         } catch (Exception $e) {

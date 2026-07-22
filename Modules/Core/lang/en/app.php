@@ -56,6 +56,11 @@ return [
         'deleted-failed' => 'Failed to delete color',
     ],
 
+    'uploads' => [
+        'uploads' => 'Uploads',
+        'generate' => 'Generate Presigned Upload URL',
+    ],
+
     'support-tickets' => [
         // moved to the Modules/SupportTicket module
     ],

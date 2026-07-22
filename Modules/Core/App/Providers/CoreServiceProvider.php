@@ -5,9 +5,15 @@ namespace Modules\Core\App\Providers;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
 use Modules\Core\App\Contracts\ColorServiceInterface;
+use Modules\Core\App\Contracts\CoreConfigServiceInterface;
+use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Contracts\TagServiceInterface;
+use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Services\ColorService;
+use Modules\Core\App\Services\CoreConfigService;
+use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
 use Modules\Core\App\Services\TagService;
+use Modules\Core\App\Services\WorkingHoursService;
 
 class CoreServiceProvider extends ServiceProvider
 {
@@ -37,7 +43,6 @@ class CoreServiceProvider extends ServiceProvider
 
         $this->registerServices();
 
-
     }
 
     /**
@@ -47,6 +52,9 @@ class CoreServiceProvider extends ServiceProvider
     {
         $this->app->bind(ColorServiceInterface::class, ColorService::class);
         $this->app->bind(TagServiceInterface::class, TagService::class);
+        $this->app->bind(CoreConfigServiceInterface::class, CoreConfigService::class);
+        $this->app->bind(PresignedUploadServiceInterface::class, PresignedUploadService::class);
+        $this->app->bind(WorkingHoursServiceInterface::class, WorkingHoursService::class);
     }
 
     /**

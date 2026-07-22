@@ -20,6 +20,14 @@ return new class extends Migration
 {
     public function up(): void
     {
+        // On fresh installs the create migration already defines `placement` as
+        // an unsignedTinyInteger, so there is nothing to convert or backfill.
+        // Comparing an integer column against the legacy string values would
+        // otherwise raise "1292 Truncated incorrect DOUBLE value" under strict mode.
+        if ($this->placementIsNumeric()) {
+            return;
+        }
+
         // Backfill existing rows from their legacy string values to the int enum.
         // Done before changing column type so the cast is valid for all rows.
         DB::table('banners')->where('placement', 'homepage_hero')->update(['placement' => 1]);
@@ -30,6 +38,17 @@ return new class extends Migration
         Schema::table('banners', function (Blueprint $table) {
             $table->unsignedTinyInteger('placement')->default(1)->change();
         });
+    }
+
+    private function placementIsNumeric(): bool
+    {
+        foreach (Schema::getColumns('banners') as $column) {
+            if ($column['name'] === 'placement') {
+                return str_contains(strtolower((string) $column['type_name']), 'int');
+            }
+        }
+
+        return false;
     }
 
     public function down(): void

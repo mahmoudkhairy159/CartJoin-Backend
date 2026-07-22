@@ -2,17 +2,24 @@
 
 namespace Modules\Core\App\Repositories;
 
-use App\Traits\UploadFileTrait;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Models\CoreConfig;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class CoreConfigRepository extends BaseRepository
+class CoreConfigRepository extends CustomBaseRepository
 {
-    use UploadFileTrait;
-
-    public function model()
+    public function model(): string
     {
         return CoreConfig::class;
+    }
+
+    /**
+     * CoreConfig keys are stored as rows, not via the inherited CRUD file
+     * pipeline. Declaring no file fields keeps CustomBaseRepository's
+     * createOne/updateOne/deleteOne from looking for an 'image' upload.
+     */
+    protected function fileFields(): array
+    {
+        return [];
     }
 
     public function getConfigs()

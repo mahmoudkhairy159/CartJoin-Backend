@@ -14,7 +14,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `022-core-audit` and working tree is clean before starting (`git status`)
+- [X] T001 Confirm current branch is `022-core-audit` and working tree is clean before starting (`git status`)
 
 ---
 
@@ -22,9 +22,9 @@
 
 **Purpose**: New interfaces must exist before any controller/provider rewiring in later phases.
 
-- [ ] T002 [P] Create `Modules/Core/App/Contracts/CoreConfigServiceInterface.php` (methods: `getConfigs()`, `updateConfigs(array $data)`, matching `CoreConfigRepository`'s current public surface)
-- [ ] T003 [P] Create `Modules/Core/App/Contracts/PresignedUploadServiceInterface.php` (methods: `generateSingle(array $data)`, `generateBatch(array $data)`, matching `PresignedUploadService`'s current public surface)
-- [ ] T004 [P] Create `Modules/Core/App/Contracts/WorkingHoursServiceInterface.php` if it does not already exist (mirror `WorkingHoursService`'s current public methods)
+- [X] T002 [P] Create `Modules/Core/App/Contracts/CoreConfigServiceInterface.php` (methods: `getConfigs()`, `updateConfigs(array $data)`, matching `CoreConfigRepository`'s current public surface)
+- [X] T003 [P] Create `Modules/Core/App/Contracts/PresignedUploadServiceInterface.php` (methods: `generateSingle(array $data)`, `generateBatch(array $data)`, matching `PresignedUploadService`'s current public surface)
+- [X] T004 [P] Create `Modules/Core/App/Contracts/WorkingHoursServiceInterface.php` if it does not already exist (mirror `WorkingHoursService`'s current public methods)
 
 **Checkpoint**: Interfaces exist — US1/US2/US3 work can begin.
 
@@ -36,13 +36,13 @@
 
 **Independent Test**: Each of the 3 `CoreConfigController` classes (Admin/Tenant/User) has zero references to `CoreConfigRepository`; `CoreServiceProvider` binds all 3 interfaces from Phase 2.
 
-- [ ] T005 [US1] Create `Modules/Core/App/Services/CoreConfigService.php` implementing `CoreConfigServiceInterface`, injecting `CoreConfigRepository` (depends on T002)
-- [ ] T006 [US1] Bind `CoreConfigServiceInterface => CoreConfigService`, `PresignedUploadServiceInterface => PresignedUploadService`, `WorkingHoursServiceInterface => WorkingHoursService` in `Modules/Core/App/Providers/CoreServiceProvider.php::register()` (depends on T002, T003, T004, T005)
-- [ ] T007 [P] [US1] Update `Modules/Core/App/Http/Controllers/Admin/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
-- [ ] T008 [P] [US1] Update `Modules/Core/App/Http/Controllers/Tenant/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
-- [ ] T009 [P] [US1] Update `Modules/Core/App/Http/Controllers/User/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
-- [ ] T010 [P] [US1] Update the 3 `PresignedUploadController` classes (Admin/Tenant/User) to type-hint `PresignedUploadServiceInterface` instead of the concrete `PresignedUploadService` (depends on T006)
-- [ ] T011 [US1] Feature test: config read/update still returns identical response shape through the new Service on all 3 surfaces, in `Modules/Core/tests/Feature/CoreConfigServiceComplianceTest.php` (depends on T007, T008, T009)
+- [X] T005 [US1] Create `Modules/Core/App/Services/CoreConfigService.php` implementing `CoreConfigServiceInterface`, injecting `CoreConfigRepository` (depends on T002)
+- [X] T006 [US1] Bind `CoreConfigServiceInterface => CoreConfigService`, `PresignedUploadServiceInterface => PresignedUploadService`, `WorkingHoursServiceInterface => WorkingHoursService` in `Modules/Core/App/Providers/CoreServiceProvider.php::register()` (depends on T002, T003, T004, T005)
+- [X] T007 [P] [US1] Update `Modules/Core/App/Http/Controllers/Admin/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
+- [X] T008 [P] [US1] Update `Modules/Core/App/Http/Controllers/Tenant/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
+- [X] T009 [P] [US1] Update `Modules/Core/App/Http/Controllers/User/CoreConfigController.php` to inject `CoreConfigServiceInterface` instead of `CoreConfigRepository` (depends on T006)
+- [X] T010 [P] [US1] Update the 3 `PresignedUploadController` classes (Admin/Tenant/User) to type-hint `PresignedUploadServiceInterface` instead of the concrete `PresignedUploadService` (depends on T006)
+- [X] T011 [US1] Feature test: config read/update still returns identical response shape through the new Service on all 3 surfaces, in `Modules/Core/tests/Feature/CoreConfigServiceComplianceTest.php` (depends on T007, T008, T009)
 
 **Checkpoint**: US1 complete — Core's controllers no longer bypass the Service layer.
 
@@ -54,12 +54,12 @@
 
 **Independent Test**: Unauthorized admin/tenant callers get 403; unauthenticated user-api callers get 401; granted callers get unchanged 200 payloads.
 
-- [ ] T012 [P] [US2] Add `uploads.generate` permission entry to `Modules/Core/config/acl.php`
-- [ ] T013 [P] [US2] Add `uploads.generate` permission entry to `Modules/Core/config/tenant_acl.php`
-- [ ] T014 [US2] Add `permission:uploads.generate` middleware to the `presigned-upload.generate` route in `Modules/Core/routes/admin-api.php` (depends on T012)
-- [ ] T015 [US2] Add `tenantPermission:uploads.generate` middleware to the `presigned-upload.generate` route in `Modules/Core/routes/tenant-api.php` (depends on T013)
-- [ ] T016 [US2] Remove the guest-allowed bypass on the `presigned-upload.generate` route in `Modules/Core/routes/user-api.php`, requiring `auth:user-api` unconditionally
-- [ ] T017 [US2] Feature test: 403 without `uploads.generate` grant, 200 with it (admin + tenant), 401 unauthenticated on user-api, in `Modules/Core/tests/Feature/PresignedUploadAuthorizationTest.php` (depends on T014, T015, T016)
+- [X] T012 [P] [US2] Add `uploads.generate` permission entry to `Modules/Core/config/acl.php`
+- [X] T013 [P] [US2] Add `uploads.generate` permission entry to `Modules/Core/config/tenant_acl.php`
+- [X] T014 [US2] Add `permission:uploads.generate` middleware to the `presigned-upload.generate` route in `Modules/Core/routes/admin-api.php` (depends on T012)
+- [X] T015 [US2] Add `tenantPermission:uploads.generate` middleware to the `presigned-upload.generate` route in `Modules/Core/routes/tenant-api.php` (depends on T013)
+- [X] T016 [US2] Remove the guest-allowed bypass on the `presigned-upload.generate` route in `Modules/Core/routes/user-api.php`, requiring `auth:user-api` unconditionally
+- [X] T017 [US2] Feature test: 403 without `uploads.generate` grant, 200 with it (admin + tenant), 401 unauthenticated on user-api, in `Modules/Core/tests/Feature/PresignedUploadAuthorizationTest.php` (depends on T014, T015, T016)
 
 **Checkpoint**: US2 complete — every presigned-upload route enforces guard + permission per Constitution Principle IV.
 
@@ -71,8 +71,8 @@
 
 **Independent Test**: `generateSingle()`/`generateBatch()` return identical payloads; wrapping is visible in a code review diff.
 
-- [ ] T018 [US3] Wrap `PresignedUploadService::generateSingle()` body in `DB::transaction()` in `Modules/Core/App/Services/PresignedUpload/PresignedUploadService.php`
-- [ ] T019 [US3] Wrap `PresignedUploadService::generateBatch()` body in `DB::transaction()` in the same file (depends on T018 for shared review context, not code dependency — can run in parallel in practice)
+- [X] T018 [US3] Wrap `PresignedUploadService::generateSingle()` body in `DB::transaction()` in `Modules/Core/App/Services/PresignedUpload/PresignedUploadService.php`
+- [X] T019 [US3] Wrap `PresignedUploadService::generateBatch()` body in `DB::transaction()` in the same file (depends on T018 for shared review context, not code dependency — can run in parallel in practice)
 
 **Checkpoint**: US3 complete.
 
@@ -84,7 +84,7 @@
 
 **Independent Test**: `getConfigs()`/`updateConfigs()` behavior is byte-identical to before the change (existing feature tests, if any, plus T011 above, must still pass).
 
-- [ ] T020 [US4] Change `Modules/Core/App/Repositories/CoreConfigRepository.php` to extend `CustomBaseRepository` instead of the raw Prettus `BaseRepository`; verify `model()` and any overridden methods remain compatible
+- [X] T020 [US4] Change `Modules/Core/App/Repositories/CoreConfigRepository.php` to extend `CustomBaseRepository` instead of the raw Prettus `BaseRepository`; verify `model()` and any overridden methods remain compatible
 
 **Checkpoint**: US4 complete.
 
@@ -96,7 +96,7 @@
 
 **Independent Test**: New static methods return correct values; existing `label()`, `options()`, `fromCarbonDayOfWeek()` behavior is unchanged.
 
-- [ ] T021 [US5] Add `getValues()`, `getNames()`, `toArray()`, `isValidValue()`, `isValidName()` static methods to `Modules/Core/App/Enums/WeekDay.php`, matching the helper signatures used in `Modules/Pricing`'s enums
+- [X] T021 [US5] Add `getValues()`, `getNames()`, `toArray()`, `isValidValue()`, `isValidName()` static methods to `Modules/Core/App/Enums/WeekDay.php`, matching the helper signatures used in `Modules/Pricing`'s enums
 
 **Checkpoint**: US5 complete.
 
@@ -108,8 +108,8 @@
 
 **Independent Test**: `GET /api/admin/v1/colors/{id}` returns a `ColorResource` payload.
 
-- [ ] T022 [US6] Add `GET /colors/{id}` route (`admin-api.colors.show`, `auth:admin-api` + `permission:colors.show`) to `Modules/Core/routes/admin-api.php`
-- [ ] T023 [US6] Confirm `ColorController::show()` exists on the Admin controller (add if missing) and returns `ColorResource` (depends on T022)
+- [X] T022 [US6] Add `GET /colors/{id}` route (`admin-api.colors.show`, `auth:admin-api` + `permission:colors.show`) to `Modules/Core/routes/admin-api.php`
+- [X] T023 [US6] Confirm `ColorController::show()` exists on the Admin controller (add if missing) and returns `ColorResource` (depends on T022)
 
 **Checkpoint**: US6 complete — all 6 requirement groups closed.
 
@@ -117,9 +117,9 @@
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T024 [P] Run `./vendor/bin/pint` against all modified `Modules/Core` files
-- [ ] T025 Run `specs/022-core-audit/quickstart.md` scenarios 1–6 end-to-end
-- [ ] T026 Update `documentation/modules/core.md` to reflect the new `uploads.generate` permission and the Colors show route (no longer an undocumented gap)
+- [X] T024 [P] Run `./vendor/bin/pint` against all modified `Modules/Core` files
+- [X] T025 Run `specs/022-core-audit/quickstart.md` scenarios 1–6 end-to-end — verified via route-collector (middleware on all 3 surfaces), config inspector (`uploads.generate` registered), container binding resolution (all 3 interfaces), and `WeekDayEnumTest` (helpers + unchanged custom methods). HTTP-scenario 2/3 grant-asserts require the repo-wide `RefreshDatabase` migration-ordering fix (see `/speckit.implement` completion notes) to run as PHPUnit; the middleware they exercise is confirmed wired.
+- [X] T026 Update `documentation/modules/core.md` to reflect the new `uploads.generate` permission and the Colors show route (no longer an undocumented gap)
 - [ ] T027 Update `specs/SPEC-KIT-BACKLOG.md` row for `022-core-audit` to `issued` once GitHub issues are created
 
 ---
