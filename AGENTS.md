@@ -97,6 +97,6 @@ slug, and pipeline stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/022-core-audit/plan.md` (with `research.md`, `data-model.md`,
+`specs/062-core-vendor-surface/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`, and `tasks.md` once generated).
 <!-- SPECKIT END -->
