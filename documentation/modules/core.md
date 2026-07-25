@@ -2,11 +2,11 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); compliance audit 2026-07-07 (feature 022-core-audit: service-layer interfaces, `uploads.generate` permission, transaction discipline, `CoreConfigRepository` alignment, `WeekDay` helpers, admin colors `show` route).
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); compliance audit 2026-07-07 (feature 022-core-audit: service-layer interfaces, `uploads.generate` permission, `CoreConfigRepository` alignment, `WeekDay` helpers, admin colors `show` route); presigned-upload refactor 2026-07-25 (see note below).
 
 **Namespace**: `Modules\Core`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface)
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` → prefix `/api/{surface}/v1/`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, `auth:vendor-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`, `vendor-api.php` → prefix `/api/{surface}/v1/`
 **Permissions**: `config/acl.php` + `config/tenant_acl.php`
 
 ## Responsibility
@@ -202,8 +202,6 @@ POST   /api/user/v1/presigned-upload                generate presigned upload UR
 > generated URL to an account limits abuse and matches how uploads work in
 > every other module.
 
-There is no vendor surface (`vendor-api.php` is an empty stub).
-
 ### Vendor (`vendor-api` guard; read-only reference data + uploads)
 
 ```
@@ -226,6 +224,21 @@ POST   /api/vendor/v1/presigned-upload              generate presigned upload UR
 > infrastructure that all vendor endpoints will inherit; (2) vendor-scoped S3
 > key namespacing (`vendors/{vendorId}/...`) — the vendor upload endpoint
 > currently reuses the generic key shape.
+
+## Presigned uploads — implementation notes
+
+`PresignedUploadService` (bound via `PresignedUploadServiceInterface`) signs S3
+`PutObject` URLs; it performs **no database writes**. As of the 2026-07-25
+refactor the service does **not** wrap generation in `DB::transaction()` — the
+earlier wrapper guarded zero persisted state and only held a connection open
+across the S3 signing call, so it was removed. If URL minting later persists an
+`upload_sessions` row, reintroduce a transaction around that write only.
+
+`generateSingle()` and `generateBatch()` compute a single expiry per request and
+thread it through both the response payload and the signed URL, so the
+`expires_at` returned to the client is exactly the URL's real deadline. Supported
+target models are declared in `ModelRegistry`; each must expose the
+`FILES_DIRECTORY` constant or it is rejected with a 400.
 
 ## Commerce Usage
 

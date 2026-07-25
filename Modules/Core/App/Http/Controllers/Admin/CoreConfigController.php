@@ -26,7 +26,7 @@ class CoreConfigController extends Controller
         $this->_config = request('_config');
         $this->coreConfigService = $coreConfigService;
         // permissions
-        $this->middleware('auth:'.$this->guard, ['except' => ['terms', 'tenantTerms', 'clientTerms']]);
+        $this->middleware('auth:'.$this->guard, ['except' => ['tenantTerms', 'clientTerms']]);
         $this->middleware(['permission:configs.show'])->only(['index']);
         $this->middleware(['permission:configs.update'])->only(['update']);
     }
@@ -73,21 +73,6 @@ class CoreConfigController extends Controller
                 400
             );
 
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function terms()
-    {
-        try {
-            $data = $this->coreConfigService->getTermsConfigs();
-
-            return $this->successResponse($data);
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage(), $e->getCode()],

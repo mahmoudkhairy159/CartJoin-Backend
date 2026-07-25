@@ -62,11 +62,6 @@ class CoreConfigService implements CoreConfigServiceInterface
         return $this->coreConfigRepository->getMobileClientConfigs();
     }
 
-    public function getTermsConfigs(): array
-    {
-        return $this->coreConfigRepository->getTermsConfigs();
-    }
-
     public function getClientTermsConfigs(): array
     {
         return $this->coreConfigRepository->getClientTermsConfigs();

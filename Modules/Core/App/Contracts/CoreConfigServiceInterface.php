@@ -55,13 +55,6 @@ interface CoreConfigServiceInterface
     public function getMobileClientConfigs(): array;
 
     /**
-     * Admin surface: tenant-scoped terms (privacy / terms / cancellation).
-     *
-     * @return array{privacy_policy: mixed, terms_of_services: mixed, cancellation_policy: mixed}
-     */
-    public function getTermsConfigs(): array;
-
-    /**
      * Admin/Tenant surface: client-facing terms.
      *
      * @return array{privacy_policy: mixed, terms_of_services: mixed, cancellation_policy: mixed}

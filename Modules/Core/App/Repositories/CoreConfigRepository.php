@@ -184,28 +184,6 @@ class CoreConfigRepository extends CustomBaseRepository
         return $configs;
     }
 
-    public function getTermsConfigs()
-    {
-
-        $allowedSections = [
-            CoreConfig::SECTION_TYPE_TERMS,
-        ];
-
-        $configs = $this->getConfigsBySections($allowedSections);
-
-        $locale = app()->getLocale();
-
-        $privacy_policy_key = 'privacy_policy_'.$locale;
-        $terms_of_services_key = 'terms_of_services_'.$locale;
-        $cancellation_policy_key = 'cancellation_policy_'.$locale;
-
-        return [
-            'privacy_policy' => $configs[$privacy_policy_key]['value'],
-            'terms_of_services' => $configs[$terms_of_services_key]['value'],
-            'cancellation_policy' => $configs[$cancellation_policy_key]['value'],
-        ];
-    }
-
     public function getClientTermsConfigs()
     {
         $allowedSections = [
