@@ -20,7 +20,6 @@ use Modules\Core\App\Http\Controllers\Admin\TagController;
 
 Route::prefix('v1')->name('admin-api.')->group(function () {
 
-
     // config routes
     Route::controller(CoreConfigController::class)->name('configs.')->prefix('/configs')->group(function () {
         Route::get('/', 'index')->name('index');
@@ -52,6 +51,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(ColorController::class)->name('colors.')->prefix('/colors')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::get('/{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');

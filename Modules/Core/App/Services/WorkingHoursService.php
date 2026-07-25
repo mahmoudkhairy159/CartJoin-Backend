@@ -4,8 +4,9 @@ namespace Modules\Core\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 
-class WorkingHoursService
+class WorkingHoursService implements WorkingHoursServiceInterface
 {
     public function createOrUpdate(Model $entity, array $workingDays): void
     {

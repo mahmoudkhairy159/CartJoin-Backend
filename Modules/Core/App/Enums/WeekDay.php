@@ -19,6 +19,47 @@ enum WeekDay: int
         return __('core::app.weekdays.'.strtolower($this->name));
     }
 
+    /**
+     * Standard backed-enum helper set (Constitution Principle III convention).
+     * Mirrors Modules/BaseModule/App/Enums/LocaleEnum.php so WeekDay behaves
+     * like every other platform enum for validation/seed/seeding tooling.
+     *
+     * @return int[]
+     */
+    public static function getValues(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
+    /**
+     * @return string[]
+     */
+    public static function getNames(): array
+    {
+        return array_column(self::cases(), 'name');
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_column(self::cases(), 'name'),
+            array_column(self::cases(), 'value')
+        );
+    }
+
+    public static function isValidValue(int $value): bool
+    {
+        return in_array($value, self::getValues(), true);
+    }
+
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
+
     public static function options(): array
     {
         return array_map(

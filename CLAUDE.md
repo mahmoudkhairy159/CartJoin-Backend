@@ -56,6 +56,11 @@ composer dev
 php artisan module:list
 php artisan module:make-migration <name> <Module>
 php artisan module:make-seeder <name> <Module>
+
+# Spec-kit
+bash .specify/scripts/bash/setup-plan.sh --json   # active feature paths
+specify version                                    # CLI + template version
+specify check                                      # tool availability
 ```
 
 Test env (from `phpunit.xml`): SQLite in-memory, sync queue, array cache/session/mail. `phpunit.xml` registers `tests/Unit`, `tests/Feature`, and per-module test suites explicitly (e.g. `Modules/Pricing/tests`) — a **new module's test directory must be added to `phpunit.xml`** to be picked up by `php artisan test`, it is not auto-discovered.

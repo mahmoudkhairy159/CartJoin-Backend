@@ -1,6 +1,6 @@
 # Tasks: SupportTicket Module — Audit
 
-**Input**: Design documents from `/specs/062-support-ticket-audit/`
+**Input**: Design documents from `/specs/075-support-ticket-audit/`
 **Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
 
 **Tests**: Included — Constitution Principle VII.
@@ -11,7 +11,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `062-support-ticket-audit` and working tree is clean (`git status`)
+- [ ] T001 Confirm current branch is `075-support-ticket-audit` and working tree is clean (`git status`)
 - [ ] T002 Confirm whether `Modules/SupportTicket/tests` is registered in `phpunit.xml`; add the testsuite entry if absent
 
 ---
@@ -47,9 +47,9 @@
 ## Phase 4: Polish & Cross-Cutting Concerns
 
 - [ ] T013 [P] Run `./vendor/bin/pint` against all new/modified `Modules/SupportTicket` files
-- [ ] T014 Run `specs/062-support-ticket-audit/quickstart.md` scenarios end-to-end
+- [ ] T014 Run `specs/075-support-ticket-audit/quickstart.md` scenarios end-to-end
 - [ ] T015 Correct `documentation/modules/support-ticket.md`: note that the "threaded workflow" is now actually implemented (messages); note attachments/links remain schema-only, deferred
-- [ ] T016 Update `specs/SPEC-KIT-BACKLOG.md` row for `062-support-ticket-audit` to `issued` once GitHub issues are created
+- [ ] T016 Update `specs/SPEC-KIT-BACKLOG.md` row for `075-support-ticket-audit` to `issued` once GitHub issues are created
 
 ---
 

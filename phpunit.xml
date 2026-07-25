@@ -14,6 +14,9 @@
         <testsuite name="Pricing">
             <directory>Modules/Pricing/tests</directory>
         </testsuite>
+        <testsuite name="Core">
+            <directory>Modules/Core/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

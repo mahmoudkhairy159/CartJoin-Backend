@@ -87,8 +87,8 @@ specify check                                      # tool availability
 
 ## Active feature
 
-Currently: `specs/022-core-audit` (Core module compliance audit — review existing
-implementation against `documentation/` and the constitution, then plan refactors).
+Currently: `specs/074-price-list` (PriceList IMPLEMENT — final Tier 10 module;
+rollout complete through issued specs).
 
 See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout
 tracker — every module's bucket (audit/implement), dependency tier, spec
@@ -97,6 +97,6 @@ slug, and pipeline stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/022-core-audit/plan.md` (with `research.md`, `data-model.md`,
+`specs/074-price-list/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`, and `tasks.md` once generated).
 <!-- SPECKIT END -->

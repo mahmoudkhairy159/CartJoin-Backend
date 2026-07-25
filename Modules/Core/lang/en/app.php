@@ -56,6 +56,22 @@ return [
         'deleted-failed' => 'Failed to delete color',
     ],
 
+    'uploads' => [
+        'uploads' => 'Uploads',
+        'generate' => 'Generate Presigned Upload URL',
+    ],
+
+    'vendor-acl' => [
+        'colors' => 'Vendor Colors',
+        'colors.show' => 'View Colors',
+        'tags' => 'Vendor Tags',
+        'tags.show' => 'View Tags',
+        'configs' => 'Vendor Configs',
+        'configs.show' => 'View Storefront Configs',
+        'uploads' => 'Vendor Uploads',
+        'uploads.generate' => 'Generate Presigned Upload URL',
+    ],
+
     'support-tickets' => [
         // moved to the Modules/SupportTicket module
     ],

@@ -107,6 +107,11 @@ class ColorController extends BaseController
         return $this->handleStore($request);
     }
 
+    public function show(int $id): JsonResponse
+    {
+        return $this->handleShow($id);
+    }
+
     public function update(UpdateColorRequest $request, int $id): JsonResponse
     {
         return $this->handleUpdate($request, $id);

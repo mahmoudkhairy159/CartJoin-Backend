@@ -7,16 +7,20 @@ namespace Modules\Core\App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Http\Requests\Tenant\PresignedUpload\GeneratePresignedUploadRequest;
-use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
 
 class PresignedUploadController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        private readonly PresignedUploadService $presignedUploadService
-    ) {}
+        private readonly PresignedUploadServiceInterface $presignedUploadService
+    ) {
+        // REQ-022-005: tenant-surface mirror — guard + tenant permission.
+        $this->middleware('auth:tenant-api');
+        $this->middleware(['tenantPermission:uploads.generate'])->only(['generate']);
+    }
 
     public function generate(GeneratePresignedUploadRequest $request): JsonResponse
     {

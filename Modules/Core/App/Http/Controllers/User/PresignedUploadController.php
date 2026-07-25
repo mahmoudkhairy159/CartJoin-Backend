@@ -7,16 +7,21 @@ namespace Modules\Core\App\Http\Controllers\User;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Http\Requests\User\PresignedUpload\GeneratePresignedUploadRequest;
-use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
 
 class PresignedUploadController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        private readonly PresignedUploadService $presignedUploadService
-    ) {}
+        private readonly PresignedUploadServiceInterface $presignedUploadService
+    ) {
+        // REQ-022-005: guest access is removed — every presigned-upload
+        // generation requires an authenticated user, like every other
+        // storage-minting endpoint on the platform.
+        $this->middleware('auth:user-api');
+    }
 
     public function generate(GeneratePresignedUploadRequest $request): JsonResponse
     {

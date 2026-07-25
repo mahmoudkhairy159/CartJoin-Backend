@@ -7,16 +7,22 @@ namespace Modules\Core\App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Modules\Core\App\Contracts\PresignedUploadServiceInterface;
 use Modules\Core\App\Http\Requests\Admin\PresignedUpload\GeneratePresignedUploadRequest;
-use Modules\Core\App\Services\PresignedUpload\PresignedUploadService;
 
 class PresignedUploadController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        private readonly PresignedUploadService $presignedUploadService
-    ) {}
+        private readonly PresignedUploadServiceInterface $presignedUploadService
+    ) {
+        // REQ-022-005: every presigned-upload generation requires an explicit
+        // permission grant, matching the guard + permission convention used
+        // by every other resource-minting endpoint in Core (colors/tags).
+        $this->middleware('auth:admin-api');
+        $this->middleware(['permission:uploads.generate'])->only(['generate']);
+    }
 
     public function generate(GeneratePresignedUploadRequest $request): JsonResponse
     {

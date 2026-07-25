@@ -1,8 +1,8 @@
 # Implementation Plan: SupportTicket Module — Audit
 
-**Branch**: `062-support-ticket-audit` | **Date**: 2026-07-10 | **Spec**: [spec.md](spec.md)
+**Branch**: `075-support-ticket-audit` | **Date**: 2026-07-10 | **Spec**: [spec.md](spec.md)
 
-**Input**: Feature specification from `/specs/062-support-ticket-audit/spec.md`
+**Input**: Feature specification from `/specs/075-support-ticket-audit/spec.md`
 
 ## Summary
 
@@ -52,7 +52,7 @@ No violations requiring Complexity Tracking justification — REQ-062-001 (Criti
 ### Documentation (this feature)
 
 ```text
-specs/062-support-ticket-audit/
+specs/075-support-ticket-audit/
 ├── plan.md
 ├── research.md
 ├── data-model.md
