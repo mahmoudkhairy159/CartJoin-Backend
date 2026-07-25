@@ -2216,7 +2216,7 @@
               }
             ],
             "url": {
-              "raw": "{{userUrl}}/v1/area/countries",
+              "raw": "{{userUrl}}/v1/area/countries?",
               "host": [
                 "{{userUrl}}"
               ],
@@ -2224,6 +2224,13 @@
                 "v1",
                 "area",
                 "countries"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2253,6 +2260,41 @@
                 {
                   "key": "id",
                   "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List States",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/area/states?",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states"
+              ],
+              "query": [
+                {
+                  "key": "country_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
                 }
               ]
             }
@@ -2314,6 +2356,46 @@
                 {
                   "key": "id",
                   "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Cities",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/area/cities?",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities"
+              ],
+              "query": [
+                {
+                  "key": "country_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "state_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
                 }
               ]
             }

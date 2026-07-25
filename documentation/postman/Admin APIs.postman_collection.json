@@ -2950,6 +2950,28 @@
                 "v1",
                 "area",
                 "countries"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -2974,6 +2996,18 @@
                 "area",
                 "countries",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3024,7 +3058,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3060,7 +3094,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3082,6 +3116,78 @@
                 {
                   "key": "country",
                   "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Country Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Countries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/countries/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "countries",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
                 }
               ]
             }
@@ -3136,6 +3242,33 @@
                 "v1",
                 "area",
                 "states"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3160,6 +3293,23 @@
                 "area",
                 "states",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3241,7 +3391,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3277,7 +3427,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"country_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"code\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3305,6 +3455,37 @@
           }
         },
         {
+          "name": "Toggle State Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/states/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "states",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Export States",
           "request": {
             "method": "GET",
@@ -3324,6 +3505,23 @@
                 "area",
                 "states",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3377,6 +3575,33 @@
                 "v1",
                 "area",
                 "cities"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "stateId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3401,6 +3626,28 @@
                 "area",
                 "cities",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "stateId",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3513,7 +3760,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3549,7 +3796,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"country_id\": \"1\",\n  \"state_id\": \"1\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3577,6 +3824,37 @@
           }
         },
         {
+          "name": "Toggle City Active",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/area/cities/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "area",
+                "cities",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Export Cities",
           "request": {
             "method": "GET",
@@ -3596,6 +3874,28 @@
                 "area",
                 "cities",
                 "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "countryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "stateId",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -3630,7 +3930,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Platform-wide geography reference data — global, NOT tenant-scoped (no tenant_id column, by design). Full CRUD on the admin surface.\n\nPermissions (config/acl.php): {countries,states,cities}.{show,create,update,destroy,export}.\nshow also gates list-dropdown; update also gates toggle-is-active. countries.export was missing\nfrom the catalog until 023-area-audit — the route always carried the middleware, so it denied\nevery admin unconditionally.\n\nStore/Update bodies are nested per supported locale ({\"en\":{\"name\":\"\"},\"ar\":{\"name\":\"\"}}) —\nname is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code\nis unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.\ncountry_id/state_id must exist. Update requests carry the same rule set as store.\n\nAdmin reads bypass App\\Scopes\\ActiveScope, so inactive rows ARE visible here (unlike the\ntenant/vendor/user surfaces). List filters map to the EloquentFilter methods: search (translated\nname LIKE), isActive, code, countryId, stateId. Export streams an xlsx via BaseExportFile and\naccepts the same filters; it returns a 400 JSON envelope when the filtered set is empty."
     },
     {
       "name": "Core (Dashboard, Config, Tags, Colors)",

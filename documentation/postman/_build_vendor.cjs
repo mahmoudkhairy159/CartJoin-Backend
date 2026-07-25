@@ -38,6 +38,7 @@ const collection = {
       '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
       'Modules/Vendor (org profile, addresses, documents, payout accounts),',
       'Modules/Core (platform-wide colors/tags/storefront config + presigned uploads),',
+      'Modules/Area (read-only geography reference data),',
       'Modules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),',
       'Modules/Tax (read-only tax rates), Modules/Brand (read-only product brands),',
       'Modules/Category (read-only, self-referencing product categories),',
