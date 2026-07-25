@@ -11,7 +11,7 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `024-notification-audit` and working tree is clean (`git status`)
+- [x] T001 Confirm current branch is `024-notification-audit` and working tree is clean (`git status`)
 
 ---
 
@@ -21,8 +21,8 @@
 
 **Independent Test**: Every existing `NotificationRepository` public method used by `NotificationService` returns identical results for identical inputs; class declaration shows the `extends` clause.
 
-- [ ] T002 [US1] Add `extends CustomBaseRepository` to `Modules/Notification/App/Repositories/NotificationRepository.php`; implement the required abstract `model()` method returning `Notification::class`; verify no method name collisions between existing custom methods and inherited base methods
-- [ ] T003 [US1] Run/write feature tests covering every existing `NotificationRepository` method (single send lookup, broadcast recipient query, pagination, filtering) to confirm zero behavior change, in `Modules/Notification/tests/Feature/NotificationRepositoryComplianceTest.php` (depends on T002)
+- [x] T002 [US1] Add `extends CustomBaseRepository` to `Modules/Notification/App/Repositories/NotificationRepository.php`; implement the required abstract `model()` method returning `Notification::class`; verify no method name collisions between existing custom methods and inherited base methods
+- [x] T003 [US1] Run/write feature tests covering every existing `NotificationRepository` method (single send lookup, broadcast recipient query, pagination, filtering) to confirm zero behavior change, in `Modules/Notification/tests/Feature/NotificationRepositoryComplianceTest.php` (depends on T002)
 
 **Checkpoint**: US1 complete — the tier's one NON-NEGOTIABLE gap is closed.
 
@@ -34,9 +34,9 @@
 
 **Independent Test**: A forced mid-loop failure leaves zero partial pivot rows; a successful broadcast behaves identically to today.
 
-- [ ] T004 [US2] Restructure `NotificationService::sendBroadcast()` in `Modules/Notification/App/Services/NotificationService.php`: wrap notification creation + all pivot-row writes in `DB::transaction()`; move all `SendNotificationJob::dispatch()` calls to a loop that runs after the transaction closure returns (depends on T002, since the transaction wraps repository calls that now go through the base class)
-- [ ] T005 [US2] Feature test: forced failure mid-loop (e.g. duplicate pivot key) results in zero persisted pivot rows for that broadcast and zero job dispatches, in `Modules/Notification/tests/Feature/BroadcastTransactionTest.php` (depends on T004)
-- [ ] T006 [US2] Feature test: a normal successful broadcast still creates the notification + all pivot rows + dispatches one job per recipient, unchanged from pre-audit behavior, in the same test file (depends on T004)
+- [x] T004 [US2] Restructure `NotificationService::sendBroadcast()` in `Modules/Notification/App/Services/NotificationService.php`: wrap notification creation + all pivot-row writes in `DB::transaction()`; move all `SendNotificationJob::dispatch()` calls to a loop that runs after the transaction closure returns (depends on T002, since the transaction wraps repository calls that now go through the base class)
+- [x] T005 [US2] Feature test: forced failure mid-loop (e.g. duplicate pivot key) results in zero persisted pivot rows for that broadcast and zero job dispatches, in `Modules/Notification/tests/Feature/BroadcastTransactionTest.php` (depends on T004)
+- [x] T006 [US2] Feature test: a normal successful broadcast still creates the notification + all pivot rows + dispatches one job per recipient, unchanged from pre-audit behavior, in the same test file (depends on T004)
 
 **Checkpoint**: US2 complete.
 
@@ -48,8 +48,8 @@
 
 **Independent Test**: Query-count assertion; payload shape/values unchanged.
 
-- [ ] T007 [US3] Replace the six independent `Notification::count()`/`::where(...)->count()` calls in `Modules/Notification/App/Http/Controllers/Admin/NotificationController.php::statistics()` with a single `selectRaw()` aggregate query
-- [ ] T008 [US3] Feature test: assert query count drops from 6 to 1 and payload values match a fixture's expected counts, in `Modules/Notification/tests/Feature/NotificationStatisticsQueryCountTest.php` (depends on T007)
+- [x] T007 [US3] Replace the six independent `Notification::count()`/`::where(...)->count()` calls in `Modules/Notification/App/Http/Controllers/Admin/NotificationController.php::statistics()` with a single `selectRaw()` aggregate query
+- [x] T008 [US3] Feature test: assert query count drops from 6 to 1 and payload values match a fixture's expected counts, in `Modules/Notification/tests/Feature/NotificationStatisticsQueryCountTest.php` (depends on T007)
 
 **Checkpoint**: US3 complete (optional — can be deferred without blocking the audit's core outcome).
 
@@ -57,10 +57,10 @@
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T009 [P] Run `./vendor/bin/pint` against all modified `Modules/Notification` files
-- [ ] T010 Run `specs/024-notification-audit/quickstart.md` scenarios 1–4 end-to-end
-- [ ] T011 Update `documentation/modules/notification.md` to note the repository base-class fix and the broadcast transaction boundary
-- [ ] T012 Update `specs/SPEC-KIT-BACKLOG.md` row for `024-notification-audit` to `issued` once GitHub issues are created
+- [x] T009 [P] Run `./vendor/bin/pint` against all modified `Modules/Notification` files
+- [x] T010 Run `specs/024-notification-audit/quickstart.md` scenarios 1–4 end-to-end
+- [x] T011 Update `documentation/modules/notification.md` to note the repository base-class fix and the broadcast transaction boundary
+- [x] T012 Update `specs/SPEC-KIT-BACKLOG.md` row for `024-notification-audit` — originally the issue-creation tracker; issues #44–#55 already exist, so this task is satisfied by updating the backlog row to `merged` (commit `1c4b2eb`) post-implementation
 
 ---
 

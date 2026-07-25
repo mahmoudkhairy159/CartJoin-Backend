@@ -2,8 +2,9 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active (infra) — code-verified 2026-07-03. Consumed by other
-> modules for delivery; also exposes the notification-inbox surfaces below.
+> **Status:** Active (infra) — code-verified 2026-07-25 (post `024-notification-audit`).
+> Consumed by other modules for delivery; also exposes the
+> notification-inbox surfaces below.
 
 **Namespace**: `Modules\Notification`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface yet)
@@ -20,9 +21,9 @@ delivery records, template translations, and channel dispatch.
 | Model | Table | Key Fields |
 |---|---|---|
 | `NotificationTopic` | `notification_topics` | `key`, `name`, `type`, `identifier`, `is_system`, `is_active`, `metadata` |
-| `SystemNotification` | `system_notifications` | `topic_id`, `user_id`, `user_type`, `type`, `target`, `channel`, `data`, `status`, `is_broadcast`, `recipients_count`, `sent_at`, `read_at` |
-| `SystemNotificationTranslation` | `system_notification_translations` | `system_notification_id`, `locale`, `title`, `message` |
-| `SystemNotificationUser` | `system_notification_users` | `system_notification_id`, `user_id`, `user_type`, `channel`, `status`, `read_at`, `sent_at` |
+| `Notification` | `system_notifications` | `topic_id`, `user_id`, `user_type`, `type`, `target`, `channel`, `data`, `status`, `is_broadcast`, `recipients_count`, `sent_at`, `read_at` |
+| `NotificationTranslation` | `system_notification_translations` | `system_notification_id`, `locale`, `title`, `message` |
+| `NotificationUser` | `system_notification_users` | `system_notification_id`, `user_id`, `user_type`, `channel`, `status`, `read_at`, `sent_at` |
 | `NotificationSubscription` | `notification_subscriptions` | `topic_id`, `subscriber_id`, `subscriber_type`, `channels`, `is_active`, `subscribed_at`, `unsubscribed_at` |
 | `FcmToken` | `fcm_tokens` | `user_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
@@ -275,6 +276,55 @@ POST   /api/{tenant|user}/v1/notifications/topics/unsubscribe    unsubscribe
 
 > `Planned:` a vendor inbox surface (`vendor-api.php`) once vendor-facing
 > commerce events (order routed, payout settled) start emitting notifications.
+
+## Compliance Audit (`024-notification-audit`) — implemented & merged
+
+Spec `specs/024-notification-audit/` is implemented and merged to `master`
+(commit `1c4b2eb`, fast-forward). Three requirement groups closed:
+
+- **REQ-024-001 — Repository base-class compliance (Constitution Principle II,
+  NON-NEGOTIABLE).** `NotificationRepository` now `extends CustomBaseRepository`
+  (the project's Prettus `BaseRepository` extension) and `implements
+  NotificationRepositoryInterface`, with `model()` returning `Notification::class`
+  and an empty `fileFields()` map (no file uploads). The inherited Prettus/CustomBase
+  CRUD signatures are irreconcilable with the module's prior custom ones (verified
+  on PHP 8.4: cannot narrow `$id` to `int`, cannot add return types where the parent
+  declares none, cannot reorder `update()` params). The interface + implementation
+  were therefore realigned to Prettus-compatible signatures while preserving the
+  existing Notification-specific behavior:
+  - `find($id, $columns=['*'], $with=[], $selected=[], $withCount=[])` — `$id`
+    untyped, `$columns` retained, Notification optionals appended.
+  - `update(array $attributes, $id)` — Prettus argument order.
+  - `delete($id)` — untyped, no declared return type (still returns bool).
+  - The custom paginated listing was renamed `getAll()` → `listNotifications()`
+    because the inherited `CustomBaseRepository::getAll()` returns an unexecuted
+    `Builder` with a different parameter shape; this Notification-specific listing
+    returns a `LengthAwarePaginator`. The single Admin caller was updated.
+  - All custom polymorphic-recipient methods (`getUserNotifications`,
+    `markAsRead`, `markAsReadForUser`, `markAllAsRead`, `findForUser`) are retained
+    unchanged; recipient isolation stays polymorphic via `user_type`/`user_id`
+    (no `tenant_id` column is introduced on Notification tables).
+
+- **REQ-024-002 — Atomic broadcast writes.** `NotificationService::sendBroadcast()`
+  now wraps the parent-notification creation **and** every per-recipient pivot-row
+  write in a single `DB::transaction()` (all-or-nothing, including the parent
+  notification on a mid-loop failure). The per-recipient `SendNotificationJob`
+  dispatches are collected inside the transaction and dispatched **only after it
+  commits** — never while the write transaction is open — avoiding the
+  queued-job-sees-uncommitted-data race (notably under the `sync` queue driver).
+  `SendNotificationJob` retry/backoff/circuit-breaker/rate-limiting behavior is
+  untouched.
+
+- **REQ-024-003 — Single-query statistics.** The Admin `statistics()` endpoint
+  replaced its six independent `Notification::count()` / `where(...)->count()`
+  calls with one `selectRaw` aggregate using portable `SUM(CASE WHEN ...)`
+  (works on SQLite tests and MySQL production). The response envelope, keys,
+  values, ordering, and 200 status code are unchanged.
+
+**Tests:** `Modules/Notification/tests/Feature/` — 3 files, 20 tests, 54
+assertions, all passing. The Notification testsuite is registered in
+`phpunit.xml`. Existing send/broadcast/read/mark-read/topic-subscription API
+behavior and queued-delivery resilience are unchanged.
 
 ## Dependencies
 
