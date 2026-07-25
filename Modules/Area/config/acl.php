@@ -10,6 +10,10 @@ return [
                 'name' => 'area::app.countries.show',
             ],
             [
+                'key' => 'countries.export',
+                'name' => 'area::app.countries.export',
+            ],
+            [
                 'key' => 'countries.create',
                 'name' => 'area::app.countries.create',
             ],

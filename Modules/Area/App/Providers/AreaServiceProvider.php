@@ -119,6 +119,19 @@ class AreaServiceProvider extends ServiceProvider
                         module_path($this->name, 'config/acl.php'),
                         'acl'
                     );
+                    // REQ-023-002 / REQ-023-003: Constitution Principle IV requires
+                    // tenant- and vendor-facing modules to also merge their ACL
+                    // catalogs into the platform 'tenant_acl' / 'vendor-acl' keys,
+                    // matching every other tenant/vendor-facing module (see
+                    // CoreServiceProvider::registerConfig()).
+                    $this->mergeConfigFrom(
+                        module_path($this->name, 'config/tenant_acl.php'),
+                        'tenant_acl'
+                    );
+                    $this->mergeConfigFrom(
+                        module_path($this->name, 'config/vendor_acl.php'),
+                        'vendor-acl'
+                    );
                 }
             }
         }

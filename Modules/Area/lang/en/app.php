@@ -6,6 +6,7 @@ return [
     'countries' => [
         'countries' => 'countries',
         'show' => 'Show countries',
+        'export' => 'Export Countries',
         'create' => 'create a Country',
         'update' => 'update a Country',
         'destroy' => 'destroy a Country',
@@ -45,6 +46,7 @@ return [
         'deleted-failed' => 'City deleted failed',
     ],
     'export' => [
+        'no_countries_found' => 'No countries found matching the specified criteria.',
         'no_states_found' => 'No states found matching the specified criteria.',
         'no_cities_found' => 'No cities found matching the specified criteria.',
         'failed_to_start' => 'Failed to start export process.',
