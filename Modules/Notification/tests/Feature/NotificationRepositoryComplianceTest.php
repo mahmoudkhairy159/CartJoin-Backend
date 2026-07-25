@@ -6,7 +6,6 @@ namespace Modules\Notification\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationTopic;
 use Modules\Notification\App\Models\NotificationUser;
@@ -39,7 +38,7 @@ class NotificationRepositoryComplianceTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->repository = $this->app->make(NotificationRepositoryInterface::class);
+        $this->repository = $this->app->make(NotificationRepository::class);
     }
 
     public function test_repository_extends_the_project_standard_base_class(): void
@@ -83,7 +82,7 @@ class NotificationRepositoryComplianceTest extends TestCase
         ]);
     }
 
-    public function test_find_eager_loads_translations_by_default_and_topic_when_requested(): void
+    public function test_get_one_by_id_eager_loads_translations_by_default_and_topic_when_requested(): void
     {
         $topic = NotificationTopic::create([
             'key' => 'system.announcement',
@@ -103,8 +102,8 @@ class NotificationRepositoryComplianceTest extends TestCase
             'status' => 'pending',
         ]);
 
-        // find() always eager-loads translations; topic is loaded only via $with.
-        $found = $this->repository->find($created->id, ['*'], ['topic']);
+        // getOneById() always eager-loads translations; topic only via $with.
+        $found = $this->repository->getOneById($created->id, ['topic']);
 
         $this->assertNotNull($found);
         $this->assertTrue($found->relationLoaded('translations'));
@@ -112,9 +111,9 @@ class NotificationRepositoryComplianceTest extends TestCase
         $this->assertSame($topic->id, $found->topic->id);
     }
 
-    public function test_find_returns_null_for_missing_id(): void
+    public function test_get_one_by_id_returns_null_for_missing_id(): void
     {
-        $this->assertNull($this->repository->find(999999));
+        $this->assertNull($this->repository->getOneById(999999));
     }
 
     public function test_list_notifications_paginates_and_applies_filter(): void
@@ -143,6 +142,26 @@ class NotificationRepositoryComplianceTest extends TestCase
         $this->assertSame('database', $result->items()[0]->channel);
     }
 
+    public function test_statistics_returns_one_aggregated_payload(): void
+    {
+        foreach (['sent', 'sent', 'pending', 'failed'] as $index => $status) {
+            $this->repository->create([
+                'user_id' => 1,
+                'user_type' => self::USER_CLASS,
+                'channel' => 'database',
+                'title' => 'S'.$index,
+                'message' => 'M',
+                'status' => $status,
+                'read_at' => $index === 0 ? now() : null,
+            ]);
+        }
+
+        $this->assertSame(
+            ['total' => 4, 'sent' => 2, 'pending' => 1, 'failed' => 1, 'read' => 1, 'unread' => 3],
+            $this->repository->statistics()
+        );
+    }
+
     public function test_update_uses_prettus_argument_order_and_returns_bool_like(): void
     {
         $notification = $this->repository->create([
@@ -154,16 +173,51 @@ class NotificationRepositoryComplianceTest extends TestCase
             'status' => 'pending',
         ]);
 
-        // Prettus order: update(array $attributes, $id).
-        $updated = $this->repository->update(['status' => 'sent'], $notification->id);
+        // CustomBaseRepository order: updateOne(array $data, $id).
+        $updated = $this->repository->updateOne(['status' => 'sent'], $notification->id);
 
-        $this->assertTrue($updated);
+        $this->assertTrue((bool) $updated);
         $this->assertSame('sent', Notification::find($notification->id)->status);
     }
 
     public function test_update_returns_false_for_missing_id(): void
     {
-        $this->assertFalse($this->repository->update(['status' => 'sent'], 999999));
+        $this->assertFalse((bool) $this->repository->updateOne(['status' => 'sent'], 999999));
+    }
+
+    public function test_sync_translations_replaces_locale_rows(): void
+    {
+        $notification = $this->repository->create([
+            'user_id' => 1,
+            'user_type' => self::USER_CLASS,
+            'channel' => 'database',
+            'title' => 'Old',
+            'message' => 'Old body',
+            'status' => 'pending',
+            'translations' => ['en' => ['title' => 'Old', 'message' => 'Old body']],
+        ]);
+
+        $this->assertTrue($this->repository->syncTranslations($notification->id, [
+            'en' => ['title' => 'New', 'message' => 'New body'],
+            'ar' => ['title' => 'جديد', 'message' => 'نص'],
+        ]));
+
+        $this->assertDatabaseHas('system_notification_translations', [
+            'system_notification_id' => $notification->id,
+            'locale' => 'en',
+            'title' => 'New',
+        ]);
+        $this->assertDatabaseHas('system_notification_translations', [
+            'system_notification_id' => $notification->id,
+            'locale' => 'ar',
+        ]);
+    }
+
+    public function test_sync_translations_returns_false_for_missing_id(): void
+    {
+        $this->assertFalse($this->repository->syncTranslations(999999, [
+            'en' => ['title' => 'X', 'message' => 'Y'],
+        ]));
     }
 
     public function test_delete_removes_the_notification(): void
@@ -177,15 +231,15 @@ class NotificationRepositoryComplianceTest extends TestCase
             'status' => 'pending',
         ]);
 
-        $deleted = $this->repository->delete($notification->id);
+        $deleted = $this->repository->deleteOne($notification->id);
 
-        $this->assertTrue($deleted);
+        $this->assertTrue((bool) $deleted);
         $this->assertNull(Notification::find($notification->id));
     }
 
     public function test_delete_returns_false_for_missing_id(): void
     {
-        $this->assertFalse($this->repository->delete(999999));
+        $this->assertFalse((bool) $this->repository->deleteOne(999999));
     }
 
     public function test_find_for_user_resolves_a_direct_recipient_notification(): void

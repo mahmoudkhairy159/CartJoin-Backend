@@ -4,9 +4,7 @@ namespace Modules\Notification\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
-use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
-use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Services\NotificationService;
 use Nwidart\Modules\Traits\PathNamespace;
 use RecursiveDirectoryIterator;
@@ -41,15 +39,12 @@ class NotificationServiceProvider extends ServiceProvider
         $this->app->register(EventServiceProvider::class);
         $this->app->register(RouteServiceProvider::class);
 
-        // Bind interfaces
+        // Only the Service is contract-bound; NotificationRepository is a
+        // concrete CustomBaseRepository resolved directly, matching every
+        // other module in the codebase.
         $this->app->bind(
             NotificationServiceInterface::class,
             NotificationService::class
-        );
-
-        $this->app->bind(
-            NotificationRepositoryInterface::class,
-            NotificationRepository::class
         );
     }
 

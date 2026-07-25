@@ -11,6 +11,14 @@ return [
             ],
 
             [
+                'key' => 'notifications.update',
+                'name' => 'notification::app.notifications.update',
+            ],
+            [
+                'key' => 'notifications.destroy',
+                'name' => 'notification::app.notifications.destroy',
+            ],
+            [
                 'key' => 'notifications.send',
                 'name' => 'notification::app.notifications.send',
             ],

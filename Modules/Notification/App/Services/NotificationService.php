@@ -2,6 +2,7 @@
 
 namespace Modules\Notification\App\Services;
 
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\App;
@@ -9,7 +10,6 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 use Illuminate\Support\Facades\Log;
 use Modules\Admin\App\Models\Admin;
-use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Notification\App\Enums\NotificationTarget;
 use Modules\Notification\App\Enums\NotificationTopic;
@@ -20,20 +20,22 @@ use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationSubscription;
 use Modules\Notification\App\Models\NotificationTopic as ModelsNotificationTopic;
 use Modules\Notification\App\Models\NotificationUser;
+use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class NotificationService implements NotificationServiceInterface
 {
-    protected NotificationRepositoryInterface $repository;
+    protected NotificationRepository $repository;
 
     protected array $drivers;
 
-    public function __construct(NotificationRepositoryInterface $repository)
+    public function __construct(NotificationRepository $repository)
     {
         $this->repository = $repository;
         // Get drivers config - try multiple possible config keys
@@ -51,6 +53,156 @@ class NotificationService implements NotificationServiceInterface
 
         // Ensure drivers is always an array
         $this->drivers = is_array($drivers) ? $drivers : $defaultDrivers;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | Read / management surface
+    |--------------------------------------------------------------------------
+    |
+    | Controllers talk to the module exclusively through these methods, so no
+    | controller ever touches the Repository or an Eloquent model directly
+    | (Controller -> Service -> Repository -> Model).
+    |
+    */
+
+    /**
+     * Paginated, filtered admin listing.
+     */
+    public function listNotifications(
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        array $withCount = [],
+        int $perPage = 15
+    ): LengthAwarePaginator {
+        return $this->repository->listNotifications($filters, $with, $selected, $withCount, $perPage);
+    }
+
+    /**
+     * Fetch a single notification for the admin surface.
+     */
+    public function getNotification(int $id, array $with = []): ?Notification
+    {
+        return $this->repository->getOneById($id, $with);
+    }
+
+    /**
+     * Update a notification and, when supplied, replace its translations.
+     * Both writes happen in one transaction so a translation failure cannot
+     * leave the parent row updated on its own.
+     *
+     * @param  array<string, array{title?: string, message?: string}>  $translations
+     * @return Notification|null The refreshed notification, or null when the update failed.
+     */
+    public function updateNotification(int $id, array $attributes, array $translations = [], array $with = []): ?Notification
+    {
+        $updated = DB::transaction(function () use ($id, $attributes, $translations) {
+            if (! empty($attributes) && ! $this->repository->updateOne($attributes, $id)) {
+                return false;
+            }
+
+            if (! empty($translations)) {
+                return $this->repository->syncTranslations($id, $translations);
+            }
+
+            return true;
+        });
+
+        return $updated ? $this->repository->getOneById($id, $with) : null;
+    }
+
+    public function deleteNotification(int $id): bool
+    {
+        return (bool) $this->repository->deleteOne($id);
+    }
+
+    /**
+     * Mark a notification read from the admin surface (no recipient scoping).
+     *
+     * @return Notification|null The refreshed notification, or null when it does not exist.
+     */
+    public function markNotificationAsRead(int $id, array $with = []): ?Notification
+    {
+        if (! $this->repository->markAsRead($id)) {
+            return null;
+        }
+
+        return $this->repository->getOneById($id, $with);
+    }
+
+    /**
+     * Aggregate delivery/read counters for the admin dashboard.
+     *
+     * @return array{total:int,sent:int,pending:int,failed:int,read:int,unread:int}
+     */
+    public function getStatistics(): array
+    {
+        return $this->repository->statistics();
+    }
+
+    /**
+     * Recipient-scoped inbox listing.
+     */
+    public function getInbox(int|string $userId, ?string $userType = null, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->repository->getUserNotifications($userId, $userType, $filters, $perPage);
+    }
+
+    /**
+     * Recipient-scoped single notification read. Returns null when the
+     * notification does not exist OR does not belong to this recipient —
+     * callers surface both as 404 so recipients cannot be enumerated.
+     */
+    public function findInboxNotification(int $id, int|string $userId, ?string $userType = null): ?Notification
+    {
+        return $this->repository->findForUser($id, $userId, $userType);
+    }
+
+    public function markInboxNotificationAsRead(int $id, int|string $userId, ?string $userType = null): bool
+    {
+        return $this->repository->markAsReadForUser($id, $userId, $userType);
+    }
+
+    public function markInboxAsRead(int|string $userId, ?string $userType = null): int
+    {
+        return $this->repository->markAllAsRead($userId, $userType);
+    }
+
+    /**
+     * Active, subscribable topics for the tenant/user surfaces.
+     *
+     * @param  array{type?: string|null, search?: string|null}  $filters
+     * @return array<int, array<string, mixed>>
+     */
+    public function getActiveTopics(array $filters = []): array
+    {
+        $query = ModelsNotificationTopic::query()->where('is_active', true);
+
+        if (! empty($filters['type'])) {
+            $query->where('type', $filters['type']);
+        }
+
+        if (! empty($filters['search'])) {
+            $term = '%'.mb_strtolower($filters['search']).'%';
+            $query->whereRaw('LOWER(name) LIKE ?', [$term]);
+        }
+
+        return $query
+            ->orderBy('name')
+            ->get(['id', 'key', 'name', 'description', 'type', 'identifier', 'is_system', 'metadata'])
+            ->map(fn (ModelsNotificationTopic $topic) => [
+                'id' => $topic->id,
+                'key' => $topic->key,
+                'name' => $topic->name,
+                'description' => $topic->description,
+                'type' => $topic->type,
+                'identifier' => $topic->identifier,
+                'is_system' => (bool) $topic->is_system,
+                'metadata' => $topic->metadata ?? [],
+            ])
+            ->values()
+            ->all();
     }
 
     /**
@@ -175,7 +327,7 @@ class NotificationService implements NotificationServiceInterface
         array $replacements = [],
         array $channels = ['database'],
         array $data = [],
-        ?int $target = null
+        ?string $target = null
     ): void {
         $titleKey = "notification::system.{$type->value}.title";
         $messageKey = "notification::system.{$type->value}.message";
@@ -219,7 +371,7 @@ class NotificationService implements NotificationServiceInterface
         string $message,
         array $channels = ['database'],
         array $data = [],
-        ?int $target = null
+        ?string $target = null
     ): void {
         $this->sendToUser($user, $title, $message, $channels, array_merge($data, [
             'type' => NotificationType::CUSTOM->value,
@@ -410,7 +562,6 @@ class NotificationService implements NotificationServiceInterface
                             'user_type' => get_class($user),
                             'notification_id' => $notification->id,
                             'is_broadcast' => true,
-                            'notification_user_id' => null, // Will be updated after creation
                         ]),
                     ];
                 }
@@ -513,9 +664,6 @@ class NotificationService implements NotificationServiceInterface
                     $preferredChannels = $subscription->channels;
                 }
             }
-
-            // Get user's preferred locale for translations
-            $userLocale = $user->preferable_language ?? app()->getLocale() ?? 'en';
 
             // Prepare data with topic_id
             $notificationData = array_merge($data, [
@@ -681,6 +829,47 @@ class NotificationService implements NotificationServiceInterface
         }
 
         return $message;
+    }
+
+    /**
+     * Subscribe a recipient to a topic and report the resulting state.
+     *
+     * @return array{topic_key: string, channels: array|null, was_already_subscribed: bool}
+     */
+    public function subscribe($subscriber, string $topicKey, ?array $channels = null): array
+    {
+        $wasSubscribed = $this->isSubscribedToTopic($subscriber, $topicKey);
+
+        $this->subscribeToTopic($subscriber, $topicKey, $channels);
+
+        $topic = ModelsNotificationTopic::where('key', $topicKey)->first();
+        $subscription = NotificationSubscription::where('subscriber_id', $subscriber->id)
+            ->where('subscriber_type', get_class($subscriber))
+            ->where('topic_id', $topic?->id)
+            ->first();
+
+        return [
+            'topic_key' => $topicKey,
+            'channels' => $subscription?->channels ?? $channels,
+            'was_already_subscribed' => $wasSubscribed,
+        ];
+    }
+
+    /**
+     * Unsubscribe a recipient from a topic and report the prior state.
+     *
+     * @return array{topic_key: string, was_subscribed: bool}
+     */
+    public function unsubscribe($subscriber, string $topicKey): array
+    {
+        $wasSubscribed = $this->isSubscribedToTopic($subscriber, $topicKey);
+
+        $this->unsubscribeFromTopic($subscriber, $topicKey);
+
+        return [
+            'topic_key' => $topicKey,
+            'was_subscribed' => $wasSubscribed,
+        ];
     }
 
     /**
@@ -1020,37 +1209,30 @@ class NotificationService implements NotificationServiceInterface
      */
     private function determineNotificationTarget(?string $userType, ?array $userIds): ?string
     {
-        if (! isset($userType)) {
+        if ($userType === null) {
             return null;
         }
 
-        // Treat empty array as null/empty
-        if (is_array($userIds) && count($userIds) === 0) {
-            $userIds = null;
-        }
+        // An empty array means "everyone of this type", same as null.
+        $isBroadcastToAll = empty($userIds);
 
-        // Determine if it's ALL or SPECIFIC based on whether user_ids are provided
-        if ($userIds === null || empty($userIds)) {
-            // All users of this type
-            if ($userType == User::class) {
-                return (string) NotificationTarget::ALL_CUSTOMERS->value;
-            } elseif ($userType == TenantAdmin::class) {
-                return (string) NotificationTarget::ALL_TENANT_ADMINS->value;
-            } elseif ($userType == Admin::class) {
-                return (string) NotificationTarget::ALL_ADMINS->value;
-            }
-        } else {
-            // Specific users
-            if ($userType == User::class) {
-                return (string) NotificationTarget::SPECIFIC_CUSTOMERS->value;
-            } elseif ($userType == TenantAdmin::class) {
-                return (string) NotificationTarget::SPECIFIC_TENANT_ADMINS->value;
-            } elseif ($userType == Admin::class) {
-                return (string) NotificationTarget::SPECIFIC_ADMINS->value;
-            }
-        }
+        $target = match ($userType) {
+            User::class => $isBroadcastToAll
+                ? NotificationTarget::ALL_CUSTOMERS
+                : NotificationTarget::SPECIFIC_CUSTOMERS,
+            TenantAdmin::class => $isBroadcastToAll
+                ? NotificationTarget::ALL_TENANT_ADMINS
+                : NotificationTarget::SPECIFIC_TENANT_ADMINS,
+            Admin::class => $isBroadcastToAll
+                ? NotificationTarget::ALL_ADMINS
+                : NotificationTarget::SPECIFIC_ADMINS,
+            VendorAdmin::class => $isBroadcastToAll
+                ? NotificationTarget::ALL_VENDOR_ADMINS
+                : NotificationTarget::SPECIFIC_VENDOR_ADMINS,
+            default => null,
+        };
 
-        return null;
+        return $target !== null ? (string) $target->value : null;
     }
 
     /**
@@ -1062,6 +1244,24 @@ class NotificationService implements NotificationServiceInterface
      *
      * @throws \Exception If notification cannot be resent
      */
+    /**
+     * Resend by id, so the Admin controller never has to touch the model.
+     *
+     * @return array|null Null when no notification with that id exists.
+     *
+     * @throws \Exception When the notification exists but cannot be resent.
+     */
+    public function resendNotificationById(int $id, ?string $locale = null): ?array
+    {
+        $notification = $this->repository->getOneById($id);
+
+        if (! $notification) {
+            return null;
+        }
+
+        return $this->reSendNotification($notification, $locale);
+    }
+
     public function reSendNotification(Notification $notification, ?string $locale = null): array
     {
         // Only allow resending failed or pending notifications

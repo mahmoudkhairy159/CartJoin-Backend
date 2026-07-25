@@ -5,23 +5,24 @@ use Modules\Notification\App\Http\Controllers\Admin\NotificationController;
 
 Route::middleware(['auth:admin-api'])->prefix('v1')->name('admin-api.')->group(function () {
     Route::controller(NotificationController::class)->prefix('notifications')->name('notifications.')->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
-        Route::put('/{id}', 'update')->name('update');
-        Route::delete('/{id}', 'destroy')->name('destroy');
-        Route::post('/{id}/mark-as-read', 'markAsRead')->name('mark-as-read');
-        Route::post('/mark-all-as-read', 'markAllAsRead')->name('mark-all-as-read');
+        // Static segments are declared before the /{id} wildcard so they can
+        // never be swallowed by it.
         Route::get('/statistics/overview', 'statistics')->name('statistics');
-        Route::post('/test', 'test')->name('test');
+        Route::post('/mark-all-as-read', 'markAllAsRead')->name('mark-all-as-read');
         Route::post('/send-notification', 'sendNotification')->name('send-notification');
-        Route::post('/{id}/resend', 'reSendNotification')->name('resend');
+
+        Route::get('/', 'index')->name('index');
+        Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+        Route::put('/{id}', 'update')->name('update')->whereNumber('id');
+        Route::delete('/{id}', 'destroy')->name('destroy')->whereNumber('id');
+        Route::post('/{id}/mark-as-read', 'markAsRead')->name('mark-as-read')->whereNumber('id');
+        Route::post('/{id}/resend', 'reSendNotification')->name('resend')->whereNumber('id');
     });
 
-    // my notifications routes
+    // The authenticated admin's own inbox.
     Route::controller(NotificationController::class)->name('notifications.')->prefix('me/notifications')->group(function () {
         Route::get('/', 'myIndex')->name('myIndex');
-        Route::post('/{id}/mark-as-read', 'myMarkAsRead')->name('myMarkAsRead');
         Route::post('/mark-all-as-read', 'myMarkAllAsRead')->name('myMarkAllAsRead');
+        Route::post('/{id}/mark-as-read', 'myMarkAsRead')->name('myMarkAsRead')->whereNumber('id');
     });
-    // my notifications routes
 });

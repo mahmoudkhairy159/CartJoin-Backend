@@ -6,11 +6,11 @@ return [
     'notifications' => [
         'notifications' => 'الإشعارات',
         'show' => 'عرض الإشعارات',
+        'update' => 'تعديل الإشعارات',
+        'destroy' => 'حذف الإشعارات',
         'send' => 'إرسال الإشعارات',
         'resend' => 'إعادة إرسال الإشعارات',
-        'test-sent-successfully' => 'تم إرسال إشعار الاختبار بنجاح',
         'invalid-user-type' => 'نوع المستخدم المقدم غير صحيح',
-        'invalid-notification-type' => 'نوع الإشعار المقدم غير صحيح',
         'no-users-found' => 'لم يتم العثور على مستخدمين للنوع المحدد',
         'sent-successfully' => 'تم إرسال الإشعار بنجاح إلى :count مستلم(ين)',
         'updated-successfully' => 'تم تحديث الإشعار بنجاح',

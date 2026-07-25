@@ -6,11 +6,11 @@ return [
     'notifications' => [
         'notifications' => 'Notifications',
         'show' => 'Show Notifications',
+        'update' => 'Update Notifications',
+        'destroy' => 'Delete Notifications',
         'send' => 'Send Notifications',
         'resend' => 'Resend Notifications',
-        'test-sent-successfully' => 'Test notification sent successfully',
         'invalid-user-type' => 'Invalid user type provided',
-        'invalid-notification-type' => 'Invalid notification type provided',
         'no-users-found' => 'No users found for the specified user type',
         'sent-successfully' => 'Notification sent successfully to :count recipient(s)',
         'updated-successfully' => 'Notification updated successfully',

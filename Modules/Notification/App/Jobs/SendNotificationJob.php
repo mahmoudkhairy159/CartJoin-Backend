@@ -12,9 +12,9 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Modules\Notification\App\Contracts\NotificationDriverInterface;
-use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
+use Modules\Notification\App\Repositories\NotificationRepository;
 use Modules\Notification\App\Services\Drivers\DatabaseDriver;
 use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
@@ -33,12 +33,6 @@ class SendNotificationJob implements ShouldQueue
      * The maximum number of seconds the job can run before timing out.
      */
     public int $timeout = 120;
-
-    /**
-     * The number of seconds to wait before retrying the job.
-     * Uses exponential backoff: 2^attempt seconds
-     */
-    public int $backoff = 0;
 
     /**
      * The maximum number of unhandled exceptions to allow before failing.
@@ -65,7 +59,21 @@ class SendNotificationJob implements ShouldQueue
         public ?string $rateLimitKey = null // Custom rate limit key
     ) {
         $this->onQueue($this->getQueueName());
-        $this->backoff = $this->calculateBackoff();
+    }
+
+    /**
+     * Per-attempt retry delays, in seconds.
+     *
+     * Laravel calls this at release time (not at construction), which is what
+     * makes the backoff genuinely exponential — the previous `public $backoff`
+     * property was computed in the constructor, where attempts() is always 0,
+     * so every retry was released with a 0-second delay.
+     *
+     * @return array<int, int>
+     */
+    public function backoff(): array
+    {
+        return [2, 4, 8];
     }
 
     /**
@@ -102,16 +110,13 @@ class SendNotificationJob implements ShouldQueue
     }
 
     /**
-     * Calculate exponential backoff delay based on attempt number
+     * Exponential delay (2s, 4s, 8s, …) for the manual release() calls below.
+     * Floored at 2s so a rate-limited or circuit-broken job can never be
+     * re-released with a 0-second delay and spin the worker.
      */
     protected function calculateBackoff(): int
     {
-        if ($this->attempts() === 0) {
-            return 0;
-        }
-
-        // Exponential backoff: 2^attempt seconds (2s, 4s, 8s, etc.)
-        return (int) pow(2, $this->attempts());
+        return (int) pow(2, max(1, $this->attempts()));
     }
 
     /**
@@ -125,7 +130,7 @@ class SendNotificationJob implements ShouldQueue
     /**
      * Execute the job.
      */
-    public function handle(NotificationRepositoryInterface $repository): void
+    public function handle(NotificationRepository $repository): void
     {
         $startTime = microtime(true);
         $memoryBefore = memory_get_usage(true);

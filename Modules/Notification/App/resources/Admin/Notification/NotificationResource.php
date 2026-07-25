@@ -4,11 +4,9 @@ namespace Modules\Notification\App\resources\Admin\Notification;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Admin\App\Models\Admin;
 use Modules\Notification\App\Enums\NotificationTarget;
 use Modules\Notification\App\Enums\NotificationType;
 use Modules\Notification\App\Enums\NotificationUserType;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
 
 class NotificationResource extends JsonResource
@@ -156,12 +154,7 @@ class NotificationResource extends JsonResource
      */
     private function userTypeToEnumValue(?string $userType): int
     {
-        return match ($userType) {
-            User::class => NotificationUserType::CUSTOMER->value,
-            TenantAdmin::class => NotificationUserType::TENANT_ADMIN->value,
-            Admin::class => NotificationUserType::ADMIN->value,
-            default => NotificationUserType::CUSTOMER->value,
-        };
+        return (NotificationUserType::fromClass($userType) ?? NotificationUserType::CUSTOMER)->value;
     }
 
     /**
@@ -169,10 +162,10 @@ class NotificationResource extends JsonResource
      */
     private function userTypeToSlug(string $userType): string
     {
-        return match ($userType) {
-            User::class => 'customer',
-            TenantAdmin::class => 'tenant_admin',
-            Admin::class => 'admin',
+        return match (NotificationUserType::fromClass($userType)) {
+            NotificationUserType::TENANT_ADMIN => 'tenant_admin',
+            NotificationUserType::ADMIN => 'admin',
+            NotificationUserType::VENDOR_ADMIN => 'vendor_admin',
             default => 'customer',
         };
     }

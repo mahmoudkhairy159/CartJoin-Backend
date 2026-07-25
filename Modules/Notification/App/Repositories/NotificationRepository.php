@@ -6,11 +6,19 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
 
-class NotificationRepository extends CustomBaseRepository implements NotificationRepositoryInterface
+/**
+ * Notification persistence.
+ *
+ * Following the project convention, repositories have no interface — the
+ * Service injects the concrete repository and only the Service is bound to a
+ * contract. The inherited CustomBaseRepository supplies the base CRUD
+ * (createOne/updateOne/deleteOne/getOneById/getAll); the methods below add the
+ * Notification-specific polymorphic-recipient and pivot-table queries.
+ */
+class NotificationRepository extends CustomBaseRepository
 {
     /**
      * In-app notification list uses the database channel pivot only (not fcm/email/sms rows).
@@ -282,36 +290,51 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
     }
 
     /**
-     * Find a notification by id with optional eager-loading. Signature is
-     * compatible with Prettus BaseRepository::find($id, $columns).
+     * Fetch one notification by id with optional eager-loading.
      *
-     * @param  int|string  $id
-     * @param  array|string  $columns
+     * Overrides CustomBaseRepository::getOneById() only to guarantee that
+     * `translations` is always loaded — every Notification resource reads
+     * translated title/message, so an un-eager-loaded read is always an N+1.
      */
-    public function find($id, $columns = ['*'], array $with = [], array $selected = [], array $withCount = []): ?Notification
+    public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = []): ?Notification
     {
-        $query = Notification::query();
-
-        if (! empty($selected)) {
-            $query->select($selected);
-        } else {
-            $query->select('*');
-        }
-
-        // Always load translations
-        if (! in_array('translations', $with)) {
+        if (! in_array('translations', $with, true)) {
             $with[] = 'translations';
         }
 
-        foreach ($with as $relation) {
-            $query->with($relation);
-        }
+        return parent::getOneById($id, $with, $selected, $withCount);
+    }
 
-        foreach ($withCount as $relation) {
-            $query->withCount($relation);
-        }
+    /**
+     * Aggregate delivery/read counters for the Admin statistics endpoint.
+     *
+     * One query instead of six independent COUNT()s. Aliases avoid the
+     * reserved word `read` so the SQL stays portable across MySQL, SQLite
+     * and PostgreSQL; the public payload keys are restored below.
+     *
+     * @return array{total:int,sent:int,pending:int,failed:int,read:int,unread:int}
+     */
+    public function statistics(): array
+    {
+        $row = $this->model->newQuery()
+            ->selectRaw(
+                'COUNT(*) AS total_count, '.
+                "SUM(CASE WHEN status = 'sent' THEN 1 ELSE 0 END) AS sent_count, ".
+                "SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) AS pending_count, ".
+                "SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed_count, ".
+                'SUM(CASE WHEN read_at IS NOT NULL THEN 1 ELSE 0 END) AS read_count, '.
+                'SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread_count'
+            )
+            ->first();
 
-        return $query->find($id);
+        return [
+            'total' => (int) ($row->total_count ?? 0),
+            'sent' => (int) ($row->sent_count ?? 0),
+            'pending' => (int) ($row->pending_count ?? 0),
+            'failed' => (int) ($row->failed_count ?? 0),
+            'read' => (int) ($row->read_count ?? 0),
+            'unread' => (int) ($row->unread_count ?? 0),
+        ];
     }
 
     /**
@@ -394,37 +417,24 @@ class NotificationRepository extends CustomBaseRepository implements Notificatio
     }
 
     /**
-     * Update a notification. Signature compatible with Prettus
-     * BaseRepository::update(array $attributes, $id).
+     * Replace a notification's translations for the supplied locales.
      *
-     * @param  int|string  $id
+     * @param  array<string, array{title?: string, message?: string}>  $translations
      */
-    public function update(array $attributes, $id): bool
+    public function syncTranslations(int $id, array $translations): bool
     {
-        $notification = Notification::find($id);
+        $notification = $this->model->newQuery()->find($id);
 
         if (! $notification) {
             return false;
         }
 
-        return $notification->update($attributes);
-    }
-
-    /**
-     * Delete a notification. Signature compatible with Prettus
-     * BaseRepository::delete($id).
-     *
-     * @param  int|string  $id
-     */
-    public function delete($id): bool
-    {
-        $notification = Notification::find($id);
-
-        if (! $notification) {
-            return false;
+        foreach ($translations as $locale => $translation) {
+            $notification->translateOrNew($locale)->title = $translation['title'] ?? '';
+            $notification->translateOrNew($locale)->message = $translation['message'] ?? '';
         }
 
-        return $notification->delete();
+        return $notification->save();
     }
 
     /**

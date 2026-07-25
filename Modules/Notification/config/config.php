@@ -7,6 +7,7 @@ use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 return [
     'name' => 'Notification',
@@ -25,6 +26,7 @@ return [
         'user' => User::class,
         'admin' => Admin::class,
         'tenant_admin' => TenantAdmin::class,
+        'vendor_admin' => VendorAdmin::class,
     ],
 
     /*

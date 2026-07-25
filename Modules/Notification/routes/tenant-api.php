@@ -5,14 +5,18 @@ use Modules\Notification\App\Http\Controllers\Tenant\NotificationController;
 
 Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::prefix('notifications')->name('notifications.')->controller(NotificationController::class)->group(function () {
-        Route::get('/', 'index')->name('index');
-        Route::get('/{id}', 'show')->name('show');
-        Route::post('/{id}/mark-as-read', 'markAsRead')->name('mark-as-read');
-        Route::post('/mark-all-as-read', 'markAllAsRead')->name('mark-all-as-read');
+        Route::middleware('auth:tenant-api')->group(function () {
+            // Static segments are declared before the /{id} wildcard so they can
+            // never be swallowed by it.
+            Route::get('/topics', 'topics')->name('topics');
+            Route::get('/subscriptions', 'subscriptions')->name('subscriptions');
+            Route::post('/topics/subscribe', 'subscribe')->name('topics.subscribe');
+            Route::post('/topics/unsubscribe', 'unsubscribe')->name('topics.unsubscribe');
+            Route::post('/mark-all-as-read', 'markAllAsRead')->name('mark-all-as-read');
 
-        Route::get('/topics', 'topics')->name('topics');
-        Route::get('/subscriptions', 'subscriptions')->name('subscriptions');
-        Route::post('/topics/subscribe', 'subscribe')->name('topics.subscribe');
-        Route::post('/topics/unsubscribe', 'unsubscribe')->name('topics.unsubscribe');
+            Route::get('/', 'index')->name('index');
+            Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+            Route::post('/{id}/mark-as-read', 'markAsRead')->name('mark-as-read')->whereNumber('id');
+        });
     });
 });
