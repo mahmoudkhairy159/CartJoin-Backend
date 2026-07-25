@@ -17,6 +17,9 @@
         <testsuite name="Core">
             <directory>Modules/Core/tests</directory>
         </testsuite>
+        <testsuite name="Area">
+            <directory>Modules/Area/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

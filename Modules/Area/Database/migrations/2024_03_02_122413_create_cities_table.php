@@ -29,16 +29,16 @@ return new class extends Migration
 
     /**
      * Reverse the migrations.
+     *
+     * REQ-023-001: the previous down() targeted 'countries' to drop FKs/indexes
+     * that actually belong to 'cities', which threw on rollback. Dropping the
+     * table implicitly removes its foreign keys and indexes, so a single
+     * dropIfExists('cities') correctly reverses the up() without touching
+     * 'countries' — matching Constitution Principle V (every migration MUST
+     * have a matching down() that reverses it).
      */
     public function down(): void
     {
-        Schema::table('countries', function (Blueprint $table) {
-            $table->dropForeign(['created_by']);
-            $table->dropForeign(['updated_by']);
-            $table->dropIndex(['is_active']);
-            $table->dropIndex(['country_id']);
-            $table->dropIndex(['state_id']);
-        });
         Schema::dropIfExists('cities');
     }
 };
