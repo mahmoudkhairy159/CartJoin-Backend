@@ -282,17 +282,33 @@ class NotificationController extends Controller
 
     /**
      * Get notification statistics.
+     *
+     * REQ-024-003: one aggregate query instead of six independent COUNT()
+     * calls. Response shape, keys, values, and status code are unchanged.
+     * Uses SUM(CASE WHEN ...) for cross-database portability (SQLite tests +
+     * MySQL production).
      */
     public function statistics()
     {
         try {
+            $row = Notification::query()
+                ->selectRaw(
+                    'COUNT(*) AS total, '.
+                    'SUM(CASE WHEN status = \'sent\' THEN 1 ELSE 0 END) AS sent, '.
+                    'SUM(CASE WHEN status = \'pending\' THEN 1 ELSE 0 END) AS pending, '.
+                    'SUM(CASE WHEN status = \'failed\' THEN 1 ELSE 0 END) AS failed, '.
+                    'SUM(CASE WHEN read_at IS NOT NULL THEN 1 ELSE 0 END) AS `read`, '.
+                    'SUM(CASE WHEN read_at IS NULL THEN 1 ELSE 0 END) AS unread'
+                )
+                ->first();
+
             $stats = [
-                'total' => Notification::count(),
-                'sent' => Notification::where('status', 'sent')->count(),
-                'pending' => Notification::where('status', 'pending')->count(),
-                'failed' => Notification::where('status', 'failed')->count(),
-                'read' => Notification::whereNotNull('read_at')->count(),
-                'unread' => Notification::whereNull('read_at')->count(),
+                'total' => (int) ($row->total ?? 0),
+                'sent' => (int) ($row->sent ?? 0),
+                'pending' => (int) ($row->pending ?? 0),
+                'failed' => (int) ($row->failed ?? 0),
+                'read' => (int) ($row->read ?? 0),
+                'unread' => (int) ($row->unread ?? 0),
             ];
 
             return $this->successResponse($stats);
