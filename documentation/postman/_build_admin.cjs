@@ -346,20 +346,19 @@ const collection = {
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } }))
     ]),
     folder('Notifications', [
-      item('List Notifications', req('GET', 'notifications')),
+      item('List Notifications', req('GET', 'notifications', { query: [['user_type', '', true], ['status', '', true], ['type', '', true], ['search', '', true], ['isBroadcast', '', true], ['per_page', '15', false]] })),
       item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
-      item('Update Notification', req('PUT', 'notifications/:id', { v: { id: '1' }, body: {} })),
+      item('Update Notification', req('PUT', 'notifications/:id', { v: { id: '1' }, body: { status: 'pending', topic_id: null, translations: { en: { title: '', message: '' }, ar: { title: '', message: '' } } } })),
       item('Delete Notification', req('DELETE', 'notifications/:id', { v: { id: '1' } })),
       item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
-      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
+      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read', { body: { user_id: 1, user_type: 'Modules\\User\\App\\Models\\User' } })),
       item('Statistics Overview', req('GET', 'notifications/statistics/overview')),
-      item('Test Notification', req('POST', 'notifications/test')),
-      item('Send Notification', req('POST', 'notifications/send-notification', { body: { user_type: '1', user_ids: [1], channels: ['database', 'email'], translations: [{ title: '', message: '' }] } })),
-      item('Resend Notification', req('POST', 'notifications/:id/resend', { v: { id: '1' } })),
-      item('My Notifications', req('GET', 'me/notifications')),
+      item('Send Notification', req('POST', 'notifications/send-notification', { body: { user_type: 1, user_ids: [1], channels: ['database', 'email'], type: 'custom', translations: { en: { title: '', message: '' }, ar: { title: '', message: '' } } } })),
+      item('Resend Notification', req('POST', 'notifications/:id/resend', { v: { id: '1' }, body: { locale: 'en' } })),
+      item('My Notifications', req('GET', 'me/notifications', { query: [['per_page', '15', false]] })),
       item('My Mark as Read', req('POST', 'me/notifications/:id/mark-as-read', { v: { id: '1' } })),
       item('My Mark All as Read', req('POST', 'me/notifications/mark-all-as-read'))
-    ]),
+    ], 'Multi-channel messaging (database/email/sms/fcm). Permissions: notifications.show (index/show/statistics), notifications.update (update/mark-as-read/mark-all-as-read), notifications.destroy (delete), notifications.send, notifications.resend. The `/me/notifications/*` routes are the admin\'s OWN inbox — recipient-scoped by (user_id, user_type) and auth-only, no permission key. List is pinned to channel=database (email/sms/fcm rows are delivery artefacts of the same message, not separate list entries). send-notification: user_type is a NotificationUserType int (1=customer, 2=tenant_admin, 3=admin, 4=vendor_admin); omit user_ids to broadcast to every user of that type. translations is a locale-keyed map ({en:{title,message}}), and title/message fall back to the request locale\'s translation. statistics/overview returns {total,sent,pending,failed,read,unread} from ONE aggregate query. Resend only accepts notifications with status failed|pending — anything else returns 422. The debug-only POST /notifications/test endpoint has been removed.'),
     folder('Vendors', [
       item('List Vendors', req('GET', 'vendors', { query: [['search', '', true], ['isActive', '', true]] })),
       item('Vendors Dropdown', req('GET', 'vendors/list-dropdown')),

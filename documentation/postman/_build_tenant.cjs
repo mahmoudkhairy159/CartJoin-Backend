@@ -189,15 +189,15 @@ const collection = {
       item('Get Vendor Payout Account', req('GET', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
     ], 'Tenant-scoped read-only (404 on cross-tenant). external_account_reference is ALWAYS masked on the tenant surface (settlement reference only).'),
     folder('Notifications', [
-      item('List Notifications', req('GET', 'notifications')),
+      item('List Notifications', req('GET', 'notifications', { query: [['read', '', true], ['channel', '', true], ['status', '', true], ['search', '', true], ['per_page', '15', false]] })),
       item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
       item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
       item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
-      item('List Topics', req('GET', 'notifications/topics')),
+      item('List Topics', req('GET', 'notifications/topics', { query: [['type', '', true], ['search', '', true]] })),
       item('List Subscriptions', req('GET', 'notifications/subscriptions')),
       item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
-    ]),
+    ], 'The tenant admin\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:tenant-api is the complete authorization story (no tenant_acl permission key). A TenantAdmin record is itself tenant-bound, so cross-tenant leakage is structurally impossible; another recipient\'s id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).'),
     folder('Contact Messages (tenant-scoped)', [
       item('List Contact Messages', req('GET', 'contact-messages', { query: [['search', '', true], ['status', '', true], ['userId', '', true]] })),
       item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),

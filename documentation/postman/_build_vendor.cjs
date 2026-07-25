@@ -44,7 +44,8 @@ const collection = {
       'Modules/Category (read-only, self-referencing product categories),',
       'Modules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),',
       'Modules/Pricing (vendor-owned product prices, dual-scoped),',
-      'Modules/Inventory (vendor-owned balances + adjustments, dual-scoped).',
+      'Modules/Inventory (vendor-owned balances + adjustments, dual-scoped),',
+      'Modules/Notification (the vendor admin\'s own inbox + topic subscriptions).',
       '',
       'Auth: bearer token via {{vendorToken}}.',
       '',
@@ -191,7 +192,17 @@ const collection = {
     ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). Returns balances for the vendor\'s own variants only. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations and movements have NO vendor surface — tenant-managed.'),
     folder('Inventory Adjustments (vendor)', [
       item('Create Adjustment', req('POST', 'inventory/adjustments', { body: { reason: '', notes: '', items: [{ variant_id: '1', quantity_change: '0' }] } }))
-    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (exists) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). Vendor adjustments apply immediately to the vendor\'s own variants. Permission: inventory.adjustments.create. No list/show endpoint on the vendor surface — audit trail is tenant-only.')
+    ], 'Dual-scoped to the authenticated vendor AND its current tenant workspace (404, never 403 cross-vendor/cross-tenant). StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (exists) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). Vendor adjustments apply immediately to the vendor\'s own variants. Permission: inventory.adjustments.create. No list/show endpoint on the vendor surface — audit trail is tenant-only.'),
+    folder('Notifications', [
+      item('List Notifications', req('GET', 'notifications', { query: [['read', '', true], ['channel', '', true], ['status', '', true], ['search', '', true], ['per_page', '15', false]] })),
+      item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
+      item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
+      item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
+      item('List Topics', req('GET', 'notifications/topics', { query: [['type', '', true], ['search', '', true]] })),
+      item('List Subscriptions', req('GET', 'notifications/subscriptions')),
+      item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
+      item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
+    ], 'The vendor admin\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:vendor-api is the complete authorization story and there is NO vendor_acl permission key for this surface (same as the tenant-api and user-api inboxes). A VendorAdmin record is itself vendor-bound, so cross-vendor leakage is structurally impossible; another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Platform Admins address vendor admins with user_type=4 (NotificationUserType::VENDOR_ADMIN) on POST {{adminUrl}}/v1/notifications/send-notification. FCM to vendor admins uses the single VendorAdmin.fcm_token column (there is no vendor_admin_fcm_tokens table). Topics are the active, subscribable catalog; subscribe/unsubscribe are idempotent.')
   ]
 };
 

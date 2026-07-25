@@ -7180,6 +7180,38 @@
               "path": [
                 "v1",
                 "notifications"
+              ],
+              "query": [
+                {
+                  "key": "user_type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isBroadcast",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": false
+                }
               ]
             }
           }
@@ -7229,7 +7261,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"status\": \"pending\",\n  \"topic_id\": null,\n  \"translations\": {\n    \"en\": {\n      \"title\": \"\",\n      \"message\": \"\"\n    },\n    \"ar\": {\n      \"title\": \"\",\n      \"message\": \"\"\n    }\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7322,8 +7354,21 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"user_type\": \"Modules\\\\User\\\\App\\\\Models\\\\User\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
               "raw": "{{adminUrl}}/v1/notifications/mark-all-as-read",
               "host": [
@@ -7362,29 +7407,6 @@
           }
         },
         {
-          "name": "Test Notification",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/notifications/test",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "notifications",
-                "test"
-              ]
-            }
-          }
-        },
-        {
           "name": "Send Notification",
           "request": {
             "method": "POST",
@@ -7400,7 +7422,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"user_type\": \"1\",\n  \"user_ids\": [\n    1\n  ],\n  \"channels\": [\n    \"database\",\n    \"email\"\n  ],\n  \"translations\": [\n    {\n      \"title\": \"\",\n      \"message\": \"\"\n    }\n  ]\n}",
+              "raw": "{\n  \"user_type\": 1,\n  \"user_ids\": [\n    1\n  ],\n  \"channels\": [\n    \"database\",\n    \"email\"\n  ],\n  \"type\": \"custom\",\n  \"translations\": {\n    \"en\": {\n      \"title\": \"\",\n      \"message\": \"\"\n    },\n    \"ar\": {\n      \"title\": \"\",\n      \"message\": \"\"\n    }\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -7428,8 +7450,21 @@
               {
                 "key": "Accept",
                 "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
               }
             ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"locale\": \"en\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
             "url": {
               "raw": "{{adminUrl}}/v1/notifications/:id/resend",
               "host": [
@@ -7469,6 +7504,13 @@
                 "v1",
                 "me",
                 "notifications"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": false
+                }
               ]
             }
           }
@@ -7528,7 +7570,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Multi-channel messaging (database/email/sms/fcm). Permissions: notifications.show (index/show/statistics), notifications.update (update/mark-as-read/mark-all-as-read), notifications.destroy (delete), notifications.send, notifications.resend. The `/me/notifications/*` routes are the admin's OWN inbox — recipient-scoped by (user_id, user_type) and auth-only, no permission key. List is pinned to channel=database (email/sms/fcm rows are delivery artefacts of the same message, not separate list entries). send-notification: user_type is a NotificationUserType int (1=customer, 2=tenant_admin, 3=admin, 4=vendor_admin); omit user_ids to broadcast to every user of that type. translations is a locale-keyed map ({en:{title,message}}), and title/message fall back to the request locale's translation. statistics/overview returns {total,sent,pending,failed,read,unread} from ONE aggregate query. Resend only accepts notifications with status failed|pending — anything else returns 422. The debug-only POST /notifications/test endpoint has been removed."
     },
     {
       "name": "Vendors",

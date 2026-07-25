@@ -101,15 +101,15 @@ const collection = {
       item('Update Language', req('POST', 'me/update-language', { body: { language: 'en' } }))
     ], 'auth:user-api protected. Fields: UpdateUserRequest{name,phone}, UpdateUserImageRequest{image}, UpdateUserLanguageRequest{language}.'),
     folder('Notifications', [
-      item('List Notifications', req('GET', 'notifications', { query: [['read', '', true], ['channel', '', true], ['status', '', true], ['per_page', '20', false]] })),
+      item('List Notifications', req('GET', 'notifications', { query: [['read', '', true], ['channel', '', true], ['status', '', true], ['search', '', true], ['per_page', '20', false]] })),
       item('Get Notification', req('GET', 'notifications/:id', { v: { id: '1' } })),
       item('Mark as Read', req('POST', 'notifications/:id/mark-as-read', { v: { id: '1' } })),
       item('Mark All as Read', req('POST', 'notifications/mark-all-as-read')),
-      item('List Topics', req('GET', 'notifications/topics')),
+      item('List Topics', req('GET', 'notifications/topics', { query: [['type', '', true], ['search', '', true]] })),
       item('List Subscriptions', req('GET', 'notifications/subscriptions')),
       item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
-    ]),
+    ], 'The customer\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:user-api is the complete authorization story. Another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Topics are the active, subscribable catalog; subscribe accepts an optional channels[] override, and both subscribe/unsubscribe are idempotent (the response reports was_already_subscribed / was_subscribed).'),
     folder('Contact & Support', [
       item('List My Contact Messages', req('GET', 'contact-messages')),
       item('Submit Contact Message', req('POST', 'contact-messages', { body: { name: '', phone: '', message: '', email: '', subject: '' } })),
