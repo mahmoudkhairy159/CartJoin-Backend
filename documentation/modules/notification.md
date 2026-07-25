@@ -304,22 +304,18 @@ Spec `specs/024-notification-audit/` is implemented and merged to `master`
 
 - **REQ-024-001 — Repository base-class compliance (Constitution Principle II,
   NON-NEGOTIABLE).** `NotificationRepository` now `extends CustomBaseRepository`
-  (the project's Prettus `BaseRepository` extension) and `implements
-  NotificationRepositoryInterface`, with `model()` returning `Notification::class`
-  and an empty `fileFields()` map (no file uploads). The inherited Prettus/CustomBase
-  CRUD signatures are irreconcilable with the module's prior custom ones (verified
-  on PHP 8.4: cannot narrow `$id` to `int`, cannot add return types where the parent
-  declares none, cannot reorder `update()` params). The interface + implementation
-  were therefore realigned to Prettus-compatible signatures while preserving the
-  existing Notification-specific behavior:
-  - `find($id, $columns=['*'], $with=[], $selected=[], $withCount=[])` — `$id`
-    untyped, `$columns` retained, Notification optionals appended.
-  - `update(array $attributes, $id)` — Prettus argument order.
-  - `delete($id)` — untyped, no declared return type (still returns bool).
+  (the project's Prettus `BaseRepository` extension), with `model()` returning
+  `Notification::class` and an empty `fileFields()` map (no file uploads).
+  - The audit's first attempt reshaped the finder to a Prettus-compatible
+    `find($id, $columns, $with, $selected, $withCount)`. The follow-up review
+    replaced that with the inherited `getOneById($id, $with, $selected, $withCount)`
+    (overridden only to always eager-load `translations`), and dropped the custom
+    `update()`/`delete()` overrides in favour of the inherited `updateOne()` /
+    `deleteOne()` — see "Post-audit review" for why.
   - The custom paginated listing was renamed `getAll()` → `listNotifications()`
     because the inherited `CustomBaseRepository::getAll()` returns an unexecuted
     `Builder` with a different parameter shape; this Notification-specific listing
-    returns a `LengthAwarePaginator`. The single Admin caller was updated.
+    returns a `LengthAwarePaginator`.
   - All custom polymorphic-recipient methods (`getUserNotifications`,
     `markAsRead`, `markAsReadForUser`, `markAllAsRead`, `findForUser`) are retained
     unchanged; recipient isolation stays polymorphic via `user_type`/`user_id`
@@ -341,10 +337,116 @@ Spec `specs/024-notification-audit/` is implemented and merged to `master`
   (works on SQLite tests and MySQL production). The response envelope, keys,
   values, ordering, and 200 status code are unchanged.
 
-**Tests:** `Modules/Notification/tests/Feature/` — 3 files, 20 tests, 54
-assertions, all passing. The Notification testsuite is registered in
-`phpunit.xml`. Existing send/broadcast/read/mark-read/topic-subscription API
-behavior and queued-delivery resilience are unchanged.
+## Post-audit review (2026-07-26)
+
+A follow-up review of the `024-notification-audit` implementation found two
+regressions the audit itself introduced, several defects it did not look for,
+and one architectural violation outside its scope. All are fixed.
+
+### Regressions introduced by the audit
+
+| Defect | Effect | Fix |
+|---|---|---|
+| `find()` was reshaped to `find($id, $columns, $with, …)` but the three Admin controller call sites still passed the relation list positionally as `$columns` | `user`, `topic`, `users`, `users.user` silently stopped eager-loading, so `whenLoaded()` dropped them from every admin `show`/`update`/`mark-as-read` payload | Dropped the Prettus-shim finder; controllers now go through the service to the inherited `getOneById($id, $with, …)`. Regression-covered by `NotificationRoutingAndEagerLoadingTest`. |
+| Custom `update()`/`delete()` overrides duplicated `CustomBaseRepository::updateOne()`/`deleteOne()` | Divergent semantics (Prettus `update()` returns the model; this returned `bool`) and no transaction/file handling | Overrides removed; the inherited `updateOne()`/`deleteOne()` are used. |
+
+### Defects the audit did not cover
+
+- **Route wildcard shadowing.** On the tenant and user surfaces `GET
+  /notifications/{id}` was registered *before* `GET /notifications/topics`, so
+  `/topics` and `/subscriptions` dispatched to `show('topics')` and blew up on
+  the `int $id` parameter. Static segments now precede the wildcard on every
+  surface and `{id}` is `whereNumber`-constrained.
+- **`NotificationUserType::label()` always threw.** It matched an `int` against
+  enum *cases* with no `default` arm, so every call raised
+  `UnhandledMatchError` — including the Admin controller's `invalid-user-type`
+  and `no-users-found` error paths, which turned a 400/404 into a 500. Now
+  matches on `tryFrom()` with a `default`.
+- **Job backoff was always zero.** `public int $backoff` was computed in the
+  constructor, where `attempts()` is always `0`, so the documented exponential
+  backoff never applied and a rate-limited job was re-released with no delay
+  (worker spin). Replaced with a `backoff(): array` method (`[2, 4, 8]`), which
+  Laravel evaluates at release time; `calculateBackoff()` (used by the manual
+  `release()` calls) is now floored at 2s.
+- **Missing authorization.** `update`, `destroy`, `markAsRead` and
+  `markAllAsRead` had **no** permission middleware — any authenticated admin
+  could edit or delete any notification. Added `notifications.update` and
+  `notifications.destroy` to `config/acl.php` (+ `lang/{en,ar}`) and wired the
+  middleware.
+- **Information disclosure.** `index`, `sendNotification` and `test` returned
+  `$e->getMessage()`, `$e->getFile()` and `$e->getLine()` to the client. All
+  controller catch blocks now log server-side and return the generic
+  `basemodule::app.something-went-wrong` 500.
+- **Unvalidated polymorphic input.** Admin `markAllAsRead` accepted an arbitrary
+  `user_type` string that reached the repository's polymorphic scoping. It is
+  now a `MarkAllAsReadRequest` with `Rule::in([...])` over the four known
+  recipient models.
+
+### Architecture and cleanup
+
+- **`Controller → Service → Repository` is now enforced.** Every controller
+  previously injected `NotificationRepositoryInterface` and several also used
+  `Notification::` directly (statistics raw query, translation writes, resend
+  lookup) plus `app(NotificationServiceInterface::class)` service location. All
+  controllers now depend on `NotificationServiceInterface` alone; the service
+  gained a read/management surface (`listNotifications`, `getNotification`,
+  `updateNotification`, `deleteNotification`, `markNotificationAsRead`,
+  `getStatistics`, `getInbox`, `findInboxNotification`,
+  `markInboxNotificationAsRead`, `markInboxAsRead`, `getActiveTopics`,
+  `subscribe`, `unsubscribe`, `resendNotificationById`).
+- **`NotificationRepositoryInterface` removed.** It was the only repository
+  interface in the entire codebase — every other module binds just the service
+  contract and injects the concrete repository. `NotificationRepository` is now
+  a plain `CustomBaseRepository`, resolved directly by the service and the job.
+- **Statistics moved out of the controller** into
+  `NotificationRepository::statistics()`, and the aggregate aliases were renamed
+  off the reserved word `read` (backtick-quoted, MySQL/SQLite-only) to
+  `read_count`/`unread_count`, so the query is also PostgreSQL-portable. The
+  public payload keys are unchanged.
+- **`updateNotification()` is transactional** — the row update and the
+  translation sync can no longer half-apply.
+- **Removed:** the debug-only `POST /api/admin/v1/notifications/test` endpoint
+  (it ignored its own validated input, hardcoded `SYSTEM_ANNOUNCEMENT` +
+  `['database','fcm']`, carried ~40 lines of commented-out code, had no
+  permission middleware, and leaked exception file/line); the dead
+  `notification_user_id => null` broadcast payload key (the job resolves the
+  pivot row by `notification_id`+`user_id`+`user_type`+`channel`); an unused
+  `$userLocale` in `sendToTopic()`; and the commented-out middleware block.
+- **Contracts realigned.** `NotificationServiceInterface` was missing the
+  `$target` / `$useBroadcast` parameters the implementation actually declares,
+  and `sendSystemNotification()`/`sendCustomNotification()` typed `$target` as
+  `?int` while every caller and consumer passes `?string`. Fixed.
+- **Form Requests.** Inline `$request->validate()` calls in `update`,
+  `markAllAsRead` and `topics` were replaced with `UpdateNotificationRequest`,
+  `MarkAllAsReadRequest` and `TopicIndexRequest`, all extending
+  `BaseFormRequest` (which supplies the mandatory `failedValidation()` override).
+
+### Vendor guard surface (new)
+
+`vendor-api.php` was an empty stub. The vendor admin inbox + topic
+subscriptions are now implemented via `Vendor\NotificationController` extending
+the shared `BaseUserNotificationController` (see the endpoint table above), and
+`VendorAdmin` became a first-class recipient:
+`NotificationUserType::VENDOR_ADMIN = 4`, `NotificationTarget::ALL_VENDOR_ADMINS = 7`
+/ `SPECIFIC_VENDOR_ADMINS = 8`, `config/config.php` `user_types.vendor_admin`,
+and `determineNotificationTarget()` rewritten from an `if/elseif` chain to a
+`match` over the four recipient classes.
+
+### Known remaining gap (not fixed — flagged only)
+
+`SendNotificationJob`'s FCM "filter already-successful tokens on retry" path is
+dead: `storeSuccessfulTokens()` is never called, so the cache
+`getSuccessfulTokens()` reads is always empty. It is also unreachable by
+design — the job treats *any* successful token as overall success and does not
+retry, so the only retry path has an empty successful-token set. Removing it
+touches the job's retry logic, which `specs/024-notification-audit` explicitly
+puts out of scope; it should be handled by a dedicated spec.
+
+**Tests:** `Modules/Notification/tests/Feature/` — 6 files, 48 tests, all
+passing (`php artisan test --testsuite=Notification`). The Notification
+testsuite is registered in `phpunit.xml`. Existing
+send/broadcast/read/mark-read/topic-subscription API behavior is otherwise
+unchanged.
 
 ## Dependencies
 

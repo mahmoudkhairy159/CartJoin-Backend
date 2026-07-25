@@ -305,13 +305,24 @@ GET    /brands/{id}
 
 ### Notifications (management + own notifications)
 ```
-GET    /notifications                      GET /notifications/{id}   PUT /notifications/{id}   DELETE /notifications/{id}
-POST   /notifications/{id}/mark-as-read    POST /notifications/mark-all-as-read
-GET    /notifications/statistics/overview  POST /notifications/test
-POST   /notifications/send-notification    { user_type, user_ids?[], channels?[], translations[{ title, message }], type?, data? }
-POST   /notifications/{id}/resend
+GET    /notifications                      GET /notifications/{id}                      notifications.show
+GET    /notifications/statistics/overview                                               notifications.show
+PUT    /notifications/{id}                 POST /notifications/{id}/mark-as-read        notifications.update
+POST   /notifications/mark-all-as-read     { user_id, user_type? }                      notifications.update
+DELETE /notifications/{id}                                                              notifications.destroy
+POST   /notifications/send-notification    { user_type, user_ids?[], channels?[], translations{locale:{title,message}}, type?, data? }
+POST   /notifications/{id}/resend          { locale? }                                  notifications.resend
 GET    /me/notifications                   POST /me/notifications/{id}/mark-as-read   POST /me/notifications/mark-all-as-read
 ```
+> `user_type` is a `NotificationUserType` int: 1=customer, 2=tenant_admin, 3=admin,
+> 4=vendor_admin. Omit `user_ids` to broadcast to every user of that type. The list is
+> pinned to `channel=database` (email/sms/fcm rows are delivery artefacts of the same
+> message). `statistics/overview` returns `{total, sent, pending, failed, read, unread}`
+> from one aggregate query. Resend accepts only `failed`/`pending` notifications —
+> anything else is 422. `/me/notifications/*` is the admin's own inbox: recipient-scoped
+> by `(user_id, user_type)`, auth-only, no permission key. Static segments are registered
+> before `/{id}`, which is `whereNumber`-constrained.
+> **Removed:** `POST /notifications/test` (debug-only endpoint, deleted 2026-07-26).
 
 ### Vendor domain (global marketplace management — `permission:` middleware)
 ```
@@ -456,12 +467,18 @@ GET    /countries   GET /countries/{country}
 GET    /states/country/{country_id}   GET /states/{id}
 GET    /cities/country/{country_id}   GET /cities/state/{state_id}   GET /cities/{id}
 
-GET    /notifications                      GET /notifications/{id}
+GET    /notifications                      ?read=&channel=&status=&search=&per_page=
+GET    /notifications/{id}
 POST   /notifications/{id}/mark-as-read    POST /notifications/mark-all-as-read
-GET    /notifications/topics               GET /notifications/subscriptions
+GET    /notifications/topics               ?type=&search=
+GET    /notifications/subscriptions
 POST   /notifications/topics/subscribe     { topic_key, channels?[] }
 POST   /notifications/topics/unsubscribe   { topic_key }
 ```
+> The notification routes are the tenant admin's **own** inbox — recipient-scoped by
+> `(user_id, user_type)` from the auth context, so `auth:tenant-api` is the complete
+> authorization story (no `tenantPermission:` key). Another recipient's id returns
+> **404, never 403**. `/topics` and `/subscriptions` are registered before `/{id}`.
 
 ### ContactMessage & SupportTicket (tenant-scoped, `tenantPermission:` middleware)
 ```
@@ -535,13 +552,17 @@ POST   /me/update-language                 { language }
 
 ### Notifications (auth required)
 ```
-GET    /notifications                      ?read=&channel=&status=&per_page=
+GET    /notifications                      ?read=&channel=&status=&search=&per_page=
 GET    /notifications/{id}
 POST   /notifications/{id}/mark-as-read    POST /notifications/mark-all-as-read
-GET    /notifications/topics               GET /notifications/subscriptions
+GET    /notifications/topics               ?type=&search=
+GET    /notifications/subscriptions
 POST   /notifications/topics/subscribe     { topic_key, channels?[] }
 POST   /notifications/topics/unsubscribe   { topic_key }
 ```
+> The customer's **own** inbox — recipient-scoped by `(user_id, user_type)` from the
+> auth context. Another recipient's id returns **404, never 403**. `/topics` and
+> `/subscriptions` are registered before `/{id}`, which is `whereNumber`-constrained.
 
 ### Contact & Support (auth required)
 ```
@@ -638,6 +659,28 @@ GET    /faq-categories/{id}
 ```
 > Read-only. `tenant_id` resolved from the authenticated vendor admin (never the body).
 
+### Notifications (own inbox + topic subscriptions, auth required)
+```
+GET    /notifications                      ?read=&channel=&status=&search=&per_page=
+GET    /notifications/{id}
+POST   /notifications/{id}/mark-as-read    POST /notifications/mark-all-as-read
+GET    /notifications/topics               ?type=&search=
+GET    /notifications/subscriptions
+POST   /notifications/topics/subscribe     { topic_key, channels?[] }
+POST   /notifications/topics/unsubscribe   { topic_key }
+```
+> The vendor admin's **own** inbox — recipient-scoped by `(user_id, user_type)` from the
+> auth context, so `auth:vendor-api` is the complete authorization story and there is
+> **no** `vendor_acl` key for this surface (same as the tenant and user inboxes). A
+> `VendorAdmin` record is itself vendor-bound, so cross-vendor leakage is structurally
+> impossible; another recipient's id returns **404, never 403**. Shares
+> `BaseUserNotificationController` with the tenant and user surfaces.
+>
+> Platform Admins address vendor admins with `user_type=4`
+> (`NotificationUserType::VENDOR_ADMIN`) on `POST /api/admin/v1/notifications/send-notification`.
+> FCM to vendor admins resolves via the single `VendorAdmin.fcm_token` column — there is
+> no `vendor_admin_fcm_tokens` table.
+
 ---
 
 ## Postman Collections
@@ -649,10 +692,15 @@ curated subset; `php artisan route:list` is the authoritative inventory.
 
 | Collection | Guard | Generator | Requests |
 |---|---|---|---|
-| [`Admin-APIs.postman_collection.json`](postman/Admin-APIs.postman_collection.json) | admin-api | `_build_admin.cjs` | 194 |
-| [`Tenant-APIs.postman_collection.json`](postman/Tenant-APIs.postman_collection.json) | tenant-api | `_build_tenant.cjs` | 96 |
-| [`User-APIs.postman_collection.json`](postman/User-APIs.postman_collection.json) | user-api | `_build_user.cjs` | 54 |
-| [`Vendor-APIs.postman_collection.json`](postman/Vendor-APIs.postman_collection.json) | vendor-api | `_build_vendor.cjs` | 42 |
+| [`Admin APIs.postman_collection.json`](postman/Admin%20APIs.postman_collection.json) | admin-api | `_build_admin.cjs` | 255 |
+| [`Tenant APIs.postman_collection.json`](postman/Tenant%20APIs.postman_collection.json) | tenant-api | `_build_tenant.cjs` | 193 |
+| [`User APIs.postman_collection.json`](postman/User%20APIs.postman_collection.json) | user-api | `_build_user.cjs` | 84 |
+| [`Vendor APIs.postman_collection.json`](postman/Vendor%20APIs.postman_collection.json) | vendor-api | `_build_vendor.cjs` | 89 |
+
+Counts as of 2026-07-26. `documentation/postman/_verify_routes.cjs` cross-checks every
+generated URL against `php artisan route:list --json` (needs a migrated database);
+`Modules/Notification/tests/Feature/PostmanCollectionMatchesRoutesTest.php` runs the
+equivalent check for the Notification surfaces inside the normal test suite.
 
 The Admin, Tenant, and Vendor collections include the full vendor domain: vendors,
 tenant-vendors (onboard + status state machine + commission), vendor-documents,
