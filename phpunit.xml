@@ -20,6 +20,9 @@
         <testsuite name="Area">
             <directory>Modules/Area/tests</directory>
         </testsuite>
+        <testsuite name="Notification">
+            <directory>Modules/Notification/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
