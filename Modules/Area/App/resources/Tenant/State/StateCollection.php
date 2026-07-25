@@ -1,23 +1,25 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\resources\Tenant\State;
 
-use Illuminate\Contracts\Support\Arrayable;
-use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\ResourceCollection;
 
 class StateCollection extends ResourceCollection
 {
+    public $collects = StateResource::class;
+
     /**
      * Transform the resource collection into an array.
      *
-     * @param  Request  $request
-     * @return array|Arrayable|\JsonSerializable
+     * Every read surface (Tenant/Vendor/User) returns the same
+     * {data, pagination} envelope so clients can share a single parser.
      */
-    public function toArray($request)
+    public function toArray($request): array
     {
         return [
-            'data' => StateResource::collection($this->collection),
+            'data' => $this->collection,
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),
@@ -27,6 +29,5 @@ class StateCollection extends ResourceCollection
                 'to' => $this->lastItem(),
             ],
         ];
-
     }
 }

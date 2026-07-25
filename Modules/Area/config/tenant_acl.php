@@ -11,13 +11,13 @@
 // should the business later decide to permission-gate tenant reads; nothing
 // references them from a route yet, so wiring is intentionally absent.
 //
-// Merged into the platform 'tenant_acl' config key by
+// Merged into the platform 'tenant-acl' config key by
 // AreaServiceProvider::registerConfig(), mirroring config/acl.php's shape.
 
 return [
 
     'countries' => [
-        'name' => 'area::app.tenant-acl.countries',
+        'name' => 'area::app.tenant-acl.countries.countries',
         'sort' => 20,
         'permissions' => [
             [
@@ -28,7 +28,7 @@ return [
     ],
 
     'states' => [
-        'name' => 'area::app.tenant-acl.states',
+        'name' => 'area::app.tenant-acl.states.states',
         'sort' => 21,
         'permissions' => [
             [
@@ -39,7 +39,7 @@ return [
     ],
 
     'cities' => [
-        'name' => 'area::app.tenant-acl.cities',
+        'name' => 'area::app.tenant-acl.cities.cities',
         'sort' => 22,
         'permissions' => [
             [

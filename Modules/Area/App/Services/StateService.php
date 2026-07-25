@@ -55,7 +55,7 @@ class StateService extends BaseService implements StateServiceInterface
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
     {
         try {
-            $count = $this->stateRepository->getStatesCountForExport($filters);
+            $count = $this->stateRepository->countForExport($filters);
 
             if ($count === 0) {
                 return [

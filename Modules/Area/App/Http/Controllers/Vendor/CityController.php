@@ -4,95 +4,82 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\Vendor;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CityServiceInterface;
+use Modules\Area\App\Contracts\ScopedByCountryInterface;
+use Modules\Area\App\Contracts\ScopedByStateInterface;
+use Modules\Area\App\Http\Controllers\Concerns\GeoReadController;
+use Modules\Area\App\Http\Controllers\Concerns\ReadsByCountry;
+use Modules\Area\App\Http\Controllers\Concerns\ReadsByState;
 use Modules\Area\App\resources\Vendor\City\CityCollection;
 use Modules\Area\App\resources\Vendor\City\CityResource;
 
-class CityController extends Controller
+/**
+ * Read-only city reference data for the vendor-api surface.
+ * All behaviour lives in GeoReadController / ReadsByCountry / ReadsByState.
+ */
+class CityController extends GeoReadController
 {
-    use ApiResponseTrait;
-
-    protected string $guard;
+    use ReadsByCountry, ReadsByState;
 
     public function __construct(
         protected CityServiceInterface $cityService
     ) {
-        $this->guard = 'vendor-api';
-
-        Auth::setDefaultDriver($this->guard);
-
-        $this->middleware('auth:'.$this->guard);
+        parent::__construct();
     }
 
-    public function index(Request $request): JsonResponse
+    protected function guardName(): string
     {
-        try {
-            $filters = ['isActive' => 1];
-            if ($request->filled('country_id')) {
-                $filters['countryId'] = $request->get('country_id');
-            }
-            if ($request->filled('state_id')) {
-                $filters['stateId'] = $request->get('state_id');
-            }
-
-            $data = $this->cityService->getAll(
-                $filters,
-                with: ['translations'],
-                selected: ['id', 'state_id', 'country_id', 'is_active'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
-            );
-
-            return $this->successResponse(new CityCollection($data));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
+        return 'vendor-api';
     }
 
-    public function getByCountryId(int $countryId): JsonResponse
+    protected function geoService(): CityServiceInterface
     {
-        try {
-            $data = $this->cityService->getByCountryId(
-                $countryId,
-                filters: ['isActive' => 1],
-                with: ['translations'],
-                perPage: (int) request()->get('per_page', config('app.pagination.per_page'))
-            );
-
-            return $this->successResponse(new CityCollection($data));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
+        return $this->cityService;
     }
 
-    public function getByStateId(int $stateId): JsonResponse
+    protected function countryScopedService(): ScopedByCountryInterface
     {
-        try {
-            $data = $this->cityService->getByStateId(
-                $stateId,
-                filters: ['isActive' => 1],
-                with: ['translations'],
-                perPage: (int) request()->get('per_page', config('app.pagination.per_page'))
-            );
-
-            return $this->successResponse(new CityCollection($data));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
+        return $this->cityService;
     }
 
-    public function show(int $id): JsonResponse
+    protected function stateScopedService(): ScopedByStateInterface
     {
-        try {
-            $city = $this->cityService->findOneById($id, with: ['translations']);
+        return $this->cityService;
+    }
 
-            return $this->successResponse(new CityResource($city));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('area::app.cities.not-found'), 404);
+    protected function resourceClass(): string
+    {
+        return CityResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return CityCollection::class;
+    }
+
+    protected function listSelected(): array
+    {
+        return ['id', 'state_id', 'country_id', 'is_active'];
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('area::app.cities.not-found');
+    }
+
+    protected function listFilters(Request $request): array
+    {
+        $filters = parent::listFilters($request);
+
+        if ($request->filled('country_id')) {
+            $filters['countryId'] = $request->get('country_id');
         }
+
+        if ($request->filled('state_id')) {
+            $filters['stateId'] = $request->get('state_id');
+        }
+
+        return $filters;
     }
 }

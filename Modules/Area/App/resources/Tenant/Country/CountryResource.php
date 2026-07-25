@@ -1,14 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Area\App\resources\Tenant\Country;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 
 class CountryResource extends JsonResource
 {
-    /**
-     * Transform the resource into an array.
-     */
     public function toArray($request): array
     {
         return [
@@ -16,8 +15,6 @@ class CountryResource extends JsonResource
             'code' => $this->code,
             'phone_code' => $this->phone_code,
             'name' => $this->name,
-            // "name_en" => $this->translate('en')->name,
-
         ];
     }
 }

@@ -4,53 +4,55 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\User;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
-use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Modules\Area\App\Contracts\CountryServiceInterface;
+use Modules\Area\App\Http\Controllers\Concerns\GeoReadController;
 use Modules\Area\App\resources\User\Country\CountryCollection;
 use Modules\Area\App\resources\User\Country\CountryResource;
 
-class CountryController extends Controller
+/**
+ * Read-only country reference data for the user-api surface.
+ * All behaviour lives in GeoReadController; this class is configuration only.
+ */
+class CountryController extends GeoReadController
 {
-    use ApiResponseTrait;
-
-    protected string $guard;
-
     public function __construct(
         protected CountryServiceInterface $countryService
     ) {
-        $this->guard = 'user-api';
-
-        Auth::setDefaultDriver($this->guard);
+        parent::__construct();
     }
 
-    public function index(Request $request): JsonResponse
+    protected function guardName(): string
     {
-        try {
-            $data = $this->countryService->getAll(
-                ['isActive' => 1],
-                with: ['translations'],
-                selected: ['id', 'code', 'phone_code', 'is_active'],
-                perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
-            );
-
-            return $this->successResponse(new CountryCollection($data));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
-        }
+        return 'user-api';
     }
 
-    public function show(int $id): JsonResponse
+    protected function requiresAuthentication(): bool
     {
-        try {
-            $country = $this->countryService->findOneById($id, with: ['translations']);
+        return false;
+    }
 
-            return $this->successResponse(new CountryResource($country));
-        } catch (\Exception $e) {
-            return $this->errorResponse([], __('area::app.countries.not-found'), 404);
-        }
+    protected function geoService(): CountryServiceInterface
+    {
+        return $this->countryService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return CountryResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return CountryCollection::class;
+    }
+
+    protected function listSelected(): array
+    {
+        return ['id', 'code', 'phone_code', 'is_active'];
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('area::app.countries.not-found');
     }
 }

@@ -18,7 +18,7 @@
 return [
 
     'countries' => [
-        'name' => 'area::app.vendor-acl.countries',
+        'name' => 'area::app.vendor-acl.countries.countries',
         'sort' => 20,
         'permissions' => [
             [
@@ -29,7 +29,7 @@ return [
     ],
 
     'states' => [
-        'name' => 'area::app.vendor-acl.states',
+        'name' => 'area::app.vendor-acl.states.states',
         'sort' => 21,
         'permissions' => [
             [
@@ -40,7 +40,7 @@ return [
     ],
 
     'cities' => [
-        'name' => 'area::app.vendor-acl.cities',
+        'name' => 'area::app.vendor-acl.cities.cities',
         'sort' => 22,
         'permissions' => [
             [

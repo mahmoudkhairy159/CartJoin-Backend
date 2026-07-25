@@ -23,7 +23,11 @@ class CacheKeysType
 
     const CITIES_CACHE = 'CITIES_CACHE';
 
-    const STATES_CACHE = 'CITIES_CACHE';
+    // Was mistakenly set to 'CITIES_CACHE': because both constants resolved to
+    // the same string, CacheServiceProvider's keyed array collapsed the two
+    // entries and the states closure silently replaced the cities one, so
+    // resolving the cities cache returned states.
+    const STATES_CACHE = 'STATES_CACHE';
 
     const CITIES_CACHE_PREFIX = 'CITIES_CACHE_';
 

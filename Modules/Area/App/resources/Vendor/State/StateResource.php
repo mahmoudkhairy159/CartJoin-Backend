@@ -15,6 +15,7 @@ class StateResource extends JsonResource
             'country_id' => $this->country_id,
             'code' => $this->code,
             'name' => $this->name,
+            'country_name' => $this->whenLoaded('country', fn () => $this->country->name),
         ];
     }
 }

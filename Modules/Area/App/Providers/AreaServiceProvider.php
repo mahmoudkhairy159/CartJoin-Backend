@@ -115,26 +115,17 @@ class AreaServiceProvider extends ServiceProvider
 
                     $this->publishes([$file->getPathname() => config_path($config)], 'config');
                     $this->merge_config_from($file->getPathname(), $key);
-                    $this->mergeConfigFrom(
-                        module_path($this->name, 'config/acl.php'),
-                        'acl'
-                    );
-                    // REQ-023-002 / REQ-023-003: Constitution Principle IV requires
-                    // tenant- and vendor-facing modules to also merge their ACL
-                    // catalogs into the platform 'tenant_acl' / 'vendor-acl' keys,
-                    // matching every other tenant/vendor-facing module (see
-                    // CoreServiceProvider::registerConfig()).
-                    $this->mergeConfigFrom(
-                        module_path($this->name, 'config/tenant_acl.php'),
-                        'tenant_acl'
-                    );
-                    $this->mergeConfigFrom(
-                        module_path($this->name, 'config/vendor_acl.php'),
-                        'vendor-acl'
-                    );
                 }
             }
         }
+
+        // Platform-wide permission catalogs. These are merged once, outside the
+        // per-file loop above (which only registers the module-namespaced copies),
+        // into the exact keys App\Helpers\Core reads: 'acl', 'tenant-acl' and
+        // 'vendor-acl'. REQ-023-002 / REQ-023-003, Constitution Principle IV.
+        $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/vendor_acl.php'), 'vendor-acl');
     }
 
     /**

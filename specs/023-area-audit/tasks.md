@@ -73,6 +73,29 @@ complete. Left unchanged; a future spec can pick this up if desired.
 
 ---
 
+## Phase 6: Post-Audit Review (2026-07-25)
+
+A review of the merged implementation found four defects the audit's own tests
+did not catch, plus refactoring opportunities the audit left out of scope.
+
+- [X] T017 Fix the tenant ACL merge key: `AreaServiceProvider` merged into `config('tenant_acl')`, but `App\Helpers\Core::getTenantACL()` reads `config('tenant-acl')` — REQ-023-002 was structurally satisfied but functionally inert. Also hoist the three ACL merges out of `registerConfig()`'s per-file loop, where they re-ran once per config file.
+- [X] T018 Correct `AreaAclRegressionTest`, which asserted the wrong key and so pinned the bug rather than the requirement; add an assertion that Area's groups surface through `core()->getTenantACL()`/`getVendorACL()` with translated labels.
+- [X] T019 Add the missing translation keys in `lang/{en,ar}/app.php`: `{countries,states,cities}.not-found` and `.is-active-updated-successfully` (referenced by controllers since before the audit) and the `tenant-acl`/`vendor-acl` catalog labels the audit introduced. Nest them one level per group — Laravel's dotted lookup cannot resolve a flat `'countries.show'` key inside a group.
+- [X] T020 Fix `app/Types/CacheKeysType::STATES_CACHE`, defined as the literal string `'CITIES_CACHE'`; the collision made `CacheServiceProvider`'s keyed array collapse the two singletons so the states closure replaced the cities one.
+- [X] T021 Collapse the nine byte-identical Tenant/Vendor/User read controllers onto `Http/Controllers/Concerns/GeoReadController` + the `ReadsByCountry`/`ReadsByState` traits, backed by new `ScopedByCountryInterface`/`ScopedByStateInterface` capability contracts (~700 duplicated lines removed).
+- [X] T022 Normalize the read-surface response contract: `Vendor/*Collection` returned no pagination while Tenant/User returned `{data, pagination}`; all three now share one envelope and matching detail resources. Delete the `User/*/Base*Resource` classes, which duplicated their sibling `*Resource` verbatim and had no references.
+- [X] T023 Enforce active-only reads in `show()` — the tenant guard bypasses `App\Scopes\ActiveScope`, so an inactive record was readable by id even though it could never appear in `index()`.
+- [X] T024 Remove dead repository code: the never-called cached/active/by-parent readers on `CityRepository`/`StateRepository`, and the `getCitiesCountForExport`/`getStatesCountForExport`/`countForExport` overrides that duplicated `CustomBaseRepository::countForExport()`.
+- [X] T025 Add `Modules/Area/tests/Feature/GeoReadSurfaceTest.php` covering the shared envelope, inactive-record 404s, and the public-vs-guarded split. Suite: 25 tests / 76 assertions, all passing; `./vendor/bin/pint` clean.
+- [X] T026 Update `documentation/modules/area.md` and the `specs/SPEC-KIT-BACKLOG.md` row with the review outcome.
+
+**Note on REQ-023-005**: reclassified from "skipped, optional" to "correctly not
+applicable". The platform convention is that services inject the concrete
+Repository and only the Service is bound behind an interface; Area already
+matches it. This requirement should not be carried forward into a future spec.
+
+---
+
 ## Dependencies & Execution Order
 
 - **Setup (Phase 1)**: No dependencies.

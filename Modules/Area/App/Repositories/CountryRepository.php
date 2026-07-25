@@ -43,11 +43,6 @@ class CountryRepository extends CustomBaseRepository
         );
     }
 
-    public function countForExport(array $filters = []): int
-    {
-        return $this->model->newQuery()->filter($filters)->count();
-    }
-
     public function toggleIsActive(int $id): bool
     {
         $country = $this->model->findOrFail($id);

@@ -62,7 +62,7 @@ class CityService extends BaseService implements CityServiceInterface
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
     {
         try {
-            $count = $this->cityRepository->getCitiesCountForExport($filters);
+            $count = $this->cityRepository->countForExport($filters);
 
             if ($count === 0) {
                 return [

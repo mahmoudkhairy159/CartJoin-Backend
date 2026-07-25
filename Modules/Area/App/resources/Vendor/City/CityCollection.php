@@ -9,4 +9,25 @@ use Illuminate\Http\Resources\Json\ResourceCollection;
 class CityCollection extends ResourceCollection
 {
     public $collects = CityResource::class;
+
+    /**
+     * Transform the resource collection into an array.
+     *
+     * Every read surface (Tenant/Vendor/User) returns the same
+     * {data, pagination} envelope so clients can share a single parser.
+     */
+    public function toArray($request): array
+    {
+        return [
+            'data' => $this->collection,
+            'pagination' => [
+                'total' => $this->total(),
+                'per_page' => $this->perPage(),
+                'current_page' => $this->currentPage(),
+                'last_page' => $this->lastPage(),
+                'from' => $this->firstItem(),
+                'to' => $this->lastItem(),
+            ],
+        ];
+    }
 }
