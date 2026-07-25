@@ -109,7 +109,7 @@ return [
         |   satisfy the FK constraints; service-provider boot order is a
         |   separate concern handled by each module's provider.
         |
-        | Modules without migrations (Auth, Branch, Dashboard, ImportExport,
+        | Modules without migrations (Auth, Branch, Dashboard,
         | MarketplaceOperations, MediaUpload, RecommendationEngine, Search,
         | Settings) are interleaved at the position dictated by their
         | service-provider deps.
@@ -193,7 +193,6 @@ return [
             'PriceList',        // -> Tenant, Currency
             'SupportTicket',    // -> Tenant
             'Webhook',          // -> Tenant
-            'ImportExport',     // no migrations
 
             // ---- Layer 12: analytics & aggregates ----
             'Reports',       // commerce_report_snapshots

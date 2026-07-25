@@ -25,7 +25,7 @@ not depend on any other module — it is the base infrastructure layer.
 | `WorkingHour` | `working_hours` | `workable_id`, `workable_type`, `day`, `is_open` |
 | `WorkingHourSlot` | `working_hour_slots` | `working_hour_id`, `start_time`, `end_time` |
 
-> `contact_messages` and `support_tickets` were extracted into the dedicated `ContactMessage` and `SupportTicket` modules (built on `BaseModule`). Their models, controllers, services, repositories, routes, config, and seeders no longer live in Core. `upload_sessions`, `import_jobs`, `import_row_errors`, and `export_jobs` live in Core migrations but are documented under the `media-upload` / `import-export` module docs.
+> `contact_messages` and `support_tickets` were extracted into the dedicated `ContactMessage` and `SupportTicket` modules (built on `BaseModule`). Their models, controllers, services, repositories, routes, config, and seeders no longer live in Core. `upload_sessions`, `import_jobs`, `import_row_errors`, and `export_jobs` live in Core migrations as forward scaffolding for the planned async import/export workflows (which will live in Core, not a separate module — the standalone `ImportExport` scaffold was removed 2026-07-25). They currently have no models or callers.
 
 ## Shared Traits & Services
 

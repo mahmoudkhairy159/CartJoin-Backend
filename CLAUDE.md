@@ -180,7 +180,6 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 | `documentation/modules/faqs.md` | Faqs |
 | `documentation/modules/flash-sale.md` | FlashSale |
 | `documentation/modules/gift-card.md` | GiftCard |
-| `documentation/modules/import-export.md` | ImportExport |
 | `documentation/modules/inventory.md` | Inventory |
 | `documentation/modules/loyalty.md` | Loyalty |
 | `documentation/modules/marketplace-operations.md` | MarketplaceOperations |
