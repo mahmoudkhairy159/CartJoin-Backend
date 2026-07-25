@@ -13,11 +13,13 @@ const routes = JSON.parse(fs.readFileSync(__dirname + '/_routes_check.json', 'ut
 const norm = (s) => s.replace(/\\\//g, '/').replace(/\{[^}]+\}/g, '*').replace(/:[^/]+/g, '*');
 const real = new Set(routes.map((r) => r.method.split('|')[0] + '|' + norm(r.uri)));
 
+// Filenames use a space ("Admin APIs.postman_collection.json"), matching what the
+// _build_*.cjs scripts actually write — not a hyphen.
 const files = {
-  Admin: ['Admin-APIs', 'api/admin/'],
-  Tenant: ['Tenant-APIs', 'api/tenant/'],
-  Vendor: ['Vendor-APIs', 'api/vendor/'],
-  User: ['User-APIs', 'api/user/'],
+  Admin: ['Admin APIs', 'api/admin/'],
+  Tenant: ['Tenant APIs', 'api/tenant/'],
+  Vendor: ['Vendor APIs', 'api/vendor/'],
+  User: ['User APIs', 'api/user/'],
 };
 
 let problems = 0, total = 0;

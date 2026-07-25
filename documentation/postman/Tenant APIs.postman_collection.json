@@ -1783,7 +1783,7 @@
           }
         },
         {
-          "name": "Presigned Upload",
+          "name": "Generate Presigned Upload (single)",
           "request": {
             "method": "POST",
             "header": [
@@ -1798,7 +1798,42 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"upload_group_uuid\": \"\",\n  \"model\": \"User\",\n  \"file_name\": \"\",\n  \"file_type\": \"image/png\"\n}",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"file_name\": \"photo.png\",\n  \"file_type\": \"image/png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/presigned-upload",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Presigned Upload (batch)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"files\": [\n    {\n      \"file_name\": \"a.png\",\n      \"file_type\": \"image/png\"\n    },\n    {\n      \"file_name\": \"b.jpg\",\n      \"file_type\": \"image/jpeg\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1817,7 +1852,8 @@
             }
           }
         }
-      ]
+      ],
+      "description": "Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped,\nso these reads return the same platform set every surface sees (no tenant filtering).\nReads are unauthenticated storefront routes; the upload route is guarded.\n\nConfigs: index returns general + contacts + mobile sections; /web returns general + contacts;\n/mobile adds the mobile section; /terms and /client-terms return the localized\nprivacy_policy / terms_of_services / cancellation_policy trio for the current locale.\n\nColors: read-only list (translatable title per locale + code swatch). Tags: read-only list.\nImport templates: GET / lists available keys; GET /{key} streams the xlsx\n(tenant keys: users, tenant-admins).\n\nPresigned Upload: auth:tenant-api AND tenantPermission:uploads.generate (REQ-022-005).\nupload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().\nSingle via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,\nand expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with\nthe same Content-Type, then persist the returned s3_key."
     },
     {
       "name": "Geo / Areas (read)",

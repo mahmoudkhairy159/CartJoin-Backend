@@ -134,8 +134,27 @@ const collection = {
       item('List Tags', req('GET', 'tags')),
       item('List Import Templates', req('GET', 'import-templates')),
       item('Download Import Template', req('GET', 'import-templates/:key', { v: { key: 'users' } })),
-      item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
-    ]),
+      item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
+      item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
+    ], [
+      'Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped,',
+      'so these reads return the same platform set every surface sees (no tenant filtering).',
+      'Reads are unauthenticated storefront routes; the upload route is guarded.',
+      '',
+      'Configs: index returns general + contacts + mobile sections; /web returns general + contacts;',
+      '/mobile adds the mobile section; /terms and /client-terms return the localized',
+      'privacy_policy / terms_of_services / cancellation_policy trio for the current locale.',
+      '',
+      'Colors: read-only list (translatable title per locale + code swatch). Tags: read-only list.',
+      'Import templates: GET / lists available keys; GET /{key} streams the xlsx',
+      '(tenant keys: users, tenant-admins).',
+      '',
+      'Presigned Upload: auth:tenant-api AND tenantPermission:uploads.generate (REQ-022-005).',
+      'upload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().',
+      'Single via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,',
+      'and expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with',
+      'the same Content-Type, then persist the returned s3_key.'
+    ].join('\n')),
     folder('Geo / Areas (read)', [
       item('List Countries', req('GET', 'area/countries')),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),

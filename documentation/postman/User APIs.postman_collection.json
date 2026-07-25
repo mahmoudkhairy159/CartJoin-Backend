@@ -1143,7 +1143,7 @@
           }
         },
         {
-          "name": "Presigned Upload",
+          "name": "Generate Presigned Upload (single)",
           "request": {
             "method": "POST",
             "header": [
@@ -1158,7 +1158,42 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"upload_group_uuid\": \"\",\n  \"model\": \"User\",\n  \"file_name\": \"\",\n  \"file_type\": \"image/png\"\n}",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"file_name\": \"photo.png\",\n  \"file_type\": \"image/png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/presigned-upload",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Presigned Upload (batch)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"files\": [\n    {\n      \"file_name\": \"a.png\",\n      \"file_type\": \"image/png\"\n    },\n    {\n      \"file_name\": \"b.jpg\",\n      \"file_type\": \"image/jpeg\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -1178,7 +1213,7 @@
           }
         }
       ],
-      "description": "Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading."
+      "description": "Authenticated (auth:user-api). Users can only see their own contact messages / support tickets\n(cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,\n3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data\nand add an `image` file field when uploading.\n\nPresigned Upload REQUIRES auth:user-api — guest access was REMOVED (REQ-022-005), because a\npresigned URL grants real S3 write access and incurs storage cost. An unauthenticated call\nreturns 401. Unlike the admin/tenant/vendor surfaces there is no extra permission key: any\nauthenticated customer may generate URLs.\n\nupload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().\nSingle via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,\nand expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with\nthe same Content-Type, then persist the returned s3_key."
     },
     {
       "name": "FAQs (storefront)",
@@ -2563,7 +2598,7 @@
           }
         }
       ],
-      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config."
+      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
     }
   ]
 }

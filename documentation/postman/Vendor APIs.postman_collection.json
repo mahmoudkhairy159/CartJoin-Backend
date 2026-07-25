@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Vendor APIs",
-    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates), Modules/Brand (read-only product brands),\nModules/Category (read-only, self-referencing product categories),\nModules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),\nModules/Pricing (vendor-owned product prices, dual-scoped),\nModules/Inventory (vendor-owned balances + adjustments, dual-scoped).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
+    "description": "Guard: vendor-api  |  Base URL: {{vendorUrl}}/v1  (resolves to /api/vendor/v1/...)\n\nActor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth\n(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),\nModules/Vendor (org profile, addresses, documents, payout accounts),\nModules/Core (platform-wide colors/tags/storefront config + presigned uploads),\nModules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),\nModules/Tax (read-only tax rates), Modules/Brand (read-only product brands),\nModules/Category (read-only, self-referencing product categories),\nModules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),\nModules/Pricing (vendor-owned product prices, dual-scoped),\nModules/Inventory (vendor-owned balances + adjustments, dual-scoped).\n\nAuth: bearer token via {{vendorToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. Every query is\nforce-scoped to the authenticated vendor admin's vendor_id (resolved from auth context, never\nthe body) — cross-vendor access returns 404, never 403. Documents default to `pending` (status\nis admin-only); payout `is_verified` is admin-only; payout `external_account_reference` is masked\nin list responses and full on single `show`.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -1333,6 +1333,189 @@
         }
       ],
       "description": "CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
+    },
+    {
+      "name": "Core (Colors, Tags, Config, Uploads)",
+      "item": [
+        {
+          "name": "List Colors",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/colors",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors"
+              ],
+              "query": [
+                {
+                  "key": "title",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "code",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Color",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/colors/:id",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Tags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/tags",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Storefront Configs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{vendorUrl}}/v1/configs",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "configs"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Presigned Upload (single)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"file_name\": \"photo.png\",\n  \"file_type\": \"image/png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/presigned-upload",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Presigned Upload (batch)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"files\": [\n    {\n      \"file_name\": \"a.png\",\n      \"file_type\": \"image/png\"\n    },\n    {\n      \"file_name\": \"b.jpg\",\n      \"file_type\": \"image/jpeg\"\n    }\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{vendorUrl}}/v1/presigned-upload",
+              "host": [
+                "{{vendorUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Vendor surface added in 062-core-vendor-surface. Unlike most vendor folders, Core is\nplatform-wide reference data — Colors/Tags/CoreConfig are NOT tenant- or vendor-scoped,\nso the vendor sees the same set every surface sees and no tenant filtering applies.\nEvery route is auth:vendor-api + vendorPermission:<key>.\n\nColors: read-only, translatable (title per locale) + code swatch. vendor.colors.show.\nTags: read-only list. vendor.tags.show.\nConfigs: vendor.configs.show — returns ONLY the general + contacts sections\n(getWebClientConfigs). credentials / mobile / terms sections never leak here.\n\nPresigned Upload: vendor.uploads.generate. Same payload + response shape as the\nadmin/tenant/user surfaces (single via file_name/file_type, batch via files[], one shared\nexpiry per batch). model must be in ModelRegistry::getSupportedModels(). NOTE: the S3 key\ncurrently reuses the generic shape — vendor-scoped key namespacing (vendors/{vendorId}/...)\nis a deferred follow-up per the 062 spec Clarifications."
     },
     {
       "name": "Currencies (read-only)",

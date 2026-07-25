@@ -3850,7 +3850,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\"\n}",
+              "raw": "{\n  \"name\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3885,7 +3885,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\"\n}",
+              "raw": "{\n  \"name\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3986,6 +3986,35 @@
           }
         },
         {
+          "name": "Get Color",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/colors/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "colors",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Create Color",
           "request": {
             "method": "POST",
@@ -4001,7 +4030,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "raw": "{\n  \"code\": \"#000000\",\n  \"en.title\": \"\",\n  \"ar.title\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4036,7 +4065,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"hex\": \"#000000\"\n}",
+              "raw": "{\n  \"code\": \"#000000\",\n  \"en.title\": \"\",\n  \"ar.title\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -4092,7 +4121,7 @@
           }
         }
       ],
-      "description": "UpdateCoreConfigRequest validates keys dynamically against config(core_config)."
+      "description": "Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.\n\nConfigs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —\nsend only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).\ntenant-terms / client-terms are unauthenticated (no guard) and return the localized\nprivacy_policy / terms_of_services / cancellation_policy trio for the current locale.\n\nTags: NOT translatable — StoreTagRequest takes a plain `name` (unique on tags.name) plus\nis_active (in:1,0). created_by/updated_by are stamped from auth. Permissions: tags.{show,create,update,destroy}.\n\nColors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`\n(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}."
     },
     {
       "name": "Contact Messages",
@@ -8574,7 +8603,7 @@
       "name": "Presigned Upload",
       "item": [
         {
-          "name": "Generate Presigned Upload",
+          "name": "Generate Presigned Upload (single)",
           "request": {
             "method": "POST",
             "header": [
@@ -8589,7 +8618,42 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"upload_group_uuid\": \"\",\n  \"model\": \"User\",\n  \"file_name\": \"\",\n  \"file_type\": \"image/png\"\n}",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"file_name\": \"avatar.png\",\n  \"file_type\": \"image/png\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/presigned-upload",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "presigned-upload"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Generate Presigned Upload (batch)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"upload_group_uuid\": \"{{$guid}}\",\n  \"model\": \"User\",\n  \"files\": [\n    {\n      \"file_name\": \"a.png\",\n      \"file_type\": \"image/png\"\n    },\n    {\n      \"file_name\": \"b.jpg\",\n      \"file_type\": \"image/jpeg\"\n    }\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -8609,7 +8673,7 @@
           }
         }
       ],
-      "description": "auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`."
+      "description": "Mints presigned S3 PUT URLs. Guard auth:admin-api AND permission:uploads.generate (REQ-022-005)\n— a caller without the grant gets the standard ApiResponseTrait 403 shape.\n\nupload_group_uuid: required, must be a valid UUID (groups the files of one logical upload).\nmodel: required, must be one of ModelRegistry::getSupportedModels() — Admin, User, Tenant,\nTenantAdmin, TenantOwner, SupportTicket, CoreConfig. An unsupported model returns 400.\nfile_name/file_type are required_without:files; files[] is required_without:file_name\n(max PresignedUploadConstants::MAX_BATCH_SIZE). file_type must be an allowed image MIME type.\n\nResponse: upload_url, s3_key, expires_at, file_name, file_type (single) or\n{files[], expires_at, count} (batch). A batch shares ONE expiry across every URL, and\nexpires_at is exactly the deadline the URL is signed for. PUT the raw bytes to upload_url\nwith the same Content-Type, then persist the returned s3_key on your entity."
     }
   ]
 }

@@ -117,8 +117,24 @@ const collection = {
       item('List My Support Tickets', req('GET', 'support-tickets')),
       item('Create Support Ticket', req('POST', 'support-tickets', { body: { subject: '', description: '', priority: 2 }, headers: [] })),
       item('Get My Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
-      item('Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
-    ], 'Authenticated (auth:user-api). Users can only see their own contact messages / support tickets (cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal, 3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data and add an `image` file field when uploading.'),
+      item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
+      item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
+    ], [
+      'Authenticated (auth:user-api). Users can only see their own contact messages / support tickets',
+      '(cross-owner access returns 404, never 403). SupportTicket priority int enum: 1=low, 2=normal,',
+      '3=high, 4=urgent. Support ticket image is multipart — switch Content-Type to multipart/form-data',
+      'and add an `image` file field when uploading.',
+      '',
+      'Presigned Upload REQUIRES auth:user-api — guest access was REMOVED (REQ-022-005), because a',
+      'presigned URL grants real S3 write access and incurs storage cost. An unauthenticated call',
+      'returns 401. Unlike the admin/tenant/vendor surfaces there is no extra permission key: any',
+      'authenticated customer may generate URLs.',
+      '',
+      'upload_group_uuid must be a valid UUID; model must be in ModelRegistry::getSupportedModels().',
+      'Single via file_name/file_type, batch via files[] — a batch shares ONE expiry across every URL,',
+      'and expires_at is exactly the deadline the URL is signed for. PUT the bytes to upload_url with',
+      'the same Content-Type, then persist the returned s3_key.'
+    ].join('\n')),
     folder('FAQs (storefront)', [
       item('List FAQs', req('GET', 'faqs')),
       item('List FAQ Categories', req('GET', 'faq-categories')),
@@ -185,7 +201,18 @@ const collection = {
       item('Terms', req('GET', 'configs/terms')),
       item('List Tags', req('GET', 'tags')),
       item('List Colors', req('GET', 'colors'))
-    ], 'Public read endpoints (no token). Useful for storefront discovery, geolocation lookups, and shared config.')
+    ], [
+      'Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,',
+      'and shared config.',
+      '',
+      'Core reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —',
+      'so they return the same set on every surface. Configs: index returns general + contacts +',
+      'client_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the',
+      'localized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.',
+      'Colors expose a translatable title per locale plus a code swatch.',
+      '',
+      'NOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required).'
+    ].join('\n'))
   ]
 };
 

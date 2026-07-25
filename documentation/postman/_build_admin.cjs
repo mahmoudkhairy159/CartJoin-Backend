@@ -211,15 +211,29 @@ const collection = {
       item('List Tags', req('GET', 'tags')),
       item('Tags Dropdown', req('GET', 'tags/list-dropdown')),
       item('Get Tag', req('GET', 'tags/:id', { v: { id: '1' } })),
-      item('Create Tag', req('POST', 'tags', { body: { 'en.name': '' } })),
-      item('Update Tag', req('PUT', 'tags/:id', { v: { id: '1' }, body: { 'en.name': '' } })),
+      item('Create Tag', req('POST', 'tags', { body: { name: '', is_active: '1' } })),
+      item('Update Tag', req('PUT', 'tags/:id', { v: { id: '1' }, body: { name: '', is_active: '1' } })),
       item('Delete Tag', req('DELETE', 'tags/:id', { v: { id: '1' } })),
       item('List Colors', req('GET', 'colors')),
       item('Colors Dropdown', req('GET', 'colors/list-dropdown')),
-      item('Create Color', req('POST', 'colors', { body: { name: '', hex: '#000000' } })),
-      item('Update Color', req('PUT', 'colors/:id', { v: { id: '1' }, body: { name: '', hex: '#000000' } })),
+      item('Get Color', req('GET', 'colors/:id', { v: { id: '1' } })),
+      item('Create Color', req('POST', 'colors', { body: { code: '#000000', 'en.title': '', 'ar.title': '' } })),
+      item('Update Color', req('PUT', 'colors/:id', { v: { id: '1' }, body: { code: '#000000', 'en.title': '', 'ar.title': '' } })),
       item('Delete Color', req('DELETE', 'colors/:id', { v: { id: '1' } }))
-    ], 'UpdateCoreConfigRequest validates keys dynamically against config(core_config).'),
+    ], [
+      'Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.',
+      '',
+      'Configs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —',
+      'send only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).',
+      'tenant-terms / client-terms are unauthenticated (no guard) and return the localized',
+      'privacy_policy / terms_of_services / cancellation_policy trio for the current locale.',
+      '',
+      'Tags: NOT translatable — StoreTagRequest takes a plain `name` (unique on tags.name) plus',
+      'is_active (in:1,0). created_by/updated_by are stamped from auth. Permissions: tags.{show,create,update,destroy}.',
+      '',
+      'Colors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`',
+      '(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}.'
+    ].join('\n')),
     folder('Contact Messages', [
       item('List Contact Messages', req('GET', 'contact-messages', { query: [['search', '', true], ['status', '', true], ['userId', '', true], ['tenantId', '', true], ['assignedToId', '', true]] })),
       item('Get Contact Message', req('GET', 'contact-messages/:id', { v: { id: '1' } })),
@@ -373,8 +387,23 @@ const collection = {
       item('Get Vendor Address', req('GET', 'vendor-addresses/:id', { v: { id: '1' } }))
     ], 'StoreVendorAddressRequest: vendor_id, tenant_id?, type (VendorAddressType int: 1=legal|2=warehouse|3=office|4=returns), area refs, address lines, phone.'),
     folder('Presigned Upload', [
-      item('Generate Presigned Upload', req('POST', 'presigned-upload', { body: { upload_group_uuid: '', model: 'User', file_name: '', file_type: 'image/png' } }))
-    ], 'auth:admin-api protected. model must be in ModelRegistry::getSupportedModels(). Supports batch via `files[]`.')
+      item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'avatar.png', file_type: 'image/png' } })),
+      item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
+    ], [
+      'Mints presigned S3 PUT URLs. Guard auth:admin-api AND permission:uploads.generate (REQ-022-005)',
+      '— a caller without the grant gets the standard ApiResponseTrait 403 shape.',
+      '',
+      'upload_group_uuid: required, must be a valid UUID (groups the files of one logical upload).',
+      'model: required, must be one of ModelRegistry::getSupportedModels() — Admin, User, Tenant,',
+      'TenantAdmin, TenantOwner, SupportTicket, CoreConfig. An unsupported model returns 400.',
+      'file_name/file_type are required_without:files; files[] is required_without:file_name',
+      '(max PresignedUploadConstants::MAX_BATCH_SIZE). file_type must be an allowed image MIME type.',
+      '',
+      'Response: upload_url, s3_key, expires_at, file_name, file_type (single) or',
+      '{files[], expires_at, count} (batch). A batch shares ONE expiry across every URL, and',
+      'expires_at is exactly the deadline the URL is signed for. PUT the raw bytes to upload_url',
+      'with the same Content-Type, then persist the returned s3_key on your entity.'
+    ].join('\n'))
   ]
 };
 

@@ -37,6 +37,7 @@ const collection = {
       'Actor: vendor-admin (staff of a single global vendor organization). Sources: Modules/Auth',
       '(vendor auth + OTP reset + profile + FCM + account), Modules/VendorAdmin (staff/roles/permissions),',
       'Modules/Vendor (org profile, addresses, documents, payout accounts),',
+      'Modules/Core (platform-wide colors/tags/storefront config + presigned uploads),',
       'Modules/Currency (read-only pricing/FX context), Modules/Faqs (read-only),',
       'Modules/Tax (read-only tax rates), Modules/Brand (read-only product brands),',
       'Modules/Category (read-only, self-referencing product categories),',
@@ -111,6 +112,30 @@ const collection = {
       item('Update Vendor Payout Account', req('PUT', 'vendor-payout-accounts/:id', { v: { id: '1' }, body: { provider: 'bank_transfer', external_account_reference: 'GB29NWBK60161331926819' } })),
       item('Delete Vendor Payout Account', req('DELETE', 'vendor-payout-accounts/:id', { v: { id: '1' } }))
     ], 'CRUD scoped to the auth vendor_id. is_verified stripped (admin-only); tenant_id immutable on update. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show.'),
+    folder('Core (Colors, Tags, Config, Uploads)', [
+      item('List Colors', req('GET', 'colors', { query: [['title', '', true], ['code', '', true]] })),
+      item('Get Color', req('GET', 'colors/:id', { v: { id: '1' } })),
+      item('List Tags', req('GET', 'tags')),
+      item('Storefront Configs', req('GET', 'configs')),
+      item('Generate Presigned Upload (single)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', file_name: 'photo.png', file_type: 'image/png' } })),
+      item('Generate Presigned Upload (batch)', req('POST', 'presigned-upload', { body: { upload_group_uuid: '{{$guid}}', model: 'User', files: [{ file_name: 'a.png', file_type: 'image/png' }, { file_name: 'b.jpg', file_type: 'image/jpeg' }] } }))
+    ], [
+      'Vendor surface added in 062-core-vendor-surface. Unlike most vendor folders, Core is',
+      'platform-wide reference data — Colors/Tags/CoreConfig are NOT tenant- or vendor-scoped,',
+      'so the vendor sees the same set every surface sees and no tenant filtering applies.',
+      'Every route is auth:vendor-api + vendorPermission:<key>.',
+      '',
+      'Colors: read-only, translatable (title per locale) + code swatch. vendor.colors.show.',
+      'Tags: read-only list. vendor.tags.show.',
+      'Configs: vendor.configs.show — returns ONLY the general + contacts sections',
+      '(getWebClientConfigs). credentials / mobile / terms sections never leak here.',
+      '',
+      'Presigned Upload: vendor.uploads.generate. Same payload + response shape as the',
+      'admin/tenant/user surfaces (single via file_name/file_type, batch via files[], one shared',
+      'expiry per batch). model must be in ModelRegistry::getSupportedModels(). NOTE: the S3 key',
+      'currently reuses the generic shape — vendor-scoped key namespacing (vendors/{vendorId}/...)',
+      'is a deferred follow-up per the 062 spec Clarifications.'
+    ].join('\n')),
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))
