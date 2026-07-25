@@ -69,7 +69,7 @@ complete. Left unchanged; a future spec can pick this up if desired.
 - [X] T013 [P] Run `./vendor/bin/pint` against all modified `Modules/Area` files
 - [X] T014 Run `specs/023-area-audit/quickstart.md` scenarios 1–5 end-to-end
 - [X] T015 Update `documentation/modules/area.md` to note the corrected migration and the new ACL files
-- [ ] T016 Update `specs/SPEC-KIT-BACKLOG.md` row for `023-area-audit` to `issued` once GitHub issues are created
+- [X] T016 Update `specs/SPEC-KIT-BACKLOG.md` row for `023-area-audit` to `merged` (issues #28–#43 already exist; status flipped issued → merged after FF-merge to master, commit `f33483b`)
 
 ---
 
