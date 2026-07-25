@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); compliance audit `023-area-audit` merged 2026-07-25 (Cities migration `down()` corrected; `tenant_acl.php`/`vendor_acl.php` added; `countries.export` registered).
 
 **Namespace**: `Modules\Area`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -35,6 +35,39 @@ Controller
 | Filter | `CountryFilter`, `StateFilter`, `CityFilter` (EloquentFilter) |
 | Export | `CountriesExport`, `StatesExport`, `CitiesExport` (BaseExportFile) |
 
+### ACL Config Files
+
+Area ships three ACL catalogs, all merged into the platform config by
+`AreaServiceProvider::registerConfig()` (Constitution Principle IV):
+
+| File | Merged Into | Surface | Notes |
+|---|---|---|---|
+| `config/acl.php` | `config('acl')` | admin | Includes `countries.export`, `states.export`, `cities.export` alongside the standard `show`/`create`/`update`/`destroy` keys per group. |
+| `config/tenant_acl.php` | `config('tenant_acl')` | tenant | **Structural** — registered read `.show` keys for future use. No permission middleware is wired to any existing tenant read route, so tenant behavior is unchanged. |
+| `config/vendor_acl.php` | `config('vendor-acl')` | vendor | **Structural** — registered `vendor.{resource}.show` keys (platform convention) for future use. No permission middleware is wired to any existing vendor read route, so vendor behavior is unchanged. |
+
+### Compliance Notes (`023-area-audit`)
+
+- **Cities migration `down()` corrected (REQ-023-001).** The
+  `2024_03_02_122413_create_cities_table` migration's `down()` previously
+  targeted `countries` to drop foreign keys/indexes that belong to `cities`,
+  so `migrate:rollback` threw. Dropping a table implicitly removes its FKs and
+  indexes, so `down()` is now a single `Schema::dropIfExists('cities')` —
+  Constitution Principle V (every migration MUST have a matching `down()`).
+- **`countries.export` registered (REQ-023-004).** The admin
+  `area/countries/export` route already carried `permission:countries.export`
+  middleware, but the key was missing from `config/acl.php`, denying every
+  admin unconditionally. It is now registered alongside `states.export` /
+  `cities.export`, so admins granted the permission can export.
+- **Tenant/Vendor ACL files added (REQ-023-002 / REQ-023-003).** Required by
+  Principle IV; see the ACL Config Files table above. Zero behavior change to
+  existing Tenant/Vendor read endpoints.
+- **REQ-023-005 (repository interfaces) intentionally skipped.** It was the
+  explicitly-optional hardening item in `023-area-audit`; US1 (CRITICAL) and
+  US2 (HIGH) — the items required for full constitutional compliance — are
+  complete. Area's services continue to type-hint the concrete
+  `CountryRepository` / `StateRepository` / `CityRepository`.
+
 ### Admin Controllers
 Extend `BaseController` — use `handleIndex`, `handleShow`, `handleStore`, `handleUpdate`, `handleDestroy`, `handleExport`.
 
@@ -60,7 +93,7 @@ Use plain `Controller` + `ApiResponseTrait`, inject service interfaces directly.
 # Countries
 GET    /api/admin/v1/area/countries                        index (filterable: search, isActive, code)
 GET    /api/admin/v1/area/countries/list-dropdown          listDropdown
-GET    /api/admin/v1/area/countries/export                 exportCountries
+GET    /api/admin/v1/area/countries/export                 exportCountries  (permission: countries.export)
 GET    /api/admin/v1/area/countries/{id}                   show
 POST   /api/admin/v1/area/countries                        store
 PUT    /api/admin/v1/area/countries/{id}                   update
@@ -70,7 +103,7 @@ PATCH  /api/admin/v1/area/countries/{id}/toggle-is-active  toggleIsActive
 # States
 GET    /api/admin/v1/area/states                           index
 GET    /api/admin/v1/area/states/list-dropdown             listDropdown
-GET    /api/admin/v1/area/states/export                    exportStates
+GET    /api/admin/v1/area/states/export                    exportStates     (permission: states.export)
 GET    /api/admin/v1/area/states/country/{country_id}      getByCountryId
 GET    /api/admin/v1/area/states/{id}                      show
 POST   /api/admin/v1/area/states                           store
@@ -81,7 +114,7 @@ PATCH  /api/admin/v1/area/states/{id}/toggle-is-active     toggleIsActive
 # Cities
 GET    /api/admin/v1/area/cities                           index
 GET    /api/admin/v1/area/cities/list-dropdown             listDropdown
-GET    /api/admin/v1/area/cities/export                    exportCities
+GET    /api/admin/v1/area/cities/export                    exportCities     (permission: cities.export)
 GET    /api/admin/v1/area/cities/country/{country_id}      getByCountryId
 GET    /api/admin/v1/area/cities/state/{state_id}          getByStateId
 GET    /api/admin/v1/area/cities/{id}                      show
