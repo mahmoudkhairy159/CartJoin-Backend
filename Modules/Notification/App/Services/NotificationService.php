@@ -351,61 +351,85 @@ class NotificationService implements NotificationServiceInterface
             $data['message'] = $message;
         }
 
-        // Create single broadcast notification
-        $notification = $this->repository->create([
-            'topic_id' => $data['topic_id'] ?? null,
-            'user_id' => null, // No single user for broadcasts
-            'user_type' => get_class($userModels[0]),
-            'channel' => $channels[0] ?? 'database', // Default channel
-            'type' => $data['type'] ?? 'custom',
-            'target' => $target,
-            'data' => $data,
-            'status' => 'pending',
-            'is_broadcast' => true,
-            'recipients_count' => count($userModels),
-            'translations' => $translations,
-        ]);
+        // Create single broadcast notification + all per-recipient pivot rows
+        // inside ONE transaction, then dispatch jobs after commit.
+        //
+        // REQ-024-002: the parent-notification creation and EVERY pivot-row
+        // write are wrapped in a single DB::transaction() so a mid-loop failure
+        // rolls back the whole write phase (all-or-nothing, including the parent
+        // notification). The per-recipient SendNotificationJob dispatches are
+        // collected and run ONLY after the transaction commits — dispatching
+        // inside an open transaction risks the queue worker seeing uncommitted
+        // rows (especially under the `sync` queue driver used in tests).
+        [$notification, $dispatches] = DB::transaction(function () use ($userModels, $channels, $data, $target, $translations) {
+            $notification = $this->repository->create([
+                'topic_id' => $data['topic_id'] ?? null,
+                'user_id' => null, // No single user for broadcasts
+                'user_type' => get_class($userModels[0]),
+                'channel' => $channels[0] ?? 'database', // Default channel
+                'type' => $data['type'] ?? 'custom',
+                'target' => $target,
+                'data' => $data,
+                'status' => 'pending',
+                'is_broadcast' => true,
+                'recipients_count' => count($userModels),
+                'translations' => $translations,
+            ]);
 
-        // Create pivot table entries for each user and channel
-        foreach ($userModels as $user) {
-            foreach ($channels as $channel) {
-                $to = match ($channel) {
-                    'sms' => $user->phone ?? null,
-                    'email' => $user->email ?? null,
-                    'fcm' => $this->getUserFcmTokens($user),
-                    'database' => (string) $user->id,
-                    default => null,
-                };
+            $pending = [];
 
-                if ($to === null || ($channel === 'fcm' && (is_array($to) && empty($to)))) {
-                    continue;
-                }
+            foreach ($userModels as $user) {
+                foreach ($channels as $channel) {
+                    $to = match ($channel) {
+                        'sms' => $user->phone ?? null,
+                        'email' => $user->email ?? null,
+                        'fcm' => $this->getUserFcmTokens($user),
+                        'database' => (string) $user->id,
+                        default => null,
+                    };
 
-                // Create pivot table entry
-                NotificationUser::create([
-                    'system_notification_id' => $notification->id,
-                    'user_id' => $user->id,
-                    'user_type' => get_class($user),
-                    'channel' => $channel,
-                    'status' => 'pending',
-                ]);
+                    if ($to === null || ($channel === 'fcm' && (is_array($to) && empty($to)))) {
+                        continue;
+                    }
 
-                // Dispatch job to send notification
-                SendNotificationJob::dispatch(
-                    $channel,
-                    $to,
-                    $title,
-                    $message,
-                    array_merge($data, [
+                    // Create pivot table entry (inside the transaction).
+                    NotificationUser::create([
+                        'system_notification_id' => $notification->id,
                         'user_id' => $user->id,
                         'user_type' => get_class($user),
-                        'notification_id' => $notification->id,
-                        'is_broadcast' => true,
-                        'notification_user_id' => null, // Will be updated after creation
-                    ]),
-                    $notification->id
-                );
+                        'channel' => $channel,
+                        'status' => 'pending',
+                    ]);
+
+                    // Stage the dispatch; it runs only after commit.
+                    $pending[] = [
+                        'channel' => $channel,
+                        'to' => $to,
+                        'data' => array_merge($data, [
+                            'user_id' => $user->id,
+                            'user_type' => get_class($user),
+                            'notification_id' => $notification->id,
+                            'is_broadcast' => true,
+                            'notification_user_id' => null, // Will be updated after creation
+                        ]),
+                    ];
+                }
             }
+
+            return [$notification, $pending];
+        });
+
+        // Dispatch one job per recipient/channel — strictly AFTER the write
+        // transaction has committed, so workers only ever see committed rows.
+        foreach ($dispatches as $dispatch) {
+            SendNotificationJob::dispatch(
+                $dispatch['channel'],
+                $dispatch['to'],
+                $title,
+                $message,
+                $dispatch['data'],
+                $notification->id
+            );
         }
     }
 
