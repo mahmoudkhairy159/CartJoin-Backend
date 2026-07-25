@@ -2,13 +2,14 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active (infra) — code-verified 2026-07-25 (post `024-notification-audit`).
+> **Status:** Active (infra) — code-verified 2026-07-26 (post `024-notification-audit`
+> **and** its follow-up review; see "Post-audit review" below).
 > Consumed by other modules for delivery; also exposes the
 > notification-inbox surfaces below.
 
 **Namespace**: `Modules\Notification`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface yet)
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` → prefix `/api/{surface}/v1/notifications`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, `auth:vendor-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`, `vendor-api.php` → prefix `/api/{surface}/v1/notifications`
 
 ## Responsibility
 
@@ -241,41 +242,60 @@ Indexes: `INDEX(admin_id, is_active)`, `INDEX(device_id, admin_id)`
 
 ## Active API Endpoints
 
-Verified against the route files (2026-07-03).
+Verified against the route files (2026-07-26). `Modules/Notification/tests/Feature/PostmanCollectionMatchesRoutesTest.php`
+asserts every notification request in `documentation/postman/*.postman_collection.json`
+resolves to a registered route, so these tables cannot silently drift.
 
 ### Admin (`admin-api` guard)
 
 ```
-GET    /api/admin/v1/notifications                        index (management)
-GET    /api/admin/v1/notifications/{id}                   show
-PUT    /api/admin/v1/notifications/{id}                   update
-DELETE /api/admin/v1/notifications/{id}                   destroy
-POST   /api/admin/v1/notifications/{id}/mark-as-read      markAsRead
-POST   /api/admin/v1/notifications/mark-all-as-read       markAllAsRead
-GET    /api/admin/v1/notifications/statistics/overview    statistics
-POST   /api/admin/v1/notifications/test                   test dispatch
-POST   /api/admin/v1/notifications/send-notification      sendNotification
-POST   /api/admin/v1/notifications/{id}/resend            reSendNotification
-GET    /api/admin/v1/me/notifications                     own inbox
-POST   /api/admin/v1/me/notifications/{id}/mark-as-read   own markAsRead
-POST   /api/admin/v1/me/notifications/mark-all-as-read    own markAllAsRead
+GET    /api/admin/v1/notifications                        index (management)      notifications.show
+GET    /api/admin/v1/notifications/{id}                   show                    notifications.show
+GET    /api/admin/v1/notifications/statistics/overview    statistics              notifications.show
+PUT    /api/admin/v1/notifications/{id}                   update                  notifications.update
+POST   /api/admin/v1/notifications/{id}/mark-as-read      markAsRead              notifications.update
+POST   /api/admin/v1/notifications/mark-all-as-read       markAllAsRead           notifications.update
+DELETE /api/admin/v1/notifications/{id}                   destroy                 notifications.destroy
+POST   /api/admin/v1/notifications/send-notification      sendNotification        notifications.send
+POST   /api/admin/v1/notifications/{id}/resend            reSendNotification      notifications.resend
+GET    /api/admin/v1/me/notifications                     own inbox               auth only
+POST   /api/admin/v1/me/notifications/{id}/mark-as-read   own markAsRead          auth only
+POST   /api/admin/v1/me/notifications/mark-all-as-read    own markAllAsRead       auth only
 ```
 
-### Tenant (`tenant-api` guard) and User (`user-api` guard) — identical shape
+`{id}` is constrained with `whereNumber`, and every static segment
+(`statistics/overview`, `mark-all-as-read`, `send-notification`) is registered
+**before** the `/{id}` wildcard so it can never be swallowed by it.
+
+### Tenant, User and Vendor guards — identical inbox shape
 
 ```
-GET    /api/{tenant|user}/v1/notifications                       inbox
-GET    /api/{tenant|user}/v1/notifications/{id}                  show
-POST   /api/{tenant|user}/v1/notifications/{id}/mark-as-read     markAsRead
-POST   /api/{tenant|user}/v1/notifications/mark-all-as-read      markAllAsRead
-GET    /api/{tenant|user}/v1/notifications/topics                topics list
-GET    /api/{tenant|user}/v1/notifications/subscriptions         own subscriptions
-POST   /api/{tenant|user}/v1/notifications/topics/subscribe      subscribe
-POST   /api/{tenant|user}/v1/notifications/topics/unsubscribe    unsubscribe
+GET    /api/{tenant|user|vendor}/v1/notifications                     inbox
+GET    /api/{tenant|user|vendor}/v1/notifications/{id}                show
+POST   /api/{tenant|user|vendor}/v1/notifications/{id}/mark-as-read   markAsRead
+POST   /api/{tenant|user|vendor}/v1/notifications/mark-all-as-read    markAllAsRead
+GET    /api/{tenant|user|vendor}/v1/notifications/topics              topics list
+GET    /api/{tenant|user|vendor}/v1/notifications/subscriptions       own subscriptions
+POST   /api/{tenant|user|vendor}/v1/notifications/topics/subscribe    subscribe
+POST   /api/{tenant|user|vendor}/v1/notifications/topics/unsubscribe  unsubscribe
 ```
 
-> `Planned:` a vendor inbox surface (`vendor-api.php`) once vendor-facing
-> commerce events (order routed, payout settled) start emitting notifications.
+All three surfaces share `BaseUserNotificationController`; the concrete
+controllers differ only in `guard()`. Every read is recipient-scoped by
+`(user_id, user_type)` from the auth context, so `auth:{guard}` is the complete
+authorization story — there is **no** `tenant_acl`/`vendor_acl` permission key
+for a personal inbox. A TenantAdmin record is tenant-bound and a VendorAdmin
+record is vendor-bound, so cross-tenant/cross-vendor leakage is structurally
+impossible; another recipient's notification id returns **404, never 403**.
+
+Inbox filters: `read` (bool), `channel`, `status` (`pending|sent|failed`),
+`search`, `per_page` (1..100). Topics filters: `type`, `search`.
+
+**Recipient types** (`NotificationUserType`): `1` customer, `2` tenant_admin,
+`3` admin, `4` vendor_admin. Platform Admins address vendor admins with
+`user_type=4` on `POST /api/admin/v1/notifications/send-notification`.
+FCM to vendor admins resolves via the single `VendorAdmin.fcm_token` column —
+there is no `vendor_admin_fcm_tokens` table (unlike admins/tenant admins/users).
 
 ## Compliance Audit (`024-notification-audit`) — implemented & merged
 
