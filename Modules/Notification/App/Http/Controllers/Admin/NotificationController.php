@@ -81,7 +81,7 @@ class NotificationController extends Controller
 
             $perPage = $request->get('per_page', 15);
 
-            $notifications = $this->notificationRepository->getAll(
+            $notifications = $this->notificationRepository->listNotifications(
                 $filters,
                 $with,
                 $selected,
@@ -155,7 +155,7 @@ class NotificationController extends Controller
             $translations = $validated['translations'] ?? null;
             unset($validated['translations']);
 
-            $updated = $this->notificationRepository->update($id, $validated);
+            $updated = $this->notificationRepository->update($validated, $id);
 
             // Update translations if provided
             if ($updated && $translations) {

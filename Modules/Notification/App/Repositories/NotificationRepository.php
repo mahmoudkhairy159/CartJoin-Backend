@@ -5,16 +5,35 @@ namespace Modules\Notification\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Str;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Notification\App\Contracts\NotificationRepositoryInterface;
 use Modules\Notification\App\Models\Notification;
 use Modules\Notification\App\Models\NotificationUser;
 
-class NotificationRepository implements NotificationRepositoryInterface
+class NotificationRepository extends CustomBaseRepository implements NotificationRepositoryInterface
 {
     /**
      * In-app notification list uses the database channel pivot only (not fcm/email/sms rows).
      */
     private const IN_APP_CHANNEL = 'database';
+
+    /**
+     * Constitution Principle II: every repository MUST extend the project's
+     * Prettus-based CustomBaseRepository.
+     */
+    public function model(): string
+    {
+        return Notification::class;
+    }
+
+    /**
+     * Notifications have no uploaded file fields; declaring an empty map keeps
+     * CustomBaseRepository's createOne/updateOne/deleteOne from looking for one.
+     */
+    protected function fileFields(): array
+    {
+        return [];
+    }
 
     public function create(array $data): Notification
     {
@@ -262,7 +281,14 @@ class NotificationRepository implements NotificationRepositoryInterface
         return $affectedDirect + $affectedPivot;
     }
 
-    public function find(int $id, array $with = [], array $selected = [], array $withCount = []): ?Notification
+    /**
+     * Find a notification by id with optional eager-loading. Signature is
+     * compatible with Prettus BaseRepository::find($id, $columns).
+     *
+     * @param  int|string  $id
+     * @param  array|string  $columns
+     */
+    public function find($id, $columns = ['*'], array $with = [], array $selected = [], array $withCount = []): ?Notification
     {
         $query = Notification::query();
 
@@ -288,7 +314,14 @@ class NotificationRepository implements NotificationRepositoryInterface
         return $query->find($id);
     }
 
-    public function getAll(
+    /**
+     * Paginated, filtered admin listing (renamed from getAll()).
+     *
+     * The inherited CustomBaseRepository::getAll() returns an unexecuted Builder
+     * with a different parameter shape; this Notification-specific listing
+     * returns a LengthAwarePaginator, which is what the Admin surface consumes.
+     */
+    public function listNotifications(
         array $filters = [],
         array $with = [],
         array $selected = [],
@@ -360,7 +393,13 @@ class NotificationRepository implements NotificationRepositoryInterface
         return $query->filter($filters)->orderByDesc('created_at')->paginate($perPage);
     }
 
-    public function update(int $id, array $data): bool
+    /**
+     * Update a notification. Signature compatible with Prettus
+     * BaseRepository::update(array $attributes, $id).
+     *
+     * @param  int|string  $id
+     */
+    public function update(array $attributes, $id): bool
     {
         $notification = Notification::find($id);
 
@@ -368,10 +407,16 @@ class NotificationRepository implements NotificationRepositoryInterface
             return false;
         }
 
-        return $notification->update($data);
+        return $notification->update($attributes);
     }
 
-    public function delete(int $id): bool
+    /**
+     * Delete a notification. Signature compatible with Prettus
+     * BaseRepository::delete($id).
+     *
+     * @param  int|string  $id
+     */
+    public function delete($id): bool
     {
         $notification = Notification::find($id);
 
