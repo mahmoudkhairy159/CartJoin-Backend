@@ -7,6 +7,7 @@ namespace Modules\Admin\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Repositories\RoleRepository;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -86,10 +87,12 @@ class RoleService extends BaseService implements RoleServiceInterface
     {
         // REQ-025-007: super-admin delete protection relocated here from
         // RoleController (was an inline `if ($id == 1)` there). The rejection
-        // message/status is unchanged — the Service throws with code 400 and
-        // the localized message the Controller maps back to the same envelope.
+        // message/status is unchanged — the Service throws a typed exception
+        // and the Controller maps it back to the same envelope (400 +
+        // localized message) by catching the exception's type, not a magic
+        // numeric code shared with other Exceptions.
         if ($id === Role::SUPER_ADMIN_ID) {
-            throw new Exception(__('admin::app.roles.cannot-delete-super-admin'), 400);
+            throw new CannotDeleteSuperAdminRoleException(__('admin::app.roles.cannot-delete-super-admin'));
         }
 
         $this->findOneById($id);

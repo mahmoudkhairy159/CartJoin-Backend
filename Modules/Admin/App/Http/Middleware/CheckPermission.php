@@ -18,7 +18,7 @@ class CheckPermission
     {
         $admin = Auth::guard('admin-api')->user();
         foreach ($permissions as $permission) {
-            if (! $admin->hasPermission($permission)) {
+            if (! $admin || ! $admin->hasPermission($permission)) {
                 // REQ-025-001: an authenticated-but-unauthorized admin gets 403
                 // Forbidden (not 401 Unauthorized — that's `auth:admin-api`'s job
                 // for the unauthenticated case), so the HTTP status and the body's

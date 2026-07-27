@@ -35,7 +35,13 @@ class RoleControllerTest extends TestCase
     {
         parent::setUp();
 
-        $this->allPermissionRole = Role::create([
+        // Force the id to Role::SUPER_ADMIN_ID rather than relying on this
+        // being the first row inserted — auto-increment/rowid allocation
+        // under RefreshDatabase is not guaranteed to start at 1 for every
+        // driver/test-order combination, and T015 below depends on this row
+        // actually being the protected super-admin role.
+        $this->allPermissionRole = Role::forceCreate([
+            'id' => Role::SUPER_ADMIN_ID,
             'permission_type' => Role::PERMISSION_TYPE_ALL,
             'permissions' => null,
         ]);

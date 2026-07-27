@@ -114,11 +114,13 @@ class AdminImportTest extends TestCase
 
         $this->assertNotEmpty($alphaHash, 'Password-less row must still receive a password.');
         $this->assertNotEmpty($betaHash, 'Password-less row must still receive a password.');
-        $this->assertNotSame(
-            $alphaHash,
-            $betaHash,
-            'Two password-less rows must receive different (random) passwords.'
-        );
+
+        // NOTE: asserting $alphaHash !== $betaHash would NOT prove the
+        // underlying plaintexts differ — bcrypt (Admin's password mutator)
+        // salts every call independently, so two hashes of the SAME literal
+        // password are also guaranteed to differ. The only assertion that
+        // actually distinguishes "random Str::password()" from "the old
+        // hardcoded literal" is the Hash::check() against that literal below.
 
         // The previous hardcoded fallback was the literal 'Password1!'. Confirm
         // neither account verifies against it anymore.

@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Http\Requests\Role\StoreRoleRequest;
 use Modules\Admin\App\Http\Requests\Role\UpdateRoleRequest;
 use Modules\Admin\App\resources\Role\BaseRoleResource;
@@ -193,10 +194,12 @@ class RoleController extends BaseController
      * Remove the specified resource from storage.
      *
      * REQ-025-007: the super-admin delete-protection guard now lives in
-     * RoleService::deleteOne() (referencing Role::SUPER_ADMIN_ID). When that
-     * guard rejects, it throws with code 400; here we map that back to the
-     * same message/status envelope the inline Controller check produced
-     * before, so the consumer-visible response is unchanged.
+     * RoleService::deleteOne() (referencing Role::SUPER_ADMIN_ID), throwing
+     * CannotDeleteSuperAdminRoleException. We catch that specific type here
+     * — not a numeric exception code — and map it to the same message/status
+     * envelope the inline Controller check produced before, so the
+     * consumer-visible response is unchanged. Anything else falls through to
+     * the same not-found handling BaseController::handleDestroy() would use.
      */
     public function destroy(int $id): JsonResponse
     {
@@ -204,11 +207,9 @@ class RoleController extends BaseController
             $this->roleService->deleteOne($id);
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (CannotDeleteSuperAdminRoleException $e) {
+            return $this->messageResponse($e->getMessage(), false, 400);
         } catch (\Exception $e) {
-            if ((int) $e->getCode() === 400) {
-                return $this->messageResponse($e->getMessage(), false, 400);
-            }
-
             return $this->handleNotFoundException($e);
         }
     }
