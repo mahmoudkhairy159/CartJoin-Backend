@@ -611,7 +611,7 @@ POST   /auth/refresh-token
 GET    /auth/get-info
 POST   /auth/update-info                   { name, email, password?, password_confirmation? }
 POST   /me/change-password                 { old_password, password, password_confirmation }
-POST   /me/update-fcm-token                { token }
+POST   /me/update-fcm-token                { token, device_id? }
 DELETE /me/account                         (soft-delete self)
 POST   /forgot-password                    { email }
 POST   /resend-otp-code                    { email }
@@ -678,8 +678,10 @@ POST   /notifications/topics/unsubscribe   { topic_key }
 >
 > Platform Admins address vendor admins with `user_type=4`
 > (`NotificationUserType::VENDOR_ADMIN`) on `POST /api/admin/v1/notifications/send-notification`.
-> FCM to vendor admins resolves via the single `VendorAdmin.fcm_token` column — there is
-> no `vendor_admin_fcm_tokens` table.
+> FCM to vendor admins resolves via the `VendorAdmin::fcmTokens()` relation
+> (`vendor_admin_fcm_tokens` table, one row per device) — matching the
+> Admin/TenantAdmin/User pattern. The legacy single `VendorAdmin.fcm_token`
+> column was removed.
 
 ---
 

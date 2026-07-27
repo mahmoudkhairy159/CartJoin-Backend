@@ -92,7 +92,6 @@ or any other morph — the actor class is stored alongside the id.
 | `created_by_type` | string | nullable; part of `created_by` morph |
 | `updated_by_id` | bigint unsigned | nullable; part of `updated_by` morph |
 | `updated_by_type` | string | nullable; part of `updated_by` morph |
-| `remember_token` | varchar(100) | nullable |
 | `created_at` / `updated_at` | timestamp | — |
 
 Indexes: `email`, `username`, `is_active`, `role_id`,

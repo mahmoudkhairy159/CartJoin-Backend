@@ -79,7 +79,7 @@ branch operating schedule and per-vendor branch access.
 `attribute_groups`, `attributes`, `attribute_values`,
 `vendors`, `vendor_translations`, `vendor_admins`, `vendor_admin_otps`,
 `vendor_roles`, `vendor_admin_invites`,
-`vendor_admin_profiles`, `vendor_admin_addresses`,
+`vendor_admin_profiles`, `vendor_admin_addresses`, `vendor_admin_fcm_tokens`,
 `tenant_vendors`, `vendor_documents`, `vendor_payout_accounts`,
 `vendor_addresses`,
 > *Note: the vendor tables above are already implemented — see "Vendor tables (implemented)".*

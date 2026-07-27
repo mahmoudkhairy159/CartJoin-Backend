@@ -294,8 +294,11 @@ Inbox filters: `read` (bool), `channel`, `status` (`pending|sent|failed`),
 **Recipient types** (`NotificationUserType`): `1` customer, `2` tenant_admin,
 `3` admin, `4` vendor_admin. Platform Admins address vendor admins with
 `user_type=4` on `POST /api/admin/v1/notifications/send-notification`.
-FCM to vendor admins resolves via the single `VendorAdmin.fcm_token` column —
-there is no `vendor_admin_fcm_tokens` table (unlike admins/tenant admins/users).
+FCM to vendor admins resolves via the `VendorAdmin::fcmTokens()` relation
+(`vendor_admin_fcm_tokens` table) — the same one-row-per-device pattern used
+by admins/tenant admins/users. `getUserFcmTokens()` already checked for a
+generic `fcmTokens()` relation before falling back to a single `fcm_token`
+attribute, so no Notification-module code changed when the relation was added.
 
 ## Compliance Audit (`024-notification-audit`) — implemented & merged
 

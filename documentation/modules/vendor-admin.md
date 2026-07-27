@@ -37,6 +37,7 @@ live here:
 | `VendorAdminInvite` | `vendor_admin_invites` | `2026_06_20_303100` (here) |
 | `VendorAdminProfile` | `vendor_admin_profiles` | `2026_06_27_010000` (here) |
 | `VendorAdminAddress` | `vendor_admin_addresses` | `2026_06_27_010100` (here) |
+| `VendorAdminFcmToken` | `vendor_admin_fcm_tokens` | `2026_07_28_000000` (here) |
 
 > **Note:** `vendor_admins` is created by the `Vendor` module (it must exist before the
 > role/OTP/invite tables that FK into it). The `VendorAdmin` *model*, however, lives here.
@@ -47,9 +48,10 @@ live here:
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `deleted_by_user_at`, `fcm_token` |
+| `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `deleted_by_user_at` |
 | `VendorRole` | `vendor_roles` | `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
 | `VendorAdminOtp` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
+| `VendorAdminFcmToken` | `vendor_admin_fcm_tokens` | `vendor_admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 | `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by` (morph) |
 | `VendorAdminProfile` | `vendor_admin_profiles` | `admin_id` (1:1), `preferred_locale`, `bio`, `preferences` (JSON), `additional_information` (JSON), `date_of_birth`, `gender`, `nationality`, `national_id` |
 | `VendorAdminAddress` | `vendor_admin_addresses` | `vendor_id`, `admin_id` (1:1), `type` (VendorAdminAddressType), `label`, `phone`, `address`, `latitude`, `longitude`, `city_id`, `state_id`, `country_id`, `postal_code` |
@@ -60,7 +62,8 @@ live here:
 - `FILES_DIRECTORY` is not set (no image column); password is hashed via mutator.
 - `hasPermission($permission)` — `true` if `role.permission_type === 'all'`; for `custom`
   checks `in_array($permission, $role->permissions)`.
-- Relations: `vendor()`, `role()`, `otps()`, `profile()` (HasOne), `address()` (HasOne).
+- Relations: `vendor()`, `role()`, `otps()`, `profile()` (HasOne), `address()` (HasOne),
+  `fcmTokens()` (HasMany → `VendorAdminFcmToken`).
 
 ### `is_active`, not `status`
 
@@ -90,16 +93,48 @@ Self-delete sets `deleted_by_user_at` (not a hard delete); throttling uses `bloc
 | `last_failed_login_at` | timestamp | nullable — used by throttle check |
 | `last_login_at` | timestamp | nullable — stamped on successful login |
 | `deleted_by_user_at` | timestamp | nullable — self-delete soft marker |
-| `fcm_token` | varchar | nullable — push token (single-column store) |
 | `created_at` / `updated_at` | timestamp | — |
 
 Indexes: `INDEX(vendor_id, is_active)`, `INDEX(role_id)`, `INDEX(blocked)`,
 `INDEX(deleted_by_user_at)`
 
 > The auth/throttling + soft-delete columns (`blocked`, `login_attempts`,
-> `last_failed_login_at`, `last_login_at`, `deleted_by_user_at`, `fcm_token`)
-> are added by migration `2026_06_28_000000_add_auth_columns_to_vendor_admins_table`
-> to bring vendor auth to full parity with the tenant-admin pattern.
+> `last_failed_login_at`, `last_login_at`, `deleted_by_user_at`) are added by
+> migration `2026_06_28_000000_add_auth_columns_to_vendor_admins_table` to
+> bring vendor auth to full parity with the tenant-admin pattern. `vendor_admins`
+> has **no** `remember_token` column — all four guards are stateless JWT (no
+> session/cookie guard reads it), so it was dropped from `admins` and
+> `tenant_admins` too (it never existed on `vendor_admins` until briefly added
+> and then removed in the same pass).
+
+---
+
+### `vendor_admin_fcm_tokens`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_admin_id` | bigint unsigned | FK → vendor_admins, cascade |
+| `token` | varchar | — |
+| `device_id` | varchar | nullable |
+| `device_type` | varchar | nullable |
+| `device_name` | varchar | nullable |
+| `app_version` | varchar | nullable |
+| `is_active` | unsigned tinyint | default `1` |
+| `last_used_at` | timestamp | nullable |
+| `expires_at` | timestamp | nullable |
+| `created_at` / `updated_at` | timestamp | — |
+
+Indexes: `INDEX(vendor_admin_id, is_active)`.
+
+> Added by migration `2026_07_28_000000_create_vendor_admin_fcm_tokens_table`,
+> replacing the previous single `vendor_admins.fcm_token` column so a vendor
+> admin can register multiple devices — matching `admin_fcm_tokens` and
+> `tenant_admin_fcm_tokens`. `VendorAdminRepository::setFcmToken()` now
+> `updateOrCreate()`s against this table via `VendorAdmin::fcmTokens()`, and
+> `Notification\NotificationService::getUserFcmTokens()` picks it up
+> automatically (it already checked for a generic `fcmTokens()` relation
+> before falling back to a single `fcm_token` attribute).
 
 ---
 

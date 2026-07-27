@@ -156,6 +156,11 @@ VendorPasswordResetServiceInterface → VendorPasswordResetService
   `VendorAdminRepository::updatePassword()` instead of `forceFill()->save()`.
 - **Constant-time OTP comparison (`026-auth-audit`):** `OtpDispatchTrait::
   isValidDispatchOtpCode()` uses `hash_equals()` (was loose `==`).
+- **No `remember_token` on any actor model:** all four guards are stateless
+  JWT — there is no session/cookie guard that would ever read it — so the
+  column was dropped from `admins`, `tenant_admins`, and `vendor_admins`
+  (and the corresponding `updatePassword()` repository params that rotated
+  it on reset).
 - Self-delete is soft (`deleted_by_user_at`) for tenant/vendor/user; admin
   self-delete deactivates (`is_active = 0`).
 - OTP tables are separated per actor type to avoid cross-guard confusion.
@@ -172,4 +177,4 @@ vendor reset, the shared threshold constant, and constant-time OTP comparison).
 ## TODOs
 
 - [ ] Add `ResolveVendorTenantMiddleware` for per-request vendor-tenant validation.
-- [ ] Promote vendor FCM storage from a single column to a `vendor_admin_fcm_tokens` relation table.
+- [x] Promote vendor FCM storage from a single column to a `vendor_admin_fcm_tokens` relation table — done, see [vendor-admin.md](vendor-admin.md).

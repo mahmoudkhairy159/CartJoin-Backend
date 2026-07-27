@@ -129,7 +129,6 @@ Unique: `(tenant_role_id, locale)`
 | `deleted_by_user_at` | timestamp | nullable; index |
 | `last_failed_login_at` | timestamp | nullable |
 | `login_attempts` | int unsigned | default `0` |
-| `remember_token` | varchar | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
