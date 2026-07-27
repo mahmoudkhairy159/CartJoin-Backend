@@ -13,17 +13,23 @@ class UpdateAdminRequest extends BaseFormRequest
      */
     public function rules(): array
     {
+        // REQ-025-006: resolve the route's {id} via $this->route('id') to match
+        // the sibling UpdateRoleRequest, instead of the magic request()->id
+        // property access. Behavior (which record is excluded from the
+        // uniqueness check) is unchanged.
+        $adminId = $this->route('id');
+
         return [
             'name' => ['required', 'string', 'min:6', 'max:256'],
             'email' => [
                 'required',
                 'email',
-                'unique:admins,email,'.request()->id,
+                'unique:admins,email,'.$adminId,
             ],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                'unique:admins,phone,'.request()->id,
+                'unique:admins,phone,'.$adminId,
             ],
             'birth_date' => ['nullable', 'date', 'before:today'],
             'is_active' => ['required', 'in:1,0'],

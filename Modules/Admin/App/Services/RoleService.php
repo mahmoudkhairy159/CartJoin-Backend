@@ -84,6 +84,14 @@ class RoleService extends BaseService implements RoleServiceInterface
     /** @throws Exception */
     public function deleteOne(int $id): bool
     {
+        // REQ-025-007: super-admin delete protection relocated here from
+        // RoleController (was an inline `if ($id == 1)` there). The rejection
+        // message/status is unchanged — the Service throws with code 400 and
+        // the localized message the Controller maps back to the same envelope.
+        if ($id === Role::SUPER_ADMIN_ID) {
+            throw new Exception(__('admin::app.roles.cannot-delete-super-admin'), 400);
+        }
+
         $this->findOneById($id);
 
         $deleted = $this->roleRepository->deleteOne($id);

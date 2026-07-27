@@ -90,7 +90,10 @@ class AdminService extends BaseService implements AdminServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            // REQ-025-002: route bulk imports onto the dedicated `imports`
+            // queue (per documentation/ai-context.md's named-queue convention)
+            // so they don't compete with default-queue jobs.
+            ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
 
             return [
                 'success' => true,

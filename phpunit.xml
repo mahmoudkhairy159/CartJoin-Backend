@@ -23,6 +23,9 @@
         <testsuite name="Notification">
             <directory>Modules/Notification/tests</directory>
         </testsuite>
+        <testsuite name="Admin">
+            <directory>Modules/Admin/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

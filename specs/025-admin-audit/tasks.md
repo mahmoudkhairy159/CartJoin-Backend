@@ -11,8 +11,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `025-admin-audit` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/Admin/tests` test suite entry to `phpunit.xml`
+- [X] T001 Confirm current branch is `025-admin-audit` and working tree is clean (`git status`)
+- [X] T002 Add `Modules/Admin/tests` test suite entry to `phpunit.xml`
 
 ---
 
@@ -22,9 +22,9 @@
 
 **Independent Test**: Call any permission-guarded endpoint as an admin lacking that permission — HTTP status and body `statusCode` both read 403.
 
-- [ ] T003 [US1] Fix `Modules/Admin/App/Http/Middleware/CheckPermission.php:20-25` — change the `HttpResponseException` response to use HTTP status 403 (matching the body's existing `statusCode: 403`)
-- [ ] T004 [US1] Feature test: authenticated admin without the required permission receives HTTP 403 with body `statusCode: 403`, in `Modules/Admin/tests/Feature/CheckPermissionTest.php` (depends on T003)
-- [ ] T005 [US1] Feature test: unauthenticated request still receives HTTP 401 (regression guard — confirms `auth:admin-api` behavior untouched), same file (depends on T003)
+- [X] T003 [US1] Fix `Modules/Admin/App/Http/Middleware/CheckPermission.php:20-25` — change the `HttpResponseException` response to use HTTP status 403 (matching the body's existing `statusCode: 403`)
+- [X] T004 [US1] Feature test: authenticated admin without the required permission receives HTTP 403 with body `statusCode: 403`, in `Modules/Admin/tests/Feature/CheckPermissionTest.php` (depends on T003)
+- [X] T005 [US1] Feature test: unauthenticated request still receives HTTP 401 (regression guard — confirms `auth:admin-api` behavior untouched), same file (depends on T003)
 
 **Checkpoint**: US1 complete.
 
@@ -36,8 +36,8 @@
 
 **Independent Test**: Triggering an import dispatches the job onto `imports`, not `default`.
 
-- [ ] T006 [US2] Add `->onQueue('imports')` to the `ImportAdminsJob::dispatch(...)` call in `Modules/Admin/App/Services/AdminService.php:93`
-- [ ] T007 [US2] Feature test: `Queue::fake()` assertion that `ImportAdminsJob` is pushed onto the `imports` queue when `AdminService::import()` is called, in `Modules/Admin/tests/Feature/AdminImportTest.php` (depends on T006)
+- [X] T006 [US2] Add `->onQueue('imports')` to the `ImportAdminsJob::dispatch(...)` call in `Modules/Admin/App/Services/AdminService.php:93`
+- [X] T007 [US2] Feature test: `Queue::fake()` assertion that `ImportAdminsJob` is pushed onto the `imports` queue when `AdminService::import()` is called, in `Modules/Admin/tests/Feature/AdminImportTest.php` (depends on T006)
 
 **Checkpoint**: US2 complete.
 
@@ -49,8 +49,8 @@
 
 **Independent Test**: `php artisan test Modules/Admin` runs and passes.
 
-- [ ] T008 [P] [US3] Write `Modules/Admin/tests/Feature/AdminControllerTest.php` covering: unauthenticated (401), unauthorized (403 — reuses US1 fix), validation failure (422) on store/update, successful create/update/list/show (200/201), destroy on nonexistent ID (404)
-- [ ] T009 [P] [US3] Write `Modules/Admin/tests/Feature/RoleControllerTest.php` covering the same six cases for Role, plus the super-admin delete-protection case (depends on US5's T013 for the relocated guard, but can be written against current behavior first and adjusted)
+- [X] T008 [P] [US3] Write `Modules/Admin/tests/Feature/AdminControllerTest.php` covering: unauthenticated (401), unauthorized (403 — reuses US1 fix), validation failure (422) on store/update, successful create/update/list/show (200/201), destroy on nonexistent ID (404)
+- [X] T009 [P] [US3] Write `Modules/Admin/tests/Feature/RoleControllerTest.php` covering the same six cases for Role, plus the super-admin delete-protection case (depends on US5's T013 for the relocated guard, but can be written against current behavior first and adjusted)
 
 **Checkpoint**: US3 complete — baseline coverage established.
 
@@ -62,8 +62,8 @@
 
 **Independent Test**: Two password-less rows in the same import batch receive different, non-predictable passwords.
 
-- [ ] T010 [US4] Replace the hardcoded `'Password1!'` fallback in `Modules/Admin/App/Imports/Concerns/ProcessesAdminImportRows.php:275` with `Str::password()`
-- [ ] T011 [US4] Feature test: import a CSV with a password-less row twice (two separate rows in one batch); assert both resulting admins have non-empty, non-equal, non-`'Password1!'` password hashes, in `Modules/Admin/tests/Feature/AdminImportTest.php` (same file as T007; depends on T010)
+- [X] T010 [US4] Replace the hardcoded `'Password1!'` fallback in `Modules/Admin/App/Imports/Concerns/ProcessesAdminImportRows.php:275` with `Str::password()`
+- [X] T011 [US4] Feature test: import a CSV with a password-less row twice (two separate rows in one batch); assert both resulting admins have non-empty, non-equal, non-`'Password1!'` password hashes, in `Modules/Admin/tests/Feature/AdminImportTest.php` (same file as T007; depends on T010)
 
 **Checkpoint**: US4 complete.
 
@@ -75,10 +75,10 @@
 
 **Independent Test**: No file lacks `strict_types`; `UpdateAdminRequest` behavior unchanged; super-admin delete rejection unchanged, now via Service.
 
-- [ ] T012 [P] [US5] Add `declare(strict_types=1);` to the 15 files identified in the audit: `Modules/Admin/App/Filters/{AdminsFilter,RolesFilter}.php`, `Modules/Admin/App/Http/Middleware/CheckPermission.php`, `Modules/Admin/App/Models/{Admin,Role,RoleTranslation}.php`, `Modules/Admin/App/Providers/{AdminServiceProvider,EventServiceProvider,RouteServiceProvider}.php`, `Modules/Admin/App/resources/Admin/{AdminCollection,AdminResource,BaseAdminResource}.php`, `Modules/Admin/App/resources/Role/{BaseRoleResource,RoleCollection,RoleResource}.php`
-- [ ] T013 [US5] Add a `SUPER_ADMIN_ID` constant to `Modules/Admin/App/Models/Role.php`; add a `deleteOne()` override in `Modules/Admin/App/Services/RoleService.php` that rejects deletion when `$id === Role::SUPER_ADMIN_ID` with the same existing message/status; remove the inline `if ($id == 1)` check from `Modules/Admin/App/Http/Controllers/RoleController.php:196-204`
-- [ ] T014 [US5] Replace `request()->id` with `$this->route('id')` at `Modules/Admin/App/Http/Requests/Admin/UpdateAdminRequest.php:21,26`
-- [ ] T015 [US5] Feature test: attempting to delete the super-admin role still returns the pre-existing rejection message/status, now sourced from `RoleService` instead of the Controller, in `Modules/Admin/tests/Feature/RoleControllerTest.php` (same file as T009; depends on T013)
+- [X] T012 [P] [US5] Add `declare(strict_types=1);` to the 15 files identified in the audit: `Modules/Admin/App/Filters/{AdminsFilter,RolesFilter}.php`, `Modules/Admin/App/Http/Middleware/CheckPermission.php`, `Modules/Admin/App/Models/{Admin,Role,RoleTranslation}.php`, `Modules/Admin/App/Providers/{AdminServiceProvider,EventServiceProvider,RouteServiceProvider}.php`, `Modules/Admin/App/resources/Admin/{AdminCollection,AdminResource,BaseAdminResource}.php`, `Modules/Admin/App/resources/Role/{BaseRoleResource,RoleCollection,RoleResource}.php`
+- [X] T013 [US5] Add a `SUPER_ADMIN_ID` constant to `Modules/Admin/App/Models/Role.php`; add a `deleteOne()` override in `Modules/Admin/App/Services/RoleService.php` that rejects deletion when `$id === Role::SUPER_ADMIN_ID` with the same existing message/status; remove the inline `if ($id == 1)` check from `Modules/Admin/App/Http/Controllers/RoleController.php:196-204`
+- [X] T014 [US5] Replace `request()->id` with `$this->route('id')` at `Modules/Admin/App/Http/Requests/Admin/UpdateAdminRequest.php:21,26`
+- [X] T015 [US5] Feature test: attempting to delete the super-admin role still returns the pre-existing rejection message/status, now sourced from `RoleService` instead of the Controller, in `Modules/Admin/tests/Feature/RoleControllerTest.php` (same file as T009; depends on T013)
 
 **Checkpoint**: US5 complete.
 
@@ -86,9 +86,9 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T016 [P] Run `./vendor/bin/pint` against all modified `Modules/Admin` files
+- [X] T016 [P] Run `./vendor/bin/pint` against all modified `Modules/Admin` files
 - [ ] T017 Run `specs/025-admin-audit/quickstart.md` scenarios 1–4 end-to-end
-- [ ] T018 Correct `documentation/modules/admin.md:187-200`'s stale `RoleService::actingAdminId()` reference to describe the actual `TracksUserActionsTrait`-based mechanism
+- [X] T018 Correct `documentation/modules/admin.md:187-200`'s stale `RoleService::actingAdminId()` reference to describe the actual `TracksUserActionsTrait`-based mechanism
 - [ ] T019 Update `specs/SPEC-KIT-BACKLOG.md` row for `025-admin-audit` to `issued` once GitHub issues are created
 
 ---

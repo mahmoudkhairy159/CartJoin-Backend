@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, ACL keys, models).
+> **Status:** Active — code-verified 2026-07-03 (routes, ACL keys, models); **compliance audit `025-admin-audit` implemented & merged 2026-07-27** (commit `c9a4c94`) — closed all 7 requirements (401/403 envelope agreement, `imports` queue, `Str::password()` import fallback, baseline feature-test suite, `strict_types` everywhere, `$this->route('id')`, super-admin delete guard relocated into `RoleService`).
 
 **Namespace**: `Modules\Admin`
 **Guard**: `auth:admin-api`
@@ -159,7 +159,7 @@ What each layer inherits (full reference in [Base Module](./base-module.md)):
 
 | Inherits from | Admin/Role override |
 |---|---|
-| `BaseService::getAll/createOne/findOneById/updateOne/deleteOne/export/import/validateImport` | `AdminService` overrides `export/import/validateImport` (Excel job pipeline); `RoleService` overrides `createOne/updateOne/deleteOne` to inject audit actor + permission normalization, and throws `BadMethodCallException` for unsupported `export/import`. |
+| `BaseService::getAll/createOne/findOneById/updateOne/deleteOne/export/import/validateImport` | `AdminService` overrides `export/import/validateImport` (Excel job pipeline, dispatched onto the `imports` queue); `RoleService` overrides `createOne/updateOne` for permission normalization and `deleteOne` to enforce super-admin delete protection (`Role::SUPER_ADMIN_ID`), and throws `BadMethodCallException` for unsupported `export/import`. Audit-column actor resolution is handled by the `TracksUserActionsTrait` model hook, not in the Service. |
 | `BaseController::handleIndex/handleShow/handleStore/handleUpdate/handleDestroy/handleExport` | Controllers implement `getService()`, `resourceClass()`, `collectionClass()`, and the `*With()`, `*Message()` hooks; thin action methods just delegate. |
 | `CustomBaseRepository::getAll/getOneById/createOne/updateOne/deleteOne` | `AdminRepository` re-implements `createOne/updateOne/deleteOne` to handle the `image` upload + password/blocking logic. `RoleRepository` uses the base implementations directly. |
 | `BaseFormRequest::authorize/failedValidation` | All `Store*Request`/`Update*Request` extend it for the unified 422 JSON envelope. |
@@ -169,7 +169,7 @@ What each layer inherits (full reference in [Base Module](./base-module.md)):
 | Interface | Implementation | Notes |
 |---|---|---|
 | `AdminServiceInterface` | `AdminService` | `extends BaseServiceInterface`; adds `findByEmail`, `block`, `toggleIsActive`, typed `import`/`validateImport` |
-| `RoleServiceInterface` | `RoleService` | `extends BaseServiceInterface`; adds `getAllWithoutPagination`; resolves audit actor from `admin-api` guard |
+| `RoleServiceInterface` | `RoleService` | `extends BaseServiceInterface`; adds `getAllWithoutPagination`; overrides `createOne/updateOne` for permission normalization and `deleteOne` to enforce super-admin delete protection (`Role::SUPER_ADMIN_ID`) |
 | `PermissionServiceInterface` | `PermissionService` | thin wrapper over `PermissionRepository` |
 
 > **Authentication services are NOT here.** Admin login/logout/me/OTP live in
@@ -186,18 +186,13 @@ $this->app->bind(PermissionServiceInterface::class, PermissionService::class);
 
 ### Actor resolution for audit columns
 
-`RoleService` resolves the acting admin internally so its CRUD signatures stay
-compatible with `BaseServiceInterface`:
-
-```php
-private function actingAdminId(): ?int
-{
-    return Auth::guard('admin-api')->id();
-}
-// then: $data['created_by'] / $data['updated_by']
-```
-
-(The `TracksUserActionsTrait` on the model maps these into the morph columns.)
+Audit columns (`created_by_*` / `updated_by_*` polymorphs) are populated by
+`Modules\Core\App\Traits\TracksUserActionsTrait` model-boot hooks
+(`creating`/`updating`) on both `Admin` and `Role`, which read
+`Auth::guard('admin-api')->user()` at persist time. There is **no**
+`RoleService::actingAdminId()` method — Services do not need to pass an actor
+id at all; the trait handles it transparently so CRUD signatures stay
+compatible with `BaseServiceInterface`.
 
 ## Repositories
 
@@ -285,7 +280,7 @@ GET   /api/admin/v1/roles/list
 GET   /api/admin/v1/roles/{id}
 POST  /api/admin/v1/roles
 PUT   /api/admin/v1/roles/{id}
-DELETE /api/admin/v1/roles/{id}        # super-admin role (id=1) is protected
+DELETE /api/admin/v1/roles/{id}        # super-admin role (Role::SUPER_ADMIN_ID = 1) is protected — enforced by RoleService::deleteOne()
 
 # Admins
 GET   /api/admin/v1/admins

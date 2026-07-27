@@ -191,18 +191,25 @@ class RoleController extends BaseController
 
     /**
      * Remove the specified resource from storage.
+     *
+     * REQ-025-007: the super-admin delete-protection guard now lives in
+     * RoleService::deleteOne() (referencing Role::SUPER_ADMIN_ID). When that
+     * guard rejects, it throws with code 400; here we map that back to the
+     * same message/status envelope the inline Controller check produced
+     * before, so the consumer-visible response is unchanged.
      */
     public function destroy(int $id): JsonResponse
     {
-        // The super admin role (id = 1) cannot be deleted.
-        if ($id == 1) {
-            return $this->messageResponse(
-                __('admin::app.roles.cannot-delete-super-admin'),
-                false,
-                400
-            );
-        }
+        try {
+            $this->roleService->deleteOne($id);
 
-        return $this->handleDestroy($id);
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (\Exception $e) {
+            if ((int) $e->getCode() === 400) {
+                return $this->messageResponse($e->getMessage(), false, 400);
+            }
+
+            return $this->handleNotFoundException($e);
+        }
     }
 }

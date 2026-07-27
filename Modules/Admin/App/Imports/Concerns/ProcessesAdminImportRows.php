@@ -9,6 +9,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\Admin\App\Models\Admin;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
@@ -272,7 +273,11 @@ trait ProcessesAdminImportRows
 
     private function createAdmin(array $data): void
     {
-        $data['password'] = ! empty($data['password']) ? $data['password'] : 'Password1!';
+        // REQ-025-003: never assign a hardcoded/predictable literal. Laravel's
+        // built-in Str::password() generates a secure random password (no project
+        // precedent existed — see spec 025 clarifications). Two password-less
+        // rows in the same batch therefore receive different credentials.
+        $data['password'] = ! empty($data['password']) ? $data['password'] : Str::password();
         $data['birth_date'] = ! empty($data['birth_date']) ? $data['birth_date'] : null;
 
         Admin::create($data);

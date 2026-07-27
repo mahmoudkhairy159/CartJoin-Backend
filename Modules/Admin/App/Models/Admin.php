@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Admin\App\Models;
 
 use App\Traits\UploadFileTrait;
