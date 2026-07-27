@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Admin\App\Models;
 
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
@@ -30,6 +32,15 @@ class Role extends Model implements TranslatableContract
     const PERMISSION_TYPE_ALL = 'all';
 
     const PERMISSION_TYPE_CUSTOM = 'custom';
+
+    /**
+     * The super-admin role id (the seeded platform-wide super role).
+     *
+     * Centralized here as a named constant (REQ-025-007) so the delete guard
+     * lives in RoleService rather than as a magic literal `1` in the
+     * Controller — matching the module's existing Service-override pattern.
+     */
+    public const SUPER_ADMIN_ID = 1;
 
     public function modelFilter()
     {
