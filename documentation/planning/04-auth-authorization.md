@@ -45,7 +45,10 @@ Middleware aliases:
 - Login via `{ identity, password }` (`POST /api/admin/v1/auth/login`); `identity`
   is email **or** username.
 - JWT issued — no tenant context.
-- Throttling via `login_attempts`/`last_failed_login_at`/`blocked` (block after 5 fails).
+- Throttling via `login_attempts`/`last_failed_login_at`/`blocked` (block after
+  3 fails — normalized across all four guards in `026-auth-audit`, formerly 5
+  for admin/vendor; the user guard gained lockout here too). Route-level
+  `throttle:5,1` middleware also guards login/forgot-password/OTP endpoints.
 - Password reset via email OTP; change-password via old+new; account self-delete deactivates.
 
 ### Tenant Admin

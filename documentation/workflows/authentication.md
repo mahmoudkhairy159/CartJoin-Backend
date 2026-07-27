@@ -66,8 +66,13 @@ sequenceDiagram
   end
 ```
 
-Admin throttling: `login_attempts >= 5` within 1 minute → 429 (temporarily
-blocked); `blocked = 1` set on the 5th failure → 400 until manually unblocked.
+Throttling (`026-auth-audit`, normalized across all four guards):
+`login_attempts >= 3` → 429 (temporarily blocked) and `blocked = 1` set on
+the 3rd failure → 400 until manually unblocked. Admin/Vendor previously
+locked at 5; the User (customer) guard gained lockout for the first time.
+Additionally, every guard's login / forgot-password / resend-OTP /
+OTP-verify route carries `throttle:5,1` middleware (per-IP, independent of
+the per-account lockout).
 
 ## Tenant Admin Login
 

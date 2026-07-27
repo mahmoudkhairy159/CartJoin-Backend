@@ -85,7 +85,7 @@ Self-delete sets `deleted_by_user_at` (not a hard delete); throttling uses `bloc
 | `password` | varchar | hashed |
 | `is_active` | unsigned tinyint | default `1` (NOT a `status` enum) |
 | `is_owner` | unsigned tinyint | default `0` |
-| `blocked` | unsigned tinyint | default `0` — set to 1 after 5 failed logins |
+| `blocked` | unsigned tinyint | default `0` — set to 1 after 3 failed logins (`026-auth-audit` normalized all guards to 3; was 5) |
 | `login_attempts` | unsigned int | default `0` — failed-attempt counter |
 | `last_failed_login_at` | timestamp | nullable — used by throttle check |
 | `last_login_at` | timestamp | nullable — stamped on successful login |

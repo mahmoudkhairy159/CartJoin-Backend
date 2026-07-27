@@ -129,17 +129,47 @@ VendorPasswordResetServiceInterface → VendorPasswordResetService
 
 - Use short-lived JWT tokens with refresh; TTL via `jwt.ttl`.
 - Normalize email/phone identifiers before lookup (`PhoneNormalizer` for User).
-- Return generic auth errors to avoid account enumeration (wrong identity and
-  wrong password both return 401 with the same message).
-- Throttle via per-model `login_attempts` / `last_failed_login_at` / `blocked`
-  columns (admin/tenant/vendor); block after 5 failed attempts.
+- **Account enumeration prevention (`026-auth-audit`):** login and
+  forgot-password responses are indistinguishable between a wrong password
+  and a nonexistent identity across all four guards. The legacy raw
+  `DB::table()->exists()` pre-check in the Admin/Tenant/Vendor login Form
+  Requests was removed (it leaked existence via a distinct 422 and bypassed
+  the Repository layer); forgot-password silently no-ops on unknown identity
+  and reset/verify fail with the same "invalid OTP" 400 as a wrong code
+  (never a distinct 404).
+- **Brute-force lockout, normalized to 3 attempts (`026-auth-audit`):** all
+  four guards block after 3 consecutive failed logins, governed by a shared
+  `AuthService::LOGIN_MAX_ATTEMPTS` constant. Admin/Vendor came down from 5;
+  Tenant already used 3; the **User (customer) guard gained lockout for the
+  first time** — previously its `handleFailedLogin()` only incremented a
+  counter and never blocked. Throttling keys on per-model
+  `login_attempts` / `last_failed_login_at` / `blocked` columns.
+- **Route-level rate limiting (`026-auth-audit`):** `throttle:5,1` middleware
+  (per-IP, Laravel's default keying) is applied to the login,
+  forgot-password, resend-OTP, and OTP-verify routes in every guard's route
+  file, independent of the per-account lockout.
+- **Repository compliance (`026-auth-audit`):** `SocialAuthController::
+  callback()` resolves/creates the user via a new
+  `AuthService::socialCallbackLogin()` that routes through `UserRepository`
+  (was querying/creating the `User` model directly); Vendor
+  `PasswordResetService::resetPassword()` calls
+  `VendorAdminRepository::updatePassword()` instead of `forceFill()->save()`.
+- **Constant-time OTP comparison (`026-auth-audit`):** `OtpDispatchTrait::
+  isValidDispatchOtpCode()` uses `hash_equals()` (was loose `==`).
 - Self-delete is soft (`deleted_by_user_at`) for tenant/vendor/user; admin
   self-delete deactivates (`is_active = 0`).
 - OTP tables are separated per actor type to avoid cross-guard confusion.
 
+## Test Coverage
+
+`Modules/Auth/tests/Feature` is registered in `phpunit.xml` and covers, per
+guard, the security controls above: `AdminAuthTest`, `TenantAuthTest`,
+`VendorAuthTest`, `UserAuthTest` (enumeration parity on login + forgot-password,
+the 3-attempt lockout — including the new User-guard lockout — the 429
+route-level rate limit, the enumeration-safe reset path, the repository-routed
+vendor reset, the shared threshold constant, and constant-time OTP comparison).
+
 ## TODOs
 
 - [ ] Add `ResolveVendorTenantMiddleware` for per-request vendor-tenant validation.
-- [ ] Add guard-specific rate limiters (route-level `throttle:`) and lockout telemetry.
 - [ ] Promote vendor FCM storage from a single column to a `vendor_admin_fcm_tokens` relation table.
-- [ ] Add auth smoke tests for every guard and cross-tenant isolation path.
