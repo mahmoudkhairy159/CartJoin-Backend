@@ -1,0 +1,375 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Tenant\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantBranch;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\User\App\Models\User;
+use Tests\TestCase;
+
+/**
+ * REQ-027-002 / 003 / 004 / 006 / 007 — baseline feature-test coverage for
+ * the Tenant module's TenantBranch entity, across the admin, tenant
+ * self-service, and public surfaces.
+ *
+ * Pins the four compliance fixes from the 027-tenant-audit:
+ *  - US2: the dead `dealer-platform/tenants` routes are gone (404, not 500).
+ *  - US3: public branch browsing requires + enforces a tenant identifier;
+ *    cross-tenant branch access returns 404.
+ *  - US4: branch update resolves the route {id} via $this->route('id')
+ *    instead of request('id'); the update succeeds (no unhandled exception).
+ *  - US6: branch admin endpoints use `tenant-branches.*` permission keys.
+ */
+class TenantBranchControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Admin $superAdmin;
+
+    private Role $role;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->role = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_ALL,
+            'permissions' => null,
+        ]);
+
+        $this->superAdmin = Admin::create([
+            'name' => 'Platform Super Admin',
+            'username' => 'platform_super_admin',
+            'email' => 'super@example.test',
+            'phone' => '+2000000000',
+            'password' => 'Secret-1!',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+    }
+
+    // ------------------------------------------------------------------
+    // US2 — the dead dealer-platform routes are removed (404, not 500)
+    // ------------------------------------------------------------------
+
+    public function test_removed_dealer_platform_list_route_returns_404(): void
+    {
+        $this->getJson('/api/tenant/v1/dealer-platform/tenants')->assertNotFound();
+    }
+
+    public function test_removed_dealer_platform_show_route_returns_404(): void
+    {
+        $this->getJson('/api/tenant/v1/dealer-platform/tenants/1')->assertNotFound();
+    }
+
+    // ------------------------------------------------------------------
+    // Admin surface — branch CRUD (tenant-branches.* keys, US6)
+    // ------------------------------------------------------------------
+
+    public function test_admin_branch_index_unauthenticated_is_rejected(): void
+    {
+        $this->getJson('/api/admin/v1/tenant-branches')->assertUnauthorized();
+    }
+
+    public function test_admin_branch_index_requires_tenant_branches_show(): void
+    {
+        // A custom-role admin with NO permission keys is denied by the
+        // tenant-branches.show middleware (US6 — separate from tenants.*).
+        $denied = $this->deniedAdmin();
+
+        $response = $this->actingAs($denied, 'admin-api')->getJson('/api/admin/v1/tenant-branches');
+
+        $response->assertForbidden();
+        $response->assertJsonPath('statusCode', 403);
+    }
+
+    public function test_admin_branch_index_with_permission_returns_200(): void
+    {
+        $tenant = $this->createTenant('Branch Tenant', '+2010000010', 'branch@example.test');
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenant-branches');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        // tenant_id is selected on the index (confirmed no cross-tenant leak)
+        $this->assertSame($tenant->id, $response->json('data.0.tenant_id'));
+    }
+
+    public function test_admin_branch_store_creates_branch_and_returns_201(): void
+    {
+        $tenant = $this->createTenant('Store Branch Tenant', '+2010000011', 'store-branch@example.test');
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/tenant-branches', [
+                'tenant_id' => $tenant->id,
+                'en' => ['name' => 'Main Branch'],
+                'address' => [
+                    'address' => '123 Main St',
+                    'latitude' => 30.0444,
+                    'longitude' => 31.2357,
+                ],
+            ]);
+
+        $response->assertStatus(201);
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('statusCode', 201);
+        $this->assertDatabaseHas('tenant_branches', ['tenant_id' => $tenant->id]);
+    }
+
+    public function test_admin_branch_show_on_missing_id_returns_404(): void
+    {
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenant-branches/999999');
+
+        $response->assertNotFound();
+        $response->assertJsonPath('statusCode', 404);
+    }
+
+    // ------------------------------------------------------------------
+    // US4 — admin branch update resolves route {id} correctly (no exception)
+    // ------------------------------------------------------------------
+
+    public function test_admin_branch_update_succeeds_without_throwing(): void
+    {
+        $tenant = $this->createTenant('Update Branch Tenant', '+2010000012', 'update-branch@example.test');
+        $branch = $this->createBranch($tenant, 'Original Branch');
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->putJson('/api/admin/v1/tenant-branches/'.$branch->id, [
+                'en' => ['name' => 'Renamed Branch'],
+                'address' => [
+                    'address' => '456 New Rd',
+                    'latitude' => 30.05,
+                    'longitude' => 31.24,
+                ],
+            ]);
+
+        // Before US4 this threw an unhandled ModelNotFoundException because
+        // request('id') returned null on a PUT path segment.
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        $response->assertJsonPath('statusCode', 200);
+    }
+
+    // ------------------------------------------------------------------
+    // Tenant surface — own-tenant branch CRUD (scoped to acting tenant)
+    // ------------------------------------------------------------------
+
+    public function test_tenant_branch_show_scoped_to_own_tenant(): void
+    {
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $ownBranch = $this->createBranch($ownTenant, 'Own Branch');
+        $otherBranch = $this->createBranch($otherTenant, 'Other Branch');
+        $admin = $this->tenantAdminFor($ownTenant);
+
+        // Own branch resolves
+        $own = $this->actingAs($admin, 'tenant-api')
+            ->getJson('/api/tenant/v1/tenant-branches/'.$ownBranch->id);
+        $own->assertOk();
+        $own->assertJsonPath('data.id', $ownBranch->id);
+
+        // Cross-tenant branch resolves to 404 (tenant isolation, not 403)
+        $cross = $this->actingAs($admin, 'tenant-api')
+            ->getJson('/api/tenant/v1/tenant-branches/'.$otherBranch->id);
+        $cross->assertNotFound();
+        $cross->assertJsonPath('statusCode', 404);
+    }
+
+    public function test_tenant_branch_update_scoped_to_own_tenant(): void
+    {
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $ownBranch = $this->createBranch($ownTenant, 'Own Updatable');
+        $otherBranch = $this->createBranch($otherTenant, 'Other Updatable');
+        $admin = $this->tenantAdminFor($ownTenant);
+
+        // Own branch update succeeds (also covers US4 on the tenant guard)
+        $own = $this->actingAs($admin, 'tenant-api')
+            ->putJson('/api/tenant/v1/tenant-branches/'.$ownBranch->id, [
+                'en' => ['name' => 'Renamed Own'],
+                'tenant_id' => $ownTenant->id,
+                'address' => [
+                    'address' => 'Own Rd',
+                    'latitude' => 30.0,
+                    'longitude' => 31.0,
+                ],
+            ]);
+        $own->assertOk();
+
+        // Cross-tenant branch update resolves to 404
+        $cross = $this->actingAs($admin, 'tenant-api')
+            ->putJson('/api/tenant/v1/tenant-branches/'.$otherBranch->id, [
+                'en' => ['name' => 'Hijacked'],
+                'tenant_id' => $ownTenant->id,
+                'address' => [
+                    'address' => 'Hijack Rd',
+                    'latitude' => 30.0,
+                    'longitude' => 31.0,
+                ],
+            ]);
+        $cross->assertNotFound();
+    }
+
+    // ------------------------------------------------------------------
+    // US3 — public branch browsing requires + enforces a tenant identifier.
+    // The user-api surface authenticates the customer but still has no
+    // auth-resolved tenant context for the *requested* tenant, so the caller
+    // must supply a validated tenant identifier (closing the cross-tenant
+    // leak where every tenant's branches were returned in bulk).
+    // ------------------------------------------------------------------
+
+    public function test_public_branch_index_without_tenant_id_is_rejected(): void
+    {
+        $user = $this->customerFor($this->createTenant('Cust Tenant', '+2010000080', 'cust@example.test'));
+
+        $this->actingAs($user, 'user-api')
+            ->getJson('/api/user/v1/tenant-branches')
+            ->assertStatus(422)
+            ->assertJsonPath('statusCode', 422);
+    }
+
+    public function test_public_branch_index_with_invalid_tenant_id_is_rejected(): void
+    {
+        $user = $this->customerFor($this->createTenant('Cust Tenant 2', '+2010000081', 'cust2@example.test'));
+
+        $this->actingAs($user, 'user-api')
+            ->getJson('/api/user/v1/tenant-branches?tenant_id=999999')
+            ->assertStatus(422)
+            ->assertJsonPath('statusCode', 422);
+    }
+
+    public function test_public_branch_index_returns_only_the_requested_tenants_branches(): void
+    {
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $this->createBranch($ownTenant, 'Own Public Branch');
+        $this->createBranch($otherTenant, 'Other Public Branch');
+        $user = $this->customerFor($ownTenant);
+
+        $response = $this->actingAs($user, 'user-api')
+            ->getJson('/api/user/v1/tenant-branches?tenant_id='.$ownTenant->id);
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        // Only the requested tenant's branch is present — never the other's
+        $tenantIds = collect($response->json('data'))->pluck('tenant_id')->unique();
+        $this->assertCount(1, $tenantIds);
+        $this->assertSame($ownTenant->id, $tenantIds->first());
+    }
+
+    public function test_public_branch_show_for_cross_tenant_branch_returns_404(): void
+    {
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $otherBranch = $this->createBranch($otherTenant, 'Foreign Branch');
+        $user = $this->customerFor($ownTenant);
+
+        // Requesting otherTenant's branch while declaring ownTenant → 404
+        $response = $this->actingAs($user, 'user-api')->getJson(
+            '/api/user/v1/tenant-branches/'.$otherBranch->id.'?tenant_id='.$ownTenant->id
+        );
+
+        $response->assertNotFound();
+        $response->assertJsonPath('statusCode', 404);
+    }
+
+    public function test_public_branch_show_for_own_tenant_branch_returns_200(): void
+    {
+        $tenant = $this->createTenant('Public Show Tenant', '+2010000090', 'pub-show@example.test');
+        $branch = $this->createBranch($tenant, 'Public Show Branch');
+        $user = $this->customerFor($tenant);
+
+        $response = $this->actingAs($user, 'user-api')->getJson(
+            '/api/user/v1/tenant-branches/'.$branch->id.'?tenant_id='.$tenant->id
+        );
+
+        $response->assertOk();
+        $response->assertJsonPath('data.id', $branch->id);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    private function createTenant(string $name, string $phone, string $email, int $isActive = 1): Tenant
+    {
+        return Tenant::create([
+            'name' => $name,
+            'type' => 1,
+            'is_active' => $isActive,
+            'email' => $email,
+            'phone' => $phone,
+        ]);
+    }
+
+    /**
+     * @return array{0: Tenant, 1: Tenant}
+     */
+    private function twoTenants(): array
+    {
+        return [
+            $this->createTenant('Tenant A', '+2010000020', 'tenant-a@example.test'),
+            $this->createTenant('Tenant B', '+2010000021', 'tenant-b@example.test'),
+        ];
+    }
+
+    private function createBranch(Tenant $tenant, string $name): TenantBranch
+    {
+        return TenantBranch::create([
+            'tenant_id' => $tenant->id,
+            'name' => $name,
+            'phone' => '+203000'.$tenant->id.'0',
+            'email' => 'branch-'.$tenant->id.'@example.test',
+        ]);
+    }
+
+    private function tenantAdminFor(Tenant $tenant): TenantAdmin
+    {
+        return TenantAdmin::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Tenant Admin '.$tenant->id,
+            'username' => 'tenant_admin_'.$tenant->id,
+            'email' => 'admin-'.$tenant->id.'@example.test',
+            'phone' => '+20200'.$tenant->id.'0001',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+    }
+
+    private function customerFor(Tenant $tenant): User
+    {
+        return User::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Customer '.$tenant->id,
+            'username' => 'customer_'.$tenant->id,
+            'email' => 'customer-'.$tenant->id.'@example.test',
+            'phone' => '+20400'.$tenant->id.'0001',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+    }
+
+    private function deniedAdmin(): Admin
+    {
+        $restricted = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permissions' => [],
+        ]);
+
+        return Admin::create([
+            'name' => 'No Permission Admin',
+            'username' => 'no_perm_admin',
+            'email' => 'noperm@example.test',
+            'phone' => '+2020000000',
+            'password' => 'Sup3rSecret!3',
+            'role_id' => $restricted->id,
+            'is_active' => 1,
+        ]);
+    }
+}

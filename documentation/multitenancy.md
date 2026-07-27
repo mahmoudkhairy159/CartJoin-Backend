@@ -2,84 +2,79 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-## Package
+## Mechanism (actual, as built)
 
-Uses **`stancl/tenancy`** (v3) in **single-database mode**.
-
-Key package config for single-database mode (`config/tenancy.php`):
-- `tenant_model` → `Modules\Tenant\App\Models\Tenant` (extends `Stancl\Tenancy\Database\Models\Tenant`)
-- `bootstrappers` → remove `DatabaseTenancyBootstrapper` (no connection switching needed)
-- Disable `CreateDatabase`, `MigrateDatabase`, `SeedDatabase` listeners on `TenantCreated` event
-- `id_generator` → `null` (use auto-increment IDs, not UUIDs)
-- `central_domains` → the platform's own domain(s)
-
-## Strategy
+> **Important:** despite earlier planning notes, this platform does **NOT** use
+> `stancl/tenancy` today. There is no package dependency, no `HasDomains`, no
+> domain/subdomain resolution, no `InitializeTenancyBy*` middleware, and no
+> global `BelongsToTenant` scope. This section describes what is actually in
+> the codebase. (Feature 001 tracks the *future* migration to `stancl/tenancy`;
+> until then, follow the manual-filter discipline below.)
 
 Single-database multitenancy. All tenant data shares one database schema.
 Tenant isolation is enforced at the **application layer** via a `tenant_id`
-column on every tenant-owned table, applied automatically by the package's
-`BelongsToTenant` trait.
+column on every tenant-owned table, filtered **manually** in each module's
+Repository (no auto-scoping trait).
 
 ## Tenant Resolution
 
-Every request to a tenant-scoped endpoint resolves the active tenant before
-any business logic runs. The **`stancl/tenancy` middleware** handles this.
-Resolution order (first match wins):
+Every request to a tenant-scoped endpoint resolves the active tenant from
+the **authenticated guard context** — implemented in
+`app/Traits/ResolvesTenantContext.php`. There is no package middleware; the
+`tenant_id` comes from the authenticated user's claim.
 
-1. **Authenticated tenant-admin**: derived from `tenantAdmin->tenant_id`
-2. **Authenticated vendor admin**: resolved from `X-Tenant-ID` header, then
-   validated against `tenant_vendors WHERE vendor_id = ? AND status = approved`
-   via `ResolveVendorTenantMiddleware`
-3. **Subdomain / custom domain**: `acme.yourplatform.com` or `shop.acme.com`
-   → `InitializeTenancyByDomainOrSubdomain` middleware
-4. **Header / query param**: `X-Tenant-ID: 42`
-   → `InitializeTenancyByRequestData` (configured with `$header = 'X-Tenant-ID'`)
-5. **Route prefix**: `/api/tenant/{tenantCode}/...` — for admin-managed surfaces
+Resolution by guard (`config/auth.php`, JWT driver):
 
-Package middleware calls `tenancy()->initialize($tenant)`, making the resolved
-tenant available everywhere via `tenant()` and `tenant('id')`.
+1. **`tenant-api`** — the Tenant Admin's own `tenant_id`
+   (`Auth::guard('tenant-api')->user()->tenant_id`). Self-service only; the
+   acting tenant can never touch another tenant's data.
+2. **`vendor-api`** — the Vendor Admin's selected workspace tenant. The
+   `X-Tenant-ID` header selects the workspace, validated against
+   `tenant_vendors WHERE vendor_id = ? AND tenant_id = ? AND status = approved`
+   (a vendor admin may only operate on a tenant their vendor is approved on).
+3. **`user-api`** — the Customer's own `tenant_id`. Customer-facing branch
+   browsing additionally requires a validated `tenant_id`/`code` query param
+   because a Customer browses *another* tenant's storefront (REQ-027-003).
+4. **`admin-api`** — intentionally **no tenant scope**. The Platform Admin is
+   cross-tenant by design; admin queries are never filtered by `tenant_id`.
 
-If no tenant resolves on a tenant-scoped route, return **404** (not 401 or 403)
-to avoid leaking tenant existence. Configure `$onFail` on the identification
-middleware to return a 404 response.
+The resolved `tenant_id` is passed into the Service/Repository layer and
+**never** read from the request body (constitution Principle I).
 
-## Model Scoping (BelongsToTenant Trait)
+If a tenant-scoped request resolves to no tenant (e.g. a missing/invalid
+identifier on a public endpoint), return **422** (validation) or **404**
+(not-found) — never 403, which would leak tenant existence.
 
-The package provides two traits for automatic query scoping.
+## Manual Filtering (no global scope yet)
 
-**Primary models** (directly owned by a tenant) use `BelongsToTenant`:
+Because there is no global tenant scope today, **every tenant-owned query
+must be explicitly filtered** by `tenant_id`. The discipline is to
+centralize this in each module's Repository so a future global scope
+(`BelongsToTenant`) can be adopted without a rewrite — **do not scatter**
+ad-hoc `where('tenant_id', ...)` calls across controllers and services.
+
+Canonical pattern (from `TenantBranchRepository`):
+
 ```php
-use Stancl\Tenancy\Database\Concerns\BelongsToTenant;
-
-class Product extends Model
+public function getByTenantId(int $tenantId, ...): Builder
 {
-    use BelongsToTenant;
+    // Explicit tenant WHERE — required because there is no global scope yet.
+    $query = $this->model->where('tenant_id', $tenantId)->filter($filters);
+    ...
+}
+
+public function findOneByTenantId(int $tenantId, int $id, ...): ?Model
+{
+    // A foreign-tenant row resolves to null → caller reports 404.
+    return $this->model
+        ->where('tenant_id', $tenantId)
+        ->where('id', $id)
+        ->first();
 }
 ```
-This automatically adds `WHERE tenant_id = tenant('id')` to all queries.
 
-**Secondary models** (owned through a parent, e.g. `OrderItem → Order → Tenant`)
-use `BelongsToPrimaryModel`:
-```php
-use Stancl\Tenancy\Database\Concerns\BelongsToPrimaryModel;
-
-class OrderItem extends Model
-{
-    use BelongsToPrimaryModel;
-
-    public function getRelationshipToPrimaryModel(): string
-    {
-        return 'order'; // the relationship method name on this model
-    }
-}
-```
-> Always access secondary models through their parent relationship to ensure
-> correct scoping. Direct `OrderItem::all()` without a parent scope is unsafe.
-
-Platform admin queries that need cross-tenant access use:
-```php
-Model::withoutTenancy()->...
-```
+Platform-admin cross-tenant queries simply omit the `where('tenant_id', ...)`
+filter (they are scoped by the `permission:*` middleware, not by tenant).
 
 ## Tenant Isolation Rules
 
@@ -90,8 +85,9 @@ Model::withoutTenancy()->...
 | Vendor-owned records carry both | `tenant_id` AND `vendor_id` |
 | Global lookup tables intentionally omit `tenant_id` | countries, states, cities, colors, tags, area data |
 | Unique constraints are tenant-scoped | `UNIQUE(tenant_id, slug)`, `UNIQUE(tenant_id, sku)`, `UNIQUE(tenant_id, code)` |
-| `tenant_id` is NEVER accepted from request body | Always derived from the resolved tenant context |
-| Cross-tenant reads require explicit platform-admin authority | Only platform-admin routes bypass tenant scope via `withoutTenancy()` |
+| `tenant_id` is NEVER accepted from request body | Always derived from the resolved guard context (or a validated query param on public storefront endpoints) |
+| Cross-tenant reads require explicit platform-admin authority | Only `admin-api` routes legitimately omit the `tenant_id` filter, gated by the `permission:*` middleware |
+| Cross-tenant access returns 404, not 403 | Prevents tenant/resource existence enumeration |
 
 ## Vendor Multi-Tenancy Special Case
 
@@ -202,34 +198,37 @@ Each tenant configures their commerce settings in `tenant_settings`:
 
 ## Validation Rules
 
-The package provides `HasScopedValidationRules` on the `Tenant` model for
-tenant-scoped `unique` and `exists` checks:
+Tenant-scoped `unique` and `exists` checks use the standard Laravel rule
+builders with an explicit `tenant_id` clause — there is no package-provided
+`$tenant->unique()` helper today:
 
 ```php
-// In FormRequest rules():
-'slug' => ['required', $tenant->unique('products', 'slug')],
-'category_id' => ['required', $tenant->exists('categories', 'id')],
+// In FormRequest rules() — tenant_id resolved from guard context, never body:
+$tenantId = Auth::guard($this->guard)->user()->tenant_id;
 
-// Or manually:
-Rule::unique('products', 'slug')->where('tenant_id', tenant('id')),
-Rule::exists('categories', 'id')->where('tenant_id', tenant('id')),
+'slug' => ['required', Rule::unique('products', 'slug')->where('tenant_id', $tenantId)],
+'category_id' => ['required', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)],
 ```
+
+For the public storefront surface (no auth-resolved tenant context), the
+tenant identifier is a validated query param instead — see
+`Modules/Tenant/App/Http/Requests/User/TenantBranch/ScopedByTenantRequest.php`.
 
 ## Multi-Tenant Security Checklist
 
 Before any new endpoint or service method ships, verify:
 
-- [ ] `tenant_id` is derived from `tenant('id')` (set by package middleware), never from request body
-- [ ] All `exists:` validation rules are tenant-scoped via `$tenant->exists()` or `Rule::exists()->where('tenant_id', tenant('id'))`
-- [ ] All `unique:` validation rules are tenant-scoped via `$tenant->unique()` or `Rule::unique()->where('tenant_id', tenant('id'))`
-- [ ] No cross-tenant data leak is possible in the query path
-- [ ] Platform-admin cross-tenant access uses `withoutTenancy()` and is guarded by `auth:admin-api` + permission check
+- [ ] `tenant_id` is derived from the resolved guard context (`Auth::guard($guard)->user()->tenant_id`) or a validated query param on public storefront endpoints — never from the request body
+- [ ] All `exists:` validation rules are tenant-scoped via `Rule::exists()->where('tenant_id', $resolvedTenantId)`
+- [ ] All `unique:` validation rules are tenant-scoped via `Rule::unique()->where('tenant_id', $resolvedTenantId)`
+- [ ] No cross-tenant data leak is possible in the query path (every tenant-owned query is explicitly filtered by `tenant_id` in the Repository)
+- [ ] Platform-admin cross-tenant access is guarded by `auth:admin-api` + the `permission:*` middleware (admin queries legitimately omit the `tenant_id` filter)
 - [ ] Error responses return 404 (not 403) when a resource from another tenant is requested
 
 ### Additional Checks for Vendor Routes
 
-- [ ] Every `auth:vendor-api` endpoint runs `ResolveVendorTenantMiddleware` (validates `tenant_vendors.status = approved`)
-- [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor')->user()->vendor_id AND tenant_id = tenant('id')`
+- [ ] Every `auth:vendor-api` endpoint validates the `X-Tenant-ID` workspace against `tenant_vendors.status = approved`
+- [ ] Vendor queries are dual-scoped: `WHERE vendor_id = auth('vendor-api')->user()->vendor_id AND tenant_id = <resolved workspace>`
 - [ ] Vendor admins cannot see another vendor's products, orders, or inventory even on the same tenant
 - [ ] Vendor admins cannot approve their own application to a tenant
 - [ ] Vendor admin login requires `tenant_id` — validate the approved relationship before issuing token

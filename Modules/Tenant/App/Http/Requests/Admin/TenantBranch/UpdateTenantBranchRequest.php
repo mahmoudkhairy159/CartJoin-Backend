@@ -18,9 +18,13 @@ class UpdateTenantBranchRequest extends BaseFormRequest
         $supportedLocales = core()->getSupportedLanguagesKeys();
         $rules = [];
 
-        $tenantBranch = TenantBranch::findOrFail(request('id'));
+        // REQ-027-004: route {id} is resolved via $this->route('id') — never
+        // request('id'), which only reads body/query and is null on a PUT path
+        // segment, causing findOrFail() to throw an unhandled exception on
+        // every branch update. Mirrors Admin/Tenant/UpdateTenantRequest.
+        $branchId = $this->route('id');
+        $tenantBranch = TenantBranch::findOrFail($branchId);
         $tenantId = $tenantBranch->tenant_id;
-        $branchId = request('id');
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = [

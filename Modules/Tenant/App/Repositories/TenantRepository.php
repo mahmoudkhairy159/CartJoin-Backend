@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
