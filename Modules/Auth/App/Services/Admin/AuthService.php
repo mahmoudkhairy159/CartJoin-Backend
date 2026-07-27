@@ -14,6 +14,14 @@ use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
 
 class AuthService implements AuthServiceInterface
 {
+    /**
+     * REQ-026-003 — shared brute-force lockout threshold, normalized across
+     * every guard to the stricter 3-attempt value (Admin/Vendor previously
+     * locked at 5; Tenant already used 3; User had no lockout at all). Kept as
+     * a named constant so the threshold is the single source of truth.
+     */
+    public const LOGIN_MAX_ATTEMPTS = 3;
+
     public function __construct(
         private readonly AdminRepository $adminRepository,
         private readonly string $guard = 'admin-api'
@@ -142,7 +150,7 @@ class AuthService implements AuthServiceInterface
             $lastFailedLogin = Carbon::parse($admin->last_failed_login_at);
 
             if (
-                $admin->login_attempts >= 5 &&
+                $admin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
                 ! $admin->blocked &&
                 $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 1
             ) {
@@ -157,7 +165,7 @@ class AuthService implements AuthServiceInterface
             $admin->increment('login_attempts');
             $admin->last_failed_login_at = now();
 
-            if ($admin->login_attempts >= 5) {
+            if ($admin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
                 $admin->blocked = 1;
             }
 

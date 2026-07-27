@@ -14,6 +14,14 @@ use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
 class AuthService implements AuthServiceInterface
 {
+    /**
+     * REQ-026-003 — shared brute-force lockout threshold, normalized across
+     * every guard to the stricter 3-attempt value (Admin/Vendor previously
+     * locked at 5; Tenant already used 3; User had no lockout at all). Kept as
+     * a named constant so the threshold is the single source of truth.
+     */
+    public const LOGIN_MAX_ATTEMPTS = 3;
+
     public function __construct(
         private readonly VendorAdminRepository $vendorAdminRepository,
         private readonly string $guard = 'vendor-api'
@@ -137,7 +145,7 @@ class AuthService implements AuthServiceInterface
             $lastFailedLogin = Carbon::parse($vendorAdmin->last_failed_login_at);
 
             if (
-                $vendorAdmin->login_attempts >= 3 &&
+                $vendorAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
                 ! $vendorAdmin->blocked &&
                 $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
             ) {
@@ -155,7 +163,7 @@ class AuthService implements AuthServiceInterface
         $vendorAdmin->increment('login_attempts');
         $vendorAdmin->last_failed_login_at = now();
 
-        if ($vendorAdmin->login_attempts >= 5) {
+        if ($vendorAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
             $vendorAdmin->blocked = 1;
         }
 

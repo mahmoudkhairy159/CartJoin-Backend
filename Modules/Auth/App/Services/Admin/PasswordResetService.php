@@ -20,13 +20,21 @@ class PasswordResetService implements PasswordResetServiceInterface
         private readonly AdminOtpRepository $adminOtpRepository
     ) {}
 
-    /** @throws Exception */
+    /**
+     * Generate and email an OTP to the given admin address.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops
+     * (returns true without sending) so the caller can return the same
+     * "if this account exists..." response for known and unknown identities.
+     *
+     * @throws Exception
+     */
     public function sendForgotPasswordOtp(string $email): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
+            return true;
         }
 
         $this->checkAndSendResetPasswordOtpCode($admin);
@@ -34,13 +42,19 @@ class PasswordResetService implements PasswordResetServiceInterface
         return true;
     }
 
-    /** @throws Exception */
+    /**
+     * Resend a fresh OTP (only when the previous one has expired).
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops.
+     *
+     * @throws Exception
+     */
     public function resendOtpCode(string $email): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
         if (! $admin) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
+            return true;
         }
 
         $resent = $this->resendResetOtp($admin);
@@ -52,16 +66,19 @@ class PasswordResetService implements PasswordResetServiceInterface
         return true;
     }
 
-    /** @throws Exception */
+    /**
+     * Verify the OTP and set the new password.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     *
+     * @throws Exception
+     */
     public function resetPassword(string $email, string $password, string $otpCode): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (! $admin) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
-        }
-
-        if (! $this->isValidOtpCode($admin, $otpCode)) {
+        if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
             throw new Exception(__('auth::app.admin.otp.invalid_otp'), 400);
         }
 
@@ -76,16 +93,19 @@ class PasswordResetService implements PasswordResetServiceInterface
         throw new Exception(__('auth::app.admin.resetPassword.reset-failed'), 400);
     }
 
-    /** @throws Exception */
+    /**
+     * Verify the OTP without consuming it (used for a two-step reset flow).
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     *
+     * @throws Exception
+     */
     public function verifyOtpCode(string $email, string $otpCode): bool
     {
         $admin = $this->adminRepository->findByEmail($email);
 
-        if (! $admin) {
-            throw new Exception(__('basemodule::app.not-found'), 404);
-        }
-
-        if (! $this->isValidOtpCode($admin, $otpCode)) {
+        if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
             throw new Exception(__('auth::app.admin.otp.invalid_otp'), 400);
         }
 

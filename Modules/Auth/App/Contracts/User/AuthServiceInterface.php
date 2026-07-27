@@ -36,6 +36,16 @@ interface AuthServiceInterface
     public function socialLoginOrRegister(string $provider, string $providerToken, array $deviceData = []): array;
 
     /**
+     * Complete an OAuth redirect flow: resolve the provider user from the
+     * authorization code in the request, find-or-create the local user, link
+     * the provider identity, and issue a JWT. REQ-026-005 — routes every model
+     * read/write through the repository, never the model directly.
+     *
+     * @throws \Exception
+     */
+    public function socialCallbackLogin(string $provider): array;
+
+    /**
      * Persist an FCM push token for the authenticated user.
      */
     public function setFcmToken(array $data): mixed;

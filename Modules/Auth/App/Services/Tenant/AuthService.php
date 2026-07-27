@@ -17,6 +17,14 @@ class AuthService implements AuthServiceInterface
 {
     use UploadFileTrait;
 
+    /**
+     * REQ-026-003 — shared brute-force lockout threshold, normalized across
+     * every guard to the stricter 3-attempt value (this guard already locked
+     * at 3; Admin/Vendor previously locked at 5; User had no lockout at all).
+     * Kept as a named constant so the threshold is the single source of truth.
+     */
+    public const LOGIN_MAX_ATTEMPTS = 3;
+
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
         private readonly string $guard = 'tenant-api'
@@ -37,16 +45,7 @@ class AuthService implements AuthServiceInterface
         ];
 
         if (! $jwtToken = auth()->guard($this->guard)->attempt($authCredentials)) {
-            if ($tenantAdmin) {
-                $tenantAdmin->increment('login_attempts');
-                $tenantAdmin->last_failed_login_at = now();
-
-                if ($tenantAdmin->login_attempts >= 5) {
-                    $tenantAdmin->blocked = 1;
-                }
-
-                $tenantAdmin->save();
-            }
+            $this->handleFailedLogin($tenantAdmin);
 
             throw new Exception(__('auth::app.tenant.login.invalid-credentials'), 401);
         }
@@ -154,11 +153,31 @@ class AuthService implements AuthServiceInterface
         $lastFailedLogin = Carbon::parse($tenantAdmin->last_failed_login_at);
 
         if (
-            $tenantAdmin->login_attempts >= 3 &&
+            $tenantAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
             ! $tenantAdmin->blocked &&
             $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
         ) {
             throw new Exception(__('auth::app.tenant.login.account-temporarily-blocked'), 429);
         }
+    }
+
+    /**
+     * Increment the failed-attempt counter and block the account once the
+     * shared threshold (REQ-026-003) is reached.
+     */
+    private function handleFailedLogin(?TenantAdmin $tenantAdmin): void
+    {
+        if (! $tenantAdmin) {
+            return;
+        }
+
+        $tenantAdmin->increment('login_attempts');
+        $tenantAdmin->last_failed_login_at = now();
+
+        if ($tenantAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
+            $tenantAdmin->blocked = 1;
+        }
+
+        $tenantAdmin->save();
     }
 }

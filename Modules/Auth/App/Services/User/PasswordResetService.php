@@ -24,13 +24,21 @@ class PasswordResetService implements PasswordResetServiceInterface
         private readonly OtpServiceInterface $otpService
     ) {}
 
-    /** @throws Exception */
+    /**
+     * Generate and send an OTP for password reset.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops
+     * (returns true without sending) so the caller can return the same
+     * "if this account exists..." response for known and unknown identities.
+     *
+     * @throws Exception
+     */
     public function sendForgotPasswordOtp(string $identity): bool
     {
         [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
         if (! $user) {
-            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
+            return true;
         }
 
         $sent = $this->sendPurposeOtp(
@@ -46,13 +54,19 @@ class PasswordResetService implements PasswordResetServiceInterface
         return true;
     }
 
-    /** @throws Exception */
+    /**
+     * Resend the password-reset OTP.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops.
+     *
+     * @throws Exception
+     */
     public function resendOtp(string $identity): bool
     {
         [$user, $isEmail, $normalizedPhone] = $this->resolveUserByIdentity($identity);
 
         if (! $user) {
-            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
+            return true;
         }
 
         $resent = $this->resendPurposeOtp(
@@ -71,6 +85,9 @@ class PasswordResetService implements PasswordResetServiceInterface
     /**
      * Verify the OTP and update the password.
      *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     *
      * @throws Exception
      */
     public function resetPassword(ResetPasswordRequest $request): bool
@@ -85,7 +102,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
 
         if (! $user) {
-            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
+            throw new Exception(__('auth::app.user.verification.invalid_otp'), 400);
         }
 
         $isValidOtp = $this->otpService->verifyOtp(
@@ -113,6 +130,9 @@ class PasswordResetService implements PasswordResetServiceInterface
     /**
      * Check the OTP without consuming it (used before the reset step).
      *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     *
      * @throws Exception
      */
     public function verifyOtp(array $data): bool
@@ -126,7 +146,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             : ($normalizedPhone ? $this->userRepository->findByPhone($normalizedPhone) : null);
 
         if (! $user) {
-            throw new Exception(__('auth::app.user.resetPassword.not_found'), 404);
+            throw new Exception(__('auth::app.user.otp.invalid_otp'), 400);
         }
 
         $isValid = $this->otpService->checkOtp(

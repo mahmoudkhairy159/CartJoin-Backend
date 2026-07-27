@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\Vendor;
 
 use Exception;
-use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\Vendor\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\VendorAdminOtpTrait;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
@@ -19,6 +18,12 @@ class PasswordResetService implements PasswordResetServiceInterface
     ) {}
 
     /**
+     * Generate and email an OTP to the given vendor admin address.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops
+     * (returns true without sending) so the caller can return the same
+     * "if this account exists..." response for known and unknown identities.
+     *
      * @throws Exception
      */
     public function sendForgotPasswordOtp(string $email): bool
@@ -26,7 +31,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         $vendorAdmin = $this->vendorAdminRepository->findByEmail($email);
 
         if (! $vendorAdmin) {
-            throw new Exception(__('auth::app.vendor.forgotPassword.not_found'), 404);
+            return true;
         }
 
         $this->checkAndSendVendorResetPasswordOtp($vendorAdmin);
@@ -35,6 +40,10 @@ class PasswordResetService implements PasswordResetServiceInterface
     }
 
     /**
+     * Resend a fresh OTP (only when the previous one has expired).
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity silently no-ops.
+     *
      * @throws Exception
      */
     public function resendOtpCode(string $email): bool
@@ -42,7 +51,7 @@ class PasswordResetService implements PasswordResetServiceInterface
         $vendorAdmin = $this->vendorAdminRepository->findByEmail($email);
 
         if (! $vendorAdmin) {
-            throw new Exception(__('auth::app.vendor.forgotPassword.not_found'), 404);
+            return true;
         }
 
         $resent = $this->resendVendorOtp($vendorAdmin);
@@ -55,24 +64,25 @@ class PasswordResetService implements PasswordResetServiceInterface
     }
 
     /**
+     * Verify the OTP and set the new password.
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     * REQ-026-005 — the password write now goes through the Vendor Admin
+     * repository's `updatePassword()` instead of `forceFill()->save()` on the
+     * model, restoring the mandatory Controller→Service→Repository flow.
+     *
      * @throws Exception
      */
     public function resetPassword(string $email, string $password, string $otpCode): bool
     {
         $vendorAdmin = $this->vendorAdminRepository->findByEmail($email);
 
-        if (! $vendorAdmin) {
-            throw new Exception(__('auth::app.vendor.forgotPassword.admin_not_found'), 404);
-        }
-
-        if (! $this->isValidVendorOtpCode($vendorAdmin, $otpCode)) {
+        if (! $vendorAdmin || ! $this->isValidVendorOtpCode($vendorAdmin, $otpCode)) {
             throw new Exception(__('auth::app.vendor.otp.invalid_otp'), 400);
         }
 
-        $status = $vendorAdmin->forceFill([
-            'password' => $password,
-            'remember_token' => Str::random(60),
-        ])->save();
+        $status = $this->vendorAdminRepository->updatePassword($vendorAdmin, $password);
 
         if ($status) {
             $this->deleteAllVendorOtps($vendorAdmin->id);
@@ -84,17 +94,18 @@ class PasswordResetService implements PasswordResetServiceInterface
     }
 
     /**
+     * Verify the OTP without consuming it (used for a two-step reset flow).
+     *
+     * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
+     * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     *
      * @throws Exception
      */
     public function verifyOtpCode(string $email, string $otpCode): bool
     {
         $vendorAdmin = $this->vendorAdminRepository->findByEmail($email);
 
-        if (! $vendorAdmin) {
-            throw new Exception(__('auth::app.vendor.forgotPassword.admin_not_found'), 404);
-        }
-
-        if (! $this->isValidVendorOtpCode($vendorAdmin, $otpCode)) {
+        if (! $vendorAdmin || ! $this->isValidVendorOtpCode($vendorAdmin, $otpCode)) {
             throw new Exception(__('auth::app.vendor.otp.invalid_otp'), 400);
         }
 
