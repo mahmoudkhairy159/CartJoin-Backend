@@ -6,13 +6,12 @@
 
 ```mermaid
 flowchart TD
-  A[Platform admin creates tenant] --> B[Set code, email, type, status]
+  A[Platform admin creates tenant] --> B[code auto-generated, set email, type, is_active]
   B --> C[Add translations: name and slug per locale]
-  C --> D[Assign tenant domain or subdomain]
-  D --> E[Tenant is active and accessible]
-  E --> F[Create initial TenantAdmin as owner]
-  F --> G[Assign default commerce settings in tenant_settings]
-  G --> H[Tenant admin can now log in and configure their store]
+  C --> D[Tenant is active and accessible is_active = 1]
+  D --> E[Create initial TenantAdmin as owner]
+  E --> F[Assign default commerce settings in tenant_settings]
+  F --> G[Tenant admin can now log in and configure their store]
 ```
 
 ## Tenant Commerce Setup (Tenant Admin)
@@ -50,23 +49,23 @@ Tenant roles follow the same RBAC pattern as platform admin roles:
 - Tenant owner (`is_owner = true`) bypasses permission checks within their tenant
 - A tenant admin cannot grant permissions they do not themselves hold
 
-## Tenant Suspension
+## Tenant Active-State Toggling (Platform Admin)
+
+Tenant lifecycle is a single `is_active` boolean — there is **no** `status`
+column and no separate suspend/activate state machine or routes.
 
 ```
-Platform admin → POST /api/admin/tenants/{tenant}/suspend
-  → Set tenants.status = suspended
-  → All auth:tenant-api tokens for this tenant become invalid
-  → All auth:user-api (User) tokens for this tenant become invalid
-  → Storefront returns 503 "Tenant temporarily unavailable"
-  → Scheduled orders and payment webhooks still process (do not block)
+Platform admin → PUT /api/admin/v1/tenants/{id}/toggle-is-active
+  → Flips tenants.is_active (1 ↔ 0)
+  → An inactive tenant is filtered out of storefront/active lists by the
+    ActiveScope, but its row and tokens are not destroyed
 ```
 
-Reactivation:
-```
-POST /api/admin/tenants/{tenant}/activate
-  → Set tenants.status = active
-  → Storefront resumes normally
-```
+> **Removed (REQ-027-001):** earlier docs described a `suspend`/`activate`
+> workflow with dedicated routes (`POST .../suspend`, `POST .../activate`)
+> and a `tenants.status` column. None of that exists in the schema or routes.
+> If a true suspension feature (token invalidation, 503 storefront) is wanted,
+> it should get its own spec.
 
 ## Tenant Branch Management
 
@@ -85,11 +84,15 @@ calculation when no specific location is specified.
 
 ```mermaid
 flowchart LR
-  Request --> TenancyMiddleware
-  TenancyMiddleware --> |calls tenancy initialize| BelongsToTenant
-  BelongsToTenant --> |WHERE tenant_id = ?| AllTenantModels
-  AllTenantModels --> DB[(Shared Database)]
+  Request --> Guard[JWT guard resolves user]
+  Guard --> |reads user.tenant_id| ResolvesTenantContext
+  ResolvesTenantContext --> |passes tenant_id into| Repository
+  Repository --> |WHERE tenant_id = ?| TenantOwnedQuery
+  TenantOwnedQuery --> DB[(Shared Database)]
 ```
 
-Every tenant-owned model applies the `BelongsToTenant` trait for automatic query scoping.
-Platform admin routes use `withoutTenancy()` to access cross-tenant data.
+Every tenant-owned query is explicitly filtered by `tenant_id` in the module's
+Repository (`app/Traits/ResolvesTenantContext.php` is the single source of the
+resolved id). There is **no global tenant scope** today — `BelongsToTenant`
+auto-scoping is planned for Feature 001 but not yet integrated. Platform admin
+routes legitimately omit the filter, gated by the `permission:*` middleware.

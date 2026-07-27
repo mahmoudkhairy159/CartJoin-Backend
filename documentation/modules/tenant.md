@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+> **Status:** Active — code-verified 2026-07-28 (routes, models, ACL, tenant resolution).
 
 **Namespace**: `Modules\Tenant`
 **Guards**: `auth:admin-api` (admin routes), `auth:tenant-api` (tenant routes)
@@ -371,8 +371,6 @@ GET    /api/tenant/v1/me                                  own tenant profile
 PUT    /api/tenant/v1/me                                  update own tenant
 POST   /api/tenant/v1/me/update-working-hours             updateWorkingHours
 POST   /api/tenant/v1/me/update-owners                    updateOwners
-GET    /api/tenant/v1/dealer-platform/tenants             browse other tenants
-GET    /api/tenant/v1/dealer-platform/tenants/{id}        show other tenant
 
 GET    /api/tenant/v1/tenant-branches                     index (own tenant)
 GET    /api/tenant/v1/tenant-branches/tenant/{tenantId}   getByTenantId
@@ -395,29 +393,73 @@ POST   /api/tenant/v1/tenant-admins/export|import|import/validate
 GET    /api/tenant/v1/permissions                         tenant ACL catalog
 ```
 
-### Public (in `user-api.php`, no auth middleware)
+> **Removed (REQ-027-002):** the former `GET /api/tenant/v1/dealer-platform/tenants`
+> and `GET /api/tenant/v1/dealer-platform/tenants/{id}` routes were deleted —
+> they pointed at controller methods that never existed and 500'd on every
+> request. The "browse other tenants" capability is not a designed feature;
+> if ever wanted it should get its own spec.
+
+### Customer (`user-api` guard — branch browsing is tenant-scoped)
 
 ```
-GET    /api/user/v1/tenant-branches                       storefront branch list
-GET    /api/user/v1/tenant-branches/tenant/{tenantId}     branches of a tenant
-GET    /api/user/v1/tenant-branches/{id}                  branch detail
+GET    /api/user/v1/tenant-branches?tenant_id={id}|&code={code}   storefront branch list (REQ-027-003: tenant identifier required)
+GET    /api/user/v1/tenant-branches/tenant/{tenantId}             branches of a tenant
+GET    /api/user/v1/tenant-branches/{id}?tenant_id={id}|&code={code}  branch detail (cross-tenant → 404)
 ```
 
-## Tenant Scope Enforcement
+> **REQ-027-003:** the customer branch list and detail endpoints require a
+> validated tenant identifier (`tenant_id` or `code` query param) and only
+> ever return that tenant's branches. A branch belonging to a different
+> tenant than the one declared resolves to **404** (not 403) to avoid
+> leaking branch existence.
 
-Tenant scoping is provided by the **`stancl/tenancy`** package (single-database mode).
+## Tenant Resolution (actual mechanism)
 
-- The `Tenant` model extends `Stancl\Tenancy\Database\Models\Tenant` and uses
-  the `HasDomains` trait for subdomain/custom-domain resolution.
-- All primary models (Product, Order, Cart, etc.) use the `BelongsToTenant` trait
-  which auto-applies `WHERE tenant_id = tenant('id')` on every query.
-- Secondary models (OrderItem, CartItem, etc.) use `BelongsToPrimaryModel`.
-- Tenant initialization is handled by package middleware:
-  - `InitializeTenancyByDomainOrSubdomain` — for browser/storefront access
-  - `InitializeTenancyByRequestData` (header `X-Tenant-ID`) — for API clients
-- The active tenant is accessible anywhere via `tenant()` and `tenant('id')`.
-- Platform-admin cross-tenant queries use `withoutTenancy()`.
-- The `DatabaseTenancyBootstrapper` is **disabled** (no per-tenant database switching).
+Tenant resolution is **guard-based**, not package-based. There is **no
+`stancl/tenancy` dependency**, no `HasDomains`, no domain/subdomain resolution,
+and no global tenant scope. The `app/Traits/ResolvesTenantContext.php` trait
+is the single source of truth.
+
+- The active `tenant_id` is read from the authenticated user of the active
+  guard (`Auth::guard($guard)->user()->tenant_id`) — **never from the request
+  body** (constitution Principle I).
+  - `tenant-api` → the Tenant Admin's own `tenant_id` (self-service only).
+  - `vendor-api` → the Vendor Admin's selected workspace tenant
+    (`X-Tenant-ID`), validated against `tenant_vendors WHERE status = approved`.
+  - `user-api` → the Customer's own `tenant_id`.
+  - `admin-api` → intentionally `null`; the Platform Admin is cross-tenant.
+- The customer-facing branch browsing endpoints (`user-api`) additionally
+  require a validated `tenant_id`/`code` query param because a Customer is
+  browsing *another* tenant's storefront, not their own context (see
+  REQ-027-003 above).
+- Lifecycle is a single `is_active` boolean, toggled by `toggleIsActive`.
+  There is **no `status` column** and no suspend/activate state machine.
+
+### Manual filtering (no global scope yet)
+
+Because there is no global tenant scope today, **every tenant-owned query
+must be explicitly filtered** by `tenant_id`, centralized in the Repository.
+For example:
+
+```php
+// TenantBranchRepository::getByTenantId() — explicit WHERE, not auto-scoped
+$query = $this->model->where('tenant_id', $tenantId)->filter($filters);
+```
+
+Write new modules so they can adopt a global scope later (Feature 001 tracks
+the future `stancl/tenancy` + `BelongsToTenant` integration) **without a
+rewrite** — keep tenant filtering in the Repository, not scattered in
+controllers/services.
+
+### Cross-tenant isolation rules
+
+- `tenant_id` always comes from resolved context (guard claim or validated
+  query param), never the request body.
+- A cross-tenant resource request returns **404, not 403** (prevents
+  tenant/branch existence enumeration).
+- Slugs, branch names, and other uniques are **per-tenant** — enforced by
+  the Repository's tenant-filtered queries and per-tenant uniqueness checks
+  in the FormRequests.
 
 ## Dependencies
 
