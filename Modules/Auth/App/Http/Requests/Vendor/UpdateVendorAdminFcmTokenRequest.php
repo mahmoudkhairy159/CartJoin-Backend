@@ -12,6 +12,7 @@ class UpdateVendorAdminFcmTokenRequest extends BaseFormRequest
     {
         return [
             'token' => ['required', 'string', 'max:255'],
+            'device_id' => ['nullable', 'string'],
         ];
     }
 

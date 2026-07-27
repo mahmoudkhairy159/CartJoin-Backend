@@ -28,7 +28,6 @@ return new class extends Migration
             $table->unsignedBigInteger('role_id');
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');
-            $table->rememberToken();
             $table->timestamps();
 
             $table->index(['email']);

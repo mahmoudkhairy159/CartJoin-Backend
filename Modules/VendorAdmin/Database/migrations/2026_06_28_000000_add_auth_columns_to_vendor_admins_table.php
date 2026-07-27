@@ -14,7 +14,6 @@ return new class extends Migration
             $table->timestamp('last_failed_login_at')->nullable()->after('login_attempts');
             $table->timestamp('last_login_at')->nullable()->after('last_failed_login_at');
             $table->timestamp('deleted_by_user_at')->nullable()->after('last_login_at');
-            $table->string('fcm_token')->nullable()->after('deleted_by_user_at');
 
             $table->index('blocked');
             $table->index('deleted_by_user_at');
@@ -32,7 +31,6 @@ return new class extends Migration
                 'last_failed_login_at',
                 'last_login_at',
                 'deleted_by_user_at',
-                'fcm_token',
             ]);
         });
     }

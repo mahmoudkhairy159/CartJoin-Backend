@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\Admin;
 
 use Exception;
-use Illuminate\Support\Str;
 use Modules\Admin\App\Repositories\AdminOtpRepository;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface;
@@ -82,7 +81,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             throw new Exception(__('auth::app.admin.otp.invalid_otp'), 400);
         }
 
-        $status = $this->adminRepository->updatePassword($admin->id, $password, Str::random(60));
+        $status = $this->adminRepository->updatePassword($admin->id, $password);
 
         if ($status) {
             $this->deleteAllOtps($admin->id);

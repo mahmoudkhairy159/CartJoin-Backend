@@ -33,7 +33,6 @@ return new class extends Migration
             $table->timestamp('deleted_by_user_at')->nullable()->index();
             $table->timestamp('last_failed_login_at')->nullable();
             $table->unsignedInteger('login_attempts')->default(0);
-            $table->rememberToken();
             $table->timestamps();
 
             // Composite unique constraints to ensure uniqueness within tenant scope

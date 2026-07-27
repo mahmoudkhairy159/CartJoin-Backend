@@ -65,15 +65,9 @@ class AdminRepository extends CustomBaseRepository
     /**
      * Update admin password
      */
-    public function updatePassword(int $adminId, string $hashedPassword, ?string $rememberToken = null): bool
+    public function updatePassword(int $adminId, string $hashedPassword): bool
     {
-        $data = ['password' => $hashedPassword];
-
-        if ($rememberToken !== null) {
-            $data['remember_token'] = $rememberToken;
-        }
-
-        return $this->update($data, $adminId) !== false;
+        return $this->update(['password' => $hashedPassword], $adminId) !== false;
     }
 
     /**

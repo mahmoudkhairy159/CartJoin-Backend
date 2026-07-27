@@ -61,7 +61,6 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     protected $hidden = [
         'password',
-        'remember_token',
     ];
 
     protected $casts = [

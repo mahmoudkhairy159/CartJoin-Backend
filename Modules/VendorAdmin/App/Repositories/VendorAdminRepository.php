@@ -84,13 +84,19 @@ class VendorAdminRepository extends CustomBaseRepository
     }
 
     /**
-     * Persist an FCM token for the authenticated vendor admin.
+     * Persist an FCM token for the authenticated vendor admin, in the
+     * dedicated `vendor_admin_fcm_tokens` table (one row per device) —
+     * matching the Admin/TenantAdmin/User pattern rather than a single
+     * inline column on the vendor_admins table.
      */
     public function setFcmToken(array $data): bool
     {
         $vendorAdmin = $this->model->findOrFail($data['vendor_admin_id'] ?? auth()->guard('vendor-api')->user()->id);
 
-        return $vendorAdmin->update(['fcm_token' => $data['token']]);
+        return (bool) $vendorAdmin->fcmTokens()->updateOrCreate(
+            ['token' => $data['token']],
+            ['device_id' => $data['device_id'] ?? null]
+        );
     }
 
     /**

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Auth\App\Services\Tenant;
 
 use Exception;
-use Illuminate\Support\Str;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
@@ -69,6 +68,9 @@ class PasswordResetService implements PasswordResetServiceInterface
      *
      * REQ-026-002 — enumeration-safe: an unknown identity is rejected with the
      * same "invalid OTP" failure as a wrong code, never a distinct 404.
+     * REQ-026-005 — the password write now goes through the Tenant Admin
+     * repository's `updatePassword()` instead of `forceFill()->save()` on the
+     * model, restoring the mandatory Controller→Service→Repository flow.
      *
      * @throws Exception
      */
@@ -80,10 +82,7 @@ class PasswordResetService implements PasswordResetServiceInterface
             throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);
         }
 
-        $status = $admin->forceFill([
-            'password' => $password,
-            'remember_token' => Str::random(60),
-        ])->save();
+        $status = $this->tenantAdminRepository->updatePassword($admin, $password);
 
         if ($status) {
             $this->deleteAllOtps($admin->id);

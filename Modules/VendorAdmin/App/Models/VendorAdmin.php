@@ -42,7 +42,6 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'last_failed_login_at',
         'last_login_at',
         'deleted_by_user_at',
-        'fcm_token',
     ];
 
     /**
@@ -52,7 +51,6 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     protected $hidden = [
         'password',
-        'remember_token',
     ];
 
     protected $casts = [
@@ -160,5 +158,13 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     public function address(): HasOne
     {
         return $this->hasOne(VendorAdminAddress::class, 'admin_id');
+    }
+
+    /**
+     * FCM tokens registered for this vendor admin (one row per device).
+     */
+    public function fcmTokens(): HasMany
+    {
+        return $this->hasMany(VendorAdminFcmToken::class);
     }
 }

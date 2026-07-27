@@ -92,9 +92,7 @@ class TenantAdminRepository extends CustomBaseRepository
 
     public function updatePassword(TenantAdmin $tenantAdmin, $password)
     {
-        return $tenantAdmin->update([
-            'password' => $password,
-        ]);
+        return $tenantAdmin->update(['password' => $password]);
     }
 
     /**
