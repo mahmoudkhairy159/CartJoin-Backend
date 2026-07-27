@@ -27,10 +27,11 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     });
     // Tenants routes
 
-    Route::controller(TenantController::class)->name('dealer-platform.')->prefix('/dealer-platform')->group(function () {
-        Route::get('/tenants', 'showOtherTenants')->name('showOtherTenants');
-        Route::get('/tenants/{id}', 'showOtherTenant')->name('showOtherTenant');
-    });
+    // NOTE: the former `dealer-platform/tenants` + `{id}` routes were removed
+    // (REQ-027-002). They pointed at `showOtherTenants`/`showOtherTenant`,
+    // which never existed on TenantController — any request 500'd. The
+    // "browse other tenants" capability is not a designed feature; if it is
+    // ever wanted it should get its own spec (see specs/027-tenant-audit).
 
     // Tenant Branches routes
     Route::controller(TenantBranchController::class)->name('tenant-branches.')->prefix('/tenant-branches')->group(function () {
