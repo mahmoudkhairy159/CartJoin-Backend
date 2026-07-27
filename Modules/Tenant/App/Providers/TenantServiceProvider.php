@@ -117,17 +117,21 @@ class TenantServiceProvider extends ServiceProvider
 
                     $this->publishes([$file->getPathname() => config_path($config)], 'config');
                     $this->merge_config_from($file->getPathname(), $key);
-                    $this->mergeConfigFrom(
-                        module_path($this->name, 'config/acl.php'),
-                        'acl'
-                    );
-
-                    $this->mergeConfigFrom(
-                        module_path($this->name, 'config/tenant_acl.php'),
-                        'tenant-acl'
-                    );
                 }
             }
+
+            // ACL catalogs are merged ONCE (not once per config file). These
+            // feed the platform-wide permission catalogs read by
+            // Admin::hasPermission() and the tenant-permission middleware.
+            $this->mergeConfigFrom(
+                module_path($this->name, 'config/acl.php'),
+                'acl'
+            );
+
+            $this->mergeConfigFrom(
+                module_path($this->name, 'config/tenant_acl.php'),
+                'tenant-acl'
+            );
         }
     }
 

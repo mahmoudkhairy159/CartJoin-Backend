@@ -32,4 +32,40 @@ return [
         ],
     ],
 
+    // REQ-027-006: branch management gets its own permission group so it can be
+    // granted independently of tenant management (previously reused tenants.*).
+    // Custom roles that previously relied on tenants.* for branch actions must
+    // be granted these new keys — see specs/027-tenant-audit. Roles with
+    // permission_type=all are unaffected (they bypass the catalog).
+    'tenant-branches' => [
+        'name' => 'tenant::app.admin.tenant_branches.tenant_branches',
+        'sort' => 51,
+        'permissions' => [
+            [
+                'key' => 'tenant-branches.show',
+                'name' => 'tenant::app.admin.tenant_branches.show',
+            ],
+            [
+                'key' => 'tenant-branches.create',
+                'name' => 'tenant::app.admin.tenant_branches.create',
+            ],
+            [
+                'key' => 'tenant-branches.update',
+                'name' => 'tenant::app.admin.tenant_branches.update',
+            ],
+            [
+                'key' => 'tenant-branches.destroy',
+                'name' => 'tenant::app.admin.tenant_branches.destroy',
+            ],
+            [
+                'key' => 'tenant-branches.export',
+                'name' => 'tenant::app.admin.tenant_branches.export',
+            ],
+            [
+                'key' => 'tenant-branches.import',
+                'name' => 'tenant::app.admin.tenant_branches.import',
+            ],
+        ],
+    ],
+
 ];

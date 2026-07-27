@@ -35,14 +35,16 @@ class TenantBranchController extends BaseController
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        // permissions
+        // permissions — REQ-027-006: branch endpoints use their own
+        // tenant-branches.* keys, distinct from tenants.* so branch management
+        // can be granted independently of tenant management.
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['permission:tenants.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
-        $this->middleware(['permission:tenants.create'])->only(['store']);
-        $this->middleware(['permission:tenants.update'])->only(['update', 'show']);
-        $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
-        $this->middleware(['permission:tenants.export'])->only(['export']);
-        $this->middleware(['permission:tenants.import'])->only(['importTenantBranches', 'validateImportTenantBranches']);
+        $this->middleware(['permission:tenant-branches.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
+        $this->middleware(['permission:tenant-branches.create'])->only(['store']);
+        $this->middleware(['permission:tenant-branches.update'])->only(['update', 'show']);
+        $this->middleware(['permission:tenant-branches.destroy'])->only(['destroy']);
+        $this->middleware(['permission:tenant-branches.export'])->only(['export']);
+        $this->middleware(['permission:tenant-branches.import'])->only(['importTenantBranches', 'validateImportTenantBranches']);
     }
 
     protected function getService(): TenantBranchServiceInterface
