@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
+use Modules\Tenant\App\Http\Requests\User\TenantBranch\ScopedByTenantRequest;
 use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\User\TenantBranch\TenantBranchResource;
 
@@ -86,19 +87,70 @@ class TenantBranchController extends BaseController
 
     /**
      * Display a listing of the resource.
+     *
+     * REQ-027-003: the public surface has no auth-resolved tenant context, so
+     * the caller MUST supply a validated tenant identifier (tenant_id or code).
+     * Only that tenant's branches are ever returned — never every tenant's
+     * branches at once.
      */
-    public function index(Request $request): JsonResponse
+    public function index(ScopedByTenantRequest $request): JsonResponse
     {
-        return $this->handleIndex($request);
+        $tenantId = $request->resolvedTenantId();
+        if ($tenantId === null) {
+            return $this->errorResponse(
+                ['tenant_id' => [__('tenant::app.admin.tenant_branches.validation.tenant-required')]],
+                __('basemodule::app.validation-error-message'),
+                422
+            );
+        }
+
+        try {
+            $filters = array_merge(
+                $request->only(['search']),
+                ['tenant_id' => $tenantId]
+            );
+            $perPage = (int) $request->get('per_page', 10);
+            $data = $this->branchService->getByTenantId(
+                $tenantId,
+                $filters,
+                $this->indexWith(),
+                $this->indexSelected(),
+                withCount: $this->indexWithCount(),
+                perPage: $perPage
+            );
+
+            return $this->successResponse(new TenantBranchCollection($data));
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     /**
      * Show the specified resource.
+     *
+     * REQ-027-003: scoped to the requested tenant — a branch belonging to a
+     * different tenant resolves to null and is reported as 404 (never 403,
+     * which would leak that the branch exists).
      */
-    public function show($id): JsonResponse
+    public function show($id, ScopedByTenantRequest $request): JsonResponse
     {
+        $tenantId = $request->resolvedTenantId();
+        if ($tenantId === null) {
+            return $this->errorResponse(
+                ['tenant_id' => [__('tenant::app.admin.tenant_branches.validation.tenant-required')]],
+                __('basemodule::app.validation-error-message'),
+                422
+            );
+        }
+
         try {
-            $data = $this->branchService->findOneById($id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
+            $data = $this->branchService->findOneByTenantId(
+                $tenantId,
+                (int) $id,
+                $this->showWith(),
+                $this->showSelected(),
+                withCount: $this->showWithCount()
+            );
             if (! $data) {
                 return $this->errorResponse(
                     [],
