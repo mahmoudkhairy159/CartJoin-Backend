@@ -7,6 +7,7 @@ namespace Modules\Tenant\App\Contracts;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 interface TenantBranchServiceInterface extends BaseServiceInterface
 {
@@ -23,6 +24,15 @@ interface TenantBranchServiceInterface extends BaseServiceInterface
      * Central to tenant isolation: a foreign-tenant branch resolves to null.
      */
     public function findOneByTenantId(int $tenantId, int $id, array $with = [], array $selected = [], array $withCount = []);
+
+    /**
+     * Export tenant branches directly and return a file download (or error payload).
+     * Declared here because Admin/TenantBranchController calls it on the
+     * injected interface — the contract must list every method the Controller invokes.
+     *
+     * @return BinaryFileResponse|array
+     */
+    public function export(array $filters = [], int $chunkSize = 1000);
 
     /**
      * Dispatch tenant branches import job.
