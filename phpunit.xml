@@ -29,6 +29,9 @@
         <testsuite name="Auth">
             <directory>Modules/Auth/tests</directory>
         </testsuite>
+        <testsuite name="Tenant">
+            <directory>Modules/Tenant/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
