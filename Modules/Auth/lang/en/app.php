@@ -128,6 +128,9 @@ return [
             'account_blocked' => 'Your account has been blocked due to security concerns. Please contact support.',
             'account_inactive' => 'Your account is currently inactive. Please contact support for assistance.',
             'deleted_account' => 'Your account is marked for deletion. To restore it, please contact support.',
+            // REQ-026-003 — User guard now locks after repeated failures like
+            // the other three guards (previously it had no lockout at all).
+            'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
         ],
         'logout' => [
             'success' => 'Logged out successfully.',
@@ -169,6 +172,9 @@ return [
         ],
         'social' => [
             'invalid_token' => 'The provided social login token is invalid or has expired.',
+            // REQ-026-005 — callback() now routes through the service; the
+            // generic failure message replaces the previous raw JSON body.
+            'failed' => 'Social login failed.',
         ],
         'resetPassword' => [
             'not_found' => 'No account found with the provided identity.',

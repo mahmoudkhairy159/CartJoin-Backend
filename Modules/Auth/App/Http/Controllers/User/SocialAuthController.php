@@ -8,13 +8,10 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Str;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\Auth\App\Http\Requests\User\UserSocialLoginRequest;
-use Modules\User\App\Models\User;
 use Modules\User\App\resources\User\User\UserResource;
-use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class SocialAuthController extends Controller
 {
@@ -51,39 +48,31 @@ class SocialAuthController extends Controller
         return Socialite::driver($provider)->redirect();
     }
 
+    /**
+     * REQ-026-005 — Repository layer compliance.
+     *
+     * Previously this action queried/created the `User` model directly and
+     * issued the JWT inline. All of that now lives in
+     * `AuthService::socialCallbackLogin()`, which resolves and persists the
+     * user through `UserRepository` — restoring the mandatory
+     * Controller→Service→Repository flow. The response envelope is kept on the
+     * standard `ApiResponseTrait` shape for consistency with `socialLogin()`.
+     */
     public function callback(string $provider): JsonResponse
     {
         try {
-            $socialUser = Socialite::driver($provider)->stateless()->user();
+            $loginData = $this->authService->socialCallbackLogin($provider);
 
-            $user = User::where('email', $socialUser->getEmail())->first();
-
-            if (! $user) {
-                $user = User::create([
-                    'name' => $socialUser->getName() ?? $socialUser->getNickname(),
-                    'email' => $socialUser->getEmail(),
-                    'verified_at' => now(),
-                    'password' => Str::random(16),
-                ]);
-            }
-
-            $user->authProviders()->updateOrCreate(
-                ['provider' => $provider, 'provider_id' => $socialUser->getId()],
-                [
-                    'provider_email' => $socialUser->getEmail(),
-                    'provider_token' => $socialUser->token,
-                    'provider_avatar' => $socialUser->getAvatar(),
-                ]
-            );
-
-            $token = JWTAuth::fromUser($user);
-
-            return response()->json([
-                'token' => $token,
-                'expires_in_minutes' => auth()->factory()->getTTL(),
-            ]);
+            return $this->successResponse([
+                'user' => new UserResource($loginData['user']),
+                'token' => $loginData['token'],
+                'expires_in_minutes' => $loginData['expires_in_minutes'],
+            ], __('auth::app.user.login.success'), 200);
         } catch (Exception $e) {
-            return response()->json(['error' => 'Social login failed.'], 401);
+            return match ($e->getCode()) {
+                422 => $this->errorResponse([], __('auth::app.user.social.invalid_token'), 422),
+                default => $this->errorResponse([], __('auth::app.user.social.failed'), 401),
+            };
         }
     }
 }

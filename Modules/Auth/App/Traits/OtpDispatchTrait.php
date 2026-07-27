@@ -87,7 +87,11 @@ trait OtpDispatchTrait
     {
         $otp = $this->getLatestOtpRecord($notifiable->id);
 
-        return $otp && $otp->otp == $code;
+        // REQ-026-006 — constant-time comparison so OTP verification leaks no
+        // timing side-channel. `hash_equals` is PHP's built-in function for
+        // secret comparison; both operands are cast to string because the OTP
+        // code may be stored as a numeric string.
+        return $otp && hash_equals((string) $otp->otp, (string) $code);
     }
 
     public function hasActiveDispatchOtp(int $ownerId): bool

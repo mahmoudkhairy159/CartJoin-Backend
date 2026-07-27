@@ -26,6 +26,9 @@
         <testsuite name="Admin">
             <directory>Modules/Admin/tests</directory>
         </testsuite>
+        <testsuite name="Auth">
+            <directory>Modules/Auth/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

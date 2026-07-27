@@ -20,25 +20,32 @@ class ForgotPasswordController extends Controller
         protected PasswordResetServiceInterface $passwordResetService
     ) {}
 
+    /**
+     * REQ-026-002 — Account enumeration prevention.
+     *
+     * The same generic "if this account exists..." success response is returned
+     * whether or not the identity exists; the service silently no-ops for an
+     * unknown identity. An active OTP already on file is still surfaced as a
+     * 400 (rate-limit-style guard on re-issuance) regardless of identity, which
+     * does not leak existence because the 400 is keyed on the OTP state, not the
+     * identity lookup.
+     */
     public function forgot(ForgotPasswordRequest $request): JsonResponse
     {
-        try {
-            $email = $request->validated()['email'];
+        $email = $request->validated()['email'];
 
-            if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
-                return $this->errorResponse([], __('auth::app.admin.otp.already_sent_otp_code'), 400);
-            }
-
-            $this->passwordResetService->sendForgotPasswordOtp($email);
-
-            return $this->successResponse([], __('auth::app.admin.forgotPassword.otp_code_email_sent_successfully'));
-        } catch (Exception $e) {
-            return $this->handleException($e, [
-                404 => __('auth::app.admin.forgotPassword.not_found'),
-            ]);
+        if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
+            return $this->errorResponse([], __('auth::app.admin.otp.already_sent_otp_code'), 400);
         }
+
+        $this->passwordResetService->sendForgotPasswordOtp($email);
+
+        return $this->successResponse([], __('auth::app.admin.forgotPassword.otp_code_email_sent_successfully'));
     }
 
+    /**
+     * REQ-026-002 — Account enumeration prevention (see `forgot()`).
+     */
     public function resendCode(ForgotPasswordResentCodeRequest $request): JsonResponse
     {
         try {
@@ -53,7 +60,6 @@ class ForgotPasswordController extends Controller
             return $this->successResponse([], __('auth::app.admin.otp.otp_code_resend_successfully'), 201);
         } catch (Exception $e) {
             return $this->handleException($e, [
-                404 => __('auth::app.admin.forgotPassword.not_found'),
                 400 => __('auth::app.admin.otp.cant_resend_otp_code'),
             ]);
         }

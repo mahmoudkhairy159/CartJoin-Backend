@@ -20,7 +20,10 @@ Route::prefix('v1')->name('user-api.')->group(function () {
     Route::name('users.auth.')->prefix('auth/')->group(function () {
 
         // ----- Session -----
-        Route::post('/login', [AuthController::class, 'login'])->name('login');
+        // REQ-026-004 — rate-limit the brute-forceable login endpoint at the
+        // route level (per-IP, Laravel's default `throttle:` keying) in
+        // addition to the per-model lockout counter.
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
         Route::post('/token/refresh', [AuthController::class, 'refresh'])->name('refresh-token');
         Route::delete('/logout', [AuthController::class, 'destroy'])->name('logout');
 
@@ -32,14 +35,17 @@ Route::prefix('v1')->name('user-api.')->group(function () {
 
         // ----- Forgot password -----
         Route::controller(ForgotPasswordController::class)->prefix('forgot-password')->group(function () {
-            Route::post('/', 'forgot')->name('forgot');
-            Route::post('/resend-code', 'resend')->name('resend-code');
+            // REQ-026-004 — throttle forgot-password + resend to blunt
+            // OTP-spam / enumeration-style probing.
+            Route::post('/', 'forgot')->middleware('throttle:5,1')->name('forgot');
+            Route::post('/resend-code', 'resend')->middleware('throttle:5,1')->name('resend-code');
         });
 
         // ----- Reset password -----
         Route::controller(ResetPasswordController::class)->prefix('reset-password')->name('reset-password.')->group(function () {
             Route::post('/', 'reset')->name('reset');
-            Route::post('/verify-code', 'verify')->name('verify-code');
+            // REQ-026-004 — throttle OTP-verify (brute-forceable OTP guessing).
+            Route::post('/verify-code', 'verify')->middleware('throttle:5,1')->name('verify-code');
         });
 
         // ----- Change password (requires auth) -----

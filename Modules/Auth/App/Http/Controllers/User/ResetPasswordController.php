@@ -27,11 +27,12 @@ class ResetPasswordController extends Controller
 
             return $this->successResponse([], __('auth::app.user.resetPassword.reset-successfully'));
         } catch (Exception $e) {
-            return match ($e->getCode()) {
-                404 => $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404),
-                400 => $this->errorResponse([], __('auth::app.user.verification.invalid_otp'), 400),
-                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
-            };
+            // REQ-026-002: unknown identity now fails through the same "invalid
+            // OTP" branch as a wrong code (service returns 400 either way), so
+            // the 404 mapping is intentionally dropped.
+            return $e->getCode() === 400
+                ? $this->errorResponse([], __('auth::app.user.verification.invalid_otp'), 400)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
@@ -42,11 +43,11 @@ class ResetPasswordController extends Controller
 
             return $this->successResponse([], __('auth::app.user.otp.valid_otp'), 200);
         } catch (Exception $e) {
-            return match ($e->getCode()) {
-                404 => $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404),
-                400 => $this->errorResponse([], __('auth::app.user.otp.invalid_otp'), 400),
-                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
-            };
+            // REQ-026-002: see reset() — unknown identity is indistinguishable
+            // from a wrong code.
+            return $e->getCode() === 400
+                ? $this->errorResponse([], __('auth::app.user.otp.invalid_otp'), 400)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

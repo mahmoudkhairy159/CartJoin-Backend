@@ -1,0 +1,174 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Auth\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Tests\TestCase;
+
+/**
+ * REQ-026-001 / 002 / 003 / 004 — baseline feature-test coverage for the
+ * Tenant Admin (`tenant-api`) guard's authentication security surface.
+ *
+ * Constitution Principle VII: the module had zero test coverage before this
+ * audit. Pins the `026-auth-audit` security fixes for this guard so they
+ * cannot silently regress.
+ */
+class TenantAuthTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private TenantAdmin $tenantAdmin;
+
+    private const VALID_PASSWORD = 'Sup3rSecret!1';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $tenant = Tenant::create([
+            'code' => 'TENANT01',
+            'name' => 'Audit Tenant',
+            'email' => 'tenant@example.test',
+            'phone' => '+20111000000',
+            'is_active' => 1,
+        ]);
+
+        $this->tenantAdmin = TenantAdmin::create([
+            'tenant_id' => $tenant->id,
+            'name' => 'Audit Tenant Admin',
+            'username' => 'audit_tenant_admin',
+            'email' => 'tenant-admin@example.test',
+            'phone' => '+20111000001',
+            'password' => self::VALID_PASSWORD,
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+    }
+
+    /**
+     * REQ-026-001 — nonexistent identity and valid identity + wrong password
+     * must return an identical generic failure.
+     */
+    public function test_login_enumeration_parity_between_unknown_identity_and_wrong_password(): void
+    {
+        $unknown = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => 'does-not-exist@example.test',
+            'password' => 'anything',
+        ]);
+
+        $wrongPassword = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => 'wrong-password',
+        ]);
+
+        $unknown->assertStatus($wrongPassword->getStatusCode());
+        $this->assertSame($unknown->json(), $wrongPassword->json());
+    }
+
+    /**
+     * Regression guard — a correct login still succeeds with the unchanged
+     * envelope, so the enumeration fix did not break the happy path.
+     */
+    public function test_login_with_valid_credentials_succeeds(): void
+    {
+        $response = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => self::VALID_PASSWORD,
+        ]);
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        $response->assertJsonStructure(['data' => ['tenant_admin', 'token', 'expires_in_minutes']]);
+    }
+
+    /**
+     * REQ-026-001 — a nonexistent identity no longer produces a distinct 422
+     * validation error from the removed `DB::table()->exists()` pre-check.
+     */
+    public function test_login_with_unknown_identity_does_not_return_422_validation_error(): void
+    {
+        $response = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => 'does-not-exist@example.test',
+            'password' => 'anything',
+        ]);
+
+        $this->assertNotSame(422, $response->getStatusCode());
+    }
+
+    /**
+     * REQ-026-002 — forgot-password for a known vs unknown identity must
+     * return the same generic success response.
+     */
+    public function test_forgot_password_enumeration_parity(): void
+    {
+        $known = $this->postJson('/api/tenant/v1/forgot-password', [
+            'email' => $this->tenantAdmin->email,
+        ]);
+
+        $unknown = $this->postJson('/api/tenant/v1/forgot-password', [
+            'email' => 'no-such-tenant-admin@example.test',
+        ]);
+
+        $known->assertOk();
+        $unknown->assertOk();
+        $this->assertSame($known->json(), $unknown->json());
+    }
+
+    /**
+     * REQ-026-002 — reset-password for an unknown identity returns the same
+     * "invalid OTP" 400 as a wrong code (no distinct 404).
+     */
+    public function test_reset_password_unknown_identity_returns_invalid_otp_not_404(): void
+    {
+        $reset = $this->postJson('/api/tenant/v1/reset-password', [
+            'email' => 'no-such-tenant-admin@example.test',
+            'password' => 'NewSup3r!1',
+            'password_confirmation' => 'NewSup3r!1',
+            'code' => '000000',
+        ]);
+
+        $reset->assertStatus(400);
+        $reset->assertJsonPath('statusCode', 400);
+    }
+
+    /**
+     * REQ-026-003 — after 3 consecutive failed logins the account is locked
+     * (this guard already used the 3-attempt threshold; now centralized).
+     */
+    public function test_account_locks_after_three_failed_attempts(): void
+    {
+        for ($i = 0; $i < 3; $i++) {
+            $this->postJson('/api/tenant/v1/auth/login', [
+                'identity' => $this->tenantAdmin->email,
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        $this->assertSame(3, (int) $this->tenantAdmin->fresh()->login_attempts);
+        $this->assertSame(1, (int) $this->tenantAdmin->fresh()->blocked);
+    }
+
+    /**
+     * REQ-026-004 — exceeding the route-level rate limit on login returns 429.
+     */
+    public function test_login_route_is_rate_limited(): void
+    {
+        for ($i = 0; $i < 5; $i++) {
+            $this->postJson('/api/tenant/v1/auth/login', [
+                'identity' => $this->tenantAdmin->email,
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        $sixth = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => 'wrong-password',
+        ]);
+
+        $sixth->assertStatus(429);
+    }
+}

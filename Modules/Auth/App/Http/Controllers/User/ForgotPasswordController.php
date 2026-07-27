@@ -19,6 +19,12 @@ class ForgotPasswordController extends Controller
         protected PasswordResetServiceInterface $passwordResetService
     ) {}
 
+    /**
+     * REQ-026-002 — Account enumeration prevention.
+     *
+     * The same generic "OTP sent" success response is returned whether or not
+     * the identity exists; the service silently no-ops for an unknown identity.
+     */
     public function forgot(ForgotPasswordRequest $request): JsonResponse
     {
         try {
@@ -26,12 +32,15 @@ class ForgotPasswordController extends Controller
 
             return $this->successResponse([], __('auth::app.user.otp.sent_successfully'), 201);
         } catch (Exception $e) {
-            return $e->getCode() === 404
-                ? $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404)
+            return $e->getCode() === 400
+                ? $this->errorResponse([], __('auth::app.user.otp.cant_send'), 400)
                 : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
+    /**
+     * REQ-026-002 — see forgot().
+     */
     public function resend(ForgotPasswordRequest $request): JsonResponse
     {
         try {
@@ -39,11 +48,9 @@ class ForgotPasswordController extends Controller
 
             return $this->successResponse([], __('auth::app.user.otp.sent_successfully'), 201);
         } catch (Exception $e) {
-            return match ($e->getCode()) {
-                404 => $this->errorResponse([], __('auth::app.user.resetPassword.not_found'), 404),
-                400 => $this->errorResponse([], __('auth::app.user.otp.cant_send'), 400),
-                default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
-            };
+            return $e->getCode() === 400
+                ? $this->errorResponse([], __('auth::app.user.otp.cant_send'), 400)
+                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }
