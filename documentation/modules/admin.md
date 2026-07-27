@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, ACL keys, models).
+> **Status:** Active — code-verified 2026-07-03 (routes, ACL keys, models); **compliance audit `025-admin-audit` implemented & merged 2026-07-27** (commit `c9a4c94`) — closed all 7 requirements (401/403 envelope agreement, `imports` queue, `Str::password()` import fallback, baseline feature-test suite, `strict_types` everywhere, `$this->route('id')`, super-admin delete guard relocated into `RoleService`).
 
 **Namespace**: `Modules\Admin`
 **Guard**: `auth:admin-api`
@@ -169,7 +169,7 @@ What each layer inherits (full reference in [Base Module](./base-module.md)):
 | Interface | Implementation | Notes |
 |---|---|---|
 | `AdminServiceInterface` | `AdminService` | `extends BaseServiceInterface`; adds `findByEmail`, `block`, `toggleIsActive`, typed `import`/`validateImport` |
-| `RoleServiceInterface` | `RoleService` | `extends BaseServiceInterface`; adds `getAllWithoutPagination`; resolves audit actor from `admin-api` guard |
+| `RoleServiceInterface` | `RoleService` | `extends BaseServiceInterface`; adds `getAllWithoutPagination`; overrides `createOne/updateOne` for permission normalization and `deleteOne` to enforce super-admin delete protection (`Role::SUPER_ADMIN_ID`) |
 | `PermissionServiceInterface` | `PermissionService` | thin wrapper over `PermissionRepository` |
 
 > **Authentication services are NOT here.** Admin login/logout/me/OTP live in
