@@ -373,7 +373,6 @@ POST   /api/tenant/v1/me/update-working-hours             updateWorkingHours
 POST   /api/tenant/v1/me/update-owners                    updateOwners
 
 GET    /api/tenant/v1/tenant-branches                     index (own tenant)
-GET    /api/tenant/v1/tenant-branches/tenant/{tenantId}   getByTenantId
 GET    /api/tenant/v1/tenant-branches/{id}                show
 POST   /api/tenant/v1/tenant-branches                     store
 PUT    /api/tenant/v1/tenant-branches/{id}                update
@@ -399,13 +398,25 @@ GET    /api/tenant/v1/permissions                         tenant ACL catalog
 > request. The "browse other tenants" capability is not a designed feature;
 > if ever wanted it should get its own spec.
 
+> **Removed (post-027 review):** `GET /api/tenant/v1/tenant-branches/tenant/{tenantId}`
+> took the `{tenantId}` path segment and passed it straight to the repository
+> with no check against the authenticated tenant admin's own `tenant_id` —
+> any tenant admin could read another tenant's branches by ID, a genuine
+> cross-tenant leak the 027 audit's own research missed. `index()` (which
+> forces `tenant_id = $this->tenantId` via `indexFilters()`) is the only
+> supported way to list own-tenant branches.
+
 ### Customer (`user-api` guard — branch browsing is tenant-scoped)
 
 ```
 GET    /api/user/v1/tenant-branches?tenant_id={id}|&code={code}   storefront branch list (REQ-027-003: tenant identifier required)
-GET    /api/user/v1/tenant-branches/tenant/{tenantId}             branches of a tenant
 GET    /api/user/v1/tenant-branches/{id}?tenant_id={id}|&code={code}  branch detail (cross-tenant → 404)
 ```
+
+> **Removed (post-027 review):** `GET /api/user/v1/tenant-branches/tenant/{tenantId}`
+> duplicated `index()` but skipped `ScopedByTenantRequest`'s validation — a
+> nonexistent/inactive tenant silently returned an empty list instead of a
+> 422. Removed in favor of the single validated `index()` path.
 
 > **REQ-027-003:** the customer branch list and detail endpoints require a
 > validated tenant identifier (`tenant_id` or `code` query param) and only

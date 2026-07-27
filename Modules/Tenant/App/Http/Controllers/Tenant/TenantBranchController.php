@@ -42,7 +42,7 @@ class TenantBranchController extends BaseController
 
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'getByTenantId', 'show']);
+        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'show']);
         $this->middleware(['tenantPermission:my-tenant-management.store'])->only(['store']);
         $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update', 'show']);
         $this->middleware(['tenantPermission:my-tenant-management.destroy'])->only(['destroy']);
@@ -210,25 +210,6 @@ class TenantBranchController extends BaseController
             );
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
-        }
-    }
-
-    /**
-     * Display branches scoped to a specific tenant.
-     */
-    public function getByTenantId(Request $request, $tenantId)
-    {
-        try {
-            $with = $this->indexWith();
-            $withCount = $this->indexWithCount();
-            $selected = $this->indexSelected();
-            $filters = $this->indexFilters($request);
-            $perPage = $request->get('per_page', 10);
-            $data = $this->branchService->getByTenantId($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new TenantBranchCollection($data));
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
         }
     }
 }

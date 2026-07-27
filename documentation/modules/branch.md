@@ -125,17 +125,23 @@ POST   /api/admin/v1/tenant-branches/export|import|import/validate
 
 # Tenant (auth:tenant-api) — own-tenant only
 GET    /api/tenant/v1/tenant-branches                     index (own tenant)
-GET    /api/tenant/v1/tenant-branches/tenant/{tenantId}   getByTenantId
 GET    /api/tenant/v1/tenant-branches/{id}                show
 POST   /api/tenant/v1/tenant-branches                     store
 PUT    /api/tenant/v1/tenant-branches/{id}                update
 DELETE /api/tenant/v1/tenant-branches/{id}                destroy
 
-# User (auth:user-api) — public storefront read
-GET    /api/user/v1/tenant-branches                       storefront branch list
-GET    /api/user/v1/tenant-branches/tenant/{tenantId}     branches of a tenant
-GET    /api/user/v1/tenant-branches/{id}                  branch detail
+# User (auth:user-api) — public storefront read, tenant_id/code required (REQ-027-003)
+GET    /api/user/v1/tenant-branches?tenant_id={id}|&code={code}      storefront branch list
+GET    /api/user/v1/tenant-branches/{id}?tenant_id={id}|&code={code} branch detail (cross-tenant → 404)
 ```
+
+> A `getByTenantId` route (`GET .../tenant-branches/tenant/{tenantId}`) used
+> to exist on both the tenant and user guards; it was removed in a post-027
+> review because the tenant-guard variant took the tenant id from the URL
+> with no check against the caller's own tenant (a cross-tenant leak) and
+> the user-guard variant duplicated `index()` without its validation. Admin
+> keeps `getByTenantId` — cross-tenant browsing is an intended Platform Admin
+> capability.
 
 > **Vendor delegation (planned surface).** Vendor-facing access is governed by
 > `branch_vendor_access` (per-branch `can_stock` / `can_fulfill` grants). The

@@ -36,7 +36,13 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     // Tenant Branches routes
     Route::controller(TenantBranchController::class)->name('tenant-branches.')->prefix('/tenant-branches')->group(function () {
         Route::get('', 'index')->name('index');
-        Route::get('tenant/{tenantId}', 'getByTenantId')->name('getByTenantId');
+        // NOTE: a `getByTenantId` route was removed here (review of
+        // 027-tenant-audit) — it took an arbitrary {tenantId} path segment
+        // and passed it straight to the repository with no check against the
+        // authenticated tenant admin's own tenant_id, letting any tenant
+        // admin read another tenant's branches. `index()` (scoped to the
+        // acting tenant via indexFilters()) is the only supported way to
+        // list own-tenant branches.
         Route::get('/{id}', 'show')->name('show');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');

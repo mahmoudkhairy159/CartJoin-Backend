@@ -14,7 +14,10 @@ interface TenantBranchServiceInterface extends BaseServiceInterface
     /**
      * Paginated list of branches scoped to a single tenant.
      *
-     * Used by both the admin (any tenant) and tenant (own tenant) controllers.
+     * Used by the admin controller's `getByTenantId` action (cross-tenant
+     * browsing) and the public user controller's `index` (a required,
+     * validated tenant identifier — REQ-027-003). The tenant-guard controller
+     * uses `getAll()` with `indexFilters()` forcing its own tenant_id instead.
      */
     public function getByTenantId(int $tenantId, array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', $perPage = 15, array $withCount = []): LengthAwarePaginator;
 

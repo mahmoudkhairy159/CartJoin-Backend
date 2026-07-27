@@ -22,9 +22,16 @@ class UpdateTenantBranchRequest extends BaseFormRequest
         // request('id'), which only reads body/query and is null on a PUT path
         // segment, causing findOrFail() to throw an unhandled exception on
         // every branch update. Mirrors Admin/Tenant/UpdateTenantRequest.
+        //
+        // Scoped to the acting tenant (merged onto the request by the
+        // controller constructor): an unscoped findOrFail() here would fetch
+        // a foreign-tenant branch and run the uniqueness check against that
+        // tenant's data, so a validation failure (422) could leak that a
+        // cross-tenant branch exists before the controller's own 404 check
+        // ever runs — a tenant-isolation enumeration gap.
         $branchId = $this->route('id');
-        $tenantBranch = TenantBranch::findOrFail($branchId);
-        $tenantId = $tenantBranch->tenant_id;
+        $tenantId = (int) request('tenant_id');
+        $tenantBranch = TenantBranch::where('tenant_id', $tenantId)->findOrFail($branchId);
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = [

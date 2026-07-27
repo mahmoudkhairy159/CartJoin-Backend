@@ -164,23 +164,4 @@ class TenantBranchController extends BaseController
             return $this->handleNotFoundException($e);
         }
     }
-
-    /**
-     * Display branches scoped to a single tenant (storefront browsing).
-     */
-    public function getByTenantId(Request $request, $tenantId)
-    {
-        try {
-            $with = $this->indexWith();
-            $withCount = $this->indexWithCount();
-            $selected = $this->indexSelected();
-            $filters = $this->indexFilters($request);
-            $perPage = $request->get('per_page', 10);
-            $data = $this->branchService->getByTenantId($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
-
-            return $this->successResponse(new TenantBranchCollection($data));
-        } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
-        }
-    }
 }
