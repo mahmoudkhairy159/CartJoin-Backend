@@ -139,7 +139,7 @@ class TenantBranchController extends BaseController
     public function show($id): JsonResponse
     {
         try {
-            $data = $this->branchService->findOneByTenantId($id, $this->tenantId, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
+            $data = $this->branchService->findOneByTenantId($this->tenantId, (int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -159,7 +159,7 @@ class TenantBranchController extends BaseController
         try {
             // Scope the existence check to the acting tenant: a foreign-tenant
             // branch resolves to null and is reported as 404 (never 403).
-            if (! $this->branchService->findOneByTenantId($id, $this->tenantId)) {
+            if (! $this->branchService->findOneByTenantId($this->tenantId, (int) $id)) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -185,7 +185,7 @@ class TenantBranchController extends BaseController
     public function destroy($id): JsonResponse
     {
         try {
-            if (! $this->branchService->findOneByTenantId($id, $this->tenantId)) {
+            if (! $this->branchService->findOneByTenantId($this->tenantId, (int) $id)) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
