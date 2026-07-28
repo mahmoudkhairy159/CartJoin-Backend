@@ -224,6 +224,24 @@ class VendorRoleControllerTest extends TestCase
      * Drop the vendor_id column to recreate the pre-migration schema shape, so
      * the migration can be exercised against a genuine "before" state.
      */
+    /**
+     * Re-run the `add_vendor_id_to_vendor_roles_table` migration's `up()`
+     * directly against the reverted schema.
+     *
+     * `RefreshDatabase` already runs every migration once (including this
+     * one) before each test, so its row is present in the `migrations`
+     * table — a subsequent `php artisan migrate` call is a no-op even after
+     * `revertToPreMigrationShape()` drops the column back out. Loading the
+     * migration file and invoking `up()` directly exercises the exact same
+     * backfill code the real migration runs, without needing to fake a
+     * rollback of migration bookkeeping.
+     */
+    private function runVendorIdBackfillMigration(): void
+    {
+        $migration = require base_path('Modules/VendorAdmin/Database/migrations/2026_07_29_000000_add_vendor_id_to_vendor_roles_table.php');
+        $migration->up();
+    }
+
     private function revertToPreMigrationShape(): void
     {
         Schema::table('vendor_roles', function (Blueprint $table) {
@@ -261,7 +279,7 @@ class VendorRoleControllerTest extends TestCase
             ->get();
 
         // Run the migration under test.
-        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+        $this->runVendorIdBackfillMigration();
 
         // Every admin still resolves to a role with identical permissions, now
         // owned by its own vendor (role_id may have been repointed to a copy).
@@ -277,12 +295,14 @@ class VendorRoleControllerTest extends TestCase
             $this->assertSame((int) $adminRow->vendor_id, (int) $role->vendor_id, "Role for admin {$adminRow->id} not owned by its vendor");
         }
 
-        // No vendor lost the capability: each of the three vendors has its own
-        // copy of the role now (3 distinct vendor-owned rows for one original).
+        // No vendor lost the capability: each of the four vendors referencing
+        // the shared role (setUp()'s vendorA, plus the fixture's vb/vc/vd) has
+        // its own copy of the role now — one distinct vendor-owned row per
+        // referencing vendor for the single original.
         $vendorOwnedCopies = VendorRole::where('permission_type', $originalPermissionType)
             ->whereIn('vendor_id', $before->pluck('vendor_id')->unique())
             ->get();
-        $this->assertCount(3, $vendorOwnedCopies->pluck('vendor_id')->unique(), 'Each referencing vendor should have its own role copy');
+        $this->assertCount(4, $vendorOwnedCopies->pluck('vendor_id')->unique(), 'Each referencing vendor should have its own role copy');
     }
 
     /**
@@ -292,7 +312,7 @@ class VendorRoleControllerTest extends TestCase
     {
         $this->revertToPreMigrationShape();
         $this->seedSharedRoleFixture();
-        $this->artisan('migrate', ['--force' => true])->assertSuccessful();
+        $this->runVendorIdBackfillMigration();
 
         // Inserting a role without a vendor_id should fail at the DB layer.
         $this->expectException(QueryException::class);
