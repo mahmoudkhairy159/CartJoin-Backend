@@ -63,12 +63,13 @@ class VendorPayoutAccountController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['vendor', 'tenant'];
+        // Eager-load translations so `vendor.name` display avoids an N+1.
+        return ['vendor.translations', 'tenant'];
     }
 
     protected function showWith(): array
     {
-        return ['vendor', 'tenant'];
+        return ['vendor.translations', 'tenant'];
     }
 
     protected function createdMessage(): string

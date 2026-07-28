@@ -61,12 +61,13 @@ class VendorAddressController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['vendor'];
+        // Eager-load translations so `vendor.name` display avoids an N+1.
+        return ['vendor.translations'];
     }
 
     protected function showWith(): array
     {
-        return ['vendor'];
+        return ['vendor.translations'];
     }
 
     protected function createdMessage(): string

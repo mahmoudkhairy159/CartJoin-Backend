@@ -60,7 +60,8 @@ class VendorPayoutAccountController extends Controller
             $data = $this->vendorPayoutAccountService->listByTenantId(
                 $this->resolvedTenantId(),
                 $request->only(['search', 'vendorId', 'provider', 'isVerified']),
-                with: ['vendor'],
+                // Eager-load translations so `vendor.name` display avoids an N+1.
+                with: ['vendor.translations'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 
@@ -77,7 +78,7 @@ class VendorPayoutAccountController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $account = $this->vendorPayoutAccountService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor']);
+            $account = $this->vendorPayoutAccountService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor.translations']);
 
             return $this->successResponse(new VendorPayoutAccountResource($account));
         } catch (\Exception $e) {

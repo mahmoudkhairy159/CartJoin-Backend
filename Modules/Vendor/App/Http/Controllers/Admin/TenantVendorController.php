@@ -68,12 +68,15 @@ class TenantVendorController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'vendor'];
+        // Eager-load 'vendor.translations' (not just 'vendor') so displaying
+        // `vendor.name` does not trigger a per-record translation query
+        // (REQ-030-006 — name is translatable, lives on vendor_translations).
+        return ['tenant', 'vendor.translations'];
     }
 
     protected function showWith(): array
     {
-        return ['tenant', 'vendor'];
+        return ['tenant', 'vendor.translations'];
     }
 
     protected function notFoundMessage(): string

@@ -85,7 +85,9 @@ class TenantVendorController extends BaseController
             $data = $this->tenantVendorService->listByTenantId(
                 $this->resolvedTenantId(),
                 $filters,
-                with: ['vendor'],
+                // Eager-load translations so `vendor.name` display avoids an N+1
+                // (REQ-030-006 — name is translatable, lives on vendor_translations).
+                with: ['vendor.translations'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 
@@ -98,7 +100,7 @@ class TenantVendorController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $association = $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor']);
+            $association = $this->tenantVendorService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor.translations']);
 
             return $this->successResponse(new TenantVendorResource($association));
         } catch (\Exception $e) {

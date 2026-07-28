@@ -50,7 +50,8 @@ class VendorAddressController extends Controller
             $data = $this->vendorAddressService->listByTenantId(
                 $this->tenantID,
                 $request->only(['search', 'vendorId', 'type', 'countryId']),
-                with: ['vendor'],
+                // Eager-load translations so `vendor.name` display avoids an N+1.
+                with: ['vendor.translations'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 
@@ -67,7 +68,7 @@ class VendorAddressController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $address = $this->vendorAddressService->findOneByTenantId($this->tenantID, $id, ['vendor']);
+            $address = $this->vendorAddressService->findOneByTenantId($this->tenantID, $id, ['vendor.translations']);
 
             return $this->successResponse(new VendorAddressResource($address));
         } catch (\Exception $e) {
