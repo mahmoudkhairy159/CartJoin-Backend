@@ -36,12 +36,12 @@
 
 **Independent Test**: A vendor cannot list, view, or assign a role belonging to another vendor; every pre-existing `VendorAdmin.role_id` resolves correctly post-migration.
 
-- [ ] T006 [US2] Write migration `add_vendor_id_to_vendor_roles_table.php`: add nullable `vendor_id` (FK → `vendors`, cascade delete) to `vendor_roles`
-- [ ] T007 [US2] Write the backfill step: for each `role_id` referenced by ≥1 `VendorAdmin`, duplicate the role once per distinct referencing vendor, repoint each `VendorAdmin.role_id` (depends on T006)
-- [ ] T008 [US2] Make `vendor_roles.vendor_id` non-nullable once backfilled; write a correct `down()` (depends on T007)
-- [ ] T009 [US2] Add `vendor_id` to `VendorRole`'s `$fillable` and a `vendor()` relation in `Modules/VendorAdmin/App/Models/VendorRole.php` (depends on T006)
-- [ ] T010 [US2] Add a `vendorId()` filter method to `Modules/VendorAdmin/App/Filters/VendorRoleFilter.php`; update `Vendor/VendorRoleController.php` to force-apply it on index/dropdown, and add an ownership check to `show()` returning 404 for a foreign vendor's role (depends on T009)
-- [ ] T011 [US2] Feature test: backfill correctness (every `VendorAdmin.role_id` still resolves post-migration) and role list/show/assignment cross-vendor isolation, in `Modules/VendorAdmin/tests/Feature/VendorRoleControllerTest.php` (depends on T007, T010)
+- [X] T006 [US2] Write migration `add_vendor_id_to_vendor_roles_table.php`: add nullable `vendor_id` (FK → `vendors`, cascade delete) to `vendor_roles`
+- [X] T007 [US2] Write the backfill step: for each `role_id` referenced by ≥1 `VendorAdmin`, duplicate the role once per distinct referencing vendor, repoint each `VendorAdmin.role_id` (depends on T006)
+- [X] T008 [US2] Make `vendor_roles.vendor_id` non-nullable once backfilled; write a correct `down()` (depends on T007)
+- [X] T009 [US2] Add `vendor_id` to `VendorRole`'s `$fillable` and a `vendor()` relation in `Modules/VendorAdmin/App/Models/VendorRole.php` (depends on T006)
+- [X] T010 [US2] Add a `vendorId()` filter method to `Modules/VendorAdmin/App/Filters/VendorRoleFilter.php`; update `Vendor/VendorRoleController.php` to force-apply it on index/dropdown, and add an ownership check to `show()` returning 404 for a foreign vendor's role (depends on T009)
+- [X] T011 [US2] Feature test: backfill correctness (every `VendorAdmin.role_id` still resolves post-migration) and role list/show/assignment cross-vendor isolation, in `Modules/VendorAdmin/tests/Feature/VendorRoleControllerTest.php` (depends on T007, T010)
 
 **Checkpoint**: US2 complete.
 

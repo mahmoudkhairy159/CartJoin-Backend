@@ -12,6 +12,7 @@ class VendorRoleResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'vendor_id' => $this->vendor_id,
             'permission_type' => $this->permission_type,
             'permissions' => $this->permissions,
             'admins_count' => $this->when(isset($this->vendor_admins_count), $this->vendor_admins_count),
