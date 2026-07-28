@@ -32,8 +32,6 @@ class VendorPayoutAccountController extends BaseController
 
     protected ?int $vendorID;
 
-    protected ?int $tenantID;
-
     public function __construct(
         protected VendorPayoutAccountServiceInterface $vendorPayoutAccountService
     ) {
@@ -42,15 +40,27 @@ class VendorPayoutAccountController extends BaseController
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
-        // tenant_id resolved + validated by ResolveVendorTenantMiddleware,
-        // never from the body (Principle I/IV).
-        $this->tenantID = (int) request()->input('tenant_id') ?: null;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor-payout-accounts.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:vendor-payout-accounts.create'])->only(['store']);
         $this->middleware(['vendorPermission:vendor-payout-accounts.update'])->only(['update']);
         $this->middleware(['vendorPermission:vendor-payout-accounts.destroy'])->only(['destroy']);
+    }
+
+    /**
+     * Resolve the active tenant workspace, validated by
+     * `ResolveVendorTenantMiddleware`. Read lazily per action call — NOT
+     * cached in the constructor: Laravel instantiates controllers that
+     * declare constructor middleware once early (to gather their middleware
+     * list) before the route's middleware pipeline runs, so a value read in
+     * `__construct()` would always be null. Reading it here, at the point
+     * each action actually executes, guarantees the middleware has already
+     * merged the resolved (approved) `tenant_id` into the request.
+     */
+    protected function tenantId(): ?int
+    {
+        return (int) request()->input('tenant_id') ?: null;
     }
 
     protected function getService(): VendorPayoutAccountServiceInterface
@@ -94,7 +104,7 @@ class VendorPayoutAccountController extends BaseController
             // Dual-scoped: vendor_id (JWT) AND tenant_id (resolved workspace).
             $data = $this->vendorPayoutAccountService->listByVendorAndTenantId(
                 $this->vendorID,
-                $this->tenantID,
+                $this->tenantId(),
                 $request->only(['search', 'provider', 'isVerified']),
                 with: ['tenant'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
@@ -114,7 +124,7 @@ class VendorPayoutAccountController extends BaseController
             $this->vendorPayoutAccountService->createForVendor(
                 $request->validated(),
                 $this->vendorID,
-                $this->tenantID
+                $this->tenantId()
             );
 
             return $this->messageResponse($this->createdMessage(), true, 201);
@@ -130,7 +140,7 @@ class VendorPayoutAccountController extends BaseController
         try {
             $account = $this->vendorPayoutAccountService->findOneByVendorAndTenantId(
                 $this->vendorID,
-                $this->tenantID,
+                $this->tenantId(),
                 $id,
                 ['tenant']
             );
@@ -150,7 +160,7 @@ class VendorPayoutAccountController extends BaseController
                 $request->validated(),
                 $id,
                 $this->vendorID,
-                $this->tenantID
+                $this->tenantId()
             );
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
@@ -164,7 +174,7 @@ class VendorPayoutAccountController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->vendorPayoutAccountService->deleteForVendor($id, $this->vendorID, $this->tenantID);
+            $this->vendorPayoutAccountService->deleteForVendor($id, $this->vendorID, $this->tenantId());
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {

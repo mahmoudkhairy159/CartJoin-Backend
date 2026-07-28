@@ -43,9 +43,11 @@ class ResolveVendorTenantMiddleware
     {
         $vendorAdmin = Auth::guard('vendor-api')->user();
 
-        // No authenticated vendor admin — let the `auth:vendor-api` middleware
-        // own the 401 path; this middleware only runs after auth on the route
-        // group, so this is a belt-and-braces guard.
+        // No authenticated vendor admin — this middleware is mounted on the
+        // route group and therefore runs *before* each controller's
+        // constructor-bound `auth:vendor-api` middleware, so a missing/invalid
+        // JWT reaches here first. Defer to `auth:vendor-api`'s 401 rather than
+        // asserting a tenant workspace for an unauthenticated caller.
         if (! $vendorAdmin) {
             return $next($request);
         }

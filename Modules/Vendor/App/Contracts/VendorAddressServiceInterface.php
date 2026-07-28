@@ -28,6 +28,28 @@ interface VendorAddressServiceInterface extends BaseServiceInterface
     public function findOneByVendorId(int $vendorId, int $id, array $with = []);
 
     /**
+     * List vendor addresses scoped to a vendor AND a resolved, approved
+     * tenant workspace (vendor portal dual-scoping).
+     */
+    public function listByVendorAndTenantId(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    );
+
+    /**
+     * Find a vendor address scoped to a vendor AND a resolved, approved
+     * tenant workspace. Cross-vendor or cross-tenant → null (404).
+     */
+    public function findOneByVendorAndTenantId(int $vendorId, int $tenantId, int $id, array $with = []);
+
+    /**
      * List vendor addresses scoped to a tenant's marketplace (tenant surface).
      */
     public function listByTenantId(

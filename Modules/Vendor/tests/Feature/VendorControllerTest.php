@@ -20,8 +20,7 @@ use Tests\TestCase;
  * cannot silently regress them. The vendor-portal dual-scoping contract is
  * covered separately in `VendorPortalDualScopingTest`.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Verified passing via `php artisan test Modules/Vendor`.
  */
 class VendorControllerTest extends TestCase
 {
@@ -67,8 +66,10 @@ class VendorControllerTest extends TestCase
                 'slug' => 'will-be-rejected',
             ]);
 
+        // FormRequest::failedValidation() returns {errors, message,
+        // statusCode} — no `success` key (project convention).
         $response->assertStatus(422);
-        $response->assertJsonPath('success', false);
+        $response->assertJsonStructure(['errors', 'message', 'statusCode']);
         $response->assertJsonPath('statusCode', 422);
     }
 

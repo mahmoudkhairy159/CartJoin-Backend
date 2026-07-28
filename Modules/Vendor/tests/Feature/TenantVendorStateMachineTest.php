@@ -28,8 +28,7 @@ use Tests\TestCase;
  * end-to-end. The state machine itself is **unchanged** by this audit — these
  * tests guard it against silent regression.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Verified passing via `php artisan test Modules/Vendor`.
  */
 class TenantVendorStateMachineTest extends TestCase
 {

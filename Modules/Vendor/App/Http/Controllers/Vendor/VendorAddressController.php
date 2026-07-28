@@ -17,14 +17,13 @@ use Modules\Vendor\App\resources\Vendor\VendorAddress\VendorAddressResource;
 /**
  * Vendor portal (vendor-api guard) self-service address management.
  *
- * Dual-scope note (Constitution Principle IV): portal addresses are
- * vendor-scoped (`vendor_addresses.tenant_id` is nullable and intentionally
- * unset from the portal — see `StoreVendorAddressRequest`), so the per-row
- * filter is by `vendor_id`. The required tenant dimension is enforced upstream
- * by `ResolveVendorTenantMiddleware`, which rejects any request whose
- * `X-Tenant-ID` does not resolve to an `approved` `tenant_vendors` workspace
- * for the authenticated vendor before this controller is reached. Cross-vendor
- * access still maps to a 404, never a 403.
+ * Every query/mutation is DUAL-scoped: `vendor_id` (from the JWT) AND the
+ * resolved, `approved` `X-Tenant-ID` workspace set by
+ * `ResolveVendorTenantMiddleware`. `vendor_addresses.tenant_id` is nullable —
+ * portal-created addresses stay tenant-agnostic (visible from any approved
+ * workspace), while addresses explicitly scoped to a tenant (e.g. by Admin)
+ * are only visible from that exact tenant's workspace. Cross-vendor or
+ * cross-tenant access maps to a 404, never a 403 (Constitution Principle IV).
  */
 class VendorAddressController extends BaseController
 {
@@ -46,6 +45,21 @@ class VendorAddressController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:my-vendor.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:my-vendor.update'])->only(['store', 'update', 'destroy']);
+    }
+
+    /**
+     * Resolve the active tenant workspace, validated by
+     * `ResolveVendorTenantMiddleware`. Read lazily per action call — NOT
+     * cached in the constructor: Laravel instantiates controllers that
+     * declare constructor middleware once early (to gather their middleware
+     * list) before the route's middleware pipeline runs, so a value read in
+     * `__construct()` would always be null. Reading it here, at the point
+     * each action actually executes, guarantees the middleware has already
+     * merged the resolved (approved) `tenant_id` into the request.
+     */
+    protected function tenantId(): ?int
+    {
+        return (int) request()->input('tenant_id') ?: null;
     }
 
     protected function getService(): VendorAddressServiceInterface
@@ -71,8 +85,9 @@ class VendorAddressController extends BaseController
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->vendorAddressService->listByVendorId(
+            $data = $this->vendorAddressService->listByVendorAndTenantId(
                 $this->vendorID,
+                $this->tenantId(),
                 $request->only(['search', 'type', 'countryId']),
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
@@ -101,7 +116,7 @@ class VendorAddressController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $address = $this->vendorAddressService->findOneByVendorId($this->vendorID, $id);
+            $address = $this->vendorAddressService->findOneByVendorAndTenantId($this->vendorID, $this->tenantId(), $id);
 
             return $this->successResponse(new VendorAddressResource($address));
         } catch (\Exception $e) {
@@ -112,8 +127,9 @@ class VendorAddressController extends BaseController
     public function update(UpdateVendorAddressRequest $request, int $id): JsonResponse
     {
         try {
-            // Ensure the record belongs to the acting vendor (404 on miss).
-            $this->vendorAddressService->findOneByVendorId($this->vendorID, $id);
+            // Ensure the record belongs to the acting vendor AND the resolved
+            // tenant workspace (404 on miss).
+            $this->vendorAddressService->findOneByVendorAndTenantId($this->vendorID, $this->tenantId(), $id);
 
             $data = $request->validated();
             // vendor_id is immutable from the portal.
@@ -130,7 +146,7 @@ class VendorAddressController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->vendorAddressService->findOneByVendorId($this->vendorID, $id);
+            $this->vendorAddressService->findOneByVendorAndTenantId($this->vendorID, $this->tenantId(), $id);
 
             return $this->handleDestroy($id);
         } catch (\Exception $e) {

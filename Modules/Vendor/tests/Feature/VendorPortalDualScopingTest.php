@@ -9,6 +9,7 @@ use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\App\Models\VendorAddress;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
@@ -35,8 +36,7 @@ use Tests\TestCase;
  *      workspace is invisible (404) even though it shares the caller's
  *      `vendor_id`.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Verified passing via `php artisan test Modules/Vendor`.
  */
 class VendorPortalDualScopingTest extends TestCase
 {
@@ -229,6 +229,56 @@ class VendorPortalDualScopingTest extends TestCase
         $list->assertOk();
         $list->assertJsonPath('success', true);
         $list->assertJsonMissing(['external_account_reference' => 'acct_b_1']);
+    }
+
+    /**
+     * REQ-030-002 — a `vendor_addresses` row explicitly scoped to Tenant B
+     * (e.g. by Admin) is invisible when the active workspace is Tenant A,
+     * even though both rows share the caller's vendor_id. A tenant-agnostic
+     * address (`tenant_id IS NULL`) remains visible from either approved
+     * workspace.
+     */
+    public function test_cross_workspace_address_is_invisible(): void
+    {
+        $this->approve($this->tenantA->id);
+        $this->approve($this->tenantB->id);
+
+        // An address tied to Tenant B (same vendor_id).
+        $tenantBAddress = VendorAddress::create([
+            'vendor_id' => $this->vendor->id,
+            'tenant_id' => $this->tenantB->id,
+            'type' => 3,
+            'line1' => 'Tenant B Warehouse',
+        ]);
+
+        // Tenant-agnostic address (portal-created, no tenant_id).
+        $agnosticAddress = VendorAddress::create([
+            'vendor_id' => $this->vendor->id,
+            'type' => 3,
+            'line1' => 'Vendor HQ',
+        ]);
+
+        // Active workspace is Tenant A → the Tenant B address must 404.
+        $response = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-addresses/'.$tenantBAddress->id);
+
+        $response->assertNotFound();
+
+        // The tenant-agnostic address remains visible from Tenant A.
+        $visible = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-addresses/'.$agnosticAddress->id);
+
+        $visible->assertOk();
+
+        // Listing under Tenant A must not include the Tenant B address.
+        $list = $this->actingAs($this->vendorAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-addresses');
+
+        $list->assertOk();
+        $list->assertJsonMissing(['line1' => 'Tenant B Warehouse']);
     }
 
     /**

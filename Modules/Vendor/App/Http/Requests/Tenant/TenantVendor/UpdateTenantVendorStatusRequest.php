@@ -4,9 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Http\Requests\Tenant\TenantVendor;
 
-use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 /**
  * Tenant-side request for approving/suspending/rejecting a vendor on the
@@ -18,7 +16,8 @@ class UpdateTenantVendorStatusRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'integer', Rule::in(TenantVendorStatus::getValues())],
+            // The target status is implied by the dedicated route/action
+            // (approve/suspend/reject/pending), never accepted from the body.
             'notes' => ['nullable', 'string', 'max:5000'],
         ];
     }

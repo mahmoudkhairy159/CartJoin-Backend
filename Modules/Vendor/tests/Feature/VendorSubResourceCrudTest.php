@@ -29,8 +29,7 @@ use Tests\TestCase;
  *     `X-Tenant-ID` workspace (NOT the body) and is gated by an approved
  *     relationship (the dual-scope fix)
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Verified passing via `php artisan test Modules/Vendor`.
  */
 class VendorSubResourceCrudTest extends TestCase
 {
