@@ -232,8 +232,14 @@ trait ProcessesTenantAdminImportRows
     {
         $existing = $this->findExistingTenantAdmin($data);
 
+        // REQ-028-003: role_id must belong to the importing tenant. The acting
+        // tenant is the injected $this->tenantId for tenant-portal imports, or
+        // the row's own tenant_id for admin imports (where tenant_id is read
+        // from the file because the platform admin is cross-tenant by design).
+        $actingTenantId = $this->tenantId ?? $data['tenant_id'];
+
         $rules = [
-            'role_id' => ['required', 'integer', 'exists:tenant_roles,id'],
+            'role_id' => ['required', 'integer', Rule::exists('tenant_roles', 'id')->where('tenant_id', $actingTenantId)],
             'name' => ['required', 'string', 'min:3', 'max:256'],
             'username' => ['nullable', 'string', 'min:3', 'max:256'],
             'email' => ['required', 'email:rfc,strict', 'max:255'],
@@ -257,14 +263,17 @@ trait ProcessesTenantAdminImportRows
             $rules['tenant_id'] = ['nullable', 'integer', 'exists:tenants,id'];
         }
 
+        // REQ-028-005: uniqueness is per-tenant (matches the DB composite
+        // uniques), scoped to the acting tenant. A foreign-tenant match is NOT
+        // a conflict — it becomes a brand-new create for the importing tenant.
         if ($existing) {
-            $rules['username'][] = Rule::unique('tenant_admins', 'username')->ignore($existing->id);
-            $rules['email'][] = Rule::unique('tenant_admins', 'email')->ignore($existing->id);
-            $rules['phone'][] = Rule::unique('tenant_admins', 'phone')->ignore($existing->id);
+            $rules['username'][] = Rule::unique('tenant_admins', 'username')->where('tenant_id', $actingTenantId)->ignore($existing->id);
+            $rules['email'][] = Rule::unique('tenant_admins', 'email')->where('tenant_id', $actingTenantId)->ignore($existing->id);
+            $rules['phone'][] = Rule::unique('tenant_admins', 'phone')->where('tenant_id', $actingTenantId)->ignore($existing->id);
         } else {
-            $rules['username'][] = 'unique:tenant_admins,username';
-            $rules['email'][] = 'unique:tenant_admins,email';
-            $rules['phone'][] = 'unique:tenant_admins,phone';
+            $rules['username'][] = Rule::unique('tenant_admins', 'username')->where('tenant_id', $actingTenantId);
+            $rules['email'][] = Rule::unique('tenant_admins', 'email')->where('tenant_id', $actingTenantId);
+            $rules['phone'][] = Rule::unique('tenant_admins', 'phone')->where('tenant_id', $actingTenantId);
         }
 
         $validator = Validator::make($data, $rules);
@@ -283,19 +292,32 @@ trait ProcessesTenantAdminImportRows
         return true;
     }
 
+    /**
+     * REQ-028-004 (CRITICAL): match existing admins ONLY within the importing
+     * tenant. Uniqueness is composite-per-tenant, so two tenants may share an
+     * email/username/phone; a foreign-tenant match must be treated as "no
+     * existing record" → a new tenant-scoped row is created, never an update of
+     * the other tenant's admin (which previously silently overwrote
+     * role_id/is_active/blocked/password with no ownership check).
+     */
     private function findExistingTenantAdmin(array $data): ?TenantAdmin
     {
+        $tenantId = $this->tenantId ?? $data['tenant_id'] ?? null;
+        if ($tenantId === null) {
+            return null;
+        }
+
         if (! empty($data['email'])) {
-            $admin = TenantAdmin::where('email', $data['email'])->first();
+            $admin = TenantAdmin::where('tenant_id', $tenantId)->where('email', $data['email'])->first();
             if ($admin) {
                 return $admin;
             }
         }
         if (! empty($data['username'])) {
-            return TenantAdmin::where('username', $data['username'])->first();
+            return TenantAdmin::where('tenant_id', $tenantId)->where('username', $data['username'])->first();
         }
         if (! empty($data['phone'])) {
-            return TenantAdmin::where('phone', $data['phone'])->first();
+            return TenantAdmin::where('tenant_id', $tenantId)->where('phone', $data['phone'])->first();
         }
 
         return null;

@@ -43,7 +43,9 @@ class TenantRoleController extends Controller
     {
         try {
             $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
-            $filters = request()->only(['search']);
+            // REQ-028-002: scope the list to the acting tenant (the merged
+            // tenant_id is now consumed by TenantRoleFilter::tenantId()).
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
@@ -63,7 +65,8 @@ class TenantRoleController extends Controller
     {
         try {
             $perPage = AdminDropdown::perPageFromRequestDefault(10);
-            $filters = request()->only(['search']);
+            // REQ-028-002: scope the dropdown to the acting tenant.
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
             $with = [];
             $selected = ['id'];
             $withCount = [];
@@ -82,7 +85,8 @@ class TenantRoleController extends Controller
     public function getAllWithoutPagination(): JsonResponse
     {
         try {
-            $filters = request()->only(['search']);
+            // REQ-028-002: scope the unpaged list to the acting tenant.
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
@@ -105,12 +109,22 @@ class TenantRoleController extends Controller
                 $query->where('tenant_id', auth()->guard($this->guard)->user()->tenant_id);
             }]);
 
+            // REQ-028-002: a role belonging to another tenant returns 404
+            // (never 403) — cross-tenant existence cannot be enumerated.
+            if ((int) $data->tenant_id !== (int) $this->tenantId) {
+                return $this->errorResponse(
+                    [],
+                    __('basemodule::app.not-found'),
+                    404
+                );
+            }
+
             return $this->successResponse(new TenantRoleResource($data));
         } catch (Exception $e) {
             return $this->errorResponse(
-                [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
+                [],
+                __('basemodule::app.not-found'),
+                404
             );
         }
     }
