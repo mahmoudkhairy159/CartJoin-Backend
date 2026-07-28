@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Repositories;
 
 use Carbon\CarbonInterface;
