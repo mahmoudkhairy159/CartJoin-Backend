@@ -672,6 +672,9 @@ GET    /vendor-payout-accounts/{id}        PUT /vendor-payout-accounts/{id}   DE
 > mutate document `status` or payout `is_verified` (admin-only), and cannot change a
 > payout account's `tenant_id` (immutable). Payout `external_account_reference` is masked
 > in list responses, full on single `show`. Duplicate `(vendor_id, tenant_id)` returns 422.
+> **Vendor-portal roles are vendor-scoped** (per `031`): `/vendor-roles` lists only the
+> acting vendor's roles, and a foreign vendor's role 404s on `show`; `role_id` on staff
+> store/update must belong to the acting vendor (422 otherwise).
 
 ### FAQs (read-only, scoped to vendor's tenant_id)
 ```

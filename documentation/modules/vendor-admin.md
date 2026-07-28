@@ -13,6 +13,20 @@
 > password reset, profile, FCM, account self-service) are fully built across the Admin and
 > Vendor-portal surfaces. Vendor auth is implemented in the `Auth` module against the
 > `vendor-api` JWT guard.
+>
+> **Spec `031-vendor-admin-audit` — implemented & merged** (FF to `master`, commit
+> `a7b7037`, 2026-07-29). Closed the rollout's recurring vendor-side isolation gaps:
+> the vendor-portal `vendor-api` surface is now **dual-scoped** via the shared
+> `ResolveVendorTenantMiddleware` (owned by `Vendor`/`030`) — a missing/invalid/non-approved
+> `X-Tenant-ID` returns **404** before any controller; `vendor_roles` is now **vendor-scoped**
+> (`vendor_id` added with a duplicate-per-vendor backfill, mirroring `028`'s `tenant_roles`
+> fix), and the vendor-portal role list/dropdown/show is isolated (404 cross-vendor);
+> admin/vendor-portal `destroy` now soft-removes via `deleted_by_user_at` (matching the
+> self-service path) and `restore-account` clears the marker; `CheckPermission` returns
+> HTTP 403 (was 401) and declares `strict_types=1`; ACL keys coordinated with `Vendor`
+> (no duplicates — `vendor-documents.*`/`vendor-payout-accounts.*` owned by Vendor's
+> `vendor_acl.php`). Feature tests written & registered in `phpunit.xml` (not executed —
+> human override); no repository interfaces added (human override).
 
 ---
 
@@ -49,7 +63,7 @@ live here:
 | Model | Table | Key Fields |
 |---|---|---|
 | `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `deleted_by_user_at` |
-| `VendorRole` | `vendor_roles` | `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
+| `VendorRole` | `vendor_roles` | `vendor_id` (FK→vendors, **vendor-scoped** per `031`), `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
 | `VendorAdminOtp` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
 | `VendorAdminFcmToken` | `vendor_admin_fcm_tokens` | `vendor_admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 | `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by` (morph) |
@@ -186,13 +200,22 @@ Indexes: `INDEX(vendor_id, admin_id)`, `UNIQUE(admin_id)`, city/state/country in
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
+| `vendor_id` | bigint unsigned | FK → vendors, cascade; **NOT NULL** (vendor-scoped per `031`) |
 | `permission_type` | varchar | `all` or `custom` |
 | `permissions` | json | nullable (ignored when `permission_type = all`) |
 | `created_by` / `updated_by` | bigint unsigned | nullable |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(permission_type)`. **No** `name`/translations column — roles are managed
+Indexes: `INDEX(permission_type)`, `INDEX(vendor_id)`. **No** `name`/translations column — roles are managed
 by `permission_type` + `permissions` only.
+
+> `vendor_id` was added by `2026_07_29_000000_add_vendor_id_to_vendor_roles_table`
+> (`specs/031-vendor-admin-audit` REQ-031-002), backfilled by duplicating each
+> referenced role once per distinct referencing vendor and repointing every
+> `vendor_admins.role_id` — the identical strategy used for `tenant_roles` in
+> `specs/028-tenant-admin-audit`. Before this, `vendor_roles` was a global,
+> unpartitioned catalog shared by every vendor. `down()` reverts the schema but
+> leaves the now-vendor-owned copies in place (non-destructive).
 
 ---
 
@@ -249,7 +272,12 @@ All three are bound in `VendorAdminServiceProvider::registerServices()`.
 - `updateOne(array $data, int $id)` — `updateOrCreate`s the profile/address; an empty
   password is ignored (leave unchanged).
 - `listVendorAdmins(int $vendorId, …)` — vendor-scoped pagination.
-- `toggleIsActive/deactivateAdmin/restoreVendorAdminAccount`.
+- `deleteOne(int $id)` — soft-remove via `VendorAdminRepository::deleteAccount()`
+  (sets `deleted_by_user_at`); admin/vendor-portal `destroy` no longer hard-deletes
+  (per `031` REQ-031-005, matching the self-service Auth path).
+- `restoreVendorAdminAccount(int $id)` — calls `restoreAccount()` (clears
+  `deleted_by_user_at`) + reactivates `is_active` (per `031` REQ-031-006).
+- `toggleIsActive/deactivateAdmin`.
 - `export/import/validateImport` — Excel import/export with a queued `ImportVendorAdminsJob`.
 
 **`VendorRoleService`** — `getAllWithoutPagination`, CRUD, normalizes `permissions`
@@ -282,7 +310,23 @@ vendor-roles  (sort 12): vendor-roles.show
 
 The `vendorPermission:` alias (registered in `bootstrap/app.php`) maps to
 `Modules\VendorAdmin\App\Http\Middleware\CheckPermission`, which resolves
-`Auth::guard('vendor-api')->user()` and calls `hasPermission($permission)`.
+`Auth::guard('vendor-api')->user()` and calls `hasPermission($permission)`. Per
+`031` (REQ-031-004/009), permission-denied returns **HTTP 403** with a matching
+`statusCode: 403` body (was a 401/403 mismatch) and the file declares
+`strict_types=1`.
+
+### Vendor-portal dual-scoping (Constitution Principle IV)
+
+Per `031` (REQ-031-001), the entire `vendor-api` route group runs the shared
+`Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` (built in
+`specs/030-vendor-audit`), applied in `RouteServiceProvider::mapVendorApiRoutes()`.
+It reads `X-Tenant-ID`, validates an `approved` `tenant_vendors` row for the exact
+`(auth.vendor_id, tenant_id)` pair, and on missing/invalid/non-approved returns
+**404 (never 403 — anti-enumeration)** before any controller runs; on success it
+merges the resolved `tenant_id` into the request once. Because `vendor_admins`
+has no `tenant_id` column by design, the tenant dimension here is gateway
+enforcement (the vendor-identity dimension is already enforced by
+`requireVendorOwnership()`).
 
 ---
 
@@ -294,6 +338,16 @@ The `vendorPermission:` alias (registered in `bootstrap/app.php`) maps to
 - The `vendorPermission:vendor-staff.*` middleware gates staff mutations;
   `vendorPermission:my-vendor.update` gates the org profile.
 - Platform admins (`admin-api`) manage vendor admins globally via the Admin surface.
+- **Vendor-portal roles are vendor-isolated** (per `031` REQ-031-003): the portal
+  role `index`/`listDropdown` force-filter by the acting vendor's `vendor_id`, `show`
+  404s for a foreign vendor's role, and `role_id` submitted on store/update must
+  belong to the acting vendor (422 otherwise). The Admin-surface role CRUD remains
+  platform-wide by design (Platform Admin's global authority).
+- **Delete/restore consistency** (per `031` REQ-031-005/006): admin/vendor-portal
+  `destroy` soft-removes via `VendorAdminRepository::deleteAccount()` (sets
+  `deleted_by_user_at`, row preserved) — matching the self-service Auth path.
+  `restore-account` calls `restoreAccount()` (clears the marker) and reactivates
+  `is_active`.
 
 ---
 
@@ -327,6 +381,13 @@ GET    /vendor-permissions/                 vendor-permissions.index
 ```
 
 ### Vendor portal (`api/vendor/v1`, guard `vendor-api`, `vendorPermission:` middleware)
+
+> **Dual-scoped (per `031`):** every vendor-portal route runs the shared
+> `ResolveVendorTenantMiddleware`, so a valid, approved `X-Tenant-ID` workspace
+> header is **required** — missing/invalid/non-approved → **404** before the
+> controller. The vendor-portal role endpoints are additionally vendor-isolated
+> (404 cross-vendor).
+
 ```
 # Auth (implemented in Modules/Auth; login/OTP reset/profile/FCM/account)
 POST   /auth/login                         { identity, password }
