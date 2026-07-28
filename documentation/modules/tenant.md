@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-28 (routes, models, ACL, tenant resolution).
+> **Status:** Active — code-verified 2026-07-28 (routes, models, ACL, tenant resolution). Spec `028-tenant-admin-audit` implemented & merged 2026-07-28 (`tenant_roles` now tenant-scoped; bulk import, role scoping, and per-tenant uniqueness hardened).
 
 **Namespace**: `Modules\Tenant`
 **Guards**: `auth:admin-api` (admin routes), `auth:tenant-api` (tenant routes)
@@ -21,7 +21,7 @@ Tenant owners are TenantAdmins with `is_owner = true`.
 |---|---|---|
 | `Tenant` | `tenants` | `code`, `type`, `is_active`, `email`, `phone`, `image` |
 | `TenantTranslation` | `tenant_translations` | `tenant_id`, `locale`, `name`, `slug` |
-| `TenantRole` | `tenant_roles` | `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
+| `TenantRole` | `tenant_roles` | `tenant_id`, `permission_type`, `permissions` (JSON), `created_by`, `updated_by` |
 | `TenantRoleTranslation` | `tenant_role_translations` | `tenant_role_id`, `locale`, `name`, `description` |
 | `TenantAdmin` | `tenant_admins` | `tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `is_active`, `blocked`, `is_owner` |
 | `TenantAdminProfile` | `tenant_admin_profiles` | `admin_id`, `preferred_locale`, `bio`, `preferences`, `additional_information`, `date_of_birth`, `gender`, `nationality`, `national_id` |
@@ -77,6 +77,7 @@ Unique: `(tenant_id, locale)`
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
+| `tenant_id` | bigint unsigned | **FK → tenants, cascade delete** (added by spec `028-tenant-admin-audit`; roles are tenant-scoped, not global) |
 | `permission_type` | varchar | nullable |
 | `permissions` | json | nullable |
 | `created_by` | bigint unsigned | nullable |
@@ -84,7 +85,17 @@ Unique: `(tenant_id, locale)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(permission_type)`
+Indexes: `INDEX(permission_type)`, `INDEX(tenant_id)`, `FOREIGN(tenant_id) → tenants.id CASCADE`
+
+> **Tenant scoping (post-028 audit):** `tenant_roles` is now partitioned by
+> `tenant_id`. Roles are scoped to the owning tenant everywhere they are read or
+> assigned — a tenant admin can only list, view, and assign their own tenant's
+> roles; cross-tenant role access returns 404 and cross-tenant role assignment is
+> rejected with a 422. The migration that introduced the column backfilled it by
+> duplicating each referenced role once per distinct referencing tenant and
+> repointing `tenant_admins.role_id` to its tenant's copy (zero capability loss).
+> The Platform Admin (`admin-api`) surface remains cross-tenant by design and
+> sets `tenant_id` explicitly when creating a role.
 
 ---
 
@@ -471,6 +482,18 @@ controllers/services.
 - Slugs, branch names, and other uniques are **per-tenant** — enforced by
   the Repository's tenant-filtered queries and per-tenant uniqueness checks
   in the FormRequests.
+- **Tenant roles are tenant-scoped** (post-028 audit): `tenant_roles.tenant_id`
+  partitions the role catalog by tenant. The tenant-guard role list/dropdown/
+  show are filtered to the acting tenant; cross-tenant role access → 404; and
+  a `role_id` belonging to another tenant is rejected on store/update/import
+  with a 422 (never silently accepted). The Platform Admin surface is
+  cross-tenant by design.
+- **Bulk import never mutates another tenant's admin** (post-028 audit): the
+  import's existing-record match filters by `tenant_id`; a foreign-tenant
+  email/username/phone match creates a new tenant-scoped record instead of
+  updating the other tenant's admin. TenantAdmin email/phone/username
+  uniqueness is validated per-tenant, matching the DB's composite
+  `(tenant_id, …)` unique constraints.
 
 ## Dependencies
 

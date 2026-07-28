@@ -43,11 +43,16 @@ After a tenant is provisioned, the tenant owner configures their store:
 ## Tenant Admin Role Management
 
 Tenant roles follow the same RBAC pattern as platform admin roles:
-- `tenant_roles` table stores roles with `tenant_id`
-- `tenant_role_admin` pivot assigns roles to tenant admins
+- `tenant_roles` table stores roles with `tenant_id` (roles are tenant-scoped,
+  not a global catalog — enforced since spec `028-tenant-admin-audit`)
+- Roles are assigned to tenant admins via the `tenant_admins.role_id` foreign
+  key (there is no `tenant_role_admin` pivot)
 - Permission keys come from each module's `acl.php`
 - Tenant owner (`is_owner = true`) bypasses permission checks within their tenant
 - A tenant admin cannot grant permissions they do not themselves hold
+- A tenant admin can only list, view, and assign their **own** tenant's roles;
+  cross-tenant role access returns 404 and cross-tenant `role_id` assignment is
+  rejected with a 422
 
 ## Tenant Active-State Toggling (Platform Admin)
 
