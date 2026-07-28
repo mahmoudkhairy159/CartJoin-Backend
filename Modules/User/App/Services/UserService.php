@@ -130,10 +130,11 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── Notifications / FCM ──
 
-    public function setFcmToken(array $data)
-    {
-        return $this->userRepository->setFcmToken($data);
-    }
+    // NOTE: FCM-token registration is owned by the Auth module
+    // (Modules/Auth/.../User/AuthController::setFcmToken, route
+    // POST /api/user/v1/update-fcm-token). The User module's dead
+    // setFcmToken() path was removed in the 029-user-audit — do not
+    // re-introduce a competing User-side FCM registration route.
 
     public function updateUserLastLoginAt($user)
     {

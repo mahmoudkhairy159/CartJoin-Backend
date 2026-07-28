@@ -26,7 +26,7 @@ interface UserServiceInterface extends BaseServiceInterface
     public function verify($userId);
 
     // Notifications / FCM
-    public function setFcmToken(array $data);
+    // NOTE: setFcmToken() is owned by the Auth module, not User (029 audit).
 
     public function updateUserLastLoginAt($user);
 }

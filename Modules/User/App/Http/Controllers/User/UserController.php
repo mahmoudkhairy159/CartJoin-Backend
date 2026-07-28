@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
@@ -8,7 +10,6 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
-use Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserImageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserLanguageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserRequest;
@@ -115,34 +116,6 @@ class UserController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse(
                 [$e->getMessage()],
-                __('basemodule::app.something-went-wrong'),
-                500
-            );
-        }
-    }
-
-    public function setFcmToken(UpdateFcmTokenRequest $request)
-    {
-        try {
-            // Use validated() to get original values before constructor merge
-            $data = $request->validated();
-            $updated = $this->userService->setFcmToken($data);
-            if ($updated) {
-                return $this->messageResponse(
-                    __('user::app.users.updated-successfully'),
-                    true,
-                    201
-                );
-            }
-
-            return $this->messageResponse(
-                __('user::app.users.updated-failed'),
-                false,
-                400
-            );
-        } catch (Exception $e) {
-            return $this->errorResponse(
-                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

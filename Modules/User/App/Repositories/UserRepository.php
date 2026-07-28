@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Repositories;
 
 use App\Traits\UploadFileTrait;
@@ -40,26 +42,6 @@ class UserRepository extends CustomBaseRepository
         $updatedItem->update(['preferable_language' => $data['language']]);
 
         return $updatedItem;
-    }
-
-    public function setFcmToken(array $data)
-    {
-        try {
-            DB::beginTransaction();
-            $updated = request()->user()->fcmTokens()->updateOrCreate(
-                ['token' => $data['token']],
-                [
-                    'device_id' => $data['device_id'],
-                ]
-            );
-            DB::commit();
-
-            return $updated;
-        } catch (\Throwable $th) {
-            DB::rollBack();
-
-            return false;
-        }
     }
 
     public function updateUserLastLoginAt($user)
