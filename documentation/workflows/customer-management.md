@@ -37,17 +37,24 @@ Account self-delete lives in the Auth module and stamps `deleted_by_user_at`.
 
 ## Address Management
 
-Addresses are stored in `user_addresses` and managed through the User module:
+Addresses are stored in `user_addresses` and managed as a self-service surface
+under `/me/addresses` on the User module's `user-api` routes (added
+`029-user-audit`). All queries are owner-scoped to the authenticated customer —
+a foreign address id returns **404, never 403**:
 ```
-GET    /api/user/v1/addresses                 → list all addresses
-POST   /api/user/v1/addresses                 → create address
-PUT    /api/user/v1/addresses/{address}       → update address
-DELETE /api/user/v1/addresses/{address}       → remove
+GET    /api/user/v1/me/addresses                          → list own addresses
+POST   /api/user/v1/me/addresses                          → create address
+GET    /api/user/v1/me/addresses/{address}                → show one of own
+PUT    /api/user/v1/me/addresses/{address}                → update
+DELETE /api/user/v1/me/addresses/{address}                → remove (clears default pointer if it was a default)
+POST   /api/user/v1/me/addresses/{address}/set-default-shipping
+POST   /api/user/v1/me/addresses/{address}/set-default-billing
 ```
 
 Address fields (actual `user_addresses` columns): `type` (`UserAddressType`
 enum: HOME/WORK/OTHER), `label`, `phone`, `address` (single line), `latitude`,
-`longitude`, `city_id`, `state_id`, `country_id`, `postal_code`.
+`longitude`, `city_id`, `state_id`, `country_id`, `postal_code`. `tenant_id` is
+resolved from the user's own record (never the request body).
 
 Defaults are not per-row flags on `user_addresses`. Each user carries two
 pointer columns on `users` — `default_shipping_address_id` and
@@ -56,7 +63,10 @@ default is a single column, a user can point at exactly one shipping and one
 billing address, so the "one default each" invariant is structural and requires
 no clear-others step. Selecting a default is done via
 `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which update
-the relevant pointer on the owning user.
+the relevant pointer on the owning user. Deleting an address that is currently a
+default clears the corresponding pointer to `null` in the same transaction (no
+dangling pointer; the delete is never blocked) — per the `029-user-audit`
+Clarifications.
 
 ## User Commerce Journey
 

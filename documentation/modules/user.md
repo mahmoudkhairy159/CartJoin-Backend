@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL).
+> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); re-verified 2026-07-28 after `029-user-audit` (address self-service API surface added, dead `setFcmToken` removed, `strict_types` sweep, feature-test suite + `phpunit.xml` registration).
 
 **Namespace**: `Modules\User`
 **Guards**: `user-api` (user profile surface), `admin-api` (platform moderation), `tenant-api` (tenant-scoped management) — all JWT.
@@ -12,7 +12,7 @@
 
 ## Responsibility
 
-Provides the user account base: profile management, notification preferences, FCM tokens, import/export, and account lifecycle management. Addresses are managed as a dedicated relationship via `user_addresses`. **Authentication, registration, OTP, password reset, and social login are owned by the Auth module** (`Modules\Auth`) and operate on the `User` model defined here.
+Provides the user account base: profile management, notification preferences, self-service address book (`user_addresses`), import/export, and account lifecycle management. **Authentication, registration, OTP, password reset, FCM-token registration, and social login are owned by the Auth module** (`Modules/Auth`) and operate on the `User` model defined here; the User module exposes no FCM route of its own (the dead `setFcmToken()` path was removed in `029-user-audit`).
 
 > **Address ownership (decision 2026-07):** there is **no standalone Address
 > module**. Each owning module manages its own address tables: user address
@@ -179,8 +179,10 @@ Normalized address store. A user may have multiple addresses. Defaults are not s
 
 | Class | Responsibility |
 |---|---|
-| `UserServiceInterface` / `UserService` | Extends `BaseServiceInterface`. Owns user profile/lifecycle: `updateUserImage`, `updateUserLanguage`, `deleteUserAccount`, `restoreUserAccount`, `toggleIsActive`, `verify`, `setFcmToken`, `updateUserLastLoginAt`, `getAllTenantUsers`. Overrides `findOneById`/`deleteOne` (returns `bool`, throws `ModelNotFoundException` for 404 mapping) and `export`/`import`/`validateImport` (Excel, chunked, dispatched via `ImportUsersJob`). |
-| `UserRepository` | Extends `CustomBaseRepository`. Model: `User`. Implements `findByIdentity`, `findByPhone`, `getAllTenantUsers` (explicit `where('tenant_id', ...)`), `verify`, `updatePassword`, `restoreUserAccount`, `setFcmToken`, `updateUserLastLoginAt`, `toggleIsActive`, `updateUserImage`, `updateUserLanguage`. |
+| `UserServiceInterface` / `UserService` | Extends `BaseServiceInterface`. Owns user profile/lifecycle: `updateUserImage`, `updateUserLanguage`, `deleteUserAccount`, `restoreUserAccount`, `toggleIsActive`, `verify`, `updateUserLastLoginAt`, `getAllTenantUsers`. Overrides `findOneById`/`deleteOne` (returns `bool`, throws `ModelNotFoundException` for 404 mapping) and `export`/`import`/`validateImport` (Excel, chunked, dispatched via `ImportUsersJob`). |
+| `UserRepository` | Extends `CustomBaseRepository`. Model: `User`. Implements `findByIdentity`, `findByPhone`, `getAllTenantUsers` (explicit `where('tenant_id', ...)`), `verify`, `updatePassword`, `restoreUserAccount`, `updateUserLastLoginAt`, `toggleIsActive`, `updateUserImage`, `updateUserLanguage`. |
+| `UserAddressServiceInterface` / `UserAddressService` | Dedicated service for the self-service address book on `user-api` (added `029-user-audit`). Owner-scoped CRUD (`listForUser`/`findOneForUser`/`createForUser`/`updateForUser`/`deleteForUser`) keyed on the authenticated customer's id, plus `setDefaultShipping`/`setDefaultBilling` (reusing `UserAddress::setAsDefaultShipping()`/`setAsDefaultBilling()`). On delete, clears the owning user's default pointer(s) in-transaction when the deleted address was a default. `tenant_id` resolved from the user's own record, never the request body. |
+| `UserAddressRepository` | Extends `CustomBaseRepository`. Model: `UserAddress`. Concrete (no repository interface — service interfaces only, per `029` override). |
 | `OtpRepository` | Model: `OTP`. Used by the **Auth** module's `OtpService`. |
 | `UserObserver` | On `creating`: generates a unique `username` if missing and normalizes `phone` → `normalized_phone`. On `updating`: re-normalizes when `phone` changes. |
 
@@ -249,7 +251,18 @@ POST   /api/user/v1/me/update               update name/phone
 POST   /api/user/v1/me/update-image         upload profile image
 POST   /api/user/v1/me/update-language      set preferable_language
 POST   /api/user/v1/me/update-preferences   UI preferences
-// account self-delete + FCM tokens are handled via the Auth module surface
+// Self-service address book (added 029-user-audit). Owner-scoped: a foreign
+// address id resolves to 404, never 403 (Constitution Principle I).
+GET    /api/user/v1/me/addresses                       list own addresses
+POST   /api/user/v1/me/addresses                       create an address
+GET    /api/user/v1/me/addresses/{id}                  show one of own addresses
+PUT    /api/user/v1/me/addresses/{id}                  update one of own addresses
+DELETE /api/user/v1/me/addresses/{id}                  delete (clears default pointer if it was a default)
+POST   /api/user/v1/me/addresses/{id}/set-default-shipping   set as default shipping
+POST   /api/user/v1/me/addresses/{id}/set-default-billing    set as default billing
+// account self-delete + FCM-token registration are handled via the Auth module
+// surface (e.g. POST /api/user/v1/update-fcm-token). The User module's dead
+// setFcmToken() path was removed in 029-user-audit — FCM stays Auth-owned.
 
 // Admin surface (auth:admin-api, RBAC via acl.php) — Modules/User/routes/admin-api.php
 GET              /api/admin/v1/users
@@ -285,6 +298,15 @@ POST             /api/tenant/v1/users/import/validate
 > caller's tenant returns **404, never 403** (existence is never leaked).
 > `ModelNotFoundException` from `UserService::findOneById()` is mapped to 404.
 
+> **Owner isolation (address book):** every `/me/addresses` request resolves
+> the owning `user_id` from the authenticated customer and scopes all address
+> queries with `where('user_id', ...)` (forced via `UserAddressFilter::userId()`,
+> mirroring `UserFilter::tenantId()`). A request for another customer's address
+> returns **404, never 403**. Deleting an address that is the customer's
+> default shipping and/or billing clears the corresponding pointer column on
+> `users` to `null` in the same transaction (no dangling pointer, delete never
+> blocked) — per the `029-user-audit` Clarifications.
+
 ## Design Decisions
 
 - **Address normalization**: User addresses live entirely in `user_addresses`; the `users` table itself holds no address *data* columns — only two pointer columns, `default_shipping_address_id` and `default_billing_address_id`, that reference `user_addresses.id`. Defaults are therefore single pointers on the user rather than per-row flags: making an address the default simply overwrites that one column, so the "exactly one default shipping and one default billing address per user" invariant is **structural** (one column cannot point at two rows). Selection is performed via `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()`, which update the pointer on the owning user. The pointers are soft references (nullable `unsignedBigInteger`, indexed, no FK constraint) to match the existing soft-ref convention for `city_id`/`state_id`/`country_id` and to avoid a circular FK between `users` and `user_addresses`. Address classification (`type`) is a `tinyInteger` column cast to the `UserAddressType` enum.
@@ -293,3 +315,5 @@ POST             /api/tenant/v1/users/import/validate
 - **Audit trail**: `created_by` / `updated_by` are **polymorphic** (`nullableMorphs(...)` → `created_by_id` + `created_by_type`, and `updated_by_id` + `updated_by_type`) because the actor may be a platform admin, a tenant admin, or a system process. The `User` model exposes them as `createdBy()` / `updatedBy()` `morphTo()` relations. `UserFilter` exposes them through the `createdBy` / `updatedBy` query params, which map onto the `*_id` columns.
 - **`must_change_password`**: Set to `1` when an admin creates a user with a temporary password (`StoreUserRequest::passedValidation()`). Cleared after the user resets their own password (`UserRepository::updatePassword()`).
 - **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`
+- **Global identity uniqueness (intentional)**: `username`, `email`, `phone`, and `normalized_phone` are globally unique across all tenants — confirmed intentional in `029-user-audit`, matching the documented schema above. A single customer identity spans the platform; this is not a per-tenant scoping bug and was left unchanged by the audit.
+- **Address management is self-service only (`029-user-audit`)**: the `/me/addresses` surface is exposed on `user-api` only — no Admin or Tenant address-management surface exists in this audit, since no business-requirements source calls for tenant-admin address visibility. A separate spec can add support-visibility later if a real need is confirmed (Convention Over Invention).

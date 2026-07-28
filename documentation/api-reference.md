@@ -550,6 +550,22 @@ POST   /me/update-image                    (multipart image)
 POST   /me/update-language                 { language }
 ```
 
+### My Addresses (`/me/addresses`, auth required) — added `029-user-audit`
+```
+GET    /me/addresses                       ?type=&per_page=   (own addresses only)
+POST   /me/addresses                       { type?, label?, phone?, address, latitude?, longitude?, city_id?, state_id?, country_id?, postal_code? }
+GET    /me/addresses/{id}
+PUT    /me/addresses/{id}                  { …same fields, all sometimes/nullable }
+DELETE /me/addresses/{id}                  (clears default pointer if it was a default)
+POST   /me/addresses/{id}/set-default-shipping
+POST   /me/addresses/{id}/set-default-billing
+```
+> Owner-scoped: every query resolves `user_id` from the authenticated customer
+> (never the body); `tenant_id` is resolved from the user's own record. A
+> foreign address id returns **404, never 403**. Deleting an address that is the
+> customer's default shipping and/or billing clears the pointer on `users` to
+> `null` in the same transaction. Self-service only — no Admin/Tenant surface.
+
 ### Notifications (auth required)
 ```
 GET    /notifications                      ?read=&channel=&status=&search=&per_page=
