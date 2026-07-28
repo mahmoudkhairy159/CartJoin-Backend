@@ -4,6 +4,7 @@ namespace Modules\Vendor\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -75,11 +76,16 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * Every vendor-portal route runs `ResolveVendorTenantMiddleware` after the
+     * API/auth stack so the active workspace is resolved, validated against an
+     * approved `tenant_vendors` row, and merged into the request exactly once
+     * (Constitution Principle IV — NON-NEGOTIABLE dual-scoping).
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

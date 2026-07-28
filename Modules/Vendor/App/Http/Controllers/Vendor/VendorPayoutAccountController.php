@@ -18,10 +18,11 @@ use Modules\Vendor\App\resources\Vendor\VendorPayoutAccount\VendorPayoutAccountR
 /**
  * Vendor portal (vendor-api guard) self-service payout-account management.
  *
- * Every query/mutation is force-scoped to the authenticated vendor's
- * organization (vendor_id from auth context, never the body). Cross-vendor
- * access maps to a 404, never a 403 (Principle I analogue). `is_verified` is
- * admin-only — the portal can never set it.
+ * Every query/mutation is DUAL-scoped: `vendor_id` (from the JWT) AND
+ * `tenant_id` (from the `X-Tenant-ID` workspace resolved + validated as
+ * `approved` by `ResolveVendorTenantMiddleware`). Cross-vendor OR
+ * cross-tenant access maps to a 404, never a 403 (Constitution Principle IV).
+ * `is_verified` is admin-only — the portal can never set it.
  */
 class VendorPayoutAccountController extends BaseController
 {
@@ -31,6 +32,8 @@ class VendorPayoutAccountController extends BaseController
 
     protected ?int $vendorID;
 
+    protected ?int $tenantID;
+
     public function __construct(
         protected VendorPayoutAccountServiceInterface $vendorPayoutAccountService
     ) {
@@ -39,6 +42,9 @@ class VendorPayoutAccountController extends BaseController
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
         $this->vendorID = Auth::guard('vendor-api')->user()?->vendor_id;
+        // tenant_id resolved + validated by ResolveVendorTenantMiddleware,
+        // never from the body (Principle I/IV).
+        $this->tenantID = (int) request()->input('tenant_id') ?: null;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor-payout-accounts.show'])->only(['index', 'show']);
@@ -85,9 +91,11 @@ class VendorPayoutAccountController extends BaseController
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->vendorPayoutAccountService->listByVendorId(
+            // Dual-scoped: vendor_id (JWT) AND tenant_id (resolved workspace).
+            $data = $this->vendorPayoutAccountService->listByVendorAndTenantId(
                 $this->vendorID,
-                $request->only(['search', 'tenantId', 'provider', 'isVerified']),
+                $this->tenantID,
+                $request->only(['search', 'provider', 'isVerified']),
                 with: ['tenant'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
@@ -101,8 +109,13 @@ class VendorPayoutAccountController extends BaseController
     public function store(StoreVendorPayoutAccountRequest $request): JsonResponse
     {
         try {
-            // vendor_id from auth context, never the body; is_verified stripped in service.
-            $this->vendorPayoutAccountService->createForVendor($request->validated(), $this->vendorID);
+            // vendor_id + tenant_id from auth/resolved context, never the body;
+            // is_verified stripped in service.
+            $this->vendorPayoutAccountService->createForVendor(
+                $request->validated(),
+                $this->vendorID,
+                $this->tenantID
+            );
 
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (DuplicatePayoutAccountException $e) {
@@ -115,7 +128,12 @@ class VendorPayoutAccountController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $account = $this->vendorPayoutAccountService->findOneByVendorId($this->vendorID, $id, ['tenant']);
+            $account = $this->vendorPayoutAccountService->findOneByVendorAndTenantId(
+                $this->vendorID,
+                $this->tenantID,
+                $id,
+                ['tenant']
+            );
 
             return $this->successResponse(new VendorPayoutAccountResource($account));
         } catch (\Exception $e) {
@@ -126,8 +144,14 @@ class VendorPayoutAccountController extends BaseController
     public function update(UpdateVendorPayoutAccountRequest $request, int $id): JsonResponse
     {
         try {
-            // tenant_id and is_verified are stripped inside updateForVendor.
-            $this->vendorPayoutAccountService->updateForVendor($request->validated(), $id, $this->vendorID);
+            // tenant_id and is_verified are stripped inside updateForVendor;
+            // the resolved workspace is the dual-scope dimension.
+            $this->vendorPayoutAccountService->updateForVendor(
+                $request->validated(),
+                $id,
+                $this->vendorID,
+                $this->tenantID
+            );
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (DuplicatePayoutAccountException $e) {
@@ -140,7 +164,7 @@ class VendorPayoutAccountController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->vendorPayoutAccountService->deleteForVendor($id, $this->vendorID);
+            $this->vendorPayoutAccountService->deleteForVendor($id, $this->vendorID, $this->tenantID);
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {

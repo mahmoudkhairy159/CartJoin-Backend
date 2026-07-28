@@ -60,15 +60,18 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     }
 
     /**
-     * Create a payout account for a specific vendor (vendor-portal surface).
-     * `vendor_id` is forced from the authenticated vendor; `is_verified` is
-     * always stripped — verification is admin-only.
+     * Create a payout account for a specific vendor + resolved tenant workspace
+     * (vendor-portal surface). `vendor_id` is forced from the authenticated
+     * vendor and `tenant_id` from the middleware-resolved workspace — neither
+     * from the body (Principle I/IV). `is_verified` is always stripped
+     * — verification is admin-only.
      *
      * @throws DuplicatePayoutAccountException|Exception
      */
-    public function createForVendor(array $data, int $vendorId): VendorPayoutAccount
+    public function createForVendor(array $data, int $vendorId, int $tenantId): VendorPayoutAccount
     {
         $data['vendor_id'] = $vendorId;
+        $data['tenant_id'] = $tenantId;
         unset($data['is_verified']);
 
         return $this->createOne($data);
@@ -109,19 +112,21 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     }
 
     /**
-     * Update a payout account scoped to a vendor. `tenant_id` is immutable
-     * (moving an account between tenants would break the unique pairing) and
+     * Update a payout account dual-scoped to a vendor AND the resolved tenant
+     * workspace (Constitution Principle IV). `tenant_id` is immutable (moving
+     * an account between tenants would break the unique pairing) and
      * `is_verified` is stripped — verification is admin-only.
      *
      * @throws Exception
      */
-    public function updateForVendor(array $data, int $id, int $vendorId): bool
+    public function updateForVendor(array $data, int $id, int $vendorId, int $tenantId): bool
     {
         unset($data['tenant_id'], $data['is_verified']);
 
-        return DB::transaction(function () use ($data, $id, $vendorId) {
-            // Ensure the record belongs to the acting vendor (404 on miss).
-            $this->findOneByVendorId($vendorId, $id);
+        return DB::transaction(function () use ($data, $id, $vendorId, $tenantId) {
+            // Ensure the record belongs to the acting vendor AND the active
+            // tenant workspace (404 on miss — never 403).
+            $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
 
             try {
                 $updated = $this->vendorPayoutAccountRepository->updateOne($data, $id);
@@ -168,15 +173,17 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     }
 
     /**
-     * Delete a payout account scoped to a vendor.
+     * Delete a payout account dual-scoped to a vendor AND the resolved tenant
+     * workspace (Constitution Principle IV).
      *
      * @throws Exception
      */
-    public function deleteForVendor(int $id, int $vendorId): bool
+    public function deleteForVendor(int $id, int $vendorId, int $tenantId): bool
     {
-        return DB::transaction(function () use ($id, $vendorId) {
-            // Ensure the record belongs to the acting vendor (404 on miss).
-            $this->findOneByVendorId($vendorId, $id);
+        return DB::transaction(function () use ($id, $vendorId, $tenantId) {
+            // Ensure the record belongs to the acting vendor AND the active
+            // tenant workspace (404 on miss — never 403).
+            $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
 
             $deleted = $this->vendorPayoutAccountRepository->deleteOne($id);
 
@@ -225,6 +232,24 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     }
 
     /**
+     * Find a payout account dual-scoped to a vendor AND resolved tenant
+     * workspace (404 on cross-vendor OR cross-tenant — Constitution Principle
+     * IV). The active workspace is set by `ResolveVendorTenantMiddleware`.
+     *
+     * @throws Exception
+     */
+    public function findOneByVendorAndTenantId(int $vendorId, int $tenantId, int $id, array $with = []): VendorPayoutAccount
+    {
+        $account = $this->vendorPayoutAccountRepository->findOneByVendorAndTenantId($vendorId, $tenantId, $id, $with);
+
+        if (! $account) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        return $account;
+    }
+
+    /**
      * List payout accounts scoped to a vendor.
      */
     public function listByVendorId(
@@ -239,6 +264,27 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
     ): LengthAwarePaginator {
         return $this->vendorPayoutAccountRepository
             ->listByVendorId($vendorId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
+            ->paginate($perPage);
+    }
+
+    /**
+     * List payout accounts dual-scoped to a vendor AND resolved tenant
+     * workspace (Constitution Principle IV). The active workspace is set by
+     * `ResolveVendorTenantMiddleware`.
+     */
+    public function listByVendorAndTenantId(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    ): LengthAwarePaginator {
+        return $this->vendorPayoutAccountRepository
+            ->listByVendorAndTenantId($vendorId, $tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
             ->paginate($perPage);
     }
 

@@ -32,6 +32,16 @@ interface VendorPayoutAccountServiceInterface extends BaseServiceInterface
     public function findOneByVendorId(int $vendorId, int $id, array $with = []): VendorPayoutAccount;
 
     /**
+     * Find a payout account dual-scoped to a vendor AND a resolved tenant
+     * workspace (Constitution Principle IV). Returns 404-on-miss for a payout
+     * account whose tenant is not the active workspace, even with the same
+     * vendor_id.
+     *
+     * @throws \Exception
+     */
+    public function findOneByVendorAndTenantId(int $vendorId, int $tenantId, int $id, array $with = []): VendorPayoutAccount;
+
+    /**
      * List payout accounts scoped to a vendor.
      */
     public function listByVendorId(
@@ -46,26 +56,45 @@ interface VendorPayoutAccountServiceInterface extends BaseServiceInterface
     ): LengthAwarePaginator;
 
     /**
-     * Create a payout account for a specific vendor (vendor_id forced from arg,
-     * `is_verified` stripped — admin-only). Used by the vendor-portal surface.
+     * List payout accounts dual-scoped to a vendor AND a resolved tenant
+     * workspace (Constitution Principle IV).
+     */
+    public function listByVendorAndTenantId(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    ): LengthAwarePaginator;
+
+    /**
+     * Create a payout account for a specific vendor + resolved tenant workspace
+     * (vendor_id and tenant_id forced from auth/resolved context, never the
+     * body — Principle I/IV; `is_verified` stripped — admin-only). Used by the
+     * vendor-portal surface.
      *
      * @throws \Exception on failure / duplicate (vendor_id, tenant_id)
      */
-    public function createForVendor(array $data, int $vendorId): VendorPayoutAccount;
+    public function createForVendor(array $data, int $vendorId, int $tenantId): VendorPayoutAccount;
 
     /**
-     * Update a payout account scoped to a vendor (tenant_id immutable).
+     * Update a payout account dual-scoped to a vendor AND resolved tenant
+     * workspace (tenant_id immutable; `is_verified` stripped — admin-only).
      *
      * @throws \Exception
      */
-    public function updateForVendor(array $data, int $id, int $vendorId): bool;
+    public function updateForVendor(array $data, int $id, int $vendorId, int $tenantId): bool;
 
     /**
-     * Delete a payout account scoped to a vendor.
+     * Delete a payout account dual-scoped to a vendor AND resolved tenant workspace.
      *
      * @throws \Exception
      */
-    public function deleteForVendor(int $id, int $vendorId): bool;
+    public function deleteForVendor(int $id, int $vendorId, int $tenantId): bool;
 
     /**
      * Find a payout account scoped to a tenant (404 on cross-tenant).

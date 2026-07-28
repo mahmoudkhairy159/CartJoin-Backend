@@ -16,7 +16,12 @@ use Modules\Vendor\App\resources\Vendor\Vendor\VendorResource;
  * Vendor portal (vendor-api guard) self-service for the acting vendor's own
  * organization profile. Only show/update of the authenticated vendor's record.
  *
- * vendor_id is always resolved from the auth context, never the body.
+ * The `Vendor` entity is global (no `tenant_id`) — there is no per-tenant
+ * column to filter on here — but the route group still runs
+ * `ResolveVendorTenantMiddleware`, so every profile request must carry a
+ * valid `X-Tenant-ID` resolving to an `approved` `tenant_vendors` workspace
+ * (Constitution Principle IV) before this controller is reached. `vendor_id`
+ * is always resolved from the auth context, never the body.
  */
 class VendorController extends Controller
 {

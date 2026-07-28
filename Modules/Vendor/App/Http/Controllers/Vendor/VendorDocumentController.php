@@ -16,10 +16,14 @@ use Modules\Vendor\App\resources\Vendor\VendorDocument\VendorDocumentResource;
 /**
  * Vendor portal (vendor-api guard) self-service document upload.
  *
- * Every query/mutation is force-scoped to the authenticated vendor's
- * organization (vendor_id from auth context, never the body). Cross-vendor
- * access maps to a 404, never a 403 (Principle I analogue). The vendor can
- * only list/show/create documents — it cannot mutate `status` or delete.
+ * Dual-scope note (Constitution Principle IV): documents are vendor-scoped
+ * (`vendor_documents` has no `tenant_id` column), so the per-row filter is by
+ * `vendor_id`. The required tenant dimension is enforced upstream by
+ * `ResolveVendorTenantMiddleware`, which rejects any request whose
+ * `X-Tenant-ID` does not resolve to an `approved` `tenant_vendors` workspace
+ * for the authenticated vendor before this controller is reached. Cross-vendor
+ * access still maps to a 404, never a 403. The vendor can only
+ * list/show/create documents — it cannot mutate `status` or delete.
  */
 class VendorDocumentController extends BaseController
 {

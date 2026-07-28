@@ -17,9 +17,14 @@ use Modules\Vendor\App\resources\Vendor\VendorAddress\VendorAddressResource;
 /**
  * Vendor portal (vendor-api guard) self-service address management.
  *
- * Every query/mutation is force-scoped to the authenticated vendor's
- * organization (vendor_id from auth context, never the body). Cross-vendor
- * access maps to a 404, never a 403 (Principle I analogue).
+ * Dual-scope note (Constitution Principle IV): portal addresses are
+ * vendor-scoped (`vendor_addresses.tenant_id` is nullable and intentionally
+ * unset from the portal — see `StoreVendorAddressRequest`), so the per-row
+ * filter is by `vendor_id`. The required tenant dimension is enforced upstream
+ * by `ResolveVendorTenantMiddleware`, which rejects any request whose
+ * `X-Tenant-ID` does not resolve to an `approved` `tenant_vendors` workspace
+ * for the authenticated vendor before this controller is reached. Cross-vendor
+ * access still maps to a 404, never a 403.
  */
 class VendorAddressController extends BaseController
 {
