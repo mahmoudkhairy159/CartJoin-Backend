@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin;
 
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -18,8 +19,13 @@ class StoreVendorAdminRequest extends BaseFormRequest
 {
     public function rules(): array
     {
+        $vendorId = Auth::guard('vendor-api')->user()?->vendor_id;
+
         return [
-            'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')],
+            // REQ-031-003: role_id must belong to the acting vendor, so a vendor
+            // admin cannot assign another vendor's role to a new staff account
+            // (mirrors 028's tenant-scoped role_id validation).
+            'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $vendorId)],
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:vendor_admins,email'],
             'password' => [

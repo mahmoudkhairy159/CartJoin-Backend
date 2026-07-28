@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin;
 
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -12,9 +13,12 @@ class UpdateVendorAdminRequest extends BaseFormRequest
     public function rules(): array
     {
         $id = $this->route('id');
+        $vendorId = Auth::guard('vendor-api')->user()?->vendor_id;
 
         return [
-            'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')],
+            // REQ-031-003: role_id must belong to the acting vendor, so a vendor
+            // admin cannot reassign staff to another vendor's role (mirrors 028).
+            'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $vendorId)],
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('vendor_admins', 'email')->ignore($id)],
             'password' => [
