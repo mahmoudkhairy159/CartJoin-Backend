@@ -11,8 +11,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `031-vendor-admin-audit` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/VendorAdmin/tests` test suite entry to `phpunit.xml`
+- [X] T001 Confirm current branch is `031-vendor-admin-audit` and working tree is clean (`git status`)
+- [X] T002 Add `Modules/VendorAdmin/tests` test suite entry to `phpunit.xml`
 
 ---
 
@@ -22,9 +22,9 @@
 
 **Independent Test**: A vendor-portal request with a missing/invalid/non-approved `X-Tenant-ID` is rejected before reaching any VendorAdmin data.
 
-- [ ] T003 [US1] Apply `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` (from `specs/030-vendor-audit`) to the `vendor-api` route group used by `Modules/VendorAdmin/routes/vendor-api.php`
-- [ ] T004 [US1] Update `Modules/VendorAdmin/App/Http/Controllers/Vendor/VendorAdminController.php` and `Vendor/VendorRoleController.php` to use the middleware-resolved tenant context wherever tenant-relevant scoping applies
-- [ ] T005 [US1] Feature test: vendor-portal request with missing/invalid/non-approved `X-Tenant-ID` returns 404; a valid, approved workspace succeeds, in `Modules/VendorAdmin/tests/Feature/VendorAdminDualScopingTest.php` (depends on T003, T004)
+- [X] T003 [US1] Apply `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` (from `specs/030-vendor-audit`) to the `vendor-api` route group used by `Modules/VendorAdmin/routes/vendor-api.php`
+- [X] T004 [US1] Update `Modules/VendorAdmin/App/Http/Controllers/Vendor/VendorAdminController.php` and `Vendor/VendorRoleController.php` to use the middleware-resolved tenant context wherever tenant-relevant scoping applies
+- [X] T005 [US1] Feature test: vendor-portal request with missing/invalid/non-approved `X-Tenant-ID` returns 404; a valid, approved workspace succeeds, in `Modules/VendorAdmin/tests/Feature/VendorAdminDualScopingTest.php` (depends on T003, T004)
 
 **Checkpoint**: US1 complete.
 

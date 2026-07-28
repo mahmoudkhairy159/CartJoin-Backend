@@ -41,6 +41,9 @@
         <testsuite name="Vendor">
             <directory>Modules/Vendor/tests</directory>
         </testsuite>
+        <testsuite name="VendorAdmin">
+            <directory>Modules/VendorAdmin/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
