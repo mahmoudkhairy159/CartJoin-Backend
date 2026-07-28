@@ -60,13 +60,14 @@ do not guess.
 
 ## Scope (do exactly this — nothing more)
 
-User account CRUD and tenant scoping are already exemplary (best in Tier 2).
-This audit closes **functional gaps**: missing address API, dead FCM code,
-coverage, and strict_types. No tenant-isolation bug to fix on existing User CRUD.
+User account CRUD and tenant scoping are already exemplary (best in Tier 2 —
+no isolation gaps). This audit closes **functional gaps**: missing address API,
+dead FCM code, coverage, and `strict_types`. No change to existing User CRUD
+tenant-scoping behavior.
 
 | REQ | Work |
 |-----|------|
-| **REQ-029-001** (HIGH) | Full `user-api` address CRUD under `/me/addresses` — dedicated `UserAddressService` (+ interface), concrete `UserAddressRepository` (`CustomBaseRepository`), filter, Form Requests, Resources, controller; owner-scoped; foreign address ID → **404** |
+| **REQ-029-001** (HIGH) | Full `user-api` address CRUD under `/me/addresses` — dedicated `UserAddressService` (+ service interface), concrete `UserAddressRepository` (`CustomBaseRepository`), filter, Form Requests, Resources, controller; owner-scoped; foreign address ID → **404** |
 | **REQ-029-002** (HIGH) | `POST /me/addresses/{id}/set-default-shipping` and `…/set-default-billing` using existing `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` |
 | **REQ-029-003** (MEDIUM) | **Remove** dead `setFcmToken()` (controller + `UpdateFcmTokenRequest` + unused service/repo methods) — FCM stays Auth-owned; do **not** wire a competing User route |
 | **REQ-029-004** (HIGH) | Write Feature tests + register suite in `phpunit.xml` — **write only, never run** |
@@ -79,7 +80,8 @@ coverage, and strict_types. No tenant-isolation bug to fix on existing User CRUD
   (do not block delete; do not leave dangling pointers).
 - Address management is **self-service only** (`user-api`) — no Admin/Tenant
   address surface in this spec.
-- `setFcmToken` → **remove**, do not add a route (Auth owns FCM).
+- `setFcmToken` → **remove**, do not add a route (Auth owns FCM per
+  `documentation/modules/user.md` and `research.md`).
 
 ### Hard constraints (do not violate)
 
@@ -173,10 +175,13 @@ Follow phases in `tasks.md`. Mark each task `[X]` as you finish it.
 - Route names: `user-api.me.addresses.*` (and set-default-* actions) under
   `Modules/User/routes/user-api.php`
 - All Address queries scoped by authenticated `user_id`; foreign ID → 404
+  (mirror `Tenant/UserController::requireTenantOwnership()` shape, keyed on owner)
 - Delete: clear default pointers on `User` in the same transaction when the
   deleted address was default shipping and/or billing
 - Reuse existing model methods for set-default; do not invent a new defaulting model
 - Bind only `UserAddressServiceInterface` → `UserAddressService` in the provider
+- Do **not** bolt address methods onto `UserService` — dedicated service/repo/filter
+  (per `research.md`)
 
 ### Validation gates (must pass before merge — tests excluded)
 
