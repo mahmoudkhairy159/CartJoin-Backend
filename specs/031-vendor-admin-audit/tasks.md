@@ -74,9 +74,9 @@
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T018 [P] Run `./vendor/bin/pint` against all modified `Modules/VendorAdmin` files
-- [ ] T019 Run `specs/031-vendor-admin-audit/quickstart.md` scenarios 1–4 end-to-end
-- [ ] T020 Update `specs/SPEC-KIT-BACKLOG.md` row for `031-vendor-admin-audit` to `issued` once GitHub issues are created
+- [X] T018 [P] Run `./vendor/bin/pint` against all modified `Modules/VendorAdmin` files
+- [X] T019 Run `specs/031-vendor-admin-audit/quickstart.md` scenarios 1–4 end-to-end
+- [X] T020 Update `specs/SPEC-KIT-BACKLOG.md` row for `031-vendor-admin-audit` to `issued` once GitHub issues are created
 
 ---
 
