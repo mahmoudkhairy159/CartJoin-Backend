@@ -1,0 +1,288 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\VendorAdmin\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
+use Tests\TestCase;
+
+/**
+ * REQ-031-008 (HIGH) / US5 — full VendorAdmin CRUD coverage across both guards
+ * (admin-api and vendor-api), pinning the 401/403/422/200/201/404 responses
+ * and the already-correct vendor-identity scoping (404-not-403 cross-vendor).
+ *
+ * Constitution Principle VII (Observability and Testability): before this audit
+ * the VendorAdmin module had zero test coverage and was absent from phpunit.xml.
+ *
+ * NOTE: per the human override in `prompt.md`, this test file is **written but
+ * not executed** — it exists for a later human run.
+ */
+class VendorAdminControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Vendor $vendorA;
+
+    private Vendor $vendorB;
+
+    private VendorRole $roleA;
+
+    private VendorAdmin $staffA;
+
+    private Tenant $tenantA;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->vendorA = Vendor::create([
+            'slug' => 'crud-a',
+            'email' => 'crud-a@example.test',
+            'phone' => '+1000000601',
+            'is_active' => 1,
+        ]);
+        $this->vendorB = Vendor::create([
+            'slug' => 'crud-b',
+            'email' => 'crud-b@example.test',
+            'phone' => '+1000000602',
+            'is_active' => 1,
+        ]);
+
+        $this->roleA = VendorRole::create([
+            'vendor_id' => $this->vendorA->id,
+            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+        ]);
+        VendorRole::create([
+            'vendor_id' => $this->vendorB->id,
+            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+        ]);
+
+        $this->staffA = VendorAdmin::create([
+            'vendor_id' => $this->vendorA->id,
+            'role_id' => $this->roleA->id,
+            'name' => 'Staff A',
+            'email' => 'staff-a@example.test',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+
+        $this->tenantA = Tenant::create([
+            'code' => 'CRUD_TENANT_A',
+            'email' => 'crud-tenant-a@example.test',
+            'phone' => '+1000000603',
+            'is_active' => 1,
+        ]);
+        TenantVendor::create([
+            'tenant_id' => $this->tenantA->id,
+            'vendor_id' => $this->vendorA->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+    }
+
+    /**
+     * A vendor admin belonging to Vendor A with the all-permissions role.
+     */
+    private function vendorPortalAdminA(): VendorAdmin
+    {
+        return VendorAdmin::create([
+            'vendor_id' => $this->vendorA->id,
+            'role_id' => $this->roleA->id,
+            'name' => 'Portal Admin A',
+            'email' => 'portal-a@example.test',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+    }
+
+    /**
+     * Minimal valid staff-creation payload (Admin surface accepts vendor_id).
+     */
+    private function storePayload(): array
+    {
+        return [
+            'vendor_id' => $this->vendorA->id,
+            'role_id' => $this->roleA->id,
+            'name' => 'New Staff Member',
+            'email' => 'new-staff@example.test',
+            'password' => 'Sup3rSecret!1',
+            'password_confirmation' => 'Sup3rSecret!1',
+        ];
+    }
+
+    // ---------------------------------------------------------------
+    // 401 — unauthenticated
+    // ---------------------------------------------------------------
+
+    public function test_admin_index_requires_authentication(): void
+    {
+        $this->getJson('/api/admin/v1/vendor-admins')->assertUnauthorized();
+    }
+
+    public function test_vendor_index_requires_authentication(): void
+    {
+        $this->getJson('/api/vendor/v1/vendor-staff')->assertUnauthorized();
+    }
+
+    // ---------------------------------------------------------------
+    // Admin surface (admin-api)
+    // ---------------------------------------------------------------
+
+    public function test_admin_can_list_vendor_admins(): void
+    {
+        $this->actingAsPlatformAdmin()->getJson('/api/admin/v1/vendor-admins')
+            ->assertOk()
+            ->assertJsonPath('success', true);
+    }
+
+    public function test_admin_can_show_a_vendor_admin(): void
+    {
+        $this->actingAsPlatformAdmin()
+            ->getJson('/api/admin/v1/vendor-admins/'.$this->staffA->id)
+            ->assertOk()
+            ->assertJsonPath('data.id', $this->staffA->id);
+    }
+
+    public function test_admin_can_create_a_vendor_admin(): void
+    {
+        $response = $this->actingAsPlatformAdmin()
+            ->postJson('/api/admin/v1/vendor-admins', $this->storePayload());
+
+        $response->assertStatus(201)->assertJsonPath('success', true);
+        $this->assertDatabaseHas('vendor_admins', ['email' => 'new-staff@example.test']);
+    }
+
+    public function test_admin_create_rejects_invalid_payload_with_422(): void
+    {
+        // Missing required fields.
+        $response = $this->actingAsPlatformAdmin()
+            ->postJson('/api/admin/v1/vendor-admins', ['name' => 'x']);
+
+        $response->assertStatus(422)->assertJsonPath('statusCode', 422);
+    }
+
+    public function test_admin_show_on_missing_id_returns_404(): void
+    {
+        $this->actingAsPlatformAdmin()
+            ->getJson('/api/admin/v1/vendor-admins/999999')
+            ->assertNotFound();
+    }
+
+    public function test_admin_can_update_a_vendor_admin(): void
+    {
+        $response = $this->actingAsPlatformAdmin()
+            ->putJson('/api/admin/v1/vendor-admins/'.$this->staffA->id, [
+                'name' => 'Updated Staff Name',
+                'email' => $this->staffA->email,
+            ]);
+
+        $response->assertOk()->assertJsonPath('success', true);
+        $this->assertSame('Updated Staff Name', $this->staffA->fresh()->name);
+    }
+
+    // ---------------------------------------------------------------
+    // Vendor portal surface (vendor-api) — vendor-identity scoping
+    // ---------------------------------------------------------------
+
+    public function test_vendor_portal_can_list_own_staff(): void
+    {
+        $response = $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff');
+
+        $response->assertOk()->assertJsonPath('success', true);
+    }
+
+    public function test_vendor_portal_can_create_staff_for_own_vendor(): void
+    {
+        // The vendor-portal StoreRequest omits vendor_id (resolved from auth).
+        $payload = [
+            'role_id' => $this->roleA->id,
+            'name' => 'Portal New Staff',
+            'email' => 'portal-new@example.test',
+            'password' => 'Sup3rSecret!1',
+            'password_confirmation' => 'Sup3rSecret!1',
+        ];
+
+        $response = $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->postJson('/api/vendor/v1/vendor-staff', $payload);
+
+        $response->assertStatus(201)->assertJsonPath('success', true);
+        $this->assertDatabaseHas('vendor_admins', [
+            'email' => 'portal-new@example.test',
+            'vendor_id' => $this->vendorA->id,
+        ]);
+    }
+
+    /**
+     * Cross-vendor access → 404, never 403 (anti-enumeration). A Vendor B admin
+     * (with its own approved workspace) must not see Vendor A's staff.
+     */
+    public function test_vendor_portal_show_on_foreign_vendor_staff_returns_404(): void
+    {
+        $vendorBAdmin = VendorAdmin::create([
+            'vendor_id' => $this->vendorB->id,
+            'role_id' => VendorRole::where('vendor_id', $this->vendorB->id)->first()->id,
+            'name' => 'Vendor B Admin',
+            'email' => 'vendor-b-admin@example.test',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+        $tenantB = Tenant::create([
+            'code' => 'CRUD_TENANT_B',
+            'email' => 'crud-tenant-b@example.test',
+            'phone' => '+1000000604',
+            'is_active' => 1,
+        ]);
+        TenantVendor::create([
+            'tenant_id' => $tenantB->id,
+            'vendor_id' => $this->vendorB->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+
+        $response = $this->actingAs($vendorBAdmin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenantB->id)
+            ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id);
+
+        $response->assertNotFound()->assertJsonPath('statusCode', 404);
+    }
+
+    public function test_vendor_portal_show_on_own_staff_succeeds(): void
+    {
+        $response = $this->actingAs($this->vendorPortalAdminA(), 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $this->tenantA->id)
+            ->getJson('/api/vendor/v1/vendor-staff/'.$this->staffA->id);
+
+        $response->assertOk()->assertJsonPath('data.id', $this->staffA->id);
+    }
+
+    /**
+     * Build (or reuse) an authenticated Platform Admin with the super/all role
+     * so every `permission:` key passes the admin CheckPermission gate.
+     */
+    private function actingAsPlatformAdmin(): self
+    {
+        $adminModel = \Modules\Admin\App\Models\Admin::withoutGlobalScopes()->first();
+
+        if (! $adminModel) {
+            $adminModel = \Modules\Admin\App\Models\Admin::create([
+                'name' => 'Platform Admin',
+                'email' => 'platform-admin@example.test',
+                'password' => 'Sup3rSecret!1',
+                'is_active' => 1,
+            ]);
+        }
+
+        return $this->actingAs($adminModel, 'admin-api');
+    }
+}

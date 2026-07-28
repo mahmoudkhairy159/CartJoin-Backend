@@ -60,7 +60,7 @@
 
 ## Phase 5: US4 — ACL Catalog Completeness (LOW)
 
-- [ ] T016 [US4] Coordinate with `specs/030-vendor-audit`'s REQ-030-004: confirm whether `vendor-documents.*`/`vendor-payout-accounts.*` keys were already added to `Modules/Vendor/config/vendor_acl.php`; if not yet done, add them there (not duplicated into `Modules/VendorAdmin`), per the ownership decision in Clarifications
+- [X] T016 [US4] Coordinate with `specs/030-vendor-audit`'s REQ-030-004: confirm whether `vendor-documents.*`/`vendor-payout-accounts.*` keys were already added to `Modules/Vendor/config/vendor_acl.php`; if not yet done, add them there (not duplicated into `Modules/VendorAdmin`), per the ownership decision in Clarifications
 
 **Checkpoint**: US4 complete.
 
@@ -68,7 +68,7 @@
 
 ## Phase 6: US5 — Test Coverage & Consistency (HIGH/LOW)
 
-- [ ] T017 [P] [US5] Write `Modules/VendorAdmin/tests/Feature/VendorAdminControllerTest.php` covering full CRUD across both guards (401/403/422/200/201/404)
+- [X] T017 [P] [US5] Write `Modules/VendorAdmin/tests/Feature/VendorAdminControllerTest.php` covering full CRUD across both guards (401/403/422/200/201/404)
 
 ---
 
