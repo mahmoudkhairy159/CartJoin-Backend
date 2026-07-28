@@ -168,12 +168,44 @@ class TenantAdminController extends BaseController
         }
     }
 
+    /**
+     * REQ-028-007: override the base hook to pass tenantID through so the
+     * Service-layer defense-in-depth check (requireTenantOwnership) actually
+     * runs, instead of relying solely on the pre-check above.
+     */
+    protected function handleUpdate(Request $request, int $id): JsonResponse
+    {
+        try {
+            $this->tenantAdminService->updateOne($request->validated(), $id, $this->tenantID);
+
+            return $this->messageResponse($this->updatedMessage(), true, 200);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
     public function destroy(int $id): JsonResponse
     {
         try {
             $this->requireTenantOwnership($id);
 
             return $this->handleDestroy($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    /**
+     * REQ-028-007: override the base hook to pass tenantID through so the
+     * Service-layer defense-in-depth check (requireTenantOwnership) actually
+     * runs, instead of relying solely on the pre-check above.
+     */
+    protected function handleDestroy(int $id): JsonResponse
+    {
+        try {
+            $this->tenantAdminService->deleteOne($id, $this->tenantID);
+
+            return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

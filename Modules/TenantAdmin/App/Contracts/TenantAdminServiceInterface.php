@@ -28,6 +28,10 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
      * not-found instead of mutating another tenant's admin. Null = the caller
      * is a cross-tenant surface (Platform Admin) by design.
      */
+    public function updateOne(array $data, int $id, ?int $tenantId = null): bool;
+
+    public function deleteOne(int $id, ?int $tenantId = null): bool;
+
     public function deactivateAdmin(int $id, ?int $tenantId = null): bool;
 
     public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed;
