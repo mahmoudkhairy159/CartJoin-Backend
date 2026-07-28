@@ -617,7 +617,14 @@ GET    /tags                               GET /colors
 
 > Actor: vendor-admin. Source modules: `Auth` (session, OTP, profile, FCM,
 > account), `VendorAdmin` (staff, roles, permissions), `Vendor` (org profile,
-> addresses). Auth via `{{vendorToken}}`.
+> addresses, documents, payout accounts). Auth via `{{vendorToken}}`.
+>
+> **Every request requires `X-Tenant-ID`** selecting the active tenant workspace.
+> `ResolveVendorTenantMiddleware` validates it against an `approved`
+> `tenant_vendors` row for `(auth.vendor_id, tenant_id)`; a missing / invalid /
+> non-approved workspace returns **404** (anti-enumeration). All vendor-portal
+> data is dual-scoped by `vendor_id` + the resolved `tenant_id` (Constitution
+> Principle IV).
 
 ### Auth (fully implemented)
 ```

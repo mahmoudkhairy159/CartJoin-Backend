@@ -12,10 +12,18 @@
 > (onboard + approve/suspend/reject/mark-pending/commission with a guarded status state
 > machine), the `vendor_addresses` sub-resource, the `vendor_documents` verification flow,
 > and the `vendor_payout_accounts` sub-resource are fully built across the three relevant
-> audience surfaces (admin / vendor-portal / tenant). **Full vendor-admin authentication**
-> (login, OTP password reset, profile, FCM, account self-service) is implemented in the
-> `Auth` module against the `vendor-api` JWT guard. Catalog/inventory/orders live in their
-> own modules and are tracked in the roadmap.
+> audience surfaces (admin / vendor-portal / tenant). The vendor-portal surface is fully
+> dual-scoped by `ResolveVendorTenantMiddleware` (`vendor_id` from JWT + approved
+> `tenant_id` from `X-Tenant-ID`). **Full vendor-admin authentication** (login, OTP
+> password reset, profile, FCM, account self-service) is implemented in the `Auth` module
+> against the `vendor-api` JWT guard. Catalog/inventory/orders live in their own modules
+> and are tracked in the roadmap.
+>
+> **`030-vendor-audit` (merged `2026-07-28`):** closed the rollout's second Critical
+> dual-scoping gap on `vendor-api` (Principle IV), shipped the missing `tenant_acl.php`
+> / `vendor_acl.php` registries, dropped the dead `vendors.name` column, fixed the
+> `vendor.name` N+1 (eager-load `vendor.translations`), and registered the
+> `Modules/Vendor/tests` suite (tests written, not yet executed).
 
 ---
 
@@ -44,11 +52,39 @@ Vendor admins authenticate through the dedicated `vendor-api` guard (JWT,
 > `vendor-api` guard. Vendor tenant workspace context (when needed by catalog modules)
 > is resolved per-request, not stored on the token.
 
-### Vendor Isolation = Vendor Scope
-All vendor-portal (`vendor-api`) queries are force-scoped to the authenticated vendor
-admin's `vendor_id`, which is derived from `Auth::guard('vendor-api')->user()->vendor_id`
-— **never** the request body. Cross-vendor access maps to a **404, not 403** (a vendor
-cannot enumerate which other vendors exist), mirroring Constitution Principle I.
+### Vendor Isolation = Dual Scope (Constitution Principle IV)
+All vendor-portal (`vendor-api`) queries are **dual-scoped**: by the
+authenticated vendor admin's `vendor_id` (from
+`Auth::guard('vendor-api')->user()->vendor_id` — **never** the request body)
+**AND** by the active tenant workspace resolved from the `X-Tenant-ID` header.
+
+`Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` enforces this
+on **every** `vendor-api` route (registered on the route group in
+`VendorServiceProvider`/`RouteServiceProvider`). For each request it:
+
+1. reads `tenant_id` from the `X-Tenant-ID` header (never the body);
+2. validates a `tenant_vendors` row exists for the exact
+   `(auth.vendor_id, tenant_id)` pair with `status = approved`;
+3. on a missing / invalid / non-approved workspace, returns **404, not 403**
+   (anti-enumeration — "no relationship", "pending", "suspended", and
+   "rejected" are indistinguishable to the caller);
+4. on success, merges the resolved `tenant_id` into the request **once**, so
+   controllers/repositories read it via `request()->input('tenant_id')` instead
+   of re-querying per call (resolve-once-and-cache; the relationship cannot
+   change mid-request).
+
+`vendor_payout_accounts` (which carries a non-nullable `tenant_id`, unique per
+`(vendor_id, tenant_id)` pair) is dual-filtered at the row level: a payout
+account tied to Tenant B is invisible when the active workspace is Tenant A,
+even though both rows share the caller's `vendor_id`. `vendor_addresses` and
+`vendor_documents` are vendor-scoped by schema (nullable / no `tenant_id`);
+their tenant dimension is enforced upstream by the middleware, which rejects any
+request whose `X-Tenant-ID` does not resolve to an approved workspace before
+the controller is reached. Cross-vendor access still maps to a **404, not 403**,
+mirroring Constitution Principle I.
+
+> Implemented in `030-vendor-audit` (Principle IV, NON-NEGOTIABLE). Pinned by
+> `Modules/Vendor/tests/Feature/VendorPortalDualScopingTest.php`.
 
 ### `is_active`, not `status`
 The `vendors` table uses an `is_active` (unsigned tinyint) column, **not** a `status`
@@ -146,7 +182,6 @@ All five are bound in `VendorServiceProvider::registerServices()`.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
-| `name` | varchar | — |
 | `slug` | varchar | unique |
 | `email` | varchar | unique |
 | `phone` | varchar | nullable |
@@ -156,6 +191,12 @@ All five are bound in `VendorServiceProvider::registerServices()`.
 | `is_active` | unsigned tinyint | default `1` (NOT a `status` enum) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
+
+> The translatable `name` (and `description`) live on `vendor_translations`
+> (`astrotomic/laravel-translatable`), NOT on this base table. The dead base
+> `name` column that existed only in the migration was dropped in
+> `030-vendor-audit` (REQ-030-005) — it was never in `Vendor::$fillable` and
+> never written by the service.
 
 Indexes: `INDEX(is_active)`. (No audit morphs, no `code`, no `tenant_id`.)
 
@@ -261,15 +302,38 @@ vendor-payout-accounts (sort 56): vendor-payout-accounts.show | create | update 
 ```
 
 The `tenant-vendors.create` and `tenant-vendors.pending` keys are newly added (Feature 3
-audit). Permission keys function across surfaces without registry registration: the
-`vendorPermission:` / `tenantPermission:` middlewares match the key strings against the
-stored role permissions, so the vendor-portal and tenant surfaces reuse the same keys
-(e.g. `vendor-documents.show`, `vendor-payout-accounts.show`).
+audit). The `vendorPermission:` / `tenantPermission:` middlewares match the key strings
+against the stored role permissions, so the vendor-portal and tenant surfaces reuse the
+same keys (e.g. `vendor-documents.show`, `vendor-payout-accounts.show`).
 
-There is no vendor-portal ACL in this module — vendor-portal permissions
-(`my-vendor.*`, `vendor-staff.*`, `vendor-roles.*`) live in the `VendorAdmin`
-module's `vendor_acl.php` (merged into `config('vendor-acl')`, surfaced by
-`core()->getVendorACL()`).
+### Tenant-surface ACL (config/tenant_acl.php)
+
+The Vendor module also ships `config/tenant_acl.php` (merged into
+`config('tenant-acl')`, surfaced by `core()->getTenantACL()`), registering every
+`tenantPermission:` key its tenant-surface controllers gate on (added in
+`030-vendor-audit` / Principle IV registry-completeness):
+
+```
+tenant-vendors         (sort 40): tenant-vendors.show | approve | suspend | pending | reject | commission-update
+vendor-payout-accounts (sort 41): vendor-payout-accounts.show
+```
+
+### Vendor-portal ACL (config/vendor_acl.php)
+
+The Vendor module owns `config/vendor_acl.php` (merged into `config('vendor-acl')`,
+surfaced by `core()->getVendorACL()`), registering the vendor-portal resource keys its
+own controllers gate on (added in `030-vendor-audit`):
+
+```
+vendor-documents       (sort 20): vendor-documents.show | create
+vendor-payout-accounts (sort 21): vendor-payout-accounts.show | create | update | destroy
+```
+
+Vendor **staff/role/profile** permissions (`my-vendor.*`, `vendor-staff.*`,
+`vendor-roles.*`) remain owned by the `VendorAdmin` module's
+`config/vendor_acl.php` — a different concern. Splitting ownership this way matches the
+project convention that each module ships the ACL config for the keys its own
+controllers use.
 
 ---
 
@@ -439,8 +503,12 @@ controller force-scopes every lookup to the authenticated tenant (404 on cross-t
 
 ## Roadmap (NOT yet implemented in this module)
 
-- Vendor multi-tenant workspace switching (`switch-tenant`, `my-tenants`) and per-request
-  `ResolveVendorTenantMiddleware` — vendor auth today is vendor-scoped only.
+- Vendor multi-tenant workspace switching endpoints (`switch-tenant`, `my-tenants`) —
+  the per-request `ResolveVendorTenantMiddleware` and approved-workspace enforcement
+  are **implemented** (`030-vendor-audit`); the client-facing tenant-selection
+  endpoints are not.
 - Catalog/inventory/orders/payouts endpoints (each lives in its own module).
-- `ResolveVendorTenantMiddleware` + `BelongsToTenant` global scope (Feature 001).
+- `BelongsToTenant` global scope (Feature 001) — note the vendor-portal dual-scope is
+  already enforced manually via `ResolveVendorTenantMiddleware`, independent of the
+  global-scope rollout.
 - Events (`VendorApproved`, `VendorSuspended`, …) and listeners.
