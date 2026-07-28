@@ -1,13 +1,19 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Models;
 
+use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Enums\UserAddressType;
+use Modules\User\App\Filters\UserAddressFilter;
 
 class UserAddress extends Model
 {
+    use Filterable;
+
     protected $fillable = [
         'tenant_id',
         'user_id',
@@ -37,6 +43,16 @@ class UserAddress extends Model
     public function tenant()
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    /**
+     * Apply the filter to the model.
+     *
+     * @return mixed
+     */
+    public function modelFilter()
+    {
+        return $this->provideFilter(UserAddressFilter::class);
     }
 
     /**

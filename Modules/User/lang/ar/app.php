@@ -24,6 +24,13 @@ return [
         'data-updated-successfully' => 'تم تحديث بيانات المستخدم بنجاح',
         'is-active-updated-successfully' => 'تم تحديث حالة نشاط المستخدم بنجاح',
         'is-active-updated-failed' => 'فشل في تحديث حالة نشاط المستخدم',
+        'addresses' => [
+            'created-successfully' => 'تم إنشاء العنوان بنجاح',
+            'updated-successfully' => 'تم تحديث العنوان بنجاح',
+            'deleted-successfully' => 'تم حذف العنوان بنجاح',
+            'default-shipping-set' => 'تم تعيين عنوان الشحن الافتراضي بنجاح',
+            'default-billing-set' => 'تم تعيين عنوان الفوترة الافتراضي بنجاح',
+        ],
     ],
 
     'export' => [

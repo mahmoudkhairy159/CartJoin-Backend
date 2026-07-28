@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\User\App\Http\Controllers\User\UserAddressController;
 use Modules\User\App\Http\Controllers\User\UserController;
 
 /*
@@ -25,5 +26,20 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         Route::post('/update', 'update')->name('update');
     });
     // users routes
+
+    // Self-service address book (REQ-029-001, REQ-029-002). Owner-scoped: a
+    // foreign address id always resolves to 404, never 403 (Constitution I).
+    Route::controller(UserAddressController::class)
+        ->name('me.addresses.')
+        ->prefix('/me/addresses')
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::post('/', 'store')->name('store');
+            Route::get('/{id}', 'show')->name('show')->whereNumber('id');
+            Route::put('/{id}', 'update')->name('update')->whereNumber('id');
+            Route::delete('/{id}', 'destroy')->name('destroy')->whereNumber('id');
+            Route::post('/{id}/set-default-shipping', 'setDefaultShipping')->name('set-default-shipping')->whereNumber('id');
+            Route::post('/{id}/set-default-billing', 'setDefaultBilling')->name('set-default-billing')->whereNumber('id');
+        });
 
 });

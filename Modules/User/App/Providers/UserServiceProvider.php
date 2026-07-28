@@ -1,12 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Models\User;
 use Modules\User\App\Observers\UserObserver;
+use Modules\User\App\Services\UserAddressService;
 use Modules\User\App\Services\UserService;
 
 class UserServiceProvider extends ServiceProvider
@@ -48,6 +52,10 @@ class UserServiceProvider extends ServiceProvider
             UserService::class
         );
 
+        $this->app->bind(
+            UserAddressServiceInterface::class,
+            UserAddressService::class
+        );
     }
 
     protected function registerObservers(): void

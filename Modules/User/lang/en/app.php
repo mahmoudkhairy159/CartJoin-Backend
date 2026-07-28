@@ -24,6 +24,13 @@ return [
         'data-updated-successfully' => 'User data updated successfully',
         'is-active-updated-successfully' => 'User active status updated successfully',
         'is-active-updated-failed' => 'Failed to update user active status',
+        'addresses' => [
+            'created-successfully' => 'Address created successfully',
+            'updated-successfully' => 'Address updated successfully',
+            'deleted-successfully' => 'Address deleted successfully',
+            'default-shipping-set' => 'Default shipping address set successfully',
+            'default-billing-set' => 'Default billing address set successfully',
+        ],
     ],
 
     'export' => [
