@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Database\QueryException;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -127,7 +129,7 @@ class VendorRoleControllerTest extends TestCase
         $response = $this->asVendorA()->getJson('/api/vendor/v1/vendor-roles');
 
         $response->assertOk();
-        $ids = collect($response->json('data'))->pluck('id')->all();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
         $this->assertContains($this->roleA->id, $ids, 'Own role should be visible');
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-vendor role must not appear');
     }
@@ -140,7 +142,7 @@ class VendorRoleControllerTest extends TestCase
         $response = $this->asVendorA()->getJson('/api/vendor/v1/vendor-roles/list-dropdown');
 
         $response->assertOk();
-        $ids = collect($response->json('data'))->pluck('id')->all();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-vendor role must not appear in dropdown');
     }
 
@@ -224,16 +226,15 @@ class VendorRoleControllerTest extends TestCase
      */
     private function revertToPreMigrationShape(): void
     {
-        $driver = DB::connection()->getDriverName();
-        if ($driver !== 'sqlite') {
-            try {
-                DB::statement('ALTER TABLE vendor_roles DROP FOREIGN KEY vendor_roles_vendor_id_foreign');
-            } catch (\Throwable) {
-                // FK may not exist; ignore.
-            }
-        }
-        DB::statement('ALTER TABLE vendor_roles DROP INDEX vendor_roles_vendor_id_index');
-        DB::statement('ALTER TABLE vendor_roles DROP COLUMN vendor_id');
+        Schema::table('vendor_roles', function (Blueprint $table) {
+            // Unlike a real migration rollback, SQLite's column drop rebuilds
+            // the whole table, so the inline FK must be dropped here too
+            // (regardless of driver) or the rebuild fails referencing the
+            // about-to-be-removed column.
+            $table->dropForeign(['vendor_id']);
+            $table->dropIndex('vendor_roles_vendor_id_index');
+            $table->dropColumn('vendor_id');
+        });
     }
 
     /**
@@ -242,15 +243,17 @@ class VendorRoleControllerTest extends TestCase
      */
     public function test_backfill_preserves_every_admins_role_and_partitions_by_vendor(): void
     {
+        // Recreate the pre-migration schema shape first so the shared-role
+        // fixture below can be inserted without a vendor_id (the column
+        // doesn't exist yet at this point, mirroring the real pre-migration
+        // state).
+        $this->revertToPreMigrationShape();
         $sharedRole = $this->seedSharedRoleFixture();
         $originalPermissionType = $sharedRole->permission_type;
         $originalPermissions = $sharedRole->permissions;
 
-        // Reset every vendor_admins.role_id back to the shared role and drop
-        // the column, recreating the pre-migration state, then run the
-        // migration against it.
+        // Reset every vendor_admins.role_id back to the shared role.
         DB::table('vendor_admins')->update(['role_id' => $sharedRole->id]);
-        $this->revertToPreMigrationShape();
 
         // Capture the (admin_id, vendor_id) pairs we expect to keep working.
         $before = DB::table('vendor_admins')
@@ -287,8 +290,8 @@ class VendorRoleControllerTest extends TestCase
      */
     public function test_vendor_roles_vendor_id_is_non_nullable_after_migration(): void
     {
-        $this->seedSharedRoleFixture();
         $this->revertToPreMigrationShape();
+        $this->seedSharedRoleFixture();
         $this->artisan('migrate', ['--force' => true])->assertSuccessful();
 
         // Inserting a role without a vendor_id should fail at the DB layer.

@@ -70,6 +70,7 @@ class VendorSubResourceCrudTest extends TestCase
         ]);
 
         $role = VendorRole::create([
+            'vendor_id' => $this->vendor->id,
             'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
         ]);
 

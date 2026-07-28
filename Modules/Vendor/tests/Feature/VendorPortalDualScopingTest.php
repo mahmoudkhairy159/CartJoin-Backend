@@ -65,6 +65,7 @@ class VendorPortalDualScopingTest extends TestCase
         // `permission_type = all` grants every vendorPermission: key so the
         // test isolates the dual-scope concern from RBAC.
         $role = VendorRole::create([
+            'vendor_id' => $this->vendor->id,
             'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
         ]);
 

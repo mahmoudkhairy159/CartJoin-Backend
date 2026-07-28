@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -161,10 +162,16 @@ class VendorAdminDeleteRestoreTest extends TestCase
 
         if (! $adminModel) {
             // Fall back to creating a minimal admin if none seeded.
+            $role = Role::create([
+                'permission_type' => Role::PERMISSION_TYPE_ALL,
+                'permissions' => null,
+            ]);
+
             $adminModel = Admin::create([
                 'name' => 'Platform Admin',
                 'email' => 'platform-admin@example.test',
                 'password' => 'Sup3rSecret!1',
+                'role_id' => $role->id,
                 'is_active' => 1,
             ]);
         }

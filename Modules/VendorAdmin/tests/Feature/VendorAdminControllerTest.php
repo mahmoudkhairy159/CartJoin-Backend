@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
@@ -181,6 +182,7 @@ class VendorAdminControllerTest extends TestCase
     {
         $response = $this->actingAsPlatformAdmin()
             ->putJson('/api/admin/v1/vendor-admins/'.$this->staffA->id, [
+                'vendor_id' => $this->staffA->vendor_id,
                 'name' => 'Updated Staff Name',
                 'email' => $this->staffA->email,
             ]);
@@ -276,10 +278,16 @@ class VendorAdminControllerTest extends TestCase
         $adminModel = Admin::withoutGlobalScopes()->first();
 
         if (! $adminModel) {
+            $role = Role::create([
+                'permission_type' => Role::PERMISSION_TYPE_ALL,
+                'permissions' => null,
+            ]);
+
             $adminModel = Admin::create([
                 'name' => 'Platform Admin',
                 'email' => 'platform-admin@example.test',
                 'password' => 'Sup3rSecret!1',
+                'role_id' => $role->id,
                 'is_active' => 1,
             ]);
         }
