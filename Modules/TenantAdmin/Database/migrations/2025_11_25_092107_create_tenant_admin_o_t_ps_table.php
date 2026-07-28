@@ -23,9 +23,14 @@ return new class extends Migration
 
     /**
      * Reverse the migrations.
+     *
+     * REQ-028-006: drop `tenant_admin_o_t_ps` (this migration's own table), not
+     * `admin_o_t_ps` (the Admin module's unrelated table) — the previous
+     * copy-paste error left this migration un-reversible and risked corrupting
+     * the Admin module's rollback state.
      */
     public function down(): void
     {
-        Schema::dropIfExists('admin_o_t_ps');
+        Schema::dropIfExists('tenant_admin_o_t_ps');
     }
 };
