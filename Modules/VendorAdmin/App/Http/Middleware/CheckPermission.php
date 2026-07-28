@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\VendorAdmin\App\Http\Middleware;
 
 use Closure;
@@ -19,12 +21,18 @@ class CheckPermission
     {
         $vendorAdmin = Auth::guard('vendor-api')->user();
         foreach ($permissions as $permission) {
-            if (! $vendorAdmin->hasPermission($permission)) {
+            if (! $vendorAdmin || ! $vendorAdmin->hasPermission($permission)) {
+                // REQ-031-004 / REQ-031-009: an authenticated-but-unauthorized
+                // vendor admin gets HTTP 403 Forbidden (not 401 Unauthorized —
+                // that is `auth:vendor-api`'s job for the unauthenticated
+                // case), so the HTTP status and the body's `statusCode` field
+                // agree per the response-envelope contract (mirrors Modules/
+                // Admin 025 and Modules/TenantAdmin 028).
                 throw new HttpResponseException(response()->json([
                     'message' => __('basemodule::app.unauthorized'),
                     'success' => false,
                     'statusCode' => 403,
-                ], 401));
+                ], 403));
             }
         }
 

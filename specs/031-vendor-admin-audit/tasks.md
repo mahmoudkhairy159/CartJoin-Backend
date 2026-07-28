@@ -49,10 +49,10 @@
 
 ## Phase 4: US3 — Middleware and Delete Consistency (MEDIUM)
 
-- [ ] T012 [P] [US3] Fix `Modules/VendorAdmin/App/Http/Middleware/CheckPermission.php` to return HTTP 403 matching its `statusCode: 403` body; add `declare(strict_types=1);`
-- [ ] T013 [US3] Update `Modules/VendorAdmin/App/Services/VendorAdminService.php::deleteOne()`/whatever `destroy()` delegates to, to route through `VendorAdminRepository::deleteAccount()` (soft delete) instead of the generic hard-delete path
-- [ ] T014 [US3] Update `VendorAdminService::restoreVendorAdminAccount()` to also call `VendorAdminRepository::restoreAccount()`, clearing `deleted_by_user_at`
-- [ ] T015 [US3] Feature test: delete preserves the row with `deleted_by_user_at` set; restore clears it and reactivates `is_active`, in `Modules/VendorAdmin/tests/Feature/VendorAdminDeleteRestoreTest.php` (depends on T013, T014)
+- [X] T012 [P] [US3] Fix `Modules/VendorAdmin/App/Http/Middleware/CheckPermission.php` to return HTTP 403 matching its `statusCode: 403` body; add `declare(strict_types=1);`
+- [X] T013 [US3] Update `Modules/VendorAdmin/App/Services/VendorAdminService.php::deleteOne()`/whatever `destroy()` delegates to, to route through `VendorAdminRepository::deleteAccount()` (soft delete) instead of the generic hard-delete path
+- [X] T014 [US3] Update `VendorAdminService::restoreVendorAdminAccount()` to also call `VendorAdminRepository::restoreAccount()`, clearing `deleted_by_user_at`
+- [X] T015 [US3] Feature test: delete preserves the row with `deleted_by_user_at` set; restore clears it and reactivates `is_active`, in `Modules/VendorAdmin/tests/Feature/VendorAdminDeleteRestoreTest.php` (depends on T013, T014)
 
 **Checkpoint**: US3 complete.
 

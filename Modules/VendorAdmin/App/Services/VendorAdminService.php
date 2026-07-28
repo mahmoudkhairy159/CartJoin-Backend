@@ -174,15 +174,24 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
     }
 
     /**
+     * Soft-remove a vendor admin (REQ-031-005).
+     *
+     * Admin/vendor-portal `destroy` now routes through
+     * `VendorAdminRepository::deleteAccount()` (sets `deleted_by_user_at`),
+     * the same constitution-preferred soft-removal pattern the self-service
+     * Auth-module deletion path already uses — instead of the generic
+     * hard-delete. The row is preserved so FK references and audit trails stay
+     * valid.
+     *
      * @throws Exception
      */
     public function deleteOne(int $id): bool
     {
         return DB::transaction(function () use ($id) {
-            $deleted = $this->vendorAdminRepository->deleteOne($id);
+            $deleted = $this->vendorAdminRepository->deleteAccount($id);
 
             if (! $deleted) {
-                throw new Exception(__('basemodule::app.delete-failed'));
+                throw new Exception(__('basemodule::app.not-found'));
             }
 
             return true;
@@ -205,9 +214,19 @@ class VendorAdminService extends BaseService implements VendorAdminServiceInterf
         return $this->vendorAdminRepository->deactivateAdmin($id);
     }
 
+    /**
+     * Restore a soft-removed vendor admin account (REQ-031-006).
+     *
+     * Routes through `VendorAdminRepository::restoreAccount()`, which clears the
+     * `deleted_by_user_at` soft-removal marker (the previously-dead-code method
+     * that does exactly this) — in addition to reactivating `is_active`. Before
+     * this fix the restore endpoint only set `is_active = 1` and left
+     * `deleted_by_user_at` set, so a "restored" account was never genuinely
+     * restored.
+     */
     public function restoreVendorAdminAccount(int $id): mixed
     {
-        $vendorAdmin = $this->vendorAdminRepository->findOrFail($id);
+        $vendorAdmin = $this->vendorAdminRepository->restoreAccount($id);
 
         return $vendorAdmin->update(['is_active' => 1]);
     }
