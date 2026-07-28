@@ -13,6 +13,9 @@ class TenantAdminRoleSeeder extends Seeder
 
     /**
      * Run the database seeds.
+     *
+     * REQ-028-001: roles are tenant-scoped, so every tenant gets its own copy
+     * of each seeded role template (no shared/global rows).
      */
     public function run(): void
     {
@@ -28,7 +31,7 @@ class TenantAdminRoleSeeder extends Seeder
             return;
         }
 
-        // Define roles with translations
+        // Define role templates with translations — one copy per tenant below.
         $roles = [
 
             [
@@ -42,23 +45,26 @@ class TenantAdminRoleSeeder extends Seeder
         ];
 
         foreach ($roles as $roleData) {
-            // Temporarily disable global scopes for seeding
-            $role = TenantRole::withoutGlobalScopes()->firstOrCreate([
-                'permission_type' => $roleData['permission_type'],
-            ], [
-                'permission_type' => $roleData['permission_type'],
-                'permissions' => $roleData['permissions'] ? json_encode($roleData['permissions']) : null,
-            ]);
+            foreach ($tenantIds as $tenantId) {
+                $role = TenantRole::withoutGlobalScopes()->firstOrCreate([
+                    'tenant_id' => $tenantId,
+                    'permission_type' => $roleData['permission_type'],
+                ], [
+                    'tenant_id' => $tenantId,
+                    'permission_type' => $roleData['permission_type'],
+                    'permissions' => $roleData['permissions'] ? json_encode($roleData['permissions']) : null,
+                ]);
 
-            // Create English translation
-            $role->translateOrNew('en')->name = $roleData['name_en'];
-            $role->translateOrNew('en')->description = $roleData['description_en'];
+                // Create English translation
+                $role->translateOrNew('en')->name = $roleData['name_en'];
+                $role->translateOrNew('en')->description = $roleData['description_en'];
 
-            // Create Arabic translation
-            $role->translateOrNew('ar')->name = $roleData['name_ar'];
-            $role->translateOrNew('ar')->description = $roleData['description_ar'];
+                // Create Arabic translation
+                $role->translateOrNew('ar')->name = $roleData['name_ar'];
+                $role->translateOrNew('ar')->description = $roleData['description_ar'];
 
-            $role->save();
+                $role->save();
+            }
         }
 
         $this->seedStatistics('TenantAdminRoleSeeder', [

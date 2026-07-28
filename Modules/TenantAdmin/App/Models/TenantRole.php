@@ -1,11 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Models;
 
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Filters\TenantRoleFilter;
 
 class TenantRole extends Model
@@ -39,6 +43,7 @@ class TenantRole extends Model
      * @var array
      */
     protected $fillable = [
+        'tenant_id',
         'permission_type',
         'permissions',
         'created_by',
@@ -49,6 +54,15 @@ class TenantRole extends Model
         'permissions' => 'array',
 
     ];
+
+    /**
+     * The tenant that owns this role (Constitution Principle I: roles are
+     * tenant-scoped, not a global catalog, since the 028 audit).
+     */
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
 
     /**
      * Get the admins.
