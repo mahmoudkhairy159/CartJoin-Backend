@@ -15,16 +15,21 @@ class UpdateTenantAdminRequest extends BaseFormRequest
     public function rules(): array
     {
         $id = $this->route('id');
+        $tenantId = $this->resolvedTenantId();
 
         return [
             // tenant_id intentionally NOT accepted from the body (Principle I).
-            // role_id is validated against the authenticated tenant's roles only,
-            // so a tenant admin cannot assign a role from another tenant.
-            'role_id' => ['nullable', 'integer', Rule::exists('tenant_roles', 'id')->where('tenant_id', $this->resolvedTenantId())],
+            // REQ-028-003: role_id is validated against the authenticated
+            // tenant's roles only, so a tenant admin cannot assign a role from
+            // another tenant. (This previously threw a SQL error because
+            // tenant_roles had no tenant_id column — REQ-028-001 fixed that.)
+            'role_id' => ['nullable', 'integer', Rule::exists('tenant_roles', 'id')->where('tenant_id', $tenantId)],
             'name' => ['required', 'string', 'min:3', 'max:256'],
-            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username,'.$id],
-            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email,'.$id],
-            'phone' => ['required', 'string', 'max:255', 'unique:tenant_admins,phone,'.$id],
+            // REQ-028-005: per-tenant uniqueness (matches the DB composite
+            // uniques), scoped to the acting tenant and ignoring the current id.
+            'username' => ['nullable', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->where('tenant_id', $tenantId)->ignore($id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)->ignore($id)],
+            'phone' => ['required', 'string', 'max:255', Rule::unique('tenant_admins', 'phone')->where('tenant_id', $tenantId)->ignore($id)],
             'password' => ['nullable', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'image' => ['sometimes', 'image', 'mimes:jpeg,png,jpg,svg', 'max:15000'],
             'is_active' => ['nullable', 'in:0,1'],

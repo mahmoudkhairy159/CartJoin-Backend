@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\resources\Tenant\TenantAdmin;
 
 use Illuminate\Http\Request;

@@ -36,6 +36,10 @@ class StoreTenantRoleRequest extends BaseFormRequest
 
         $rules['permission_type'] = ['required', 'in:'.TenantRole::PERMISSION_TYPE_ALL.','.TenantRole::PERMISSION_TYPE_CUSTOM];
         $rules['permissions'] = ['array', 'required_if:permission_type,'.TenantRole::PERMISSION_TYPE_CUSTOM];
+        // REQ-028-001: roles are now tenant-scoped. Platform Admin assigns the
+        // owning tenant explicitly (cross-tenant surface by design) — the field
+        // is required so no role can ever be left without an owner again.
+        $rules['tenant_id'] = ['required', 'integer', 'exists:tenants,id'];
 
         return $rules;
     }
