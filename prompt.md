@@ -1,15 +1,15 @@
-# Implement `029-user-audit` (User Module Compliance Audit)
+# Implement `030-vendor-audit` (Vendor Module Compliance Audit)
 
 ## Goal
 
-Implement the already-issued User compliance audit at `specs/029-user-audit/`
+Implement the already-issued Vendor compliance audit at `specs/030-vendor-audit/`
 using GitHub Spec Kit, merge the work into `master`, then sync `documentation/`
 and `specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the merge.
 
 This is a **human-authorized `/speckit.implement` run** for one module. Do
 **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
 `/speckit.tasks`, or `/speckit.taskstoissues` — those stages are already complete
-(status: `issued`, GitHub issues #157–#175).
+(status: `issued`, GitHub issues #176–#198).
 
 ## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
 
@@ -17,9 +17,9 @@ This is a **human-authorized `/speckit.implement` run** for one module. Do
    `composer test`, or any filtered/single-file test command. Do not treat a
    failing or missing test run as a merge blocker. You may still **write** the
    feature test files listed in `tasks.md` (so the suite exists for a later
-   human run) and register `Modules/User/tests` in `phpunit.xml`, but
+   human run) and register `Modules/Vendor/tests` in `phpunit.xml`, but
    **do not execute them**. Skip any task whose only purpose is “run tests and
-   confirm they pass” (e.g. treat T018 / quickstart Scenario 4 as a mental /
+   confirm they pass” (e.g. treat T022 / quickstart Scenario 5 as a mental /
    code walkthrough, not a test run).
 2. **NEVER implement interfaces for repositories.** Do not create
    `*RepositoryInterface` contracts, do not bind repository interfaces in the
@@ -29,29 +29,33 @@ This is a **human-authorized `/speckit.implement` run** for one module. Do
    skip of optional repository-interface hardening. If a task or issue implies
    repository interfaces, **skip it** and note the skip in the backlog note.
 
-`UserAddressServiceInterface` (REQ-029-001 / T003) is a **service** interface —
-keep it. `UserAddressRepository` extending `CustomBaseRepository` (T004) is
-**not** a repository interface — keep that concrete class with **no** matching
-`UserAddressRepositoryInterface`.
+Extending existing concrete repositories (e.g. `VendorAddressRepository`,
+`VendorPayoutAccountRepository`) with a `tenant_id` scoping dimension is
+**required** — that is not a repository interface. Do **not** add matching
+`*RepositoryInterface` types for them.
 
 ## Precedence & memory (read first)
 
 1. `.specify/memory/constitution.md` — non-negotiable; supersedes other docs on conflict
+   (Principle IV dual-scoping is explicitly NON-NEGOTIABLE for this audit)
 2. `.specify/memory/{tech-stack,project,product}.md`
 3. `AGENTS.md` + `CLAUDE.md`
 4. Spec pack (in order):
-   - `specs/029-user-audit/spec.md`
-   - `specs/029-user-audit/plan.md`
-   - `specs/029-user-audit/research.md`
-   - `specs/029-user-audit/data-model.md`
-   - `specs/029-user-audit/contracts/api-contracts.md`
-   - `specs/029-user-audit/tasks.md`
-   - `specs/029-user-audit/quickstart.md`
-5. Module docs: `documentation/modules/user.md`
+   - `specs/030-vendor-audit/spec.md`
+   - `specs/030-vendor-audit/plan.md`
+   - `specs/030-vendor-audit/research.md`
+   - `specs/030-vendor-audit/data-model.md`
+   - `specs/030-vendor-audit/contracts/api-contracts.md`
+   - `specs/030-vendor-audit/tasks.md`
+   - `specs/030-vendor-audit/quickstart.md`
+5. Module docs: `documentation/modules/vendor.md` (candidly documents the dual-
+   scoping gap as “not yet implemented”)
 6. Sibling precedents:
-   - Owner-scoped `user-api` CRUD: Wishlist / Cart patterns; `BranchAddress` for
-     Request/Resource layout reference (`027-tenant-audit`)
-   - Completed AUDIT merge rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`028`)
+   - `app/Traits/ResolvesTenantContext.php` + `027-tenant-audit` — request-merge
+     tenant resolution shape for the new middleware
+   - ACL completeness: `028-tenant-admin-audit` / other modules’ `tenant_acl.php`
+     + `vendor_acl.php` ownership pattern
+   - Completed AUDIT merge rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`029`)
 
 Confirm pinned PHP / Laravel / package versions from `composer.json` /
 `composer.lock` before changing behavior. Use Context7 with those versions if
@@ -60,51 +64,55 @@ do not guess.
 
 ## Scope (do exactly this — nothing more)
 
-User account CRUD and tenant scoping are already exemplary (best in Tier 2 —
-no isolation gaps). This audit closes **functional gaps**: missing address API,
-dead FCM code, coverage, and `strict_types`. No change to existing User CRUD
-tenant-scoping behavior.
+Admin/Tenant Vendor surfaces and the `TenantVendor` state machine are already
+correct. This audit closes the **Critical dual-scoping gap** on `vendor-api`,
+ships missing ACL configs, drops a dead column, fixes an N+1, and adds coverage.
 
 | REQ | Work |
 |-----|------|
-| **REQ-029-001** (HIGH) | Full `user-api` address CRUD under `/me/addresses` — dedicated `UserAddressService` (+ service interface), concrete `UserAddressRepository` (`CustomBaseRepository`), filter, Form Requests, Resources, controller; owner-scoped; foreign address ID → **404** |
-| **REQ-029-002** (HIGH) | `POST /me/addresses/{id}/set-default-shipping` and `…/set-default-billing` using existing `UserAddress::setAsDefaultShipping()` / `setAsDefaultBilling()` |
-| **REQ-029-003** (MEDIUM) | **Remove** dead `setFcmToken()` (controller + `UpdateFcmTokenRequest` + unused service/repo methods) — FCM stays Auth-owned; do **not** wire a competing User route |
-| **REQ-029-004** (HIGH) | Write Feature tests + register suite in `phpunit.xml` — **write only, never run** |
-| **REQ-029-005** (LOW) | Add `declare(strict_types=1);` to the 21 missing files |
+| **REQ-030-001** (CRITICAL / NON-NEGOTIABLE) | New `ResolveVendorTenantMiddleware`: read `X-Tenant-ID`, validate `tenant_vendors` for `(auth.vendor_id, tenant_id)` with `status=approved`, **404** if missing/invalid/non-approved, merge resolved `tenant_id` into the request once per request |
+| **REQ-030-002** (CRITICAL / NON-NEGOTIABLE) | Every vendor-portal controller (`VendorController`, `VendorAddressController`, `VendorDocumentController`, `VendorPayoutAccountController`) + relevant repository finders scope by **both** `vendor_id` (JWT) and resolved `tenant_id` |
+| **REQ-030-003** (HIGH) | Create `Modules/Vendor/config/tenant_acl.php` with every `tenantPermission:` key the module gates on; merge in `VendorServiceProvider::registerConfig()` |
+| **REQ-030-004** (HIGH) | Create `Modules/Vendor/config/vendor_acl.php` (owned by Vendor, **not** VendorAdmin) registering `vendor-documents.*` / `vendor-payout-accounts.*`; merge in provider |
+| **REQ-030-005** (MEDIUM) | Migration `drop_name_from_vendors_table` — drop unused `vendors.name`; `down()` re-adds nullable |
+| **REQ-030-006** (MEDIUM) | Eager-load `'vendor.translations'` (not just `'vendor'`) on Admin/Tenant list/show paths that display `vendor.name` |
+| **REQ-030-007** (HIGH) | Write Feature tests + register suite in `phpunit.xml` — **write only, never run** |
 
 ### Clarifications already resolved (do not reopen)
 
-- Delete of a default address → clear `default_shipping_address_id` /
-  `default_billing_address_id` to `null` in the same delete transaction
-  (do not block delete; do not leave dangling pointers).
-- Address management is **self-service only** (`user-api`) — no Admin/Tenant
-  address surface in this spec.
-- `setFcmToken` → **remove**, do not add a route (Auth owns FCM per
-  `documentation/modules/user.md` and `research.md`).
+- Middleware resolves + caches approval **once per request** via request-merge
+  (same pattern as `ResolvesTenantContext`); do not re-query per controller call.
+- Missing vendor ACL keys live in **new** `Modules/Vendor/config/vendor_acl.php`,
+  not in `Modules/VendorAdmin/config/vendor_acl.php`.
+- No relationship / non-approved / wrong tenant → same **404** shape (anti-enumeration).
 
 ### Hard constraints (do not violate)
 
-- **Zero behavior regression** for existing User CRUD, profile, image, language,
-  preferences, export/import, and tenant-scoping/ownership 404s across all three
-  guards
-- `tenant_id` always from resolved guard/context — **never** from the request body
-- Cross-tenant / cross-owner resource access returns **404, not 403**
+- **Zero behavior regression** for already-correct Admin/Tenant Vendor /
+  TenantVendor CRUD, state-machine transitions, and address/document/payout
+  management on those surfaces
+- Vendor entity stays **global** (no `tenant_id` on `vendors`) — dual-scope is
+  enforced via `tenant_vendors`, not by tenant-owning the Vendor row
+- `tenant_id` / `vendor_id` never from the request body — JWT + `X-Tenant-ID` only
+- Unapproved / wrong / missing workspace → **404, not 403**
 - Keep layering: `Controller → ServiceInterface → Service → Repository → Model`
   (concrete repositories; **no** repository interfaces)
 - Follow module conventions (`ApiResponseTrait`, Form Requests with
   `failedValidation()`, API Resources, eloquentfilter, strict types)
-- **No new migration** — `user_addresses` + default pointer columns already exist
-- Do **not** change intentional **global** email/phone/username uniqueness
+- Drop-column migration must have a correct working `down()`
+- Do **not** redesign the `TenantVendor` state machine
+- Do **not** remediate low-severity defense-in-depth notes (`VendorDocumentService`
+  bare-`$id`, “vendor approving itself”) — out of scope
 - Do not modify unrelated modules or overwrite unrelated WIP
 - Do not commit secrets, force-push `master`, or rewrite unrelated history
 
 ### Out of scope
 
-- Admin or Tenant-surface address management
-- Changing Auth-owned OTP / social-login / password-reset / FCM flows
-- Redesigning default-address pointers (reuse single-column pointers on `User`)
-- Per-tenant uniqueness for customer identity fields (documented intentional global)
+- Redesigning `TenantVendor` status transitions
+- Changing Admin/Tenant surface scoping (already correct)
+- VendorAdmin dual-scoping / staff RBAC (that is `031-vendor-admin-audit`)
+- Fixing shared `ResolvesTenantContext` / `VendorAdmin.tenant_id` bugs tracked
+  for Brand/Product/etc. — only Vendor’s own middleware + controllers here
 - Creating or binding any `*RepositoryInterface`
 
 ---
@@ -114,13 +122,13 @@ tenant-scoping behavior.
 1. Inspect `git status`. Preserve unrelated WIP — stash, leave untouched, or stop
    for human guidance if it cannot be isolated safely. Do **not** discard or
    reset unrelated work.
-2. Check out / create branch `029-user-audit` from up-to-date `master`:
+2. Check out / create branch `030-vendor-audit` from up-to-date `master`:
 
    ```bash
    git fetch origin
    git checkout master
    git pull origin master
-   git checkout 029-user-audit 2>/dev/null || git checkout -b 029-user-audit
+   git checkout 030-vendor-audit 2>/dev/null || git checkout -b 030-vendor-audit
    # if branch exists but is behind master:
    git merge master   # prefer FF into the feature branch; resolve carefully
    ```
@@ -129,7 +137,7 @@ tenant-scoping behavior.
 
    ```json
    // .specify/feature.json
-   { "feature_directory": "specs/029-user-audit" }
+   { "feature_directory": "specs/030-vendor-audit" }
    ```
 
 4. Confirm prerequisites:
@@ -139,9 +147,9 @@ tenant-scoping behavior.
    ```
 
    (On Windows, Git Bash / WSL is fine. If the script is unavailable, manually
-   confirm `tasks.md` exists and FEATURE_DIR = `specs/029-user-audit`.)
+   confirm `tasks.md` exists and FEATURE_DIR = `specs/030-vendor-audit`.)
 
-5. Check feature checklists under `specs/029-user-audit/checklists/`.
+5. Check feature checklists under `specs/030-vendor-audit/checklists/`.
    If incomplete, ask whether to proceed; do not invent checklist completions.
 
 ---
@@ -149,61 +157,64 @@ tenant-scoping behavior.
 ## Phase B — `/speckit.implement`
 
 Execute `/speckit.implement` (follow `.cursor/commands/speckit.implement.md` /
-`.claude/commands/speckit.implement.md`) against `specs/029-user-audit/tasks.md`.
+`.claude/commands/speckit.implement.md`) against `specs/030-vendor-audit/tasks.md`.
 
 ### Task execution order
 
 Follow phases in `tasks.md`. Mark each task `[X]` as you finish it.
 **Skip repository-interface work** if any issue suggests it. **Never run tests.**
 
-1. **Setup** — T001 (branch/tree); T002 (register `Modules/User/tests` in
+1. **Setup** — T001 (branch/tree); T002 (register `Modules/Vendor/tests` in
    `phpunit.xml` only — do not run the suite)
-2. **US1 HIGH** — T003–T010 (Address service/repo/filter/requests/resources/
-   controller/routes/provider binding). T004: concrete
-   `UserAddressRepository` only — **no** `UserAddressRepositoryInterface`.
-   **Write** T011 test file; do not execute
-3. **US2 MEDIUM** — T012 remove dead `setFcmToken` path; T013 docs FCM ownership
-   (may finish remaining docs in Phase D)
-4. **US3 HIGH** — T014–T015 **write** User + Address feature tests; do not execute
-5. **US4 LOW** — T016 `declare(strict_types=1)` on the 21 files
-6. **Polish** — T017 Pint on touched User files; T018 walk `quickstart.md`
-   scenarios 1–4 against the code (no test runner); T019 satisfied in Phase D
+2. **US1 CRITICAL** — T003–T008 (`ResolveVendorTenantMiddleware` + register on
+   `vendor-api` group + dual-scope all four Vendor/* controllers and relevant
+   repository finders). **Write** T009 dual-scoping test file; do not execute
+3. **US2 HIGH** — T010–T011 (`tenant_acl.php` + `vendor_acl.php` + provider
+   merge). T012 = static/code check that every `tenantPermission:` /
+   `vendorPermission:` key in `Modules/Vendor` appears in one of the new configs
+   (no test runner)
+4. **US3 MEDIUM** — T013 drop `vendors.name`; T014–T016 eager-load
+   `vendor.translations`. **Write** T017 N+1 test file; do not execute
+5. **US4 HIGH** — T018–T020 **write** Admin CRUD, state-machine, and
+   address/document/payout coverage; do not execute
+6. **Polish** — T021 Pint on touched Vendor files; T022 walk `quickstart.md`
+   scenarios 1–5 against the code (no test runner); T023 satisfied in Phase D
    by setting backlog status to `merged` (do **not** recreate GitHub issues)
 
 ### Key implementation notes
 
-- Route names: `user-api.me.addresses.*` (and set-default-* actions) under
-  `Modules/User/routes/user-api.php`
-- All Address queries scoped by authenticated `user_id`; foreign ID → 404
-  (mirror `Tenant/UserController::requireTenantOwnership()` shape, keyed on owner)
-- Delete: clear default pointers on `User` in the same transaction when the
-  deleted address was default shipping and/or billing
-- Reuse existing model methods for set-default; do not invent a new defaulting model
-- Bind only `UserAddressServiceInterface` → `UserAddressService` in the provider
-- Do **not** bolt address methods onto `UserService` — dedicated service/repo/filter
-  (per `research.md`)
+- Middleware: `X-Tenant-ID` + `Auth::guard('vendor-api')->user()->vendor_id` →
+  approved `tenant_vendors` row → merge `tenant_id` into request; else 404
+- Controllers/repos must use the resolved tenant for sub-resources so Tenant A
+  data is invisible when workspace is Tenant B (even with same `vendor_id`)
+- ACL: Vendor module owns both new config files; register merges once (avoid
+  the redundant multi-merge loop bug fixed in sibling audits)
+- Drop `vendors.name` only — translatable name via `vendor_translations` unchanged
+- Do not invent a new approval API or change state-machine rules
 
 ### Validation gates (must pass before merge — tests excluded)
 
 ```bash
 ./vendor/bin/pint --dirty
-# or: ./vendor/bin/pint Modules/User
+# or: ./vendor/bin/pint Modules/Vendor
 ```
 
-- Mentally / by code inspection, confirm `quickstart.md` scenarios 1–3
-  (Scenario 4 without running tests: review CRUD paths for no accidental regression).
-- Confirm no remaining reference to `setFcmToken` in User routes/controllers.
+- Mentally / by code inspection, confirm `quickstart.md` scenarios 1–4
+  (Scenario 5 without running tests: review Admin/Tenant paths for no regression).
+- Confirm every vendor-portal route group runs the new middleware.
+- Confirm every gated permission key appears in `tenant_acl.php` or `vendor_acl.php`.
 - **Do not** run `php artisan test` or PHPUnit in any form.
 
 ### Commit style on the feature branch
 
 Use conventional commits focused on why. Prefer small focused commits. Examples:
 
-- `feat(user): expose owner-scoped /me/addresses CRUD and set-default actions`
-- `refactor(user): remove unreachable setFcmToken path; Auth owns FCM`
-- `test(user): add feature coverage for user CRUD and address book`
-- `chore(user): add declare(strict_types=1) across audited files`
-- `docs(user): document address self-service API and Auth FCM ownership`
+- `fix(vendor): enforce approved X-Tenant-ID dual-scope on vendor-api`
+- `feat(vendor): add tenant_acl and vendor_acl permission registries`
+- `refactor(vendor): drop unused vendors.name column`
+- `perf(vendor): eager-load vendor.translations to stop name N+1`
+- `test(vendor): add dual-scoping, state-machine, and CRUD coverage`
+- `docs(vendor): document dual-scope middleware and ACL configs`
 
 Do **not** commit secrets (`.env`, credentials). Obtain human approval before
 creating commits if repository workflow rules require it; otherwise commit only
@@ -213,22 +224,22 @@ files belonging to this audit.
 
 ## Phase C — Merge into `master`
 
-After Pint is clean and implementation tasks are done (tests written but **not**
-run):
+After Pint is clean and Critical/High/Medium implementation tasks are done
+(tests written but **not** run):
 
 1. Push the feature branch if a remote is used:
 
    ```bash
-   git push -u origin 029-user-audit
+   git push -u origin 030-vendor-audit
    ```
 
 2. Merge into `master` (FF preferred when possible; `--no-ff` is acceptable to
-   match recent Tier 2 audits like `025`/`026`/`027`/`028`):
+   match recent Tier 2 audits):
 
    ```bash
    git checkout master
    git pull origin master
-   git merge --ff-only 029-user-audit
+   git merge --ff-only 030-vendor-audit
    # If FF-only fails: merge/rebase feature onto updated master carefully,
    # re-run Pint only (still no tests), then merge. Do NOT force-push master.
    git push origin master
@@ -247,74 +258,76 @@ audit-merge style. Return the PR URL if used.
 Do this **after** the code merge lands on `master` (same commit or an immediate
 follow-up commit on `master`).
 
-### 1. `documentation/modules/user.md` (T013 + address surface)
+### 1. `documentation/modules/vendor.md`
 
 At minimum, document:
 
-- New `user-api` `/me/addresses` CRUD + set-default-shipping/billing endpoints
-- Owner scoping (foreign address → 404); delete clears default pointers
-- Self-service only — no Admin/Tenant address management in this audit
-- FCM-token registration owned by Auth; User’s dead `setFcmToken` removed
-- Note spec `029-user-audit` implemented & merged; bump code-verified date
-- Confirm intentional global uniqueness for username/email/phone remains unchanged
+- Dual-scoping is **implemented**: `ResolveVendorTenantMiddleware` + approved
+  `tenant_vendors` check; remove / rewrite the “Roadmap — not yet implemented”
+  dual-scope claim
+- Required `X-Tenant-ID` on vendor-portal requests; missing/invalid/non-approved → 404
+- New `tenant_acl.php` / `vendor_acl.php` owned by Vendor
+- `vendors.name` removed; name is translation-only
+- Eager-load of `vendor.translations` for list/show name display
+- Note spec `030-vendor-audit` implemented & merged; bump code-verified date
 
 ### 2. Other `documentation/` touchpoints (only if stale)
 
 Inspect and fix **only real contradictions** introduced or left false by this audit:
 
-- `documentation/README.md` — User row / matrix if it still implies no address API
-- `documentation/api-reference.md` — add `/me/addresses*` if the user surface
-  listing is present and incomplete
-- `documentation/workflows/customer-management.md` /
-  `documentation/business-requirements/customer.md` — only if they claim
-  addresses are unmanageable or contradict the new surface
+- `documentation/multitenancy.md` — Vendor Multi-Tenancy Special Case / dual-scope
+  rule should describe the live middleware, not a future gap
+- `documentation/README.md` / matrix — only if Vendor notes still claim the gap
+- `documentation/api-reference.md` / `documentation/business-requirements/vendor-admin.md`
+  — only if they omit `X-Tenant-ID` or contradict approved-workspace enforcement
 - Prefer not to churn planning docs unless they actively mislead implementers
 
 ### 3. `specs/SPEC-KIT-BACKLOG.md`
 
-Change the `029-user-audit` row from `issued` to `merged`. Preserve issues
-#157–#175. Add an accurate note containing:
+Change the `030-vendor-audit` row from `issued` to `merged`. Preserve issues
+#176–#198. Add an accurate note containing:
 
 - merge commit SHA and merge method (FF / `--no-ff`)
-- Address self-service API (CRUD + set-default + delete clears pointers)
-- Dead `setFcmToken` removal; Auth owns FCM
-- strict_types sweep; `phpunit.xml` suite registered
+- Critical dual-scope middleware + controller/repo tenant dimension
+- ACL configs; drop `vendors.name`; translations eager-load
 - Explicit: **tests were written/registered but not executed** (per human direction)
 - Explicit: **no repository interfaces added** (per human direction)
-- Branch `029-user-audit`
+- Branch `030-vendor-audit`
 
 Also append a short **Implementation milestone** entry to the Tier checkpoint log
-(same shape as the `025`–`028` milestones).
+(same shape as the `025`–`029` milestones).
 
 Use this shape, replacing placeholders with verified facts:
 
 ```text
 Implemented & merged to `master` (commit `<sha>`, `<merge-method>`). Closes
-REQ-029-001..005 with zero behavior regression for already-excellent User CRUD
-and tenant scoping. HIGH: owner-scoped `user-api` `/me/addresses` CRUD +
-set-default shipping/billing (delete clears default pointers in-transaction);
-Feature tests written and `phpunit.xml` suite registered but **not executed**
-(human override). MEDIUM: removed unreachable `setFcmToken` path; FCM remains
-Auth-owned. LOW: `declare(strict_types=1)` on previously missing files. No
-repository interfaces added (human override); concrete `UserAddressRepository`
-extends `CustomBaseRepository`. Branch `029-user-audit`. Issues #157–#175
-retained for history.
+REQ-030-001..007 with zero behavior regression for already-correct Admin/Tenant
+Vendor/TenantVendor surfaces. CRITICAL (Principle IV): new
+`ResolveVendorTenantMiddleware` enforces `X-Tenant-ID` + approved
+`tenant_vendors` (404 otherwise); vendor-portal controllers/repos dual-scope by
+`vendor_id` + resolved `tenant_id`. HIGH: `tenant_acl.php` + `vendor_acl.php`
+owned by Vendor; Feature tests written and `phpunit.xml` suite registered but
+**not executed** (human override). MEDIUM: dropped dead `vendors.name`;
+eager-load `vendor.translations` to close name N+1. No repository interfaces
+added (human override). Branch `030-vendor-audit`. Issues #176–#198 retained
+for history.
 ```
 
 Ensure relevant tasks are marked `[X]` once the backlog update is complete
-(including T019 via the `merged` status).
+(including T023 via the `merged` status).
 
 ---
 
 ## Definition of done
 
-- [ ] REQ-029-001 through REQ-029-005 implemented (tests written, not run)
+- [ ] REQ-030-001 through REQ-030-007 implemented (tests written, not run)
 - [ ] No repository interfaces created or bound
 - [ ] No test runner invoked at any point
 - [ ] Pint clean on touched PHP files
-- [ ] Address self-service surface complete; `setFcmToken` removed
-- [ ] `029-user-audit` merged and pushed to `master`
-- [ ] `documentation/modules/user.md` (+ related stale docs) updated
+- [ ] Dual-scoping middleware + ACL configs + drop-name + N+1 fix landed
+- [ ] `030-vendor-audit` merged and pushed to `master`
+- [ ] `documentation/modules/vendor.md` (+ related stale docs) updated — dual-scope
+      no longer documented as unimplemented
 - [ ] `SPEC-KIT-BACKLOG.md` status `merged` with real SHA + overrides noted
 - [ ] No unrelated work or secrets included
 
@@ -324,8 +337,8 @@ Stop and ask the human if:
 
 - unrelated dirty work cannot be isolated safely;
 - a proposed change would violate Constitution Principles I, II, or IV;
-- evidence appears that Auth does **not** actually own FCM and removal would
-  leave customers with no FCM registration path;
+- registering the middleware would break a documented vendor-portal flow that
+  cannot supply `X-Tenant-ID` and needs an explicit exception (do not invent one);
 - GitHub authentication or push permission is unavailable;
 - the merge would require destructive Git operations;
 - any task appears to require creating a repository interface (skip + confirm).
@@ -335,7 +348,7 @@ Stop and ask the human if:
 Return:
 
 1. merge commit SHA and merge method;
-2. concise files/behavior summary (Address API first);
+2. concise files/behavior summary (dual-scoping first);
 3. Pint result only (state explicitly that tests were **not** run);
 4. documentation files updated;
 5. final `SPEC-KIT-BACKLOG.md` note;
