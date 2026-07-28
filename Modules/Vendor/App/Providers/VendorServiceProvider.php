@@ -128,11 +128,26 @@ class VendorServiceProvider extends ServiceProvider
                     $this->publishes([$file->getPathname() => config_path($config)], 'config');
                     $this->merge_config_from($file->getPathname(), $key);
 
-                    // Vendor RBAC permission grouping configs.
+                    // RBAC permission catalogs: merge each into its global
+                    // registry key so the role editors can discover + grant
+                    // every permission key this module's controllers gate on
+                    // (Constitution Principle IV). One merge per file — the
+                    // redundant multi-merge loop bug fixed in sibling audits
+                    // is intentionally avoided here.
                     if ($config === 'acl.php') {
                         $this->mergeConfigFrom(
                             module_path($this->name, 'config/acl.php'),
                             'acl'
+                        );
+                    } elseif ($config === 'tenant_acl.php') {
+                        $this->mergeConfigFrom(
+                            module_path($this->name, 'config/tenant_acl.php'),
+                            'tenant-acl'
+                        );
+                    } elseif ($config === 'vendor_acl.php') {
+                        $this->mergeConfigFrom(
+                            module_path($this->name, 'config/vendor_acl.php'),
+                            'vendor-acl'
                         );
                     }
                 }
