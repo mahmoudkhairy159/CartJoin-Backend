@@ -1,13 +1,15 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\TenantAdmin\App\Repositories;
 
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\TenantAdmin\App\Models\TenantOTP;
-use Prettus\Repository\Eloquent\BaseRepository;
 
-class TenantOtpRepository extends BaseRepository
+class TenantOtpRepository extends CustomBaseRepository
 {
-    public function model()
+    public function model(): string
     {
         return TenantOTP::class;
     }

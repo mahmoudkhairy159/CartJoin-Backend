@@ -113,8 +113,12 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     }
 
     /** @throws Exception */
-    public function updateOne(array $data, int $id): bool
+    public function updateOne(array $data, int $id, ?int $tenantId = null): bool
     {
+        // REQ-028-007: defense-in-depth — verify ownership even if the caller
+        // skipped its own check. Null $tenantId = cross-tenant caller (Admin).
+        $this->requireTenantOwnership($id, $tenantId);
+
         $addressData = $this->extractAddressData($data);
 
         return DB::transaction(function () use ($data, $addressData, $id) {
@@ -153,8 +157,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
     }
 
     /** @throws Exception */
-    public function deleteOne(int $id): bool
+    public function deleteOne(int $id, ?int $tenantId = null): bool
     {
+        // REQ-028-007: defense-in-depth ownership check.
+        $this->requireTenantOwnership($id, $tenantId);
+
         return DB::transaction(function () use ($id) {
             $tenantAdmin = $this->tenantAdminRepository->findOrFail($id);
 
@@ -177,13 +184,19 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->setTenantAdminFcmToken($data);
     }
 
-    public function deactivateAdmin(int $id): bool
+    public function deactivateAdmin(int $id, ?int $tenantId = null): bool
     {
+        // REQ-028-007: defense-in-depth ownership check.
+        $this->requireTenantOwnership($id, $tenantId);
+
         return $this->tenantAdminRepository->deactivateAdmin($id);
     }
 
-    public function toggleIsActive(int $id): bool
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
     {
+        // REQ-028-007: defense-in-depth ownership check.
+        $this->requireTenantOwnership($id, $tenantId);
+
         $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
 
         if (! $tenantAdmin) {
@@ -193,9 +206,33 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return (bool) $this->tenantAdminRepository->updateOne(['is_active' => ! $tenantAdmin->is_active], $id);
     }
 
-    public function restoreTenantAdminAccount(int $id): mixed
+    public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed
     {
+        // REQ-028-007: defense-in-depth ownership check.
+        $this->requireTenantOwnership($id, $tenantId);
+
         return $this->tenantAdminRepository->restoreTenantAdminAccount($id);
+    }
+
+    /**
+     * REQ-028-007: verify the admin belongs to the acting tenant. Throws a
+     * "not found" message (mapped to 404 by the controller) when the id is
+     * absent or belongs to another tenant — cross-tenant existence is never
+     * enumerable (Constitution Principle I). A null $tenantId skips the check
+     * (Platform Admin is cross-tenant by design).
+     *
+     * @throws Exception
+     */
+    private function requireTenantOwnership(int $id, ?int $tenantId): void
+    {
+        if ($tenantId === null) {
+            return;
+        }
+
+        $tenantAdmin = $this->tenantAdminRepository->getOneById($id);
+        if (! $tenantAdmin || (int) $tenantAdmin->tenant_id !== (int) $tenantId) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): mixed

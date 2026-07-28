@@ -183,7 +183,8 @@ class TenantAdminController extends BaseController
     {
         try {
             $this->requireTenantOwnership($id);
-            $this->tenantAdminService->deactivateAdmin($id);
+            // REQ-028-007: pass tenantID for defense-in-depth (Service re-checks).
+            $this->tenantAdminService->deactivateAdmin($id, $this->tenantID);
 
             return $this->messageResponse(
                 __('tenantadmin::app.tenant.tenant_users.deactivated-successfully'),

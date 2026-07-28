@@ -22,9 +22,15 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
 
     public function setTenantAdminFcmToken(array $data): mixed;
 
-    public function deactivateAdmin(int $id): bool;
+    /**
+     * REQ-028-007: optional $tenantId enforces tenant ownership at the Service
+     * layer (defense-in-depth) — when passed, a cross-tenant id throws
+     * not-found instead of mutating another tenant's admin. Null = the caller
+     * is a cross-tenant surface (Platform Admin) by design.
+     */
+    public function deactivateAdmin(int $id, ?int $tenantId = null): bool;
 
-    public function restoreTenantAdminAccount(int $id): mixed;
+    public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed;
 
-    public function toggleIsActive(int $id): bool;
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool;
 }
