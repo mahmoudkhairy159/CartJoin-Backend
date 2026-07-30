@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Brand\App\resources\Admin\Brand;
 
-use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Brand\App\resources\BaseBrandResource;
 
 class BrandResource extends BaseBrandResource
