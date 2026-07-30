@@ -141,7 +141,7 @@ class ProductController extends BaseController
         }
 
         // Fallback: validated public X-Tenant-ID header.
-        $raw = $request()->header('X-Tenant-ID');
+        $raw = request()->header('X-Tenant-ID');
 
         if ($raw === null || $raw === '') {
             return null;
