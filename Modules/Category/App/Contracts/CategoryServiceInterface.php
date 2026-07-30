@@ -23,4 +23,11 @@ interface CategoryServiceInterface extends BaseServiceInterface
      * Cross-tenant requests throw ModelNotFoundException (→ 404).
      */
     public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model;
+
+    /**
+     * Lightweight dropdown list with translations eager-loaded.
+     *
+     * @return mixed
+     */
+    public function listForDropdown(array $filters = [], ?int $perPage = null);
 }

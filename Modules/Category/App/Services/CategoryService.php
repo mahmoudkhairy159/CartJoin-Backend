@@ -92,6 +92,11 @@ class CategoryService extends BaseService implements CategoryServiceInterface
         return $this->categoryRepository->getTree($tenantId, $activeOnly);
     }
 
+    public function listForDropdown(array $filters = [], ?int $perPage = null)
+    {
+        return $this->categoryRepository->listForDropdown($filters, $perPage);
+    }
+
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
     {
         try {

@@ -103,11 +103,9 @@ class CategoryController extends BaseController
     {
         try {
             $filters = request()->only(['search', 'isActive', 'tenantId', 'parentId']);
-            $data = $this->categoryService->getAll(
+            $data = $this->categoryService->listForDropdown(
                 $filters,
-                with: ['translations'],
-                selected: ['id', 'tenant_id', 'image', 'icon', 'sort_order', 'is_active', 'created_at'],
-                perPage: AdminDropdown::perPageFromRequestDefault(10),
+                AdminDropdown::perPageFromRequestDefault(10),
             );
 
             return $this->successResponse(new CategoryDropdownCollection($data));

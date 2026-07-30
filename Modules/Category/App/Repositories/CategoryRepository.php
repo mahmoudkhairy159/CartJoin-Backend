@@ -70,13 +70,18 @@ class CategoryRepository extends CustomBaseRepository
 
     /**
      * Resolve a lightweight dropdown list (id/name) of active categories.
+     *
+     * Eager-loads translations so the dropdown resource can access $name
+     * without N+1. Selects a superset of columns needed by both Admin and
+     * Tenant dropdown resources.
      */
     public function listForDropdown(array $filters = [], ?int $perPage = null)
     {
         return AdminDropdown::resolve(
             $this->model
-                ->select('categories.id', 'image', 'icon', 'sort_order', 'is_active', 'created_at')
+                ->select('categories.id', 'tenant_id', 'image', 'icon', 'sort_order', 'is_active', 'created_at')
                 ->active()
+                ->with('translations')
                 ->filter($filters)
                 ->orderBy('sort_order', 'asc'),
             $perPage
