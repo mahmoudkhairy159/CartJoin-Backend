@@ -50,6 +50,9 @@
         <testsuite name="Category">
             <directory>Modules/Category/tests</directory>
         </testsuite>
+        <testsuite name="Brand">
+            <directory>Modules/Brand/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
