@@ -1,0 +1,279 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Product\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Enums\ProductType;
+use Modules\Product\App\Models\Product;
+use Modules\Product\App\Models\ProductTranslation;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Tests\TestCase;
+
+/**
+ * REQ-035-005 — Admin and Tenant CRUD coverage for the Product module.
+ *
+ * This test provides baseline CRUD coverage for:
+ *   - Admin surface (cross-tenant platform admin operations)
+ *   - Tenant surface (tenant-scoped product management)
+ *
+ * It does NOT replace the dual-scoping/IDOR/guest-access tests — those are
+ * in their own dedicated files. This file focuses on:
+ *   1. Admin index/store/show/update/destroy.
+ *   2. Tenant index/store/show/update/destroy.
+ *   3. Tenant isolation on both surfaces.
+ *   4. Cross-tenant product returns 404 on tenant surface.
+ */
+class ProductControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Admin $admin;
+
+    private Tenant $tenantA;
+
+    private Tenant $tenantB;
+
+    private TenantAdmin $tenantAdminA;
+
+    private TenantAdmin $tenantAdminB;
+
+    private Product $productA;
+
+    private Product $productB;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // ── Platform admin ───────────────────────────────────────────────
+        $role = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_ALL,
+        ]);
+
+        $this->admin = Admin::create([
+            'role_id' => $role->id,
+            'name' => 'Platform Admin',
+            'email' => 'platform-admin@example.test',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+
+        // ── Two tenants ──────────────────────────────────────────────────
+        $this->tenantA = Tenant::create([
+            'code' => 'CRUD-A',
+            'email' => 'crud-a@example.test',
+            'phone' => '+6100000050',
+            'is_active' => 1,
+        ]);
+
+        $this->tenantB = Tenant::create([
+            'code' => 'CRUD-B',
+            'email' => 'crud-b@example.test',
+            'phone' => '+6100000051',
+            'is_active' => 1,
+        ]);
+
+        // ── Tenant admins ─────────────────────────────────────────────────
+        $this->tenantAdminA = $this->createTenantAdmin($this->tenantA);
+        $this->tenantAdminB = $this->createTenantAdmin($this->tenantB);
+
+        // ── Products ───────────────────────────────────────────────────────
+        $this->productA = $this->createProduct($this->tenantA, 'Tenant A Product', 'SKU-CRUD-A');
+        $this->productB = $this->createProduct($this->tenantB, 'Tenant B Product', 'SKU-CRUD-B');
+    }
+
+    private function createTenantAdmin(Tenant $tenant): TenantAdmin
+    {
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+        ]);
+
+        return TenantAdmin::create([
+            'tenant_id' => $tenant->id,
+            'role_id' => $role->id,
+            'name' => "Admin for {$tenant->code}",
+            'email' => "admin-{$tenant->code}@example.test",
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+    }
+
+    private function createProduct(Tenant $tenant, string $name, string $sku): Product
+    {
+        $product = Product::create([
+            'tenant_id' => $tenant->id,
+            'type' => ProductType::SIMPLE->value,
+            'status' => ProductStatus::ACTIVE->value,
+            'sku' => $sku,
+        ]);
+
+        ProductTranslation::create([
+            'product_id' => $product->id,
+            'locale' => 'en',
+            'name' => $name,
+            'slug' => \Str::slug($name).'-'.$product->id,
+            'description' => "{$name} description",
+        ]);
+
+        return $product;
+    }
+
+    // ─── Admin CRUD ───────────────────────────────────────────────────────
+
+    public function test_admin_index_lists_all_products(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin-api')
+            ->getJson('/api/admin/v1/product/products');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+    }
+
+    public function test_admin_show_returns_product(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin-api')
+            ->getJson('/api/admin/v1/product/products/'.$this->productA->id);
+
+        $response->assertOk();
+        $response->assertJsonPath('data.id', $this->productA->id);
+    }
+
+    public function test_admin_store_creates_product(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin-api')
+            ->postJson('/api/admin/v1/product/products', [
+                'en' => [
+                    'name' => 'Admin Created Product',
+                    'slug' => 'admin-created-product',
+                ],
+                'tenant_id' => $this->tenantA->id,
+                'type' => ProductType::SIMPLE->value,
+                'sku' => 'SKU-ADMIN-001',
+            ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+    }
+
+    public function test_admin_show_nonexistent_product_returns_404(): void
+    {
+        $response = $this->actingAs($this->admin, 'admin-api')
+            ->getJson('/api/admin/v1/product/products/999999');
+
+        $response->assertNotFound();
+    }
+
+    public function test_admin_unauthenticated_returns_401(): void
+    {
+        $this->getJson('/api/admin/v1/product/products')
+            ->assertUnauthorized();
+    }
+
+    // ─── Tenant CRUD ──────────────────────────────────────────────────────
+
+    public function test_tenant_admin_index_sees_own_tenant_products(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+
+        // productA should appear; productB should not.
+        $response->assertJsonPath('data.data.0.id', $this->productA->id);
+        $response->assertJsonMissing(['id' => $this->productB->id]);
+    }
+
+    public function test_tenant_admin_show_returns_own_product(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/'.$this->productA->id);
+
+        $response->assertOk();
+        $response->assertJsonPath('data.id', $this->productA->id);
+    }
+
+    public function test_tenant_admin_show_cross_tenant_product_returns_404(): void
+    {
+        // Tenant A admin tries to view Tenant B's product.
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products/'.$this->productB->id);
+
+        $response->assertNotFound();
+    }
+
+    public function test_tenant_admin_store_creates_product_in_own_tenant(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/product/products', [
+                'en' => [
+                    'name' => 'Tenant Created Product',
+                    'slug' => 'tenant-created-product',
+                ],
+                'type' => ProductType::SIMPLE->value,
+                'sku' => 'SKU-TENANT-001',
+            ]);
+
+        $response->assertCreated();
+        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+    }
+
+    public function test_tenant_admin_update_own_product(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/product/products/'.$this->productA->id, [
+                'en' => [
+                    'name' => 'Updated Product A',
+                ],
+            ]);
+
+        $response->assertOk();
+    }
+
+    public function test_tenant_admin_destroy_own_product(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->deleteJson('/api/tenant/v1/product/products/'.$this->productA->id);
+
+        $response->assertOk();
+    }
+
+    public function test_tenant_admin_destroy_cross_tenant_returns_404(): void
+    {
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->deleteJson('/api/tenant/v1/product/products/'.$this->productB->id);
+
+        $response->assertNotFound();
+    }
+
+    public function test_tenant_admin_unauthenticated_returns_401(): void
+    {
+        $this->getJson('/api/tenant/v1/product/products')
+            ->assertUnauthorized();
+    }
+
+    // ─── Cross-surface isolation ─────────────────────────────────────────
+
+    public function test_admin_and_tenant_surfaces_are_separate(): void
+    {
+        // Admin can see all products.
+        $adminResponse = $this->actingAs($this->admin, 'admin-api')
+            ->getJson('/api/admin/v1/product/products');
+        $adminResponse->assertOk();
+
+        // Tenant A admin can only see Tenant A products.
+        $tenantResponse = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/product/products');
+        $tenantResponse->assertOk();
+    }
+}

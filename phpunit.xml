@@ -53,6 +53,9 @@
         <testsuite name="Brand">
             <directory>Modules/Brand/tests</directory>
         </testsuite>
+        <testsuite name="Product">
+            <directory>Modules/Product/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
