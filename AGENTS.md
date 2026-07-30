@@ -95,13 +95,13 @@ too.
 ## Commands
 
 ```bash
-composer install
-php artisan key:generate
+composer install  # Don't run unless I told you
+php artisan key:generate # Don't run unless I told you
 php artisan module:migrate-fresh-ordered
 php artisan migrate --seed
 php artisan optimize
 
-# Tests (PHPUnit — NOT Pest)
+# Tests (PHPUnit — NOT Pest) Don't run the tests unless I told you otherwise never run tests without confirmation from me
 php artisan test                                  # full suite
 composer test                                     # config:clear + artisan test
 php artisan test --filter=test_method_name        # single test
