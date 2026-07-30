@@ -7,9 +7,15 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — catalog phase
 
-> **Status: Implemented.** Full CRUD, adjacency-list tree, translations,
-> media, dropdown, export, and toggle-active are built and live across the
-> Admin, Tenant, Vendor (read-only), and User (read-only) surfaces.
+> **Status: Implemented & Audited (033-category-audit, merged 2026-07-30).**
+> Full CRUD, adjacency-list tree, translations, media, dropdown, export, and
+> toggle-active are built and live across the Admin, Tenant, Vendor (read-only),
+> and User (read-only) surfaces. The audit centralised tenant-scoped lookups into
+> the Repository, added cross-tenant `parent_id` validation, enforced the
+> documented 5-level nesting limit, consolidated API Resources behind a shared
+> `BaseCategoryResource`, and wired `listForDropdown()` through the service
+> layer. Feature tests written and registered (3 files, not executed per human
+> override).
 
 ## Responsibility
 
@@ -41,6 +47,10 @@ Tree rendering (`CategoryRepository::getTree()`) uses `childrenRecursive()` /
 themselves again, so the full subtree (any depth) is hydrated in one eager-load call.
 No closure table, no nested set.
 
+Maximum nesting depth is **5 levels** (enforced by `CategoryService::MAX_DEPTH`).
+`createOne()` and `updateOne()` reject moves that would exceed this limit with a
+`ValidationException` (translatable message `max-nesting-depth-exceeded`).
+
 ### Traits used by `Category`
 `Filterable`, `HasActiveScope`, `HasFactory`, `Translatable` (astrotomic),
 `TracksUserActionsTrait` (auto-stamps `created_by_*` / `updated_by_*`), `UploadFileTrait`.
@@ -52,9 +62,11 @@ No closure table, no nested set.
 | `Modules\Category\App\Contracts\CategoryServiceInterface` (extends `BaseServiceInterface`) | `Modules\Category\App\Services\CategoryService` |
 
 ### Key Service Methods
-- `createOne(array $data): Model` — admin supplies `tenant_id`; scoped guards (tenant/user/vendor) get it stamped from the authenticated user. `created_by_*`/`updated_by_*` are stamped automatically by `TracksUserActionsTrait`, not by the service.
-- `updateOne(array $data, int $id): bool` — `tenant_id` immutable for scoped guards (stripped from input)
-- `toggleIsActive(int $id): bool`
+- `createOne(array $data): Model` — admin supplies `tenant_id`; scoped guards (tenant/user/vendor) get it stamped from the authenticated user. `created_by_*`/`updated_by_*` are stamped automatically by `TracksUserActionsTrait`, not by the service. Enforces `MAX_DEPTH` on parent assignment.
+- `updateOne(array $data, int $id): bool` — `tenant_id` immutable for scoped guards (stripped from input). Enforces `MAX_DEPTH` on parent reassignment.
+- `toggleIsActive(int $id, ?int $tenantId = null): bool` — optionally tenant-scoped (tenant surface passes resolved `tenantId`)
+- `findOneByIdForTenant(int $id, int $tenantId, …): Model` — tenant-scoped single-record lookup (404s cross-tenant)
+- `listForDropdown(array $filters, ?int $perPage)` — delegates to `CategoryRepository::listForDropdown()` (eager-loads translations)
 - `getTree(int $tenantId, bool $activeOnly = true)` — nested category tree
 - `export(array $filters, int $chunkSize)` — admin-only Excel export
 - Inherits `getAll`, `findOneById`, `deleteOne` from `BaseService`
@@ -62,12 +74,14 @@ No closure table, no nested set.
 ### Tenant isolation (Constitution Principle II)
 - `tenant_id` is **never** read from the request body for `tenant-api`/`user-api`/`vendor-api` guards.
 - The service resolves it from `Auth::guard(...)->user()->tenant_id` and stamps it on create.
-- The Tenant controller's `requireTenantOwnership()` enforces 404 (not 403) on cross-tenant access.
+- The Tenant controller's `requireTenantOwnership()` enforces 404 (not 403) on cross-tenant access — now delegates to `CategoryService::findOneByIdForTenant()` which scopes the query at the Repository layer.
+- Vendor and User `show()` actions use `findOneByIdForTenant()` for tenant-scoped lookups.
+- `parent_id` on Admin create/update is validated to belong to the same tenant as the category (cross-tenant parent → 422). Update resolves the owning tenant from the category record itself (since `tenant_id` is not in the update body).
 
 ## Repository
 
 `CategoryRepository extends CustomBaseRepository` — `model()`, `fileFields()` (image/icon),
-`countForExport()`, `toggleIsActive()`, `listForDropdown()`, `getTree()`.
+`countForExport()`, `toggleIsActive(int $id, ?int $tenantId = null)`, `findOneByIdForTenant(int $id, int $tenantId, …)`, `listForDropdown()` (eager-loads translations, includes `tenant_id` in select), `getTree()`.
 
 ## ACL Permission Keys
 
@@ -186,6 +200,39 @@ query set instead of a single fixed level.
 - Slug uniqueness is enforced **per (tenant, locale)** at the request layer
   (custom `withValidator` rule queries `categories` + `category_translations`).
 - Tenant surface rejects `tenant_id` from body; parent must belong to the same tenant.
+- Admin `parent_id` on store: `Rule::exists('categories','id')->where('tenant_id', $tenantId)` (cross-tenant parent → 422).
+- Admin `parent_id` on update: additionally excludes self (`->whereNot('id', $categoryId)`) to prevent self-parenting.
+- Nesting depth is enforced at the Service layer (`MAX_DEPTH = 5`), not the request layer.
+
+## API Resources
+
+Four surface-specific `CategoryResource` classes (Admin, Tenant, Vendor, User) all extend a
+shared `BaseCategoryResource` which provides `baseFields()` (id, parent_id, name, slug,
+description, image_url, icon_url, sort_order). Each surface resource merges its own extras
+(e.g. Admin/Tenant add tenant_id, image, icon, meta, is_active, timestamps, relations,
+translations). Vendor/User resources add children only; Admin/Tenant add children with a
+fallback from `childrenRecursive` → `activeChildrenRecursive`.
+
+**Note:** `BaseCategoryResource` lives at `Modules/Category/App/resources/BaseCategoryResource.php`
+(per-module root), which deviates from the per-surface `resources/{Surface}/Entity/Base{Entity}Resource.php`
+pattern used by Faqs/Tenant/Currency. This is intentional — the shared base carries only the fields
+common to all four surfaces and is not surface-specific.
+
+## Test Coverage
+
+Suite registered in `phpunit.xml` (`<testsuite name="Category">`). Three feature test files:
+
+- `CategoryTenantScopingTest` — tenant show own (200), cross-tenant (404), missing (404),
+  update/destroy cross-tenant (404), toggle scoped/cross-tenant, vendor/user show scoping,
+  admin unscoped access.
+- `CategoryControllerTest` — admin CRUD (create/show/update/destroy/index), 401/422,
+  cross-tenant parent_id rejection on store and update, self-parenting rejection,
+  same-tenant parent_id acceptance, tenant store for own tenant.
+- `CategoryTreeTest` — root create succeeds, level 5 accepted, level 6 rejected, move to
+  level 5 succeeds, subtree move exceeding limit rejected, move to root always succeeds,
+  admin tree structure, tenant tree scoping.
+
+Tests were **written and registered but NOT executed** (human override).
 
 ## Database Tables
 
