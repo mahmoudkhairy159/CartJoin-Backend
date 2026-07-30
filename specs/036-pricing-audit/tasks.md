@@ -11,16 +11,16 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `036-pricing-audit` and working tree is clean (`git status`)
+- [X] T001 Confirm current branch is `036-pricing-audit` and working tree is clean (`git status`)
 
 ---
 
 ## Phase 2: US1 — Vendor Tenant Resolution (CRITICAL)
 
-- [ ] T002 [US1] Create `Modules/Pricing/App/Http/Middleware/ResolveVendorTenantMiddleware.php` (mirrors `030`/`034`/`035` design)
-- [ ] T003 [US1] Register the middleware on Pricing's vendor-api route group in `Modules/Pricing/App/Providers/PricingServiceProvider.php`
-- [ ] T004 [US1] Update `Modules/Pricing/App/Services/ProductPriceService.php` to use the middleware-resolved `tenant_id` for vendor-context calls instead of `resolvedTenantId()`
-- [ ] T005 [US1] Feature test: `ProductPriceVendorDualScopingTest.php` — approved workspace returns correct prices, non-approved/missing header returns 404 (depends on T002-T004)
+- [X] T002 [US1] **DEVIATED — no Pricing-local middleware created.** Reused `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` (merged by `030`, already consumed by `031`/`032`/`034`/`035`). A fifth divergent copy of a NON-NEGOTIABLE check is worse than reuse.
+- [X] T003 [US1] **DEVIATED — registered in `RouteServiceProvider`, not `PricingServiceProvider`.** Route groups live in `RouteServiceProvider`; mounted on the whole `api/vendor` group, matching Brand/Product.
+- [X] T004 [US1] Update `ProductPriceService` to use the middleware-resolved `tenant_id` for vendor-context calls. **Also fixed a second site the spec missed:** `Vendor\ProductPriceController::indexFilters()` read `request()->user()?->tenant_id` directly.
+- [X] T005 [US1] Feature test: `ProductPriceVendorDualScopingTest.php` — approved workspace returns correct prices, non-approved/missing header returns 404 (depends on T002-T004)
 
 **Checkpoint**: US1 complete — NON-NEGOTIABLE Principle IV gap closed.
 
@@ -28,14 +28,14 @@
 
 ## Phase 3: US2 — Layering Compliance (CRITICAL)
 
-- [ ] T006 [US2] Create `Modules/Pricing/App/Contracts/CouponPriceResolverInterface.php`
-- [ ] T007 [P] [US2] Create `Modules/Pricing/App/Contracts/PromotionPriceResolverInterface.php`
-- [ ] T008 [P] [US2] Create `Modules/Pricing/App/Contracts/PriceListResolverInterface.php`
-- [ ] T009 [US2] Update `CouponStage.php` to depend on `CouponPriceResolverInterface` instead of `Modules\Coupon\App\Models\*` directly (depends on T006)
-- [ ] T010 [P] [US2] Update `PromotionStage.php` the same way (depends on T007)
-- [ ] T011 [P] [US2] Update `BasePriceStage.php`'s PriceList access the same way (depends on T008)
-- [ ] T012 [US2] Bind all three interfaces to their concrete implementations in `PricingServiceProvider::register()` (depends on T006-T008)
-- [ ] T013 [US2] Regression test: pipeline output unchanged for a fixed set of coupon/promotion/price-list inputs before/after the refactor (depends on T009-T012)
+- [X] T006 [US2] **DEVIATED — created as `Modules/Coupon/App/Contracts/CouponPriceResolverInterface.php`** (+ DTO + `CouponPriceResolver`). The Clarification's premise was wrong: `FlashSalePriceResolverInterface` lives in `Modules/FlashSale`, not Pricing. Human confirmed owning-module placement.
+- [X] T007 [P] [US2] **DEVIATED — created as `Modules/Promotion/App/Contracts/PromotionPriceResolverInterface.php`** (+ DTO + `PromotionPriceResolver`), same rationale as T006.
+- [X] T008 [P] [US2] **DEVIATED — created as `Modules/PriceList/App/Contracts/PriceListResolverInterface.php`** (+ DTO + `PriceListResolver`), same rationale as T006.
+- [X] T009 [US2] Update `CouponStage.php` to depend on `CouponPriceResolverInterface` instead of `Modules\Coupon\App\Models\*` directly (depends on T006)
+- [X] T010 [P] [US2] Update `PromotionStage.php` the same way (depends on T007)
+- [X] T011 [P] [US2] Update `BasePriceStage.php`'s PriceList access the same way (depends on T008)
+- [X] T012 [US2] **DEVIATED — each sibling ServiceProvider binds its own interface** (`CouponServiceProvider`, `PromotionServiceProvider`, `PriceListServiceProvider`), exactly as `FlashSaleServiceProvider` does. `PricingServiceProvider` gains no new bindings.
+- [X] T013 [US2] **Code walkthrough, not a test run** (no-test override). Diffed each stage expression-by-expression: identical predicates, ordering, field reads, `Money` operations, `withSource()` keys and early-return reasons.
 
 **Checkpoint**: US2 complete — NON-NEGOTIABLE Principle II gap closed.
 
@@ -43,8 +43,8 @@
 
 ## Phase 4: US3 — Filter Fix (HIGH)
 
-- [ ] T014 [US3] Rename (or alias) `ProductPriceFilter::activeOnly()` to `active()` so the `active` request key is honored
-- [ ] T015 [US3] Feature test: `active=1`/`active=0` filters correctly on Tenant and Vendor surfaces, in `Modules/Pricing/tests/Feature/ProductPriceActiveFilterTest.php` (depends on T014)
+- [X] T014 [US3] Renamed `activeOnly()` → `active()` (no callers existed, so no alias kept). **Went beyond the task:** a rename alone left `active=0` unfiltered, failing REQ-036-003's own acceptance criterion, so the inverse branch was implemented too.
+- [X] T015 [US3] Feature test: `active=1`/`active=0` filters correctly on Tenant and Vendor surfaces, in `Modules/Pricing/tests/Feature/ProductPriceActiveFilterTest.php` (depends on T014)
 
 **Checkpoint**: US3 complete.
 
@@ -52,8 +52,8 @@
 
 ## Phase 5: US4 — Documentation Correction (HIGH)
 
-- [ ] T016 [US4] Update `documentation/dependency-map.md`'s Mermaid diagram to list Pricing's full real dependencies (`Product, Coupon, FlashSale, Promotion, PriceList, Tax`)
-- [ ] T017 [P] [US4] Update the corresponding dependency table row to match
+- [X] T016 [US4] Update `documentation/dependency-map.md`'s Mermaid diagram to list Pricing's full real dependencies (`Product, Coupon, FlashSale, Promotion, PriceList, Tax`)
+- [X] T017 [P] [US4] Update the corresponding dependency table row to match
 
 **Checkpoint**: US4 complete.
 
@@ -61,9 +61,9 @@
 
 ## Phase 6: US5 — Enum & Migration Convention (MEDIUM)
 
-- [ ] T018 [P] [US5] Add the standard helper set to `Modules/Pricing/App/Enums/ProductPriceType.php`
-- [ ] T019 [US5] Remove the dead `currentGuardIsAdmin()` branch from `ProductPriceService` (per Clarifications)
-- [ ] T020 Document the `foreignId()->constrained()->cascadeOnDelete()` convention requirement for any future Pricing migration (note in module README or plan, no code change needed today)
+- [X] T018 [P] [US5] Add the standard helper set to `Modules/Pricing/App/Enums/ProductPriceType.php`
+- [X] T019 [US5] Remove the dead `currentGuardIsAdmin()` branch from `ProductPriceService` (per Clarifications)
+- [X] T020 Documented in `documentation/modules/pricing.md` under `product_prices`, stating explicitly that the existing migration is not rewritten. No code change.
 
 **Checkpoint**: US5 complete.
 
@@ -71,7 +71,7 @@
 
 ## Phase 7: US6 — Test Coverage Extension (MEDIUM)
 
-- [ ] T021 [US6] Extend `PriceResolverPipelineTest` (or add a sibling) to cover the full base→flash-sale→promotion→coupon→tax pipeline end-to-end (builds on T013)
+- [X] T021 [US6] Extend `PriceResolverPipelineTest` (or add a sibling) to cover the full base→flash-sale→promotion→coupon→tax pipeline end-to-end (builds on T013)
 
 **Checkpoint**: US6 complete.
 
@@ -79,9 +79,9 @@
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T022 [P] Run `./vendor/bin/pint` against all modified/new `Modules/Pricing` files
-- [ ] T023 Run `specs/036-pricing-audit/quickstart.md` scenarios 1–5 end-to-end
-- [ ] T024 Update `specs/SPEC-KIT-BACKLOG.md` row for `036-pricing-audit` to `issued` once GitHub issues are created
+- [X] T022 [P] Run `./vendor/bin/pint` against all modified/new `Modules/Pricing` files
+- [X] T023 **Code walkthrough, not a test run** (no-test override). Scenarios 1–4 verified by inspection; Scenario 5 by re-reading the six pre-existing Pricing test files against the changed code.
+- [X] T024 Already `issued` (#325–#348); Phase D moved the row to `merged`. No GitHub issues recreated.
 
 ---
 
