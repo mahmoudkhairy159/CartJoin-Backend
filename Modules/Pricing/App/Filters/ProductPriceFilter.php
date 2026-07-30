@@ -56,15 +56,31 @@ class ProductPriceFilter extends ModelFilter
     }
 
     /**
-     * Restrict to rows currently inside their validity window.
+     * Filter by whether a row is currently inside its validity window.
+     *
+     * "Active" is a time window, not a column: product_prices has no is_active
+     * flag. A NULL start_at means "open-ended in the past" and a NULL end_at
+     * means "open-ended in the future", so a row with both NULL is always
+     * active.
+     *
+     * The method is named `active` to match the `active` request key both
+     * controllers pass — eloquentfilter maps a request key to the identically
+     * named method, so the old `activeOnly()` name meant this filter silently
+     * never ran (036-pricing-audit REQ-036-003).
+     *
+     * active=0 returns the complement (rows not yet started or already ended)
+     * rather than skipping the filter, which is what the old body did.
      */
-    public function activeOnly($active = true): static
+    public function active($active = true): static
     {
-        if (! $active) {
-            return $this;
-        }
-
         $now = now();
+
+        if (! filter_var($active, FILTER_VALIDATE_BOOLEAN)) {
+            return $this->where(function ($q) use ($now) {
+                $q->where('start_at', '>', $now)
+                    ->orWhere('end_at', '<', $now);
+            });
+        }
 
         return $this
             ->where(function ($q) use ($now) {
