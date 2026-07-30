@@ -18,6 +18,7 @@ return [
         'created-failed' => 'Brand creation failed',
         'updated-failed' => 'Brand update failed',
         'deleted-failed' => 'Brand deletion failed',
+        'slug-already-taken' => 'The brand slug ":slug" is already used in this tenant for locale ":locale".',
     ],
     'export' => [
         'no_brands_found' => 'No brands found matching the specified criteria.',
