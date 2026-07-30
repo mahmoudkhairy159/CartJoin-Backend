@@ -1,338 +1,454 @@
-# Implement `035-product-audit` (Product Module Compliance Audit)
+# Implement `037-search` (Search Module — Phase-1 MVP)
 
 ## Goal
 
-Implement the already-issued Product compliance audit at `specs/035-product-audit/`
-using GitHub Spec Kit, merge the work into `master`, then sync `documentation/`
-and `specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the merge.
+Implement the already-issued Search module spec at `specs/037-search/` using
+GitHub Spec Kit, merge the work into `master`, then sync `documentation/` and
+`specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the merge.
 
 This is a **human-authorized `/speckit.implement` run** for one module. Do
 **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
-`/speckit.tasks`, or `/speckit.taskstoissues` — those stages are already complete
-(status: `issued`, GitHub issues #302–#324).
+`/speckit.tasks`, or `/speckit.taskstoissues` — those stages are complete
+(status: `issued`, GitHub issues #349–#374, backlog row ~line 61).
 
-Product carries the **most severe cluster of findings in the whole rollout**:
+Unlike `035`/`036`, this is an **IMPLEMENT** spec, not an audit:
+`Modules/Search/` is 100% generator scaffold and you are building the Phase-1
+MVP from scratch — a tenant-scoped, guest-accessible, DB-level product search
+endpoint reusing Product's filter machinery, plus asynchronous query logging
+and tenant/admin query-log visibility. **Scout/Meilisearch is explicitly
+deferred** — do not install any package.
 
-- the **third** occurrence of the `VendorAdmin.tenant_id` bug (after `030` and
-  `034`) — Principle IV, NON-NEGOTIABLE — which makes the entire Vendor Product
-  surface non-functional, not merely insecure;
-- a **genuine cross-tenant IDOR** on variant and image mutation — Principle I,
-  NON-NEGOTIABLE — exploitable today by any tenant admin who owns one product;
-- a storefront surface that blocks guest browsing outright;
-- and a **pre-existing repo-wide fatal** (`php artisan route:list` dies) that
-  `032-settings` traced to this module and explicitly deferred to this audit.
+Two traps make this run harder than it looks:
 
-REQ-035-001, REQ-035-002 and REQ-035-003 are the mandatory tasks; nothing merges
-without all three.
+- the spec pack repeats a **factually wrong tenant-resolution story**
+  ("domain/subdomain context") that `035-product-audit` already deviated from —
+  the real, merged pattern is a validated `X-Tenant-ID` header; and
+- the reference implementation you are told to mirror
+  (`Modules/Product/App/Http/Controllers/User/ProductController.php`) contains
+  a **shipped fatal typo** on its guest path that the "tests written but never
+  run" policy hid. Copy it verbatim and Search's guest search 500s on day one.
 
 ## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
 
 1. **NEVER run tests.** Do not execute `php artisan test`, `vendor/bin/phpunit`,
    `composer test`, or any filtered/single-file test command. Do not treat a
    failing or missing test run as a merge blocker. You may still **write** the
-   feature test files listed in `tasks.md` and register `Modules/Product/tests`
-   in `phpunit.xml`, but **do not execute them**. Any task whose only purpose is
-   "run tests and confirm they pass" (T022 / quickstart Scenario 5 step 1)
-   becomes a code walkthrough, not a test run.
-2. **NEVER implement interfaces for repositories.** Do not create
-   `*RepositoryInterface` contracts, do not bind repository interfaces in the
-   ServiceProvider, and do not refactor services to type-hint repository
-   interfaces. Concrete repositories stay as they are (**service** interfaces
-   only) — matching post-`024` reality and every audit since. If a task or issue
-   implies repository interfaces, **skip it** and note the skip in the backlog.
-
-Changing the **service** contracts (`ProductVariantServiceInterface`,
-`ProductMediaServiceInterface`, `ProductServiceInterface`) is allowed and **is
-required** here — REQ-035-002/003 change method signatures.
-
-**Read the `030-vendor-audit` post-merge review note in
-`specs/SPEC-KIT-BACKLOG.md` before writing any Vendor-surface code.** Running
-that module's never-executed suite later surfaced four real bugs the "tests
-written but not run" override had hidden — the worst being a `tenant_id` cached
-in a controller constructor, which is always `null`. Treat the no-test override
-as a reason for *more* care in code review, not less.
+   test files listed in `tasks.md` (T013, T016, T021, T022) — but **do not
+   execute them**. Quickstart Scenario 5 step 2 ("run `php artisan test
+   Modules/Search`") and every "validate with quickstart" checkpoint become
+   code walkthroughs, not test runs. Remember what this policy did to `030`
+   (four real bugs hidden, one a constructor-cached `tenant_id`) and to `035`
+   (the `$request()` fatal below) — compensate by re-reading every assertion
+   you write against the code it exercises.
+2. **NEVER implement repository interfaces.** No `*RepositoryInterface`
+   contracts, no repository-interface bindings, no services type-hinting
+   repository interfaces. `tasks.md` already complies (T005 is a **service**
+   interface; T006 is a concrete repository) — keep it that way. Service
+   interfaces (`SearchServiceInterface`, and consuming Product's existing
+   `ProductServiceInterface`) are required and untouched by this rule.
+3. **Install no packages.** No Scout, Meilisearch, Typesense, Elasticsearch,
+   or anything else. `composer.json` / `composer.lock` must be untouched.
+4. **Do not commit `prompt.md`.** It is the instruction file for this session
+   and is already dirty in the working tree — leave it out of every commit.
 
 ## Precedence & memory (read first)
 
-1. `.specify/memory/constitution.md` — non-negotiable; supersedes other docs on
-   conflict. Principle I (Tenant Isolation) drives REQ-035-002/003; Principle IV
-   (Layered Guards and RBAC, **NON-NEGOTIABLE**) drives REQ-035-001/006;
-   Principle III drives REQ-035-005/007; Principle VII drives REQ-035-008.
+1. `.specify/memory/constitution.md` — non-negotiable; supersedes every other
+   doc. Principle I (tenant isolation) governs all three surfaces; Principle II
+   (Module-First, NON-NEGOTIABLE) governs how Search reads Product; Principle IV
+   governs the tenant/admin ACL surfaces; Principle V the new migration;
+   Principle VII the queued logging job and day-one tests.
 2. `.specify/memory/{tech-stack,project,product}.md`
 3. `AGENTS.md` + `CLAUDE.md`
 4. Spec pack (in order):
-   - `specs/035-product-audit/spec.md`
-   - `specs/035-product-audit/plan.md`
-   - `specs/035-product-audit/research.md`
-   - `specs/035-product-audit/data-model.md`
-   - `specs/035-product-audit/contracts/api-contracts.md`
-   - `specs/035-product-audit/tasks.md`
-   - `specs/035-product-audit/quickstart.md`
-   - `specs/035-product-audit/checklists/requirements.md` (all items already `[x]`)
-5. Module docs: `documentation/modules/product.md`,
-   `documentation/multitenancy.md` ("Vendor Multi-Tenancy Special Case"),
-   `documentation/business-requirements/guest-user.md` (the guest-browsing
-   requirement behind REQ-035-004)
+   - `specs/037-search/spec.md`
+   - `specs/037-search/plan.md`
+   - `specs/037-search/research.md`
+   - `specs/037-search/data-model.md`
+   - `specs/037-search/contracts/api-contracts.md`
+   - `specs/037-search/tasks.md`
+   - `specs/037-search/quickstart.md`
+   - `specs/037-search/checklists/requirements.md` (already fully `[x]` —
+     confirm, don't re-derive)
+5. Module docs: `documentation/modules/search.md` (describes the *deferred*
+   Scout target design — the spec's Clarifications deliberately scope below
+   it), `documentation/planning/19-customer-retention-search.md`,
+   `documentation/api-reference.md`, `documentation/dependency-map.md`
 6. Live precedents in `master` (reuse — do not reinvent):
-   - **`Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware.php`**
-     — already merged (`030-vendor-audit`, commit `c64ccff`). This is the fix
-     for REQ-035-001.
-   - **`Modules/Brand/App/Providers/RouteServiceProvider.php::mapVendorApiRoutes()`**
-     — merged last session by `034`; shows exactly how a non-Vendor module
-     mounts that middleware on its `api/vendor` group.
-   - **`Modules/Brand/App/Http/Controllers/Vendor/BrandController.php`** — the
-     correct lazy per-action `tenantId()` accessor shape.
-   - **`Modules/Brand/tests/Feature/BrandVendorDualScopingTest.php`** and
-     `Modules/Vendor/tests/Feature/VendorPortalDualScopingTest.php` — the
-     dual-scoping test shape to mirror.
-   - **`Modules/Tenant/App/Enums/TenantTypeEnum.php`** — the canonical enum
-     helper set for REQ-035-005.
-   - Completed AUDIT merge rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`034`)
+   - **`Modules/Product/App/Http/Controllers/User/ProductController.php`** —
+     the storefront guest-access + `resolvedTenantId()` pattern (REQ-035-004),
+     including its docblock explaining the recorded deviation from
+     "domain/subdomain". **Contains the fatal typo described in §2 — mirror
+     the pattern, not the bug.**
+   - **`Modules/Product/App/Filters/ProductFilter.php`** — `search()`,
+     `published()`, `categoryId()`, `brandId()`, `minPrice()`, `maxPrice()`,
+     `inStock()`, `sort()` — the exact filter vocabulary Search forwards.
+   - **`Modules/Settings/`** (`032`, merged) — the closest prior from-scratch
+     IMPLEMENT module: its `SettingsServiceProvider` (interface bindings,
+     `registerConfig()` merging `acl`/`tenant_acl`, `registerTranslations()`),
+     its `config/{acl,tenant_acl}.php` shape, and its Tenant
+     `SettingController` constructor (`Auth::setDefaultDriver`,
+     `auth:tenant-api` + `tenantPermission:` middleware per action).
+   - **`Modules/Product/tests/Feature/ProductStorefrontGuestAccessTest.php`** —
+     fixture style (`Tenant::create()` / `Product::create()` model factories-by-hand,
+     **not** Pricing's raw `DB::table()` style) and the guest/header test matrix
+     to mirror.
+   - Completed rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`036`) for note shape.
 
 Confirm pinned PHP / Laravel / package versions from `composer.json` /
-`composer.lock` before changing behavior. Use Context7 with those versions if
-framework behavior needs verification. If Context7 fails, stop and report — do
-not guess.
+`composer.lock` before relying on framework behavior (`whereLike`,
+`whereTranslationLike` come from Laravel 12 + `astrotomic/laravel-translatable`).
+Use Context7 with those versions if verification is needed; if Context7 fails,
+stop and report — do not guess.
 
 ---
 
-## Ground truth: what `Modules/Product` actually looks like today
+## Ground truth: verified against the code on 2026-07-31
 
-Every fact below was verified against the code on 2026-07-31. Re-verify before
-editing; **the code is authoritative if it has moved**. Several of these
-contradict `spec.md`/`plan.md`/`tasks.md` — where they do, this section wins and
-you must record the deviation.
+Re-verify before editing; **the code is authoritative if it has moved**.
+Several facts below contradict `spec.md`/`plan.md`/`tasks.md`/`contracts/` —
+where they do, this section wins and you must record the deviation.
 
-**Layering:** `ProductService`/`ProductVariantService` extend `BaseService` and
-implement their interfaces; repositories extend `CustomBaseRepository`;
-Admin/Tenant/Vendor/User controllers all extend BaseModule's `BaseController`.
-Resource namespace casing is lowercase `resources`:
-`Modules\Product\App\resources\{Admin,Tenant,Vendor,User}\...`.
-`ProductMediaService` is the odd one out — it implements
-`ProductMediaServiceInterface` but extends nothing (see the fatal below).
+### 1. The scaffold is thinner than `tasks.md` believes
 
-### 1. The Vendor tenant bug is in **three** places, not one
+- The only controller is the stub
+  `App/Http/Controllers/User/SearchController.php` (returns Blade views).
+  **`Tenant/` and `Admin/` controller directories contain only `.gitkeep`** —
+  T018/T019 say "replace the stub Tenant/Admin SearchController"; there is no
+  stub. You are *creating* those controllers.
+- `routes/user-api.php` registers `apiResource('searches', ...)` **behind
+  `auth:user-api`** — that middleware must go away entirely for REQ-037-001's
+  guest access. Replace the whole group with a public
+  `GET v1/search/products` route (name `user-api.search.products`).
+- `routes/tenant-api.php` and `routes/admin-api.php` are `<?php` only.
+  `routes/vendor-api.php` and `routes/web.php` stubs exist — **leave
+  vendor-api empty** (Search has no vendor surface in this MVP; do not create
+  `vendor_acl.php` and do not mount `ResolveVendorTenantMiddleware`).
+- `App/Providers/RouteServiceProvider.php` already maps all five surfaces with
+  the correct prefixes (`api/admin`, `api/tenant`, `api/vendor`, `api/user`) —
+  no structural change needed. Adding `declare(strict_types=1);` is fine.
+- `App/Providers/SearchServiceProvider.php` is the **newer nwidart scaffold**
+  (`extends Nwidart\Modules\Support\ModuleServiceProvider`, `$providers`
+  array) — a different shape from Settings' hand-written provider. **Rewrite it
+  following `SettingsServiceProvider`'s shape**: `register()` registering the
+  Event/Route providers + `registerServices()` binding
+  `SearchServiceInterface::class => SearchService::class`; `boot()` calling
+  `registerConfig()` (merging `config/config.php` under `search`, `acl.php`
+  into `'acl'`, `tenant_acl.php` into `'tenant_acl'`), `registerTranslations()`,
+  and `loadMigrationsFrom(...)`. Do not merge a `vendor-acl` key. If you
+  instead keep the `ModuleServiceProvider` base, you must verify it performs
+  every one of those merges with the same global keys — if in doubt, mirror
+  Settings.
+- **No `lang/` directory exists.** Create `lang/en/app.php` and
+  `lang/ar/app.php` — the ACL trees and every user-facing message need keys in
+  both.
+- **`phpunit.xml` has no `Search` testsuite** (suites end at `Product`). T002
+  stands: add a `<testsuite name="Search">` entry pointing at
+  `Modules/Search/tests`, matching the existing entries' shape. Without it the
+  new tests are invisible to `php artisan test` (which you are not running —
+  but the humans will).
+- `config/config.php` has only `'name' => 'Search'`. `module.json`,
+  `composer.json` scaffolds are fine as-is.
 
-`spec.md` names only `Vendor/ProductController.php:97`. Fixing only that leaves
-create/update broken. All three read `user()->tenant_id`, an attribute
-`VendorAdmin` does not have:
+### 2. Tenant resolution: the spec's "domain/subdomain" story is wrong, and the reference has a fatal bug
 
-- `App/Http/Controllers/Vendor/ProductController.php::resolvedTenantId()` —
-  `Auth::guard($this->guard)->user()?->tenant_id` + `abort_if(..., 401)`. Feeds
-  `indexFilters()` and `requireVendorOwnership()`.
-- `App/Services/ProductService.php::resolvedTenantId()` (~line 236) — the
-  guard-loop `['tenant-api','user-api','vendor-api']` version. `createOne()`
-  stamps `$data['tenant_id']` from it, so **vendor product creation writes a
-  null/0 tenant** (or throws "unauthenticated").
-- `App/Http/Requests/Vendor/Product/{Store,Update}ProductRequest::resolvedTenantId()`
-  — feeds `Rule::exists('brands', 'id')->where('tenant_id', $tenantId)` and the
-  same for `categories`, so **every brand/category reference fails validation**
-  for a vendor today.
+`spec.md`, `plan.md`, `tasks.md` (T009) and `contracts/api-contracts.md` all
+say the guest tenant is resolved "via domain/subdomain context". **No such
+mechanism exists** — no `tenants.domain` column, no subdomain middleware.
+`035-product-audit` hit exactly this and recorded the deviation in
+`ProductController`'s docblock: the merged, constitution-sanctioned pattern is:
 
-`App/Services/ProductVariantService.php::resolvedTenantId()` (~line 143) has the
-same bug but is **dead code** — nothing calls it; its own docblock says it is
-"kept for symmetry". Delete it rather than fixing it.
+1. if a scoped guard (`user-api`, `tenant-api`, `vendor-api`) is
+   authenticated, prefer that user's `tenant_id`;
+2. else read the public `X-Tenant-ID` header, require `ctype_digit`, `> 0`,
+   and an existing row in `tenants` with `is_active = 1`;
+3. unresolvable → `null` → the action returns **404** via `errorResponse`
+   (anti-enumeration; never 401, never 403).
 
-`App/Providers/RouteServiceProvider.php::mapVendorApiRoutes()` currently mounts
-only `'api'` — no tenant middleware. The file also lacks
-`declare(strict_types=1);`.
+Implement Search's `User/SearchController` with this exact pattern —
+override T009's "domain/subdomain" wording and say so in the backlog note.
 
-### 2. The variant IDOR
-
-`Tenant/ProductVariantController::update()`/`destroy()` call
-`loadOwnedProduct($productId)` (correct — parent ownership) and then:
+**The fatal bug:** `Modules/Product/App/Http/Controllers/User/ProductController.php:144`
+reads
 
 ```php
-$variant = $this->variantService->updateVariant($variantId, $request->validated());
-$this->variantService->deleteVariant($variantId);
+$raw = $request()->header('X-Tenant-ID');
 ```
 
-`ProductVariantService::updateVariant(int $variantId, array $data)` looks the
-variant up by id alone; `deleteVariant(int $variantId)` is a bare
-`$this->variantRepository->deleteOne($variantId)`. **Neither takes or checks
-`productId` or `tenant_id`.** Any tenant admin owning one product can mutate or
-delete any variant in the database.
+`$request` is an undefined variable invoked as a callable — a PHP `Error` on
+every pure-guest request that reaches the header fallback, and the
+surrounding `catch (\Exception $e)` does **not** catch `Error`, so guests get
+an unhandled 500 on both storefront `index` and `show`. The intended behavior
+is documented in the docblock and asserted in
+`ProductStorefrontGuestAccessTest` (which was written but never executed —
+this is precisely the failure mode the no-test-run policy breeds).
 
-### 3. The image IDOR
+- In **Search's** controller, write `request()->header('X-Tenant-ID')` (the
+  helper), not the broken form.
+- **Companion fix (authorized, in scope):** correct that one line in
+  `ProductController` to `request()->header('X-Tenant-ID')` in its own commit
+  (`fix(product): ...`). Change nothing else in the file. Record it in the
+  backlog note and final report as a pre-existing `035` bug found while
+  mirroring the pattern. If on inspection the line has already been fixed,
+  skip and note it.
 
-`Tenant/ProductImageController::delete(int $productId, int $imageId)` checks the
-parent, then calls `$this->mediaService->delete($imageId)` —
-`ProductMediaService::delete()` looks the image up by id alone, unlinks the file
-and deletes the row. Same class of hole.
+Duplicating `resolvedTenantId()` into Search (rather than extracting a shared
+helper) matches current codebase reality — there is no shared storefront
+tenant-context helper yet. Note the duplication in the module doc as a
+candidate for future centralization; do **not** invent a shared trait now.
 
-**`reorder()` is NOT vulnerable** — `ProductImageRepository::reorder()` already
-scopes each update `->where('product_id', $productId)`. Do not "fix" it.
-`upload()` writes `product_id` from the validated parent, also fine.
+### 3. `ProductFilter::search()` does not match descriptions — REQ-037-001/003 assume it does
 
-### 4. `route:list` fatals repo-wide — and it is Product's fault
+Verified body of `search()`: it matches `sku` (LIKE), `slug` (LIKE),
+translated `name`, translated `slug`, and the owning tenant's translated
+name/code. **There is no description matching anywhere in the filter.** Yet:
 
-`BaseController` declares `abstract protected function getService(): BaseServiceInterface;`.
-`Tenant/ProductImageController::getService(): ProductMediaServiceInterface`
-narrows that return type, but **`ProductMediaServiceInterface` does not extend
-`BaseServiceInterface`** — so PHP rejects the override with a fatal
-incompatible-return-type error the moment the class is loaded.
+- REQ-037-001's acceptance says keyword matching covers "translated name,
+  description, SKU, and slug";
+- REQ-037-003's entire ranking requirement is "name/slug matches rank above
+  **description-only** matches".
 
-Consequence: `php artisan route:list` dies for the **entire repository**, which
-is why `032-settings` could not machine-verify its Postman collections. That
-note in `SPEC-KIT-BACKLOG.md` ends with "Belongs to `035-product-audit`." This
-is **in scope** — treat it as part of REQ-035-003's file.
+A plain reuse of `search()` (what plan.md's constraint literally demands)
+cannot satisfy either. The constraint that actually matters is **zero behavior
+change to Product's own surfaces**, which share this filter class — so you may
+not widen `search()` itself (Admin/Tenant/Vendor product lists would suddenly
+match on descriptions).
 
-Recommended fix (least invasive, matches Brand's Vendor/User controllers):
-`ProductImageController` never uses a single `BaseController` handler
-(`handleIndex`/`handleShow`/…) — it only uses `ApiResponseTrait` helpers. Drop
-the `BaseController` inheritance, extend `App\Http\Controllers\Controller` and
-`use ApiResponseTrait`, and delete the three stub methods `getService()`,
-`resourceClass()` and `collectionClass()` (the latter two currently return
-`ProductVariantResource::class` with a `// unused; satisfies base` comment).
-If you choose a different fix, it must leave `php artisan route:list` loadable —
-but **do not run it as a test-suite proxy**; reason about it statically, or run
-`route:list` alone (it is not a test) if you want the confirmation.
+**Decision to take — additive sibling methods on `ProductFilter`, used only by
+Search's filter payload:**
 
-### 5. Storefront guest access — the spec's clarification rests on a false premise
+- `searchContent($term)`: one `where(function ($q) ...)` closure matching
+  everything `search()` matches **plus** `orWhereTranslationLike('description', ...)`
+  (confirm the actual translated description column name on
+  `ProductTranslation` before writing it — check the model/migration; if
+  description is not translatable, use the appropriate plain `orWhereLike`).
+  Search forwards the `q` param under the `searchContent` key; the existing
+  `search()` method is untouched, byte-identical.
+- `relevance($term)`: adds the REQ-037-003 ordering — an `orderByRaw`/`orderBy`
+  `CASE` (or equivalent subquery expression) scoring name/slug matches above
+  description-only matches. Translated `name` lives on the
+  `product_translations` table, so the scoring expression needs an
+  `EXISTS`-style subquery against it — verify the table/FK names from
+  `Modules/Product/Database/migrations` before writing SQL. Keep it
+  pagination-safe (it must compose with `LengthAwarePaginator`).
 
-`spec.md`'s Clarification and `research.md` both say to "reuse the platform's
-existing domain/subdomain tenant-resolution mechanism". **That mechanism does not
-exist.** Verified: no middleware anywhere resolves a tenant from `getHost()`, a
-domain or a subdomain (`Modules/*/App/Http/Middleware/` holds only three
-`CheckPermission` classes and `ResolveVendorTenantMiddleware`), and the
-`tenants` table has **no `domain` column** — only `code`, `email`, `phone`, etc.
+Both methods are **additive**: no existing `ProductFilter` method changes, no
+existing Product endpoint's results change (nothing passes `searchContent`/
+`relevance` today). This is a recorded deviation from plan.md's "reuses
+`ProductFilter::search()` as-is" constraint, forced by the requirement text
+itself; state it in the backlog note and module doc. **Stop and ask** if the
+human would rather drop description matching and rank name-vs-sku/slug only —
+that shrinks REQ-037-001 and is their call.
 
-`User/ProductController::resolvedTenantId()` today loops
-`['user-api','tenant-api','vendor-api']` and `abort(401)` if none is
-authenticated; the constructor forces `auth:user-api` with a comment admitting
-the gap.
+Also verified quirks to respect, not fix:
 
-**Decision to take (do not invent a third option):** resolve the storefront
-tenant from a **public, validated `X-Tenant-ID` header** — the constitution
-already names a validated `X-Tenant-ID` header as a first-class tenant-context
-source, and it needs no schema change. Specifically:
+- `inStock($value = true)` **ignores its argument** — any call (even
+  `inStock=0`) filters to products with an active variant, per its "Inventory
+  module owns stock" comment. Search should forward `inStock` only when the
+  request value is truthy, and the module doc must state the current
+  semantics ("in stock" = has an active variant, until Inventory lands).
+  Do not change Product's method.
+- `published(true)` already requires status ACTIVE + `published_at <= now()`
+  + an active variant with `price > 0`. Search **always** forces
+  `'published' => true` and never exposes it as a client param.
 
-- Prefer the authenticated user's `tenant_id` when a `user-api` (or other scoped)
-  guard is authenticated — identical results to today for logged-in customers.
-- Otherwise read `X-Tenant-ID`, reject non-numeric/absent values, and confirm the
-  tenant exists and is active before use.
-- Unresolvable tenant → **404**, not 401 and not a default-tenant guess
-  (anti-enumeration parity with the vendor middleware).
-- `tenant_id` still never comes from the request body.
+### 4. The "filter-forwarding method" is `getAll()` — exact wiring
 
-Record this as an explicit deviation from the spec's "domain/subdomain" wording
-in the backlog note, the module doc, and the final report. **Stop and ask** if
-the human would rather add a `tenants.domain` column — that is a migration and
-this audit is explicitly no-schema-change.
+`ProductServiceInterface extends BaseServiceInterface`
+(`Modules/BaseModule/App/Contracts/BaseServiceInterface.php`), whose
+`getAll(array $filters, array $with, array $selected, ?string $sortBy,
+string $sortDirection, $perPage, array $withCount): LengthAwarePaginator` is
+the method T010 calls "the filter-forwarding method". Mirror the storefront
+controller's call exactly:
 
-### 6. Enums — add, never replace
+| Request param (contract) | Forwarded filter key | Notes |
+|---|---|---|
+| `q` (required) | `searchContent` + `relevance` | §3 — both get the same term |
+| `categoryId` | `categoryId` | existing filter method |
+| `brandId` | `brandId` | existing filter method |
+| `minPrice` / `maxPrice` | `minPrice` / `maxPrice` | variant-price whereHas |
+| `inStock` | `inStock` (only when truthy) | §3 quirk |
+| — (forced) | `tenantId` => resolved tenant | never client-supplied |
+| — (forced) | `published` => `true` | storefront invariant |
+| `per_page` | `getAll(perPage: ...)` | default 12, matching Product |
 
-`App/Enums/{ProductStatus,ProductType,AttributeType,WeightUnit}.php` are backed
-enums that already have `label()`, `values()` and `labels()`. Outside the enum
-files the only external calls anywhere in `Modules/` are `::values()` and
-`::tryFrom()`. So: **add** `getValues`, `getNames`, `toArray`, `isValidValue`,
-`isValidName` per `TenantTypeEnum`'s shape and **keep `values()`/`labels()`** —
-deleting them breaks the Vendor/Tenant/Admin FormRequests that call
-`implode(',', ProductType::values())`.
+`with`: `['translations', 'brand', 'categories', 'images', 'variants']` —
+same eager-load list as Product's storefront `index`, since the response
+reuses `Modules\Product\App\resources\User\Product\ProductCollection`
+(lowercase `resources` — verified casing) per `contracts/api-contracts.md`.
+Search introduces **no** product resource of its own.
 
-### 7. ACL and resources
+`SearchService` receives `ProductServiceInterface` by constructor injection —
+never imports `Modules\Product\App\Models\Product` (Principle II; this module
+is supposed to demonstrate the post-`036` pattern, not violate it). The
+binding already exists in Product's provider; verify, don't rebind.
 
-- `config/vendor_acl.php` declares five keys; `Vendor\ProductController` mounts
-  four. `vendor.products.submit` is dead — `submitForReview` is gated by
-  `vendorPermission:vendor.products.update`.
-- `App/resources/Tenant/AttributeValue/` has `AttributeValueResource.php` and
-  **no `AttributeValueCollection.php`**. `AttributeValueController::collectionClass()`
-  returns `AttributeValueResource::class`, and `byAttribute()` returns
-  `AttributeValueResource::collection($values)`. Compare with the sibling
-  `Attribute/` and `AttributeGroup/` folders, which both have Collections.
+Validation: a `SearchProductsRequest` FormRequest (extends
+`Modules\BaseModule\App\Http\Requests\BaseFormRequest`, which owns the
+mandatory `failedValidation()` behavior — verify before assuming) requiring
+`q` (string, sensible max length) and typing the optional filters. This is a
+new endpoint, so 422 on garbage input breaks nobody.
 
-### 8. Tests
+### 5. `SearchQueryLog` — model, migration, job
 
-`Modules/Product/tests/{Feature,Unit}` contain only `.gitkeep`. There is **no**
-`Modules/Product/Database/Factories/` directory at all. `phpunit.xml` registers
-suites through `Brand` (added last session) — no `Product` suite.
+Per `data-model.md`, all confirmed sensible against conventions:
 
-**Working tree:** `master` at `f533668` ("commit plan"), with an untracked
-`.zcode/plans/plan-sess_*.md` — leave that file alone, do not commit it.
+- Migration `create_search_query_logs_table`: `id`;
+  `foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete()`;
+  `query` varchar; `result_count` unsigned integer; `filters_json` nullable
+  json; `created_at` timestamp **only** (no `updated_at` — rows are
+  immutable); indexes on `tenant_id` and `(tenant_id, result_count)`; working
+  `down()`.
+- Model: `const UPDATED_AT = null;` (or `$timestamps = false` with explicit
+  `created_at` handling — pick the cleaner one and be consistent), casts
+  `filters_json` to array, `Filterable` + `SearchQueryLogFilter`
+  (`tenantId`, `zeroResultsOnly` → `result_count = 0`, `dateRange`), belongsTo
+  Tenant.
+- `LogSearchQueryJob`: `implements ShouldQueue`, queue **`default`**, payload
+  `tenant_id`, `query`, `result_count`, `filters` array. Dispatched from
+  `SearchService::searchProducts()` *after* the paginator is computed
+  (`$paginator->total()` is the result count). Idempotency is not required —
+  each dispatch is one log row by design.
+- `SearchQueryLogRepository extends
+  Modules\BaseModule\App\Repositories\CustomBaseRepository` — concrete, no
+  interface (Hard override 2).
+- Note for your tests: `phpunit.xml` sets the queue to `sync`, so an
+  end-to-end feature test would write the row inline. To honor T016's "response
+  does not wait on the log write" intent, assert dispatch via `Queue::fake()`
+  / `Bus::fake()` in one test and the row contents via a direct job `handle()`
+  call (or sync dispatch) in another.
+
+### 6. Tenant/Admin query-log surfaces — mirror Settings
+
+- **Tenant** `SearchController` (new file, `Tenant/`): constructor sets
+  `Auth::setDefaultDriver('tenant-api')`, `$this->middleware('auth:tenant-api')`,
+  `$this->middleware(['tenantPermission:search-query-log.show'])->only(['queryLog'])`
+  — exactly the Settings Tenant controller shape. `queryLog()` scopes to the
+  authenticated admin's `tenant_id` from the guard. If the request supplies a
+  tenant filter naming a *different* tenant, return **404** (not a silently
+  filtered-empty 200, and never 403) — spec's Tenant Isolation Rules say so
+  explicitly.
+- **Admin** `SearchController` (new file, `Admin/`): `auth:admin-api` +
+  `permission:search-query-log.show`; optional **`tenantId`** filter param
+  (contracts/api-contracts.md uses camelCase `tenantId`; spec.md's acceptance
+  line says `tenant_id` — follow the contract, which matches the platform's
+  filter-key convention, and note the discrepancy). Omitted → all tenants.
+- Both return paginated `SearchQueryLogCollection`; resources live at
+  `App/resources/Tenant/SearchQueryLog/` and `App/resources/Admin/SearchQueryLog/`
+  (+ a `SearchQueryLogResource` each, or a shared Base resource if a sibling
+  precedent supports it — check how Settings splits per-surface resources and
+  match). Layer through `SearchServiceInterface` →
+  `SearchQueryLogRepository` — controllers never touch the repository or
+  model directly.
+- `config/acl.php` and `config/tenant_acl.php`: one `search-query-log` group,
+  key `search-query-log.show`, name keys pointing into `search::app...` lang
+  entries (both `en` and `ar`). Mirror Settings' array shape (`name`, `sort`,
+  `permissions` list).
+
+### 7. Tests (write only — never execute)
+
+Fixture style: **model `::create()` calls** as in
+`ProductStorefrontGuestAccessTest` (Tenant, Product, ProductTranslation,
+variant rows) — not Pricing's raw `DB::table()` style. Files per tasks.md:
+
+- `tests/Feature/SearchControllerTest.php` (T013 + T021): guest search with
+  valid `X-Tenant-ID` → 200 tenant-scoped published-only results; missing /
+  non-numeric / nonexistent / inactive-tenant header → 404 with matching
+  bodies; authenticated customer gets the same results; unpublished and
+  cross-tenant products never appear; ranking assertion (name-match above
+  description-only match, same keyword); tenant-admin queryLog sees own rows
+  only, cross-tenant filter → 404; admin sees any/all.
+- `tests/Feature/SearchFilterTest.php` (T022): each filter dimension in
+  isolation + combined (`categoryId`, `brandId`, `minPrice`, `maxPrice`,
+  `inStock` truthy), all under one tenant with a decoy tenant seeded.
+- `tests/Feature/SearchQueryLogTest.php` (T016): dispatch assertion via
+  `Queue::fake()`; row-content assertion (query, `result_count`, zero-result
+  case, `filters_json`) via direct job execution; immutability is structural
+  (no update path exists) — no test needed for it.
+
+Re-read every assertion against your implementation before committing —
+that is the entire safety net in a no-test-run session.
+
+**Working tree:** `master` at `92bfa00`, only `prompt.md` modified (leave it
+uncommitted). `036-pricing-audit` is merged; all its precedents are live.
 
 ---
 
 ## Scope (do exactly this — nothing more)
 
-Confirmed already compliant and **not to be touched**: Admin/Tenant layering,
-`ApiResponseTrait` envelope, `failedValidation()` overrides via `BaseFormRequest`,
-Admin/Tenant ACL key/route parity, `tenant_id` never trusted from the body on
-Admin/Tenant, Tenant cross-tenant access already 404s, `ProductAttribute`/
-`ProductAttributeGroup` tenant scoping, the variant-generation matrix algorithm,
-`ProductImageRepository::reorder()`'s scoping.
-
-| REQ | Severity | Work |
+| REQ | Priority | Work |
 |-----|---|------|
-| **REQ-035-001** | **CRITICAL** | Vendor Product surface dual-scopes via `X-Tenant-ID` + `approved` `tenant_vendors`, using the **existing shared middleware**; fix all **three** tenant-resolution sites. Missing/invalid/non-approved → **404** |
-| **REQ-035-002** | **CRITICAL** | `updateVariant()`/`deleteVariant()` verify the variant belongs to the claimed `productId`; mismatch → 404 |
-| **REQ-035-003** | HIGH | Image delete verifies the image belongs to the claimed `productId`; mismatch → 404. **Plus** the `getService()` fatal in that controller |
-| **REQ-035-004** | HIGH | Storefront allows guest browsing, tenant resolved from validated `X-Tenant-ID` (see §5), authenticated behavior unchanged |
-| **REQ-035-005** | MEDIUM | All four enums gain the standard helper set (additive) |
-| **REQ-035-006** | LOW | Dead `vendor.products.submit` ACL key wired or removed |
-| **REQ-035-007** | LOW | `AttributeValueCollection` created and adopted |
-| **REQ-035-008** | HIGH | Feature tests + `Product` suite in `phpunit.xml` — **write only, never run** |
+| **REQ-037-001** | P1 | Public guest/customer product search, tenant-scoped via the §2 pattern, published-only, keyword across sku/slug/name(+description per §3 decision) |
+| **REQ-037-002** | P1 | Category/brand/price/in-stock filters composable with `q` (§4 mapping) |
+| **REQ-037-003** | P1 | Name/slug-above-description relevance ordering via the additive `relevance` filter (§3) |
+| **REQ-037-004** | P2 | Async query logging: `search_query_logs` migration + model + repository + queued `LogSearchQueryJob` (§5) |
+| **REQ-037-005** | P2 | Tenant queryLog (own tenant, 404 cross-tenant) + Admin queryLog (any/all tenants) with ACL keys (§6) |
+| — (companion) | fix | The one-line `$request()` → `request()` fix in Product's storefront controller (§2) |
 
 ### Clarifications already resolved (do not reopen)
 
-- A vendor omitting `X-Tenant-ID` gets **404**, not a default-tenant guess.
-- Non-approved / pending / suspended / rejected / nonexistent relationships are
-  **indistinguishable** from each other and from "no such product".
-- No `tenant_id` column is added to `VendorAdmin`.
-- A mismatched parent/child pair returns **404**, never 403 and never a silent
-  success.
-- REQ-035-002/003 are **additive ownership queries**, not a redesign of the
-  variant or media flow.
-- Storefront scope is **browsing only** (`index`/`show`) — no guest cart or
-  guest checkout work (owned by `Cart`/`Order`).
-- Admin's cross-tenant capability is unchanged.
+- **DB-level search only** — no search-engine package, no new infrastructure.
+- **No CMS/FAQ indexing**, no autocomplete, no synonyms, no "did you mean",
+  no suggested-categories zero-result fallback — all future specs.
+- Index-per-tenant vs single-index: moot, deferred with the engine decision.
+- Zero results → empty, correctly-paginated result set.
+- Vendor-approval logic is **not** re-implemented — `published` filtering is
+  Product's responsibility and Search inherits it as-is.
+- Query logging is a new Search-owned table, not a `Modules/AuditLog`
+  dependency.
 
 ### Hard constraints (do not violate)
 
-- **Zero behavior regression** for Admin/Tenant CRUD, variant generation,
-  translations, import/export, and for already-authenticated storefront
-  customers. The Vendor surface has no working behavior to preserve.
-- `tenant_id` never from the request body on any scoped guard.
-- Cross-tenant / unapproved-workspace / mismatched-parent access → **404, never 403**.
-- Ownership checks live at the **Service** layer (defense in depth — a future
-  job or console command must be protected too), with the controller passing
-  `$productId` in. Do not implement the check only in the controller.
-- Keep layering: `Controller → ServiceInterface → Service → Repository → Model`
-  (concrete repositories; **no** repository interfaces; controllers never touch a
-  repository directly).
-- Module conventions: `ApiResponseTrait`, `BaseFormRequest`, API Resources,
-  eloquentfilter, `declare(strict_types=1)` on new PHP files.
-- Any new user-facing string needs a key in **both** `Modules/Product/lang/en/app.php`
-  and `Modules/Product/lang/ar/app.php`.
-- Do not modify unrelated modules (`Modules/Vendor`'s middleware is **consumed**,
-  not edited), do not overwrite unrelated WIP, do not commit secrets, do not
-  force-push `master` or rewrite unrelated history.
+- `tenant_id` never from the request body on any surface; guest scope only
+  via the validated `X-Tenant-ID` pattern (§2).
+- Cross-tenant / unresolvable-tenant access → **404, never 403/401** on the
+  public and tenant surfaces.
+- Layering: `Controller → SearchServiceInterface → SearchService →
+  SearchQueryLogRepository → SearchQueryLog`; Product data only through
+  `ProductServiceInterface` — **zero `Modules\Product\App\Models` imports
+  anywhere in `Modules/Search`**.
+- **Zero behavior change to any existing Product endpoint.** The only Product
+  edits allowed: the two additive `ProductFilter` methods (§3) and the
+  one-line §2 fix. `search()`, `published()`, `inStock()` and everything else
+  stay byte-identical.
+- Module conventions: `ApiResponseTrait` envelope, `BaseFormRequest`-derived
+  FormRequests, API Resources per surface, eloquentfilter, backed-enum rules
+  n/a (no enums needed — don't invent one), `declare(strict_types=1);` in
+  every new PHP file.
+- Every user-facing string keyed in **both** `lang/en/app.php` and
+  `lang/ar/app.php`.
+- Money-ish params (`minPrice`/`maxPrice`) validated numeric; no float
+  arithmetic introduced anywhere.
+- Do not overwrite unrelated WIP, do not commit secrets or `prompt.md`, do
+  not force-push `master`.
 
 ### Out of scope
 
-- `app/Traits/ResolvesTenantContext.php` and its Shipping/Inventory/Pricing
-  callers (the same root-cause bug, separately flagged).
-- Any change to Admin/Tenant tenant scoping, or to Admin's cross-tenant view.
-- Schema changes — **no migration in this audit**.
-- The variant-generation algorithm.
-- Price-field float casting in resource output (spec lists it as a Low gap but
-  issues **no REQ** for it) — report, do not fix.
-- Pricing module work (036) — only leave Product's vendor-resolution pattern
-  clean for it to cite as precedent.
+- Any Scout/engine adoption, index naming, or sync jobs from
+  `documentation/modules/search.md`'s target design.
+- Vendor surface, `vendor_acl.php`, vendor middleware.
+- Fixing `inStock()`'s ignored argument or any other Product behavior beyond
+  the §2 typo.
+- `Modules/{Category,Brand}` — read only through Product's existing filter
+  relations; no edits.
+- Analytics aggregation/reporting beyond the raw paginated query log
+  (zero-result *reporting* UI is future work; `zeroResultsOnly` filter is in).
+- A shared tenant-context helper/trait (§2 — note it, don't build it).
 
 ---
 
 ## Phase A — Branch & active feature setup
 
-1. `git status`. `master` is at `f533668` with one untracked `.zcode/plans/` file;
-   preserve any WIP you find, and stop for human guidance if it cannot be
-   isolated safely. Never discard or reset unrelated work.
+1. `git status`. Expect `master` at `92bfa00` with only `prompt.md` dirty;
+   preserve any other WIP you find, and stop for guidance if it cannot be
+   isolated safely.
 2. Branch from up-to-date `master`:
 
    ```bash
    git fetch origin
    git checkout master
    git pull origin master
-   git checkout 035-product-audit 2>/dev/null || git checkout -b 035-product-audit
+   git checkout 037-search 2>/dev/null || git checkout -b 037-search
    # if the branch exists but is behind master:
    git merge master
    ```
@@ -341,7 +457,7 @@ Admin/Tenant, Tenant cross-tenant access already 404s, `ProductAttribute`/
 
    ```json
    // .specify/feature.json
-   { "feature_directory": "specs/035-product-audit" }
+   { "feature_directory": "specs/037-search" }
    ```
 
 4. Confirm prerequisites:
@@ -350,244 +466,52 @@ Admin/Tenant, Tenant cross-tenant access already 404s, `ProductAttribute`/
    bash .specify/scripts/bash/check-prerequisites.sh --json --require-tasks --include-tasks
    ```
 
-   (Git Bash / WSL is fine on Windows. If unavailable, manually confirm `tasks.md`
-   exists and FEATURE_DIR = `specs/035-product-audit`.)
-
-5. `specs/035-product-audit/checklists/requirements.md` is already fully checked —
-   confirm, don't re-derive.
+   (If unavailable, manually confirm `tasks.md` exists and FEATURE_DIR =
+   `specs/037-search`.)
 
 ---
 
 ## Phase B — `/speckit.implement`
 
-Execute `/speckit.implement` (per `.claude/commands/speckit.implement.md` /
-`.cursor/commands/speckit.implement.md`) against `specs/035-product-audit/tasks.md`.
-Mark each task `[X]` as you finish it.
+Execute `/speckit.implement` against `specs/037-search/tasks.md`, marking each
+task `[X]` as you finish. Order: Setup (T001–T008) → US1 (T009–T013) →
+US2 (T014–T016) → US3 (T017–T021) → US4 (T022–T023) → Polish (T024–T026).
 
-Order: Setup (T001–T002) → **US1 (T003–T006)** + **US2 (T007–T010)** →
-US3 (T011–T012) → US4 (T013–T015) → US5 (T016) → US6 (T017–T018) →
-US7 (T019–T020) → Polish (T021–T023).
+Task-level overrides (beyond the Hard overrides):
 
-US1 and US2 are the two NON-NEGOTIABLE fixes and land first. T022 ("run
-quickstart scenarios end-to-end") becomes a code walkthrough, not a test run.
-T023 is already satisfied (`issued`, #302–#324); Phase D flips the backlog to
-`merged` — do **not** recreate GitHub issues.
+- **T003–T004** — migration/model per §5 (immutable rows, both indexes).
+- **T007** — `SearchService` injects `ProductServiceInterface` (§4); its
+  `searchProducts()` builds the filter payload from the §4 table, calls
+  `getAll()`, dispatches `LogSearchQueryJob` (T015) after computing the
+  paginator, returns the paginator.
+- **T008** — provider rewrite per §1 (Settings shape: bindings + config/acl
+  merges + translations). This is more than "bind one interface" — the
+  scaffold provider does none of the required merges in the required shape.
+- **T009** — the controller mirrors Product's storefront controller
+  (`BaseController`, `Auth::setDefaultDriver('user-api')`, no auth
+  middleware, lazy per-action tenant resolution — **never cache tenant_id in
+  the constructor**, the `030` lesson) with the §2 pattern and the **fixed**
+  `request()` helper. "Domain/subdomain" in the task text is overridden by §2.
+- **T010–T011** — via the additive `searchContent`/`relevance` filter methods
+  (§3), not by modifying `search()` and not with a Search-local query builder.
+- **T012** — replace the stub route group entirely (§1): public
+  `GET v1/search/products`, no `auth:user-api`.
+- **T017** — ACL configs per §6, plus the lang keys in `en` **and** `ar`.
+- **T018–T019** — *create* (not "replace") the Tenant/Admin controllers per
+  §6, middleware in the constructor per the Settings precedent.
+- **T020** — wire `tenant-api.php`/`admin-api.php` with the platform's
+  `Route::prefix('v1')->name('tenant-api.')...` shape (see Settings' route
+  files); leave `vendor-api.php` untouched.
+- **T013/T016/T021/T022/T023** — write per §7; **never execute**.
+- **T024** — `./vendor/bin/pint --dirty` (all new/changed files).
+- **T025** — quickstart scenarios become code walkthroughs; Scenario 5 step 1
+  ("no regression to Product") is verified by diff review: only the two
+  additive filter methods and the one-line typo fix touch Product.
+- **T026** — already satisfied (`issued`, #349–#374); Phase D flips the row to
+  `merged`. Do **not** create new GitHub issues.
 
----
-
-### REQ-035-001 — Vendor tenant resolution (T003–T006) — CRITICAL
-
-**Override to `tasks.md` T003: do NOT create a Product-local middleware.**
-`tasks.md`, `plan.md` and `data-model.md` were written 2026-07-08, before
-`030-vendor-audit` merged and before `034-brand-audit` established the reuse
-precedent. `Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware.php`
-already exists and is mounted by **three** later modules (VendorAdmin `031`,
-Settings `032`, Brand `034`). A fourth divergent copy of a NON-NEGOTIABLE
-security check is strictly worse than reuse. **Reuse it**, and record the
-deviation from T003 in the backlog note and module doc. If you find the
-middleware missing or materially different from `034`'s description, stop and ask.
-
-**Override to `tasks.md` T004:** it says register the middleware in
-`ProductServiceProvider.php`. Route groups live in
-`Modules/Product/App/Providers/RouteServiceProvider.php` — mount it there,
-copying Brand's `mapVendorApiRoutes()` verbatim in shape:
-
-```php
-Route::prefix('api/vendor')
-    ->middleware(['api', ResolveVendorTenantMiddleware::class])
-    ->group(module_path($this->name, '/routes/vendor-api.php'));
-```
-
-Keep an explanatory docblock (why the middleware is there, that it is reused not
-reimplemented, and that it 404s before any Product controller runs). Adding
-`declare(strict_types=1);` to that file is fine; don't reformat unrelated lines.
-
-**T005 — rewrite the three tenant-resolution sites (§1 above):**
-
-- `Vendor\ProductController`: delete the `user()?->tenant_id` lookup and its
-  `abort_if(..., 401)`. **Resolve lazily, per action — never in the
-  constructor.** This controller binds middleware in `__construct()`, so Laravel
-  instantiates it *before* the route middleware pipeline runs; a `tenant_id`
-  captured there is always `null`. That exact bug shipped in `030` and caused a
-  `TypeError`/500 on every payout-account call. Mirror Brand's shape:
-
-  ```php
-  protected function tenantId(): ?int
-  {
-      return (int) request()->input('tenant_id') ?: null;
-  }
-  ```
-
-  `index()`, `show()`, `store()`, `update()`, `destroy()` and `submitForReview()`
-  return the 404 `errorResponse` if it is null (defense in depth — the middleware
-  should have caught it). `resolvedVendorId()` reads `vendor_id` from the JWT and
-  stays as-is.
-- `ProductService::resolvedTenantId()`: when the `vendor-api` guard is
-  authenticated, take the middleware-merged `request()->input('tenant_id')`
-  rather than `user()->tenant_id`. Leave the `tenant-api`/`user-api` branches
-  behaving exactly as today (`user()->tenant_id`) so Tenant CRUD does not
-  regress. Keep the `unset($data['tenant_id'])` body-stripping and the
-  `vendor_id` stamping untouched.
-- `Vendor\{Store,Update}ProductRequest::resolvedTenantId()`: same treatment, so
-  the `brands`/`categories` `Rule::exists(...)` constraints validate against the
-  real workspace.
-- Delete `ProductVariantService::resolvedTenantId()` (dead, same bug).
-- Preserve everything else on the Vendor surface: the `vendorPermission:`
-  middleware map, `requireVendorOwnership()`'s `vendor_id` + `tenant_id`
-  `firstOrFail()` 404 shape, eager-loads, resource/collection wrappers,
-  `status => prohibited` on Store.
-
-**T006 — write** `Modules/Product/tests/Feature/ProductVendorDualScopingTest.php`
-mirroring `Modules/Brand/tests/Feature/BrandVendorDualScopingTest.php`: approved
-workspace → 200 with that tenant's products; missing header, non-numeric header,
-nonexistent tenant, pending/suspended/rejected relationship → 404 with
-**identical bodies** (assert the anti-enumeration parity, not just the status); a
-Tenant B product invisible under a Tenant A workspace; and — the regression the
-three-site fix exists for — a vendor `store()` under an approved workspace
-persists the correct `tenant_id` and accepts a `brand_id` from that tenant.
-Write it; do not run it.
-
-### REQ-035-002 — Variant ownership (T007–T010) — CRITICAL
-
-- `ProductVariantServiceInterface`: change to
-  `updateVariant(int $productId, int $variantId, array $data): Model` and
-  `deleteVariant(int $productId, int $variantId): bool` (pick one parameter
-  order and use it consistently in both).
-- `ProductVariantService`: load the variant and reject unless
-  `(int) $variant->product_id === $productId`. Use the same not-found exception
-  path the method already uses (`throw new Exception(__('product::app.products.not-found'))`)
-  so the controller's existing `handleNotFoundException($e)` maps it to 404 —
-  do **not** introduce a new error shape or a 403.
-- `deleteVariant()` currently delegates straight to `deleteOne($variantId)`; it
-  must load and verify first.
-- Keep the per-tenant SKU-uniqueness check and the `attributeValues` sync exactly
-  as they are.
-- `Tenant/ProductVariantController::update()`/`destroy()`: pass `$productId`
-  through. `loadOwnedProduct($productId)` stays — it is the tenant gate; the new
-  check is the parent-child gate. Both are required.
-- Grep for every other caller of these two methods before changing the signature
-  (jobs, observers, seeders, other controllers) and update them.
-
-**T010 — write** `Modules/Product/tests/Feature/ProductVariantOwnershipTest.php`:
-owned `productId` + foreign `variantId` → 404 on both `PUT` and `DELETE`, and the
-foreign variant still exists afterwards (assert persistence, not just the status
-code); a legitimate pair still 200s; a variant belonging to another *tenant's*
-product is equally invisible.
-
-### REQ-035-003 — Image ownership + the `getService()` fatal (T011–T012) — HIGH
-
-- `ProductMediaServiceInterface::delete(int $productId, int $imageId): bool`;
-  `ProductMediaService::delete()` verifies `(int) $image->product_id === $productId`
-  before unlinking the file or deleting the row — the ordering matters, a
-  mismatch must not delete the file.
-- Preserve the existing "promote the next image to primary" behavior.
-- `Tenant/ProductImageController::delete()` passes `$productId` through.
-- Fix the incompatible `getService()` return type per §4 (recommended: drop
-  `BaseController`, use `App\Http\Controllers\Controller` + `ApiResponseTrait`,
-  delete the three stub methods). Keep every response body and status code in
-  `upload()`/`reorder()`/`delete()` byte-identical.
-- Do not touch `reorder()`'s scoping (already correct) or `upload()`.
-
-**T012 — write** `Modules/Product/tests/Feature/ProductImageOwnershipTest.php`:
-owned `productId` + foreign `imageId` → 404, the foreign image row **and its
-file** survive; a legitimate delete still 200s and still promotes the next image
-to primary.
-
-### REQ-035-004 — Storefront guest access (T013–T015) — HIGH
-
-Implement per §5 (validated public `X-Tenant-ID`, authenticated `tenant_id`
-preferred, unresolvable → 404). Concretely:
-
-- Remove `$this->middleware('auth:'.$this->guard);` from `User\ProductController`'s
-  constructor and replace the stale comment with one describing the new
-  mechanism. Keep `Auth::setDefaultDriver($this->guard)`.
-- Rewrite `resolvedTenantId()` to return `?int`: authenticated scoped guard
-  first, then the validated header, then `null`. `index()` and `show()` return
-  the 404 `errorResponse` when it is null — **not** `abort(401)`.
-- The `published => true` forced filter, the publishability rules, eager-loads,
-  `per_page` default of 12 and both resource wrappers stay exactly as they are.
-- Confirm nothing downstream of `index()`/`show()` assumes an authenticated user
-  (`Auth::user()` calls in `ProductService::getAll()`, the filter, the resources,
-  or the observer). If something does, fix that too and say so.
-- If a new user-facing string is needed, add it to `lang/en/app.php` **and**
-  `lang/ar/app.php`.
-
-**T015 — write** `Modules/Product/tests/Feature/ProductStorefrontGuestAccessTest.php`:
-guest + valid `X-Tenant-ID` → 200 with only that tenant's published products;
-guest + missing/invalid/nonexistent header → 404; guest cannot see another
-tenant's product or an unpublished one; an authenticated customer gets identical
-results **and** their own `tenant_id` still wins over a conflicting header.
-
-### REQ-035-005 — Enum helpers (T016) — MEDIUM
-
-Additive only, per §6. Copy `Modules\Tenant\App\Enums\TenantTypeEnum`'s method
-bodies verbatim in shape (`getValues`, `getNames`, `toArray`, `isValidValue`,
-`isValidName`); keep each enum's existing `label()`, `values()`, `labels()`.
-Apply to all four: `ProductStatus`, `ProductType`, `AttributeType`, `WeightUnit`.
-
-### REQ-035-006 — Dead ACL key (T017) — LOW
-
-`vendor.products.submit` exists in `config/vendor_acl.php` but nothing enforces
-it. Decision rule — do not guess:
-
-1. Check how vendor roles are seeded/assigned (`Modules/VendorAdmin`, any ACL
-   seeder). If vendor roles are granted the full module key set automatically,
-   **wire it**: change `submitForReview`'s middleware from
-   `vendorPermission:vendor.products.update` to
-   `vendorPermission:vendor.products.submit`.
-2. If roles are hand-assigned per key, wiring it would start rejecting vendor
-   admins who hold `update` but not `submit` — a live behavior change. In that
-   case **remove the key** from `vendor_acl.php` (and its `lang` entry if it is
-   otherwise unused) and note it.
-
-Either way, state which branch you took and why. If the evidence is ambiguous,
-**ask** rather than shipping a live permission change.
-
-### REQ-035-007 — `AttributeValueCollection` (T018) — LOW
-
-Create `App/resources/Tenant/AttributeValue/AttributeValueCollection.php`
-structurally cloned from the sibling `Attribute/AttributeCollection.php` (same
-namespace casing, same `$collects`/`toArray` shape). Adopt it in
-`AttributeValueController::collectionClass()` and in `byAttribute()`'s
-`AttributeValueResource::collection(...)` call. **Response shape must not
-change** — verify the sibling Collection does not add pagination/meta keys that
-the raw `::collection()` call omitted; if it does, say so before adopting it in
-`byAttribute()`.
-
-### REQ-035-008 — Tests (write only) (T002, T006, T010, T012, T015, T019–T020)
-
-- Add `<testsuite name="Product"><directory>Modules/Product/tests</directory></testsuite>`
-  to `phpunit.xml` after the `Brand` entry, matching the existing shape.
-- Keep the `.gitkeep` in `tests/Unit/`.
-- There is **no** `Modules/Product/Database/Factories/` directory. Either create
-  `ProductFactory` (+ whatever variant/image/attribute fixtures you need,
-  handling translations and the category pivot) or build fixtures inline; pick
-  whichever matches `Modules/Brand/tests` and `Modules/Vendor/tests`, and state
-  which you chose.
-- Files: `ProductVendorDualScopingTest.php`, `ProductVariantOwnershipTest.php`,
-  `ProductImageOwnershipTest.php`, `ProductStorefrontGuestAccessTest.php`,
-  `ProductControllerTest.php` (Admin/Tenant CRUD 401/403/422/200/201/404, plus
-  variant generation and translation coverage per T019–T020).
-- **Write them correctly and completely; never execute them.** Given the `030`
-  post-merge experience, re-read each assertion against the real controller and
-  `BaseFormRequest::failedValidation()`'s `{errors, message, statusCode}` shape —
-  it has **no** `success` key.
-
----
-
-### Observed, out of scope unless you confirm
-
-Report these; do not fix them silently.
-
-- Price fields cast to PHP `float` in resource output despite `DECIMAL(10,2)`
-  storage (spec Low gap, no REQ issued).
-- `documentation/multitenancy.md` claims `BelongsToTenant` usage that `Product`
-  does not have (doc fix belongs in Phase D, not the code).
-- `ProductVariantController::generate()` returns `internalServerErrorResponse($e)`
-  for a not-found product, where `index`/`update`/`destroy` return 404 —
-  inconsistent, but outside REQ-035-002's ownership fix.
-- Any *other* module whose controllers narrow `getService()` the same way
-  `ProductImageController` does (grep while you're there; report, don't fix).
+The companion `fix(product)` commit (§2) happens alongside US1 — it is not in
+`tasks.md`; record it as an added task in your notes and the backlog.
 
 ### Validation gates (must pass before merge — tests excluded)
 
@@ -595,220 +519,184 @@ Report these; do not fix them silently.
 ./vendor/bin/pint --dirty
 ```
 
-- Confirm by code inspection: quickstart scenarios 1–4; Scenario 5 by reviewing
-  Admin/Tenant CRUD, variant generation, image upload/reorder, import/export and
-  translation paths for regressions.
-- Product's `RouteServiceProvider` mounts `Modules\Vendor\...\ResolveVendorTenantMiddleware`
-  on the whole `api/vendor` group; **no Product-local copy of it exists**.
-- No file under `Modules/Product` still reads `user()->tenant_id` on the
-  `vendor-api` guard; `Vendor\ProductController` resolves lazily inside each
-  action, never in `__construct()`.
-- `updateVariant`/`deleteVariant`/media `delete` all take `$productId` and verify
-  it; every call site was updated.
-- `ProductImageController` no longer breaks class loading (`route:list` is
-  loadable).
-- Storefront `index`/`show` reachable unauthenticated; unresolvable tenant → 404;
-  authenticated results unchanged.
-- Four enums expose the full helper set **and** still expose `values()`/`labels()`.
-- No key in `config/vendor_acl.php` is unreferenced.
-- `AttributeValueCollection` exists and is adopted; output shape unchanged.
-- `phpunit.xml` has a `Product` suite; the five test files exist.
-- New lang keys exist in both `en` and `ar`.
-- **Do not** run `php artisan test` or PHPUnit in any form.
+- `grep -rn "Modules\\\\Product\\\\App\\\\Models" Modules/Search/` → nothing.
+- `grep -rn "auth:user-api" Modules/Search/routes/user-api.php` → nothing.
+- `git diff master -- Modules/Product/` shows **only** the two additive
+  `ProductFilter` methods and the one-line controller fix.
+- `phpunit.xml` has the `Search` suite; `composer.json`/`composer.lock`
+  untouched.
+- Migration has a working `down()`; model writes no `updated_at`.
+- ACL keys exist in both config files and both lang files (`en`, `ar`).
+- Tenant controller: constructor middleware per §6; cross-tenant queryLog
+  filter → 404 path present.
+- No repository interfaces; no controller imports a Repository or Model of
+  another module; every new file has `declare(strict_types=1);`.
+- Quickstart scenarios 1–4 verified by code walkthrough; every written test
+  assertion re-read against the implementation.
+- **No test runner invoked at any point. No packages installed.**
 
 ### Commit style on the feature branch
 
-Conventional commits, small and focused, explaining why:
+Conventional commits, small and focused, no `Co-Authored-By` trailer:
 
-- `fix(product): dual-scope vendor surface via shared ResolveVendorTenantMiddleware`
-- `fix(product): verify variant belongs to parent product before mutation`
-- `fix(product): verify image belongs to parent product before deletion`
-- `fix(product): restore route:list by removing incompatible getService override`
-- `feat(product): allow guest storefront browsing via validated tenant header`
-- `refactor(product): add standard helper set to catalog enums`
-- `chore(product): resolve dead vendor ACL key and add AttributeValueCollection`
-- `test(product): add vendor dual-scoping, ownership, and guest-access coverage`
-- `docs(product): document vendor workspace resolution and ownership checks`
-
-No `Co-Authored-By` trailer. Commit only files belonging to this audit; no secrets
-(and not the untracked `.zcode/plans/` file).
+- `fix(product): call the request() helper in storefront tenant resolution`
+- `feat(search): scaffold service, repository, query-log model and migration`
+- `feat(product): add additive searchContent and relevance filters for Search`
+- `feat(search): public tenant-scoped product search with filters and ranking`
+- `feat(search): log every search query asynchronously`
+- `feat(search): tenant and admin query-log visibility with ACL keys`
+- `test(search): cover guest search, filters, ranking, and query logging`
+- `chore(test): register the Search suite in phpunit.xml`
 
 ---
 
 ## Phase C — Merge into `master`
 
-After Pint is clean and all requirement tasks are done (tests written, not run):
+After Pint is clean and all requirement tasks are done (tests written, not
+run):
 
-1. Push the feature branch if a remote is used:
+```bash
+git push -u origin 037-search
+git checkout master
+git pull origin master
+git merge --ff-only 037-search
+# If FF-only fails: merge/rebase the feature onto updated master carefully,
+# re-run Pint only (still no tests), then merge. Do NOT force-push master.
+git push origin master
+```
 
-   ```bash
-   git push -u origin 035-product-audit
-   ```
-
-2. Merge into `master` (FF preferred; `--no-ff` acceptable to match recent audits):
-
-   ```bash
-   git checkout master
-   git pull origin master
-   git merge --ff-only 035-product-audit
-   # If FF-only fails: merge/rebase the feature onto updated master carefully,
-   # re-run Pint only (still no tests), then merge. Do NOT force-push master.
-   git push origin master
-   ```
-
-3. Optionally delete the remote feature branch after a successful merge.
-
-If a PR workflow is preferred, `gh pr create` targeting `master` and return the URL.
+If a PR workflow is preferred, `gh pr create` targeting `master` and return
+the URL.
 
 ---
 
 ## Phase D — Update `documentation/` and backlog (on `master`)
 
-Do this **after** the code merge lands on `master` (same commit or an immediate
-follow-up commit).
+### 1. `documentation/modules/search.md`
 
-### 1. `documentation/modules/product.md`
+The doc currently describes the deferred Scout/Meilisearch target design with
+status "Scaffolded". Update it to reflect reality without deleting the target
+design (it remains the documented future direction):
 
-At minimum, document:
-
-- The Vendor surface is dual-scoped via `X-Tenant-ID` + an `approved`
-  `tenant_vendors` row, enforced by `Modules\Vendor`'s shared
-  `ResolveVendorTenantMiddleware` (**reused**, not reimplemented — deviating from
-  `tasks.md` T003/T004 because `030`/`034` merged in the interim), mounted on the
-  whole `api/vendor` group; missing/invalid/non-approved → 404 anti-enumeration
-- That the pre-fix vendor surface was non-functional in **three** places
-  (controller, service, both FormRequests), so vendor clients must now send
-  `X-Tenant-ID`
-- Controllers resolve the workspace **lazily per action**, and why
-- Variant and image mutation now verify the child belongs to the claimed parent
-  product; mismatch → 404 (this was an exploitable cross-tenant IDOR)
-- Storefront browsing is now **public**: tenant resolved from an authenticated
-  claim when present, otherwise a validated `X-Tenant-ID`; unresolvable → 404 —
-  and note this deviates from the spec's "domain/subdomain" clarification because
-  no such mechanism exists in the codebase and adding one needs a migration
-- The `ProductImageController::getService()` fatal that broke `route:list`
-  repo-wide is fixed
-- Enum helper set added; dead vendor ACL key resolved; `AttributeValueCollection`
-  added
-- Test suite registered in `phpunit.xml`; tests written but **not yet executed**
-- Note spec `035-product-audit` implemented & merged; bump the code-verified date
+- Status → implemented (Phase-1 DB-level MVP, spec `037-search`, merged); keep
+  the Scout material clearly marked as the deferred Phase-2 target.
+- Document what shipped: public `GET /api/user/v1/search/products` (validated
+  `X-Tenant-ID` guest pattern — **not** domain/subdomain; note the deviation
+  and why), filters, additive `searchContent`/`relevance` `ProductFilter`
+  methods (and why `search()` was not widened), async `LogSearchQueryJob`,
+  `search_query_logs` schema, tenant/admin query-log endpoints + ACL key
+  `search-query-log.show`.
+- State the `inStock` semantics ("has an active variant, until Inventory").
+- Note the duplicated `resolvedTenantId()` as a future-centralization
+  candidate, and that the three "Open decisions" were resolved by
+  `specs/037-search` Clarifications.
+- Note tests written but not executed this session.
 
 ### 2. Other `documentation/` touchpoints (only if stale)
 
-Fix **only real contradictions**:
-
-- `documentation/api-reference.md` — Vendor Product endpoints now require
-  `X-Tenant-ID`; storefront Product endpoints are public and take an optional
-  `X-Tenant-ID`; document the 404 semantics for both
-- `documentation/multitenancy.md` — add Product to the list of modules using the
-  shared vendor-workspace middleware, and correct the `BelongsToTenant` claim for
-  `Product` (the trait does not exist; manual filtering is still the interim rule)
-- `documentation/business-rules.md` / `business-requirements/guest-user.md` —
-  guest storefront browsing is now supported for Product
-- `documentation/README.md` / status matrix — only if Product notes contradict
-- The `032-settings` backlog note's "known blocker" about `route:list` — record
-  that it is now resolved
-- Do not churn planning docs unless they actively mislead implementers
+- `documentation/README.md` module status matrix — Search row: scaffolded →
+  implemented (Phase-1 MVP).
+- `documentation/api-reference.md` — add the three new endpoints with the
+  `X-Tenant-ID` guest semantics and 404 behavior.
+- `documentation/dependency-map.md` — Search's row/edges should reflect real
+  imports after this build: Search → Product (contract), Tenant (FK).
+  The doc currently claims Search → Product, Category, Brand, CMS — Category/
+  Brand are reached only *through* Product's filter and CMS not at all;
+  correct per the file's existing conventions and note the correction.
+- Do not churn planning docs.
 
 ### 3. `specs/SPEC-KIT-BACKLOG.md`
 
-The Product row is at roughly line 59
-(`| Product | AUDIT | 3 — Catalog | 035-product-audit | issued | ... |`). Change
-`issued` → `merged`, preserve issues #302–#324, and write an accurate note
+Row ~line 61 (`| Search | IMPLEMENT | 3 — Catalog | 037-search | issued |
+...`): change `issued` → `merged`, preserve issues #349–#374, and write a note
 covering:
 
-- merge commit SHA and merge method (FF / `--no-ff`)
-- **Critical (Principle IV, NON-NEGOTIABLE)**: vendor workspace resolution fixed
-  by reusing `Modules/Vendor`'s `ResolveVendorTenantMiddleware` — note the
-  deviation from `tasks.md` T003 ("create a Product-local middleware") and T004
-  ("register in ProductServiceProvider"), and why; note the bug was in **three**
-  sites, not the one the spec identified
-- lazy per-action `tenant_id` resolution, citing the `030` constructor-caching bug
-- **Critical (Principle I)**: the variant IDOR and the image IDOR, what an
-  attacker could do before, and that the check lives at the Service layer
-- The `ProductImageController::getService()` incompatible-return-type fatal that
-  broke `php artisan route:list` repo-wide — explicitly closing the blocker
-  recorded in the `032-settings` milestone note
-- **High**: guest storefront access, and the **deviation** from the spec's
-  domain/subdomain clarification (no such mechanism or `tenants.domain` column
-  exists; validated public `X-Tenant-ID` used instead, no schema change)
-- Medium/Low: enum helpers (additive — `values()`/`labels()` retained), the ACL
-  key decision and which branch you took, `AttributeValueCollection`
-- High: feature tests written + `phpunit.xml` `Product` suite registered
-- Explicit: **tests written/registered but not executed** (human direction)
-- Explicit: **no repository interfaces added** (human direction)
-- Anything left open (price float casting; the `generate()` error-shape
-  inconsistency; any other module found narrowing `getService()`)
-- Branch `035-product-audit`
+- merge commit SHA and method;
+- what shipped (one line per REQ);
+- **deviations**: X-Tenant-ID pattern over the spec pack's "domain/subdomain"
+  (with the 035 precedent); additive `searchContent`/`relevance` methods over
+  plan.md's "reuse `search()` as-is" (forced by REQ-037-001/003's description
+  wording); Tenant/Admin controllers *created*, not "replaced" (no stubs
+  existed); `tenantId` param naming per the contract over spec.md's
+  `tenant_id`;
+- the companion `fix(product)` one-liner and the fact it was a live guest-500
+  shipped by the no-test-run policy — flagged for the humans as another datum
+  on that policy's cost;
+- explicit: tests written but not executed (human direction); no repository
+  interfaces (human direction); no packages installed;
+- anything left open (the `inStock` ignored-argument quirk; the duplicated
+  `resolvedTenantId()`; zero-result *reporting* UX deferred);
+- branch `037-search`.
 
-Also append a short **Implementation milestone** entry to the Tier checkpoint log,
-matching the shape of the `030`/`032`/`034` entries.
-
-Mark relevant tasks `[X]` once the backlog update is complete (T023's intent is
-satisfied by the existing `issued` issues; Phase D's `merged` status completes it).
+Append an **Implementation milestone** entry to the Tier checkpoint log
+matching the shape of the `030`/`032`/`034`–`036` entries. Then mark the
+remaining tasks `[X]` in `specs/037-search/tasks.md`.
 
 ---
 
 ## Definition of done
 
-- [ ] REQ-035-001 through REQ-035-008 implemented (tests written, not run)
-- [ ] Vendor surface dual-scoped via the **shared** middleware; no Product-local copy
-- [ ] All three vendor tenant-resolution sites fixed; the dead one deleted
-- [ ] `tenant_id` resolved lazily per action, never cached in a constructor
-- [ ] Variant and image mutation verify parent ownership at the Service layer
-- [ ] `route:list` loads again — no incompatible `getService()` override
-- [ ] Guest storefront browsing works; authenticated behavior unchanged; 404 on
-      unresolvable tenant
-- [ ] Four enums gained helpers without losing `values()`/`labels()`
-- [ ] No dead key in `config/vendor_acl.php`; `AttributeValueCollection` adopted
-- [ ] New lang keys in both `en` and `ar`
-- [ ] `Product` suite registered in `phpunit.xml`; five test files written
-- [ ] No repository interfaces created or bound; no controller calls a repository
-- [ ] No test runner invoked at any point
-- [ ] Pint clean on touched PHP files
-- [ ] `035-product-audit` merged and pushed to `master`
-- [ ] `documentation/modules/product.md` (+ related stale docs) updated
-- [ ] `SPEC-KIT-BACKLOG.md` status `merged` with real SHA + overrides noted
-- [ ] No unrelated work or secrets included (`.zcode/plans/` stays untracked)
+- [ ] REQ-037-001 … REQ-037-005 implemented (tests written, not run)
+- [ ] Guest search works via validated `X-Tenant-ID`; unresolvable → 404;
+      no auth middleware on the public route
+- [ ] Tenant resolution lazy per action — never cached in a constructor
+- [ ] Zero `Modules\Product\App\Models` imports in `Modules/Search`
+- [ ] Product diff = two additive filter methods + the one-line typo fix, only
+- [ ] `search_query_logs` migration (FK, indexes, `down()`, no `updated_at`)
+- [ ] `LogSearchQueryJob` queued on `default`, dispatched post-computation
+- [ ] Tenant queryLog own-tenant-only with 404 cross-tenant; Admin any/all
+- [ ] ACL keys in `acl.php` + `tenant_acl.php` with `en` + `ar` lang keys
+- [ ] Provider merges config/acl/tenant_acl and binds
+      `SearchServiceInterface`; no vendor surface artifacts
+- [ ] `Search` testsuite registered in `phpunit.xml`
+- [ ] Three test files written per §7; assertions re-read against the code
+- [ ] No repository interfaces; no packages installed; no test runner invoked
+- [ ] Pint clean on touched files; `prompt.md` uncommitted
+- [ ] `037-search` merged and pushed to `master`
+- [ ] `documentation/modules/search.md`, README matrix, api-reference,
+      dependency-map updated
+- [ ] `SPEC-KIT-BACKLOG.md` row `merged` with real SHA + all deviations noted
 
 ## Stop conditions
 
 Stop and ask the human if:
 
-- `Modules/Vendor`'s `ResolveVendorTenantMiddleware` is missing or behaves
-  differently from `034`'s description;
-- the human would prefer a `tenants.domain` column / real subdomain resolution
-  for REQ-035-004 instead of the validated `X-Tenant-ID` decision in §5 (that is
-  a migration, and this audit is no-schema-change);
-- fixing the `getService()` fatal cannot be done without changing
-  `ProductImageController`'s public responses;
-- the `vendor.products.submit` decision rule is ambiguous — wiring it is a live
-  permission change and must be confirmed;
-- adopting `AttributeValueCollection` would change the response shape of
-  `byAttribute()`;
-- a signature change to `updateVariant`/`deleteVariant`/`delete` has callers
-  outside `Modules/Product` that you would have to modify;
-- unrelated dirty work cannot be isolated safely;
-- a change would violate Constitution Principles I, II, or IV;
-- GitHub authentication or push permission is unavailable, or the merge would
-  require destructive Git operations;
-- any task appears to require creating a repository interface (skip + confirm).
+- they would rather **drop description matching** (and simplify the ranking)
+  than add the two additive `ProductFilter` methods — this is the single
+  biggest judgment call in this run; surface it early;
+- `ProductController`'s `$request()` line is already fixed differently than
+  described, or the fix would collide with unmerged work;
+- `ProductServiceInterface`'s binding or `getAll()` behavior differs from §4
+  in a way that breaks the forwarding design;
+- `ProductTranslation` has no description column at all (changes the §3
+  design rather than just the column name);
+- the `ModuleServiceProvider` scaffold base turns out to already perform the
+  §1 merges and rewriting the provider would duplicate them ambiguously;
+- the relevance `CASE` ordering cannot be made pagination-safe without
+  restructuring `CustomBaseRepository`/`BaseService` internals;
+- any task appears to require a repository interface, a new package, or
+  running tests (skip + confirm);
+- unrelated dirty work cannot be isolated safely, GitHub auth/push is
+  unavailable, or the merge would require destructive Git operations;
+- a change would violate Constitution Principles I or II.
 
 ## Final report
 
 Return:
 
 1. merge commit SHA and merge method;
-2. concise files/behavior summary — the two Critical fixes first (vendor
-   dual-scoping, then the variant/image IDOR);
-3. Pint result only — state explicitly that tests were **not** run;
+2. concise files/behavior summary — the public search surface first, then
+   logging, then tenant/admin visibility, then the Product-side edits (two
+   additive methods + typo fix) listed explicitly;
+3. Pint result only — state explicitly that tests were written but **not**
+   run, and how each written assertion was verified by reading;
 4. documentation files updated;
 5. final `SPEC-KIT-BACKLOG.md` note;
-6. skipped items (repository interfaces; every test-execution task; the
-   Product-local middleware from T003 and why; the `ProductServiceProvider`
-   registration from T004 and why);
-7. decisions taken on the flagged ambiguities (storefront tenant-resolution
-   mechanism vs. the spec's domain/subdomain wording, the `getService()` fatal
-   fix shape, the `vendor.products.submit` branch, factory vs. inline fixtures);
-8. any pre-existing duplicate/orphaned variant or image data a human should audit
-   before relying on the new ownership checks, plus remaining risks or blockers.
+6. skipped/overridden items (every test-execution step; T009's
+   domain/subdomain wording; T018/T019's "replace the stub"; T026's issue
+   creation; repository interfaces; package installation);
+7. decisions taken on the flagged ambiguities (description matching + the
+   additive-methods design, the `tenantId` vs `tenant_id` param, the provider
+   rewrite, the `inStock` forwarding rule);
+8. remaining risks and observed-but-unfixed items (the `inStock` ignored
+   argument, the duplicated `resolvedTenantId()`, anything new you find).
