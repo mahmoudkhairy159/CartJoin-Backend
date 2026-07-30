@@ -21,6 +21,7 @@ interface ProductMediaServiceInterface
 
     /**
      * Delete a single image (and its stored file).
+     * Verifies the image belongs to the specified parent product before acting.
      */
-    public function delete(int $imageId): bool;
+    public function delete(int $productId, int $imageId): bool;
 }

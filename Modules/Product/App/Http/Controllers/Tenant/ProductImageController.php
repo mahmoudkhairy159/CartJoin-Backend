@@ -4,16 +4,29 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Controllers\Tenant;
 
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductMediaServiceInterface;
 use Modules\Product\App\Models\Product;
-use Modules\Product\App\resources\Tenant\Product\ProductVariantResource;
 
-class ProductImageController extends BaseController
+/**
+ * Tenant-facing product image controller.
+ *
+ * Note: this controller extends App\Http\Controllers\Controller (not
+ * BaseModule's BaseController) because ProductMediaServiceInterface does
+ * not extend BaseServiceInterface, and BaseController requires
+ * getService() to return a BaseServiceInterface — the narrowing caused a
+ * fatal incompatible-return-type error that broke php artisan route:list
+ * repo-wide. This controller uses ApiResponseTrait directly for response
+ * helpers, matching the Brand VendorController pattern from 034.
+ */
+class ProductImageController extends Controller
 {
+    use ApiResponseTrait;
+
     protected string $guard;
 
     public function __construct(
@@ -24,21 +37,6 @@ class ProductImageController extends BaseController
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:catalog.products.update'])->only(['upload', 'reorder', 'delete']);
-    }
-
-    protected function getService(): ProductMediaServiceInterface
-    {
-        return $this->mediaService;
-    }
-
-    protected function resourceClass(): string
-    {
-        return ProductVariantResource::class; // unused; satisfies base
-    }
-
-    protected function collectionClass(): string
-    {
-        return ProductVariantResource::class;
     }
 
     protected function resolvedTenantId(): int
@@ -71,7 +69,11 @@ class ProductImageController extends BaseController
 
             return $this->successResponse(['id' => $image->id, 'url' => $image->url], __('product::app.products.image-uploaded'), 201);
         } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            if (str_contains(strtolower($e->getMessage()), 'not found')) {
+                return $this->errorResponse([], __('product::app.products.not-found'), 404);
+            }
+
+            return $this->errorResponse([$e->getMessage() ?? ''], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
@@ -84,7 +86,7 @@ class ProductImageController extends BaseController
 
             return $this->messageResponse(__('product::app.products.images-reordered'), true, 200);
         } catch (\Exception $e) {
-            return $this->internalServerErrorResponse($e);
+            return $this->errorResponse([$e->getMessage() ?? ''], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 
@@ -92,11 +94,15 @@ class ProductImageController extends BaseController
     {
         try {
             $this->loadOwnedProduct($productId);
-            $this->mediaService->delete($imageId);
+            $this->mediaService->delete($productId, $imageId);
 
             return $this->messageResponse(__('product::app.products.image-deleted'), true, 200);
         } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
+            if (str_contains(strtolower($e->getMessage()), 'not found')) {
+                return $this->errorResponse([], __('product::app.products.not-found'), 404);
+            }
+
+            return $this->errorResponse([$e->getMessage() ?? ''], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

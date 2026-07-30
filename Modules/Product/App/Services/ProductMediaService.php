@@ -44,10 +44,10 @@ class ProductMediaService implements ProductMediaServiceInterface
         $this->imageRepository->reorder($productId, $orderedIds);
     }
 
-    public function delete(int $imageId): bool
+    public function delete(int $productId, int $imageId): bool
     {
         $image = $this->imageRepository->getOneById($imageId);
-        if (! $image) {
+        if (! $image || (int) $image->product_id !== $productId) {
             throw new Exception(__('product::app.products.image-not-found'));
         }
 
