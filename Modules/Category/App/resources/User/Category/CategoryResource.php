@@ -2,29 +2,21 @@
 
 namespace Modules\Category\App\resources\User\Category;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Category\App\resources\BaseCategoryResource;
 
-class CategoryResource extends JsonResource
+class CategoryResource extends BaseCategoryResource
 {
     /**
      * Transform the resource into an array.
      */
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
-            'parent_id' => $this->parent_id,
-            'name' => $this->name,
-            'slug' => $this->slug,
-            'description' => $this->description,
-            'image_url' => $this->image_url,
-            'icon_url' => $this->icon_url,
-            'sort_order' => $this->sort_order,
-            'children' => CategoryResource::collection(
+        return array_merge($this->baseFields(), [
+            'children' => static::collection(
                 $this->relationLoaded('activeChildrenRecursive')
                     ? $this->activeChildrenRecursive
                     : $this->whenLoaded('childrenRecursive')
             ),
-        ];
+        ]);
     }
 }

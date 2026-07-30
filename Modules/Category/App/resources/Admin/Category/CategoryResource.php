@@ -2,29 +2,21 @@
 
 namespace Modules\Category\App\resources\Admin\Category;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Category\App\resources\BaseCategoryResource;
 
-class CategoryResource extends JsonResource
+class CategoryResource extends BaseCategoryResource
 {
     /**
      * Transform the resource into an array.
      */
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
+        return array_merge($this->baseFields(), [
             'tenant_id' => $this->tenant_id,
-            'parent_id' => $this->parent_id,
             'image' => $this->image,
-            'image_url' => $this->image_url,
             'icon' => $this->icon,
-            'icon_url' => $this->icon_url,
-            'name' => $this->name,
-            'slug' => $this->slug,
             'meta_title' => $this->meta_title,
             'meta_description' => $this->meta_description,
-            'description' => $this->description,
-            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),
@@ -55,6 +47,6 @@ class CategoryResource extends JsonResource
             ),
 
             'translations' => $this->getTranslationsArray(),
-        ];
+        ]);
     }
 }
