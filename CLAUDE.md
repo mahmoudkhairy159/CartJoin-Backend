@@ -32,8 +32,8 @@ Every module — whether it already has business logic or not — goes through t
 ## Commands
 
 ```bash
-composer install
-php artisan key:generate
+composer install  # Don't run unless I told you
+php artisan key:generate # Don't run unless I told you
 php artisan module:migrate-fresh-ordered
 php artisan migrate --seed
 php artisan optimize
