@@ -1,46 +1,83 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Search\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
-use Nwidart\Modules\Support\ModuleServiceProvider;
+use Illuminate\Support\ServiceProvider;
+use Modules\Search\App\Contracts\SearchServiceInterface;
+use Modules\Search\App\Services\SearchService;
 
-class SearchServiceProvider extends ModuleServiceProvider
+/**
+ * Replaces the nwidart scaffold provider. Shape mirrors SettingsServiceProvider
+ * (the nearest prior from-scratch IMPLEMENT module): registerServices for interface
+ * bindings, registerConfig for ACL merges, registerTranslations for lang files,
+ * loadMigrationsFrom for the search_query_logs table.
+ */
+class SearchServiceProvider extends ServiceProvider
 {
-    /**
-     * The name of the module.
-     */
-    protected string $name = 'Search';
+    protected string $moduleName = 'Search';
+
+    protected string $moduleNameLower = 'search';
+
+    public function boot(): void
+    {
+        $this->registerTranslations();
+        $this->registerConfig();
+        $this->loadMigrationsFrom(module_path($this->moduleName, 'Database/migrations'));
+    }
+
+    public function register(): void
+    {
+        $this->app->register(EventServiceProvider::class);
+        $this->app->register(RouteServiceProvider::class);
+
+        $this->registerServices();
+    }
 
     /**
-     * The lowercase version of the module name.
+     * Bind the Search service interface to its implementation.
      */
-    protected string $nameLower = 'search';
+    protected function registerServices(): void
+    {
+        $this->app->bind(SearchServiceInterface::class, SearchService::class);
+    }
 
     /**
-     * Command classes to register.
+     * Merge this module's config into the platform-wide keys.
      *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
-     * Provider classes to register.
+     * - `search` holds the module config.
+     * - `acl` is the admin permission tree.
+     * - `tenant_acl` is the tenant permission tree.
      *
-     * @var string[]
+     * No vendor-acl key: Search has no vendor surface in this MVP.
      */
-    protected array $providers = [
-        EventServiceProvider::class,
-        RouteServiceProvider::class,
-    ];
+    protected function registerConfig(): void
+    {
+        $this->mergeConfigFrom(
+            module_path($this->moduleName, 'config/config.php'),
+            $this->moduleNameLower
+        );
+        $this->mergeConfigFrom(
+            module_path($this->moduleName, 'config/acl.php'),
+            'acl'
+        );
+        $this->mergeConfigFrom(
+            module_path($this->moduleName, 'config/tenant_acl.php'),
+            'tenant_acl'
+        );
+    }
 
-    /**
-     * Define module schedules.
-     *
-     * @param  $schedule
-     */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function registerTranslations(): void
+    {
+        $langPath = resource_path('lang/modules/'.$this->moduleNameLower);
+
+        if (is_dir($langPath)) {
+            $this->loadTranslationsFrom($langPath, $this->moduleNameLower);
+            $this->loadJsonTranslationsFrom($langPath);
+        } else {
+            $this->loadTranslationsFrom(module_path($this->moduleName, 'lang'), $this->moduleNameLower);
+            $this->loadJsonTranslationsFrom(module_path($this->moduleName, 'lang'));
+        }
+    }
 }

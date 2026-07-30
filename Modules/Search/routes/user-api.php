@@ -1,19 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Search\App\Http\Controllers\User\SearchController;
 
 /*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
+|--------------------------------------------------------------------------
+| User (Customer) Search Routes — public, no auth middleware
+|--------------------------------------------------------------------------
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('searches', SearchController::class)->names('search');
+Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::get('search/products', [SearchController::class, 'searchProducts'])->name('search.products');
 });

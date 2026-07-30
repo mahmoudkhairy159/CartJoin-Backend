@@ -56,6 +56,9 @@
         <testsuite name="Product">
             <directory>Modules/Product/tests</directory>
         </testsuite>
+        <testsuite name="Search">
+            <directory>Modules/Search/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

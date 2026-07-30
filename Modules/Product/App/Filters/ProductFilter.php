@@ -128,4 +128,65 @@ class ProductFilter extends ModelFilter
 
         return $this;
     }
+
+    /**
+     * Search module additive: matches sku, slug, name, description (translations).
+     * Mirrors search() but adds translated description matching.
+     */
+    public function searchContent($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('sku', "%$search%")
+                ->orWhereLike('slug', "%$search%")
+                ->orWhereTranslationLike('name', "%$search%")
+                ->orWhereTranslationLike('slug', "%$search%")
+                ->orWhereTranslationLike('description', "%$search%")
+                ->orWhereHas('tenant', function ($q) use ($search) {
+                    $q->whereTranslationLike('name', "%$search%")
+                        ->orWhereLike('code', "%$search%");
+                });
+        });
+    }
+
+    /**
+     * Search module additive: CASE-based relevance ordering.
+     * Name/slug matches score higher than description-only matches.
+     */
+    public function relevance($search): static
+    {
+        $term = strtolower($search);
+
+        return $this->selectRaw('CASE
+            WHEN LOWER(sku) LIKE ? THEN 4
+            WHEN EXISTS (
+                SELECT 1 FROM product_translations
+                WHERE product_translations.product_id = products.id
+                AND product_translations.locale = ?
+                AND LOWER(product_translations.name) LIKE ?
+            ) THEN 3
+            WHEN LOWER(slug) LIKE ? THEN 3
+            WHEN EXISTS (
+                SELECT 1 FROM product_translations
+                WHERE product_translations.product_id = products.id
+                AND product_translations.locale = ?
+                AND LOWER(product_translations.slug) LIKE ?
+            ) THEN 3
+            WHEN EXISTS (
+                SELECT 1 FROM product_translations
+                WHERE product_translations.product_id = products.id
+                AND product_translations.locale = ?
+                AND LOWER(product_translations.description) LIKE ?
+            ) THEN 1
+            ELSE 0
+        END as search_relevance', [
+            "%$term%",
+            app()->getLocale(),
+            "%$term%",
+            "%$term%",
+            app()->getLocale(),
+            "%$term%",
+            app()->getLocale(),
+            "%$term%",
+        ])->orderByDesc('search_relevance');
+    }
 }
