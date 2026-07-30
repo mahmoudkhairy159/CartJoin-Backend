@@ -3,6 +3,8 @@
 namespace Modules\PriceList\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\PriceList\App\Contracts\PriceListResolverInterface;
+use Modules\PriceList\App\Services\PriceListResolver;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class PriceListServiceProvider extends ModuleServiceProvider
@@ -33,6 +35,26 @@ class PriceListServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     *
+     * PriceListResolverInterface is the read contract price-computing consumers
+     * (Modules\Pricing) depend on instead of importing PriceList's Eloquent
+     * models — see 036-pricing-audit, mirroring the FlashSale module's
+     * FlashSalePriceResolverInterface.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(PriceListResolverInterface::class, PriceListResolver::class);
+    }
 
     /**
      * Define module schedules.

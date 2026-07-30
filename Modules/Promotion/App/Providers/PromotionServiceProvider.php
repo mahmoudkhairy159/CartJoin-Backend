@@ -3,6 +3,8 @@
 namespace Modules\Promotion\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
+use Modules\Promotion\App\Services\PromotionPriceResolver;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class PromotionServiceProvider extends ModuleServiceProvider
@@ -33,6 +35,27 @@ class PromotionServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     *
+     * PromotionPriceResolverInterface is the read contract price-computing
+     * consumers (Modules\Pricing) depend on instead of importing Promotion's
+     * Eloquent models and knowing how promotion_rules encodes product
+     * targeting — see 036-pricing-audit, mirroring the FlashSale module's
+     * FlashSalePriceResolverInterface.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(PromotionPriceResolverInterface::class, PromotionPriceResolver::class);
+    }
 
     /**
      * Define module schedules.
