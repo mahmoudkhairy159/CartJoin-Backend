@@ -1,24 +1,20 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Brand\App\resources\User\Brand;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Brand\App\resources\BaseBrandResource;
 
-class BrandResource extends JsonResource
+class BrandResource extends BaseBrandResource
 {
     /**
      * Transform the resource into an array.
+     *
+     * User (storefront) surface has no extras beyond the shared base fields.
      */
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
-            'image_url' => $this->image_url,
-            'website_url' => $this->website_url,
-            'name' => $this->name,
-            'slug' => $this->slug,
-            'description' => $this->description,
-            'sort_order' => $this->sort_order,
-        ];
+        return $this->baseFields();
     }
 }

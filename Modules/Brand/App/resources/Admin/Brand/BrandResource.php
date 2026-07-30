@@ -1,26 +1,22 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Brand\App\resources\Admin\Brand;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Brand\App\resources\BaseBrandResource;
 
-class BrandResource extends JsonResource
+class BrandResource extends BaseBrandResource
 {
     /**
      * Transform the resource into an array.
      */
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
+        return array_merge($this->baseFields(), [
             'tenant_id' => $this->tenant_id,
             'image' => $this->image,
-            'image_url' => $this->image_url,
-            'website_url' => $this->website_url,
-            'name' => $this->name,
-            'slug' => $this->slug,
-            'description' => $this->description,
-            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),
@@ -42,6 +38,6 @@ class BrandResource extends JsonResource
             ]),
 
             'translations' => $this->getTranslationsArray(),
-        ];
+        ]);
     }
 }
