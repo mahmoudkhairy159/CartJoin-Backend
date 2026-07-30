@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Settings\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -17,22 +20,11 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected string $moduleNamespace = 'Modules\Settings\App\Http\Controllers';
 
-    /**
-     * Called before routes are registered.
-     *
-     * Register any model bindings or pattern based filters.
-     */
     public function boot(): void
     {
         parent::boot();
     }
 
-    /**
-     * Define the routes for the application.
-     *
-     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
-     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
-     */
     public function map(): void
     {
         $this->mapWebRoutes();
@@ -42,11 +34,6 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapApiRoutes();
     }
 
-    /**
-     * Define the "web" routes for the application.
-     *
-     * These routes all receive session state, CSRF protection, etc.
-     */
     protected function mapWebRoutes(): void
     {
         Route::middleware('web')
@@ -75,16 +62,24 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * The shared ResolveVendorTenantMiddleware (owned by Modules/Vendor, built
+     * in 030-vendor-audit and reused by VendorAdmin in 031) runs on the whole
+     * group, so the `X-Tenant-ID` workspace is validated as an APPROVED
+     * tenant_vendors row — 404 otherwise — before any Settings controller
+     * executes. Constitution Principle IV, NON-NEGOTIABLE dual-scoping;
+     * reused rather than reimplemented (spec 032 research.md).
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 
     /**
-     * User API routes — prefix "api/user", served under the user-api guard.
+     * User API routes — prefix "api/user". Registered for parity with sibling
+     * modules; the route file is intentionally empty (see its header).
      */
     protected function mapApiRoutes(): void
     {

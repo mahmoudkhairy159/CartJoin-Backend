@@ -13,6 +13,7 @@ return [
         'update' => 'تحديث إعداد',
         'updated-successfully' => 'تم تحديث الإعداد بنجاح',
         'updated-failed' => 'فشل تحديث الإعداد',
+        'unknown-key' => 'مفتاح الإعداد ":key" غير مسجل.',
     ],
     'tags' => [
         'tags' => 'الوسوم',

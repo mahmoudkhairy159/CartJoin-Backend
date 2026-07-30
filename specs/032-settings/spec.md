@@ -1,6 +1,6 @@
 # Settings Module — Implementation Spec
 
-> **Status**: Draft
+> **Status**: Implemented (2026-07-30) — see "Implementation Corrections" in Clarifications for the four places this spec's premises did not match the codebase and what was built instead.
 > **Spec Type**: IMPLEMENT
 > **Phase**: Foundation (Tier 2, per `specs/SPEC-KIT-BACKLOG.md`)
 > **Feature ID**: 032
@@ -51,8 +51,9 @@ A typed settings registry (`PlatformSetting`, `TenantSetting`, `FeatureFlag`) wi
 
 ### Vendor-Tenant Settings (Read-Only for Vendors)
 
-**REQ-032-004**: Vendor Admins can read (never write) their commission rate and payout schedule for the currently-active, dual-scope-validated tenant workspace (per `specs/030-vendor-audit`'s `ResolveVendorTenantMiddleware`).
+**REQ-032-004**: Vendor Admins can read (never write) their commercial terms for the currently-active, dual-scope-validated tenant workspace (per `specs/030-vendor-audit`'s `ResolveVendorTenantMiddleware`).
 - Acceptance: `GET /api/vendor/v1/settings/tenant-context` returns commission/payout data for `(vendor_id = mine, tenant_id = active workspace)`; any other pair, or an unapproved workspace, returns 404 (not the data, not 403).
+- **Scope correction (2026-07-30):** `tenant_vendors` carries `commission_percentage`, `status`, `approved_at` and `notes` — there is no `payout_schedule` and no `auto_publish_products` column, contrary to this spec's original text and `documentation/modules/settings.md`. As built, the endpoint returns `commission_percentage` + `status`/`approved_at` from `tenant_vendors`, the vendor's own `vendor_payout_accounts` rows for that workspace (provider, reference, verification) as the payout dimension, and the tenant-level `vendor_product_auto_publish` / `marketplace_mode` / `return_window_days` defaults from `tenant_settings`. `notes` is excluded — it is internal admin commentary, not a term disclosed to the vendor.
 
 ### Feature Flags
 
@@ -66,6 +67,14 @@ A typed settings registry (`PlatformSetting`, `TenantSetting`, `FeatureFlag`) wi
 
 **REQ-032-007**: Every settings write creates an audit entry (scope, key, old value, new value, actor) via the existing audit-trail mechanism (`created_by`/`updated_by` polymorphic pattern used elsewhere, or `Modules/AuditLog` once implemented — decided in Clarifications given `AuditLog` doesn't exist yet).
 - Acceptance: Every successful settings write results in a retrievable audit record; encrypted-value writes redact the value in the audit entry.
+
+### Settings Export / Import (added 2026-07-30)
+
+**REQ-032-009**: Platform Admins can export a tenant's settings as a portable payload and apply that payload — or clone another tenant's settings directly — onto a target tenant, for onboarding.
+- Acceptance: `GET /api/admin/v1/settings/tenants/{id}/export` returns `{version, exported_at, source_tenant_id, settings}` containing only registry-registered keys; `POST /api/admin/v1/settings/tenants/{id}/import` accepts either that `settings` block or a `source_tenant_id`, validates every key exactly as a direct `PUT` would (unknown key → 422, bad value → 422), and rejects a payload whose `version` is newer than supported.
+- The payload must be re-importable verbatim: an export → import → export cycle produces an identical `settings` block.
+- Tenant Admins may export their own settings (`GET /api/tenant/v1/settings/export`) but may **not** import: an import writes keys (`payment_gateway`, `vendor_product_auto_publish`) the `tenant_writable` whitelist forbids them from setting individually, so exposing it there would be a bypass.
+- Originally listed under Out of Scope as "listed as a TODO in the source doc, not part of this spec's MVP"; implemented on request after the rest of the module shipped.
 
 ### Encryption
 
@@ -95,8 +104,8 @@ N/A — this is an IMPLEMENT spec (module has no real code today); there is noth
 
 | Entity | Description | Tenant-Scoped? |
 |--------|-------------|----------------|
-| PlatformSetting | Flat key/value/type registry, platform-wide | No |
-| TenantSetting | One row per tenant — currency, timezone, tax mode, marketplace toggle, guest checkout, return window | Yes |
+| PlatformSetting | Flat key/value/type registry, platform-wide. **New table** created by this module | No |
+| TenantSetting | One row per tenant — currency, timezone, tax mode, marketplace toggle, guest checkout, return window. **The table and model ALREADY EXIST** in `Modules/Tenant` (`2026_06_20_010000_create_tenant_settings_table`, `Modules\Tenant\App\Models\TenantSetting`) — entirely unwired before this spec. Settings adds behaviour + audit columns; it does NOT create the table | Yes |
 | FeatureFlag | Boolean flag, `tenant_id` nullable (null = platform-wide default) | Optional (nullable) |
 | (Read model only) Vendor-Tenant terms | Commission/payout data already living on `tenant_vendors` (`Modules/Vendor`) — Settings reads it, doesn't own the table | Dual (tenant + vendor) |
 
@@ -136,7 +145,7 @@ N/A — this is an IMPLEMENT spec (module has no real code today); there is noth
 - No secrets-manager integration — encryption uses Laravel's built-in `encrypted` cast (per Clarifications, Open Decision #2).
 - No percentage-based feature flag rollouts — boolean only in v1 (per Clarifications, Open Decision #3).
 - No dependency on `Modules/AuditLog` (not yet implemented) — uses the existing polymorphic audit-column pattern instead.
-- No settings export/import for tenant onboarding (listed as a TODO in the source doc, not part of this spec's MVP).
+- ~~No settings export/import for tenant onboarding (listed as a TODO in the source doc, not part of this spec's MVP).~~ — **implemented 2026-07-30 as REQ-032-009**, after the rest of the module shipped.
 
 ## Clarifications
 
@@ -146,6 +155,22 @@ N/A — this is an IMPLEMENT spec (module has no real code today); there is noth
 - Q (Open Decision #2): Laravel's `encrypted` cast, or a secrets-manager integration, for gateway-credential-style settings? → A: Laravel's built-in `encrypted` Eloquent cast. Rationale: zero new infrastructure dependency, already a standard Laravel primitive, and nothing in `documentation/tech-stack.md` or the constitution calls for a secrets manager — introducing one would be inventing new infrastructure beyond what's needed for the documented MVP scope.
 - Q (Open Decision #3): Do feature flags support percentage rollouts in v1, or boolean only? → A: Boolean only. Rationale: the documented MVP user stories (`documentation/modules/settings.md` lines 94-101) only describe on/off toggles; percentage rollouts are unrequested complexity for this spec's scope and can be added later as a additive enhancement without a breaking schema change (a `rollout_percentage` column can be added to `feature_flags` in a future migration without touching `is_enabled`'s existing semantics).
 
+### Session 2026-07-30 — Implementation Corrections
+
+Four of this spec's premises did not survive contact with the codebase. All were resolved in favour of what the code actually contains; no requirement changed in intent.
+
+1. **`tenant_settings` already exists.** `plan.md` said "the table doesn't yet exist in code, so this spec creates it fresh under `Modules/Settings`". It does exist — `Modules/Tenant/Database/migrations/2026_06_20_010000_create_tenant_settings_table.php`, with `Modules\Tenant\App\Models\TenantSetting` and `TenantSettingFilter` alongside it — but nothing references it: no service, repository, controller, route or provisioning. Creating it again would have been a duplicate-table migration collision. **As built:** the model stays owned by `Modules/Tenant`; `Modules/Settings` owns the behaviour (registry, repository, service, controllers) and adds ONE additive migration (`add_audit_columns_to_tenant_settings_table`) for REQ-032-007's actor columns.
+2. **The real column names differ from `data-model.md`.** The live table has `allow_guest_checkout` (not `guest_checkout_enabled`), `vendor_marketplace_enabled` + `marketplace_mode` (not `marketplace_enabled`), plus `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `logo`, `favicon`, `low_stock_threshold` and `vendor_product_auto_publish`. **As built:** the registry uses the real column names. `logo`/`favicon` are deliberately unregistered — they are file uploads owned by Tenant's own pipeline, not typed scalar settings.
+3. **`tenant_vendors` has no payout schedule.** See the scope correction under REQ-032-004.
+4. **`maintenance_mode` is already a Core key.** This spec described `PlatformSetting` as the home for "global maintenance mode", which would have re-created exactly the scattering the module exists to end. **As built:** `PlatformSetting`'s key space is the tenant-provisioning `default_*` defaults (which give REQ-032-003 a real source), the payment-provider registry, and platform limits — with an explicit ownership rule in `config/settings_registry.php` forbidding any key Core already owns.
+
+Two further items were impossible as literally specified:
+
+- **Conditional `encrypted` cast (REQ-032-008 / T029).** Eloquent casts are declared per MODEL, so `$casts` cannot encrypt "only rows where `is_encrypted = true`" — it is all rows or none. **As built:** a `value` accessor/mutator on `PlatformSetting` consults the registry for the row's key. The registry, not the DB column, is the source of truth, which also avoids depending on the attribute-fill order of `is_encrypted` vs `value`. Encrypted values are masked (`********`) on every surface including Admin.
+- **`unique(tenant_id, key)` on `feature_flags` (T007).** SQL treats NULLs as distinct in a unique index, so the constraint does not prevent two platform-wide rows for one key. **As built:** the index is kept (it does constrain tenant overrides) and platform-row uniqueness is enforced in `FeatureFlagRepository::upsert()` via `whereNull('tenant_id')` + `firstOrNew`, pinned by a regression test.
+
 ## Notes
 
 - All three "Open decisions" explicitly flagged in the source documentation were resolved above using Convention Over Invention and MVP-scope discipline, consistent with how every other spec in this rollout resolves ambiguity. No requirement in this spec depends on an unresolved decision.
+- 51 feature tests written AND executed (`php artisan test --testsuite=Settings` — all passing; 34 for REQ-001..008, a further 17 for REQ-032-009). Every other suite was benchmarked before and after the change: Core 13F/9P, Tenant 12F/13P, TenantAdmin 5F/17P, Admin 3F/16P, Auth 8F/22P, User 6F/22P, Area 1F/24P, Pricing 1F/26P, Vendor 29P, VendorAdmin 31P, Notification 48P — identical counts with and without this work, i.e. those failures are pre-existing and unrelated.
+- **Bug found by the export/import round-trip test, fixed 2026-07-30:** boolean settings were registered with `in:1,0`, but `SettingType::cast()` emits real JSON booleans, so an exported payload was rejected on import (`false` is not `0`). Boolean rules are now `boolean` (accepting true/false/1/0), and all storage funnels through `SettingType::normalizeForStorage()` — necessary because `(string) false` is the empty string in PHP, which would have read back as `true` on the next cast. This also fixes a latent bug on the plain `PUT` surfaces, which likewise could not accept a JSON `false`.

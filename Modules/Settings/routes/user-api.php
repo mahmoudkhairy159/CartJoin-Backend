@@ -1,19 +1,15 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Modules\Settings\App\Http\Controllers\User\SettingsController;
+declare(strict_types=1);
 
 /*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
+|--------------------------------------------------------------------------
+| Settings — User API (user-api guard)
+|--------------------------------------------------------------------------
+|
+| Intentionally empty. The scaffold shipped an `apiResource('settings')` here
+| pointing at a stub controller that returned Blade views under the CUSTOMER
+| guard — the wrong actor for a resource that is Admin/Tenant-managed
+| (spec 032, T002). Customers read public configuration through Core's
+| user-surface CoreConfig endpoints, not through this module.
 */
-
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('settings', SettingsController::class)->names('settings');
-});

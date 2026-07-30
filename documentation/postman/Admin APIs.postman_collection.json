@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Admin APIs",
-    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global),\nModules/FlashSale (cross-tenant read + status moderation),\nModules/Banner (cross-tenant banner moderation),\nModules/Inventory (cross-tenant balance oversight — read-only).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules\n(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api. Product DOES expose cross-tenant\nmoderation routes here.",
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global),\nModules/FlashSale (cross-tenant read + status moderation),\nModules/Banner (cross-tenant banner moderation),\nModules/Inventory (cross-tenant balance oversight — read-only),\nModules/Settings (typed platform registry, any tenant's settings + export/import,\nfeature flags).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules\n(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api. Product DOES expose cross-tenant\nmoderation routes here.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -9018,6 +9018,384 @@
         }
       ],
       "description": "Mints presigned S3 PUT URLs. Guard auth:admin-api AND permission:uploads.generate (REQ-022-005)\n— a caller without the grant gets the standard ApiResponseTrait 403 shape.\n\nupload_group_uuid: required, must be a valid UUID (groups the files of one logical upload).\nmodel: required, must be one of ModelRegistry::getSupportedModels() — Admin, User, Tenant,\nTenantAdmin, TenantOwner, SupportTicket, CoreConfig. An unsupported model returns 400.\nfile_name/file_type are required_without:files; files[] is required_without:file_name\n(max PresignedUploadConstants::MAX_BATCH_SIZE). file_type must be an allowed image MIME type.\n\nResponse: upload_url, s3_key, expires_at, file_name, file_type (single) or\n{files[], expires_at, count} (batch). A batch shares ONE expiry across every URL, and\nexpires_at is exactly the deadline the URL is signed for. PUT the raw bytes to upload_url\nwith the same Content-Type, then persist the returned s3_key on your entity."
+    },
+    {
+      "name": "Platform Settings",
+      "item": [
+        {
+          "name": "List Platform Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/platform",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "platform"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Platform Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"default_timezone\": \"UTC\",\n  \"default_tax_mode\": \"none\",\n  \"default_return_window_days\": 14,\n  \"default_allow_guest_checkout\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/platform",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "platform"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,\ndefault_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,\ndefault_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,\npayment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,\nmax_products_per_vendor.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
+    },
+    {
+      "name": "Tenant Settings",
+      "item": [
+        {
+          "name": "Get Tenant Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/tenants/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "tenants",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Tenant Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timezone\": \"Africa/Cairo\",\n  \"tax_mode\": \"inclusive\",\n  \"tax_percentage\": \"14.00\",\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"marketplace_mode\": \"multi_vendor\",\n  \"vendor_marketplace_enabled\": true,\n  \"payment_gateway\": \"stripe\",\n  \"vendor_product_auto_publish\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/tenants/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "tenants",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Tenant Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/tenants/:id/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "tenants",
+                ":id",
+                "export"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import Tenant Settings (inline payload)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": 1,\n  \"settings\": {\n    \"timezone\": \"Africa/Cairo\",\n    \"tax_mode\": \"inclusive\",\n    \"return_window_days\": 30,\n    \"allow_guest_checkout\": false\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/tenants/:id/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "tenants",
+                ":id",
+                "import"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import Tenant Settings (clone another tenant)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"source_tenant_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/tenants/:id/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "tenants",
+                ":id",
+                "import"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "2"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,\nshipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,\nvendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only\npayment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).\nlogo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
+    },
+    {
+      "name": "Feature Flags",
+      "item": [
+        {
+          "name": "List Feature Flags",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/feature-flags",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "feature-flags"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Flip Flag (platform-wide)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/feature-flags/:key",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "feature-flags",
+                ":key"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "vendor_self_onboarding"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Flip Flag (single tenant override)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"is_enabled\": true,\n  \"tenant_id\": 1\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/settings/feature-flags/:key",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "feature-flags",
+                ":key"
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "vendor_self_onboarding"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Boolean feature flags (REQ-032-005). Registered keys: vendor_self_onboarding, guest_wishlist,\nproduct_reviews, loyalty_program — an unregistered key is 422, and evaluates as OFF internally\n(a typo must never enable a gated feature).\n\nEvaluation order in FeatureFlagService::isEnabled(key, tenantId): tenant override row →\nplatform-wide row (tenant_id NULL) → the registry default. Omit tenant_id in the body to set\nthe platform-wide default; include it to set one tenant's override.\n\nExactly one platform-wide row can exist per key. The unique(tenant_id, key) index cannot\nenforce that (SQL treats NULLs as distinct), so the repository does.\n\nBoolean only in v1 — no percentage rollouts. Admin-only surface: flags are a platform rollout\ncontrol, not something a tenant flips for itself.\n\nPermissions: settings.feature-flags.show / settings.feature-flags.manage."
     }
   ]
 }

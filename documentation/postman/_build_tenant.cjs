@@ -46,7 +46,8 @@ const collection = {
       'attribute groups, attribute values),',
       'Modules/FlashSale (tenant flash sales + nested flash-sale products),',
       'Modules/Banner (tenant-scoped storefront banners),',
-      'Modules/Inventory (locations, balances, adjustments, movements).',
+      'Modules/Inventory (locations, balances, adjustments, movements),',
+      'Modules/Settings (own-tenant typed settings + export).',
       '',
       'Auth: bearer token via {{tenantToken}}.',
       '',
@@ -336,7 +337,37 @@ const collection = {
     ], 'Force-scoped to the authenticated tenant. StoreInventoryAdjustmentRequest: reason (required, max 255), notes nullable, items[] required (min 1) — each item has variant_id (must belong to this tenant) and quantity_change (integer, NOT 0; positive = stock in, negative = stock out). status ∈ InventoryAdjustmentStatus (1=pending, 2=applied). Permissions: inventory.adjustments.{show,create}.'),
     folder('Inventory Movements (tenant)', [
       item('List Movements', req('GET', 'inventory/movements', { query: [['type', '', true], ['variantId', '', true], ['locationId', '', true], ['dateRange', '', true], ['search', '', true]] }))
-    ], 'Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show.')
+    ], 'Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show.'),
+    folder('Settings (own tenant)', [
+      item('Get My Settings', req('GET', 'settings')),
+      item('Update My Settings', req('PUT', 'settings', { body: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', tax_percentage: '14.00', return_window_days: 30, allow_guest_checkout: false, marketplace_mode: 'multi_vendor', vendor_marketplace_enabled: true, low_stock_threshold: 5 } })),
+      item('Export My Settings', req('GET', 'settings/export'))
+    ], [
+      'The acting tenant\'s OWN settings (Modules/Settings, REQ-032-002). There is deliberately no',
+      '{id} segment and no tenant_id body field: the tenant comes from the JWT every time, so',
+      'cross-tenant access is not "rejected", it is unrepresentable. A tenant_id sent in the body is',
+      'stripped, never honoured.',
+      '',
+      'WRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,',
+      'shipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,',
+      'low_stock_threshold, return_window_days.',
+      'NOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):',
+      'payment_gateway, vendor_product_auto_publish.',
+      'An unregistered key is also 422. Booleans accept true/false or 1/0.',
+      '',
+      'GET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only',
+      'instead of offering an edit that will come back 422.',
+      '',
+      'EXPORT is offered; IMPORT is NOT (REQ-032-009). An import writes the two admin-only keys above,',
+      'so exposing it here would be a way around the whitelist — POST /settings/import does not exist',
+      'on this surface (404). Take a snapshot here, have a platform admin apply it via',
+      'POST {{adminUrl}}/v1/settings/tenants/{id}/import.',
+      '',
+      'Changes take effect on the very next read — the cache entry is invalidated synchronously after',
+      'the write commits, not left to TTL expiry.',
+      '',
+      'Permissions: settings.show / settings.manage / settings.export.'
+    ].join('\n'))
   ]
 };
 

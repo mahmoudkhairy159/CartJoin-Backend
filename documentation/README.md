@@ -43,7 +43,7 @@ Module Status Matrix below for the per-module status.
 
 | Module | Priority |
 |---|---|
-| Settings, MarketplaceOperations | P0/P1 - remaining marketplace-foundation gaps (branches are implemented inside Tenant) |
+| MarketplaceOperations | P0/P1 - remaining marketplace-foundation gap (Settings shipped 2026-07-30; branches are implemented inside Tenant) |
 | Product, Pricing, PriceList, Search | P1 - catalog and discovery |
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
@@ -107,7 +107,7 @@ should always agree with it.
 | Core | **Active** | [modules/core.md](modules/core.md) |
 | Notification | **Active** (infra) | [modules/notification.md](modules/notification.md) |
 | Branch | **Active** (inside Tenant) | [modules/branch.md](modules/branch.md) — implemented as `TenantBranch` within the [Tenant](modules/tenant.md) module |
-| Settings | Scaffolded — P0/P1 | [modules/settings.md](modules/settings.md) |
+| Settings | Implemented — P0 | [modules/settings.md](modules/settings.md) |
 | Marketplace Operations | Scaffolded — P1 | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
 
 ### Catalog, Pricing, and Discovery

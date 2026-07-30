@@ -13,6 +13,7 @@ return [
         'update' => 'update a Config',
         'updated-successfully' => 'Config updated successfully',
         'updated-failed' => 'Config updated failed',
+        'unknown-key' => 'The config key ":key" is not registered.',
     ],
     'tags' => [
         'tags' => 'Tags',

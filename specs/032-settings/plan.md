@@ -14,7 +14,9 @@ Build `Modules/Settings` from scratch (currently 100% scaffold boilerplate): a t
 
 **Primary Dependencies**: `nwidart/laravel-modules`, `prettus/laravel-repository`, `tucker-eric/eloquentfilter` — no new dependency. Uses Laravel's built-in `encrypted` cast (Eloquent) for REQ-032-008, no secrets-manager package.
 
-**Storage**: MySQL/MariaDB. **New migrations required**: `platform_settings` (key/value/type/is_encrypted registry, unique `key`), `tenant_settings` (one row per tenant, unique `tenant_id`, FK cascade — reusing the entity already documented as existing in `Modules/Tenant`'s Key Entities per `specs/027-tenant-audit`, but the table doesn't yet exist in code, so this spec creates it fresh under `Modules/Settings`, not `Modules/Tenant`, per module-ownership convention), `feature_flags` (nullable `tenant_id`, `key`, `is_enabled`, unique `(tenant_id, key)`).
+**Storage**: MySQL/MariaDB. **Migrations (revised 2026-07-30):** `platform_settings` (new — key/value/type/is_encrypted registry, unique `key`), `feature_flags` (new — nullable `tenant_id`, `key`, `is_enabled`, unique `(tenant_id, key)`), and `add_audit_columns_to_tenant_settings_table` (additive alter).
+
+~~`tenant_settings` created fresh under `Modules/Settings`~~ — **wrong, corrected during implementation.** The table already exists (`Modules/Tenant/Database/migrations/2026_06_20_010000_create_tenant_settings_table.php`) along with its model and filter, just unwired to anything. Creating it again would collide. Settings reuses `Modules\Tenant\App\Models\TenantSetting` and adds only the polymorphic audit columns REQ-032-007 needs. See spec.md "Implementation Corrections".
 
 **Testing**: PHPUnit feature tests under `Modules/Settings/tests/Feature`, registered in `phpunit.xml`; includes typed-validation, cache-invalidation, tenant-scoping, vendor dual-scope read, and audit-entry assertions.
 
@@ -58,28 +60,40 @@ specs/032-settings/
 
 ### Source Code (repository root)
 
+As built (2026-07-30):
+
 ```text
 Modules/Settings/
-├── Database/migrations/
-│   ├── YYYY_MM_DD_HHMMSS_create_platform_settings_table.php
-│   ├── YYYY_MM_DD_HHMMSS_create_tenant_settings_table.php
-│   └── YYYY_MM_DD_HHMMSS_create_feature_flags_table.php
+├── Database/
+│   ├── migrations/
+│   │   ├── 2026_07_30_000100_create_platform_settings_table.php
+│   │   ├── 2026_07_30_000200_create_feature_flags_table.php
+│   │   └── 2026_07_30_000300_add_audit_columns_to_tenant_settings_table.php
+│   └── Seeders/{SettingsDatabaseSeeder,PlatformSettingSeeder}.php
 ├── App/
-│   ├── Models/{PlatformSetting,TenantSetting,FeatureFlag}.php
-│   ├── Contracts/{PlatformSettingServiceInterface,TenantSettingServiceInterface,FeatureFlagServiceInterface}.php
-│   ├── Services/{PlatformSettingService,TenantSettingService,FeatureFlagService}.php
-│   ├── Repositories/{PlatformSettingRepository,TenantSettingRepository,FeatureFlagRepository}.php
-│   ├── Filters/{PlatformSettingFilter,TenantSettingFilter}.php
+│   ├── Models/{PlatformSetting,FeatureFlag}.php     # TenantSetting stays in Modules/Tenant
+│   ├── Enums/{SettingType,SettingSection}.php
+│   ├── Support/{SettingsRegistry,SettingsCacheKeys,SettingsAuditLogger}.php
+│   ├── Contracts/{PlatformSetting,TenantSetting,FeatureFlag,VendorTenantSetting}ServiceInterface.php
+│   ├── Services/{PlatformSetting,TenantSetting,FeatureFlag,VendorTenantSetting}Service.php
+│   ├── Repositories/{PlatformSetting,TenantSetting,FeatureFlag}Repository.php
+│   ├── Filters/{PlatformSettingFilter,FeatureFlagFilter}.php
 │   ├── Http/
-│   │   ├── Controllers/{Admin,Tenant,Vendor}/SettingsController.php
-│   │   ├── Requests/{Admin,Tenant}/Settings/{Store,Update}SettingRequest.php
-│   │   └── resources/{Admin,Tenant,Vendor}/Settings/{SettingsResource,BaseSettingsResource}.php
-│   ├── Observers/TenantSettingProvisioningObserver.php   # listens on Tenant creation (REQ-032-003), or a Tenant-module event listener — decided in research.md
+│   │   ├── Controllers/Admin/{PlatformSetting,TenantSetting,FeatureFlag}Controller.php
+│   │   ├── Controllers/{Tenant,Vendor}/SettingController.php
+│   │   ├── Requests/Admin/Settings/{UpdatePlatformSetting,UpdateTenantSetting,UpdateFeatureFlag}Request.php
+│   │   └── Requests/Tenant/Settings/UpdateTenantSettingRequest.php
+│   ├── resources/{Admin,Tenant,Vendor}/…
+│   ├── Listeners/ProvisionTenantSettings.php        # Tenant `created` event (REQ-032-003)
+│   ├── Console/BackfillTenantSettingsCommand.php
 │   └── Providers/{SettingsServiceProvider,RouteServiceProvider,EventServiceProvider}.php
-├── config/{config.php,acl.php,tenant_acl.php,vendor_acl.php}
-├── routes/{admin-api.php,tenant-api.php,vendor-api.php}
-└── tests/Feature/  # NEW — PlatformSettingsControllerTest, TenantSettingsControllerTest, VendorSettingsControllerTest, FeatureFlagServiceTest
+├── config/{config.php,settings_registry.php,acl.php,tenant_acl.php,vendor_acl.php}
+├── lang/{en,ar}/app.php
+├── routes/{admin-api.php,tenant-api.php,vendor-api.php,user-api.php}
+└── tests/Feature/  # PlatformSettingsControllerTest, TenantSettingsControllerTest, VendorSettingsControllerTest, FeatureFlagServiceTest — 34 tests, all passing
 ```
+
+Deviations from the planned layout, all deliberate: separate per-entity controllers instead of one fat `SettingsController` per surface (three unrelated resources on the Admin surface); an event Listener rather than an Observer (Settings listens to Tenant's `created` event from its own `EventServiceProvider`, so `Modules/Tenant` need not know Settings exists); a `Support/` namespace for the registry/cache/audit helpers, which are not services in the Controller→Service→Repository sense; no `TenantSettingFilter` (one already exists in `Modules/Tenant`).
 
 **Structure Decision**: Full new module build following the exact layout of every already-audited sibling module in this rollout. `Modules/Settings/App/Http/Controllers/User/SettingsController.php` (the current scaffold stub, wrong-guard) is deleted and replaced with the three real surfaces.
 

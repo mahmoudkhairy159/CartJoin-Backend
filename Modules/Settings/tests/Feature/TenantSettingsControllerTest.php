@@ -1,0 +1,224 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Settings\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Tests\TestCase;
+
+/**
+ * REQ-032-002 (scoping), REQ-032-003 (provisioning), REQ-032-006 (cache).
+ *
+ * The invariant under test: the tenant surface resolves tenant_id from the
+ * JWT and nothing else, so a `tenant_id` in the body cannot redirect a write
+ * at another tenant.
+ */
+class TenantSettingsControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private Tenant $tenantA;
+
+    private Tenant $tenantB;
+
+    private TenantAdmin $adminA;
+
+    private Admin $platformAdmin;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenantA = Tenant::create([
+            'code' => 'SET_A',
+            'email' => 'set-a@example.test',
+            'phone' => '+4000000001',
+            'is_active' => 1,
+        ]);
+
+        $this->tenantB = Tenant::create([
+            'code' => 'SET_B',
+            'email' => 'set-b@example.test',
+            'phone' => '+4000000002',
+            'is_active' => 1,
+        ]);
+
+        $this->adminA = TenantAdmin::create([
+            'tenant_id' => $this->tenantA->id,
+            'role_id' => $this->createTenantRole($this->tenantA)->id,
+            'name' => 'Tenant A Admin',
+            'username' => 'set_tenant_a_admin',
+            'email' => 'set.admin.a@example.test',
+            'phone' => '+4100000001',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $this->platformAdmin = Admin::create([
+            'name' => 'Platform Admin',
+            'username' => 'set_platform_admin',
+            'email' => 'set.platform@example.test',
+            'phone' => '4200000001',
+            'password' => 'Sup3rSecret!1',
+            'role_id' => Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL])->id,
+            'is_active' => 1,
+        ]);
+    }
+
+    private function createTenantRole(Tenant $tenant): TenantRole
+    {
+        return TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+        ]);
+    }
+
+    /**
+     * REQ-032-003 — creating a Tenant auto-creates its settings row from
+     * platform defaults, with no manual step. Both tenants above were created
+     * through the normal model path, so the listener must have fired.
+     */
+    public function test_new_tenant_is_auto_provisioned_with_settings(): void
+    {
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantA->id]);
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantB->id]);
+
+        $response = $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/settings');
+
+        $response->assertOk();
+        // Registry defaults come from platform_settings / the registry file.
+        $response->assertJsonPath('data.settings.return_window_days.value', 14);
+        $response->assertJsonPath('data.settings.timezone.value', 'UTC');
+    }
+
+    public function test_tenant_surface_returns_only_own_tenant(): void
+    {
+        $response = $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/settings');
+
+        $response->assertOk();
+        $response->assertJsonPath('data.tenant_id', $this->tenantA->id);
+    }
+
+    public function test_unauthenticated_tenant_request_is_rejected(): void
+    {
+        $this->getJson('/api/tenant/v1/settings')->assertUnauthorized();
+    }
+
+    /**
+     * REQ-032-002 / Principle I — a tenant_id in the body is ignored, never
+     * honoured. Tenant B's row must be untouched.
+     */
+    public function test_tenant_id_in_the_body_cannot_redirect_the_write(): void
+    {
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/settings', [
+                'tenant_id' => $this->tenantB->id,
+                'return_window_days' => 21,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('tenant_settings', [
+            'tenant_id' => $this->tenantA->id,
+            'return_window_days' => 21,
+        ]);
+        $this->assertDatabaseHas('tenant_settings', [
+            'tenant_id' => $this->tenantB->id,
+            'return_window_days' => 14,
+        ]);
+    }
+
+    /**
+     * REQ-032-006 — the toggle takes effect on the very next read.
+     */
+    public function test_marketplace_toggle_takes_effect_immediately(): void
+    {
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/settings')
+            ->assertJsonPath('data.settings.vendor_marketplace_enabled.value', true);
+
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/settings', ['vendor_marketplace_enabled' => 0])
+            ->assertOk();
+
+        $this->actingAs($this->adminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/settings')
+            ->assertJsonPath('data.settings.vendor_marketplace_enabled.value', false);
+    }
+
+    public function test_unknown_key_is_rejected_with_422(): void
+    {
+        $response = $this->actingAs($this->adminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/settings', ['not_a_setting' => 1]);
+
+        $response->assertStatus(422);
+        $this->assertArrayHasKey('not_a_setting', $response->json('errors'));
+    }
+
+    /**
+     * A registered but admin-only key must be REFUSED, not silently dropped —
+     * the caller has to learn the write did not happen.
+     */
+    public function test_admin_only_key_is_rejected_for_tenant_admin(): void
+    {
+        $response = $this->actingAs($this->adminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/settings', ['vendor_product_auto_publish' => 1]);
+
+        $response->assertStatus(422);
+        $this->assertArrayHasKey('vendor_product_auto_publish', $response->json('errors'));
+
+        $this->assertDatabaseHas('tenant_settings', [
+            'tenant_id' => $this->tenantA->id,
+            'vendor_product_auto_publish' => 0,
+        ]);
+    }
+
+    public function test_platform_admin_can_read_and_write_any_tenant(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson("/api/admin/v1/settings/tenants/{$this->tenantB->id}")
+            ->assertOk()
+            ->assertJsonPath('data.tenant_id', $this->tenantB->id);
+
+        // Including the admin-only key a tenant admin cannot touch.
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->putJson("/api/admin/v1/settings/tenants/{$this->tenantB->id}", [
+                'vendor_product_auto_publish' => 1,
+            ])
+            ->assertOk();
+
+        $this->assertDatabaseHas('tenant_settings', [
+            'tenant_id' => $this->tenantB->id,
+            'vendor_product_auto_publish' => 1,
+        ]);
+    }
+
+    public function test_admin_surface_returns_404_for_a_tenant_without_settings(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/settings/tenants/999999')
+            ->assertNotFound();
+    }
+
+    /**
+     * The backfill command covers tenants that predate this module.
+     */
+    public function test_backfill_command_creates_missing_rows(): void
+    {
+        TenantSetting::where('tenant_id', $this->tenantB->id)->delete();
+
+        $this->assertDatabaseMissing('tenant_settings', ['tenant_id' => $this->tenantB->id]);
+
+        $this->artisan('settings:backfill-tenant-settings')->assertExitCode(0);
+
+        $this->assertDatabaseHas('tenant_settings', ['tenant_id' => $this->tenantB->id]);
+    }
+}

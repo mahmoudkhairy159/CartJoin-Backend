@@ -1,0 +1,169 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Settings\App\Services;
+
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Modules\Settings\App\Contracts\PlatformSettingServiceInterface;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
+use Modules\Settings\App\Repositories\TenantSettingRepository;
+use Modules\Settings\App\Support\SettingsAuditLogger;
+use Modules\Settings\App\Support\SettingsCacheKeys;
+use Modules\Settings\App\Support\SettingsRegistry;
+use Modules\Tenant\App\Models\TenantSetting;
+
+/**
+ * Tenant-scope settings (REQ-032-002, 003, 006, 007).
+ *
+ * Every method takes an explicit `$tenantId` that its caller resolved from
+ * guard context — this service never reads the request body or the auth
+ * container itself, which keeps the tenant-isolation invariant checkable at
+ * one layer (the controller) instead of two.
+ */
+class TenantSettingService implements TenantSettingServiceInterface
+{
+    public function __construct(
+        protected TenantSettingRepository $tenantSettingRepository,
+        protected PlatformSettingServiceInterface $platformSettingService,
+        protected SettingsAuditLogger $auditLogger,
+    ) {}
+
+    public function findByTenantId(int $tenantId): ?TenantSetting
+    {
+        $cached = Cache::remember(
+            SettingsCacheKeys::tenant($tenantId),
+            SettingsCacheKeys::TTL_SECONDS,
+            fn (): ?array => $this->tenantSettingRepository->findByTenantId($tenantId)?->toArray(),
+        );
+
+        if ($cached === null) {
+            // Don't leave a null sentinel behind — an absent row is usually
+            // transient (the tenant is about to be provisioned/backfilled).
+            Cache::forget(SettingsCacheKeys::tenant($tenantId));
+
+            return null;
+        }
+
+        return (new TenantSetting)->newFromBuilder($cached);
+    }
+
+    public function update(int $tenantId, array $values): ?array
+    {
+        $existing = $this->tenantSettingRepository->findByTenantId($tenantId);
+
+        if ($existing === null) {
+            return null;
+        }
+
+        $diff = [];
+
+        DB::transaction(function () use ($tenantId, $values, $existing, &$diff): void {
+            $normalized = [];
+
+            foreach ($values as $key => $value) {
+                if (! SettingsRegistry::has(SettingsRegistry::SCOPE_TENANT, $key)) {
+                    continue;
+                }
+
+                // Booleans arrive as true/false (an export payload) or 1/0 (a
+                // hand-written PUT); both are normalised to '1'/'0' so the
+                // tinyint column and the audit diff agree on one form.
+                $type = SettingsRegistry::type(SettingsRegistry::SCOPE_TENANT, $key);
+                $normalized[$key] = $type?->normalizeForStorage($value) ?? $value;
+
+                $diff[$key] = [
+                    'old' => $existing->getAttribute($key),
+                    'new' => $normalized[$key],
+                ];
+            }
+
+            $this->tenantSettingRepository->updateForTenant($tenantId, $normalized);
+        });
+
+        Cache::forget(SettingsCacheKeys::tenant($tenantId));
+
+        $this->auditLogger->logWrite('tenant', $tenantId, $diff);
+
+        return $diff;
+    }
+
+    public function provision(int $tenantId): TenantSetting
+    {
+        $existing = $this->tenantSettingRepository->findByTenantId($tenantId);
+
+        if ($existing !== null) {
+            return $existing;
+        }
+
+        $setting = $this->tenantSettingRepository->createForTenant(
+            $tenantId,
+            $this->platformSettingService->tenantDefaults()
+        );
+
+        Cache::forget(SettingsCacheKeys::tenant($tenantId));
+
+        return $setting;
+    }
+
+    public function backfillMissing(): int
+    {
+        $created = 0;
+
+        foreach ($this->tenantSettingRepository->tenantIdsMissingSettings() as $tenantId) {
+            $this->provision($tenantId);
+            $created++;
+        }
+
+        return $created;
+    }
+
+    /**
+     * The payload format's version. Bump it whenever the shape of `settings`
+     * changes incompatibly; import rejects a version it does not understand
+     * rather than silently misapplying an old payload.
+     */
+    public const EXPORT_VERSION = 1;
+
+    public function export(int $tenantId): ?array
+    {
+        $setting = $this->findByTenantId($tenantId);
+
+        if ($setting === null) {
+            return null;
+        }
+
+        $settings = [];
+
+        // Iterating the REGISTRY (not the row) is what makes the payload safe
+        // to move between tenants: identity columns (id, tenant_id), audit
+        // columns and the unregistered logo/favicon file paths are structurally
+        // incapable of appearing here, rather than relying on a blocklist that
+        // a future column could slip past.
+        foreach (SettingsRegistry::keys(SettingsRegistry::SCOPE_TENANT) as $key) {
+            $type = SettingsRegistry::type(SettingsRegistry::SCOPE_TENANT, $key);
+            $value = $setting->getAttribute($key);
+
+            $settings[$key] = $type === null || $value === null
+                ? $value
+                : $type->cast((string) $value);
+        }
+
+        return [
+            'version' => self::EXPORT_VERSION,
+            'exported_at' => now()->toIso8601String(),
+            'source_tenant_id' => $tenantId,
+            'settings' => $settings,
+        ];
+    }
+
+    public function import(int $tenantId, array $settings): ?array
+    {
+        // Import is an update of many keys at once, not a distinct write path:
+        // reusing update() means the transaction, cache invalidation, audit
+        // entry and registry filtering are all identical to a normal write, so
+        // there is no second code path to keep in sync.
+        return $this->update($tenantId, $settings);
+    }
+}

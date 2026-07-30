@@ -2,11 +2,11 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (2026-07-30, spec `specs/032-settings`). 34 feature tests passing.
 
 **Namespace**: Shared `Tenant` and platform settings services
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php` (`user-api.php` intentionally empty)
 **Priority**: P0 - platform and tenant configuration foundation
 
 ## Responsibility
@@ -26,10 +26,12 @@ Stores and validates platform, tenant, vendor, storefront, payment, shipping, ta
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `TenantSetting` | `tenant_settings` | `tenant_id` (unique), `currency_id`, `timezone`, `tax_mode`, `marketplace_enabled`, `guest_checkout_enabled`, `return_window_days` — one row per tenant |
-| `PlatformSetting` | `platform_settings` | `key` (unique), `value` (JSON), `type`, `is_encrypted` — flat key/value registry, no `tenant_id` |
-| `TenantVendorSetting` | part of `tenant_vendors` (see Vendor module) | `commission_rate`, `payout_schedule`, `auto_publish_products` — scoped per vendor-tenant pair, not a separate table |
-| `FeatureFlag` | `feature_flags` | `tenant_id` (nullable = platform-wide), `key`, `is_enabled` |
+| `Modules\Tenant\...\TenantSetting` | `tenant_settings` | `tenant_id` (unique), `currency_id`, `timezone`, `tax_mode`, `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `logo`, `favicon`, `allow_guest_checkout`, `marketplace_mode`, `vendor_marketplace_enabled`, `low_stock_threshold`, `return_window_days`, `vendor_product_auto_publish` — one row per tenant. **Table + model owned by `Modules/Tenant`**; Settings owns the behaviour and added the polymorphic audit columns |
+| `Modules\Settings\...\PlatformSetting` | `platform_settings` | `key` (unique), `value` (text), `type`, `is_encrypted`, `section`, `display_name` — flat key/value registry, no `tenant_id` |
+| (read model only) | `tenant_vendors` (see Vendor module) | `commission_percentage`, `status`, `approved_at`. **There is no `payout_schedule` or `auto_publish_products` column** — an earlier version of this doc claimed otherwise. The payout dimension comes from `vendor_payout_accounts`; auto-publish is the tenant-level `tenant_settings.vendor_product_auto_publish` |
+| `Modules\Settings\...\FeatureFlag` | `feature_flags` | `tenant_id` (nullable = platform-wide), `key`, `is_enabled` |
+
+The set of valid keys, their types, validation rules, encryption flag and tenant-writability live in `Modules/Settings/config/settings_registry.php` — that file is the source of truth, and a write to an unregistered key is a 422.
 
 ## Key Workflows
 
@@ -69,10 +71,19 @@ GET      /api/vendor/v1/settings/tenant-context    vendorPermission:settings.sho
 
 ## TODOs
 
-- [ ] Define typed settings registry with defaults and validation rules.
-- [ ] Add feature flag evaluation per tenant and actor.
-- [ ] Add settings export/import for tenant onboarding.
-- [ ] Decide encryption-at-rest mechanism for gateway credentials (Laravel `encrypted` cast vs. secrets manager).
+- [x] Define typed settings registry with defaults and validation rules. — `config/settings_registry.php`
+- [x] Add feature flag evaluation per tenant and actor. — `FeatureFlagService::isEnabled()`; boolean-only in v1, `$actor` accepted but unused
+- [x] Add settings export/import for tenant onboarding. — `GET|POST /api/admin/v1/settings/tenants/{id}/{export,import}`, plus own-settings export on the tenant surface; import supports `source_tenant_id` to clone a template tenant
+- [x] Decide encryption-at-rest mechanism for gateway credentials. — Laravel's `Crypt` via a registry-driven accessor on `PlatformSetting` (a `$casts` entry can't be conditional per row); no secrets manager
+
+## Implementation notes (2026-07-30)
+
+- **Cache**: `settings:platform:{key}`, `settings:platform:all`, `settings:tenant:{id}`, `settings:flag:{tenant|platform}:{key}` — 24h TTL as a safety net only; correctness comes from `Cache::forget()` after the write's transaction commits. No cache tags in v1.
+- **Audit**: who-changed-it is persisted on the row via `TracksUserActionsTrait`'s polymorphic `created_by`/`updated_by`; what-changed (old → new per key, encrypted values redacted) is emitted as a structured `settings.write` log entry. Durable old/new history is deferred to `Modules/AuditLog`, at which point `SettingsAuditLogger` dispatches to it without any caller changing.
+- **Provisioning**: `ProvisionTenantSettings` listens to Tenant's `created` model event from Settings' own `EventServiceProvider` — `Modules/Tenant` has no knowledge of Settings. `php artisan settings:backfill-tenant-settings` covers tenants that predate the module (idempotent).
+- **Export/import**: the payload is built by iterating the REGISTRY, not the row, so identity (`id`, `tenant_id`), audit columns and the unregistered `logo`/`favicon` file paths are structurally incapable of travelling between tenants. Served synchronously rather than through a queued Job — the project's "exports go to a queue" rule targets bulk row exports (Tenant's `TenantsExport`/`ImportTenantsJob`); this is one row of scalars as JSON, with no file to build. Import is Admin-only and reuses `update()`, so transaction, cache invalidation, audit entry and registry filtering are identical to a normal write.
+- **Booleans**: registered as `boolean` (accepting `true`/`false` and `1`/`0`) and normalised to `'1'`/`'0'` on the way to storage via `SettingType::normalizeForStorage()`. The normalisation is not cosmetic — `(string) false` is the empty string in PHP, which reads back as `true` through `(bool) (int)`.
+- **Open decision #1 resolved**: Core's `core_configs` was NOT migrated. Core stays the public-read layer for its own keys; `PlatformSetting` holds tenant-provisioning defaults, the payment-provider registry and platform limits. The registry file carries an explicit rule against redeclaring a Core-owned key (`maintenance_mode`, logo, contacts, terms, mobile app config).
 
 ---
 
@@ -118,8 +129,8 @@ Settings drift report (tenants deviating from defaults), flag adoption per rollo
 
 Cache invalidation races on multi-instance deploys (use cache tags or versioned keys); encrypting existing plaintext rows (one-off migration with re-encryption command); feature-flag check in hot paths (must be O(1) cached, no DB hit per request).
 
-### Open decisions
+### Open decisions — all resolved 2026-07-30
 
-1. Migrate Core's `core_configs` into `platform_settings` or keep Core as the public-read layer and Settings as the typed write layer?
-2. Secrets manager vs Laravel `encrypted` cast for gateway credentials?
-3. Do feature flags support percentage rollouts in v1 or boolean only?
+1. ~~Migrate Core's `core_configs` into `platform_settings`?~~ → **No.** Core remains the public-read layer for its existing keys; `PlatformSetting` is a separate registry for Settings-owned keys.
+2. ~~Secrets manager vs Laravel `encrypted` cast?~~ → **Laravel's `Crypt`**, applied per-key through an accessor (a `$casts` entry is per-model and cannot be conditional). No new infrastructure.
+3. ~~Percentage rollouts in v1?~~ → **Boolean only.** A `rollout_percentage` column can be added later without changing `is_enabled`'s semantics.

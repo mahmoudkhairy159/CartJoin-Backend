@@ -13,8 +13,16 @@ function url(p, opts = {}) {
   if (opts.v) out.variable = Object.entries(opts.v).map(([k, val]) => ({ key: k, value: val }));
   return out;
 }
-function req(method, p, { body, query, v, formdata } = {}) {
+// Vendor-portal requests are DUAL-scoped: vendor_id comes from the JWT, tenant_id from this
+// header. ResolveVendorTenantMiddleware (Modules/Vendor, built in 030-vendor-audit) validates it
+// against an APPROVED tenant_vendors row and 404s otherwise — so a request without it never
+// reaches a controller. Pass `tenantHeader: true` on any request served by a route group that
+// mounts that middleware.
+const TENANT_HDR = { key: 'X-Tenant-ID', value: '{{tenantId}}' };
+
+function req(method, p, { body, query, v, formdata, tenantHeader } = {}) {
   const header = [JSON_HDR];
+  if (tenantHeader) header.push(TENANT_HDR);
   let bodyObj;
   if (formdata) bodyObj = { mode: 'formdata', formdata };
   else if (body !== undefined) {
@@ -45,9 +53,18 @@ const collection = {
       'Modules/Product (vendor-owned catalog, dual-scoped vendor_id + tenant_id),',
       'Modules/Pricing (vendor-owned product prices, dual-scoped),',
       'Modules/Inventory (vendor-owned balances + adjustments, dual-scoped),',
-      'Modules/Notification (the vendor admin\'s own inbox + topic subscriptions).',
+      'Modules/Notification (the vendor admin\'s own inbox + topic subscriptions),',
+      'Modules/Settings (read-only commercial terms for the active tenant workspace).',
       '',
       'Auth: bearer token via {{vendorToken}}.',
+      '',
+      'WORKSPACE HEADER: routes served by a group that mounts',
+      'Modules\\Vendor\\App\\Http\\Middleware\\ResolveVendorTenantMiddleware (Modules/Vendor,',
+      'Modules/VendorAdmin, Modules/Settings) require X-Tenant-ID: {{tenantId}}. The middleware',
+      'validates it against an APPROVED tenant_vendors row for the authenticated vendor and returns',
+      '404 — never 403 — on a missing, non-numeric, unrelated, pending, suspended or rejected',
+      'workspace. Requests below that carry the header are the ones known to need it; if a call 404s',
+      'unexpectedly, adding the header is the first thing to check.',
       '',
       'Field notes: login uses `identity` (email or username); reset/verify use `code`;',
       'change-password uses `old_password` + `password`/`password_confirmation`. Every query is',
@@ -202,7 +219,37 @@ const collection = {
       item('List Subscriptions', req('GET', 'notifications/subscriptions')),
       item('Subscribe to Topic', req('POST', 'notifications/topics/subscribe', { body: { topic_key: '', channels: ['database'] } })),
       item('Unsubscribe from Topic', req('POST', 'notifications/topics/unsubscribe', { body: { topic_key: '' } }))
-    ], 'The vendor admin\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:vendor-api is the complete authorization story and there is NO vendor_acl permission key for this surface (same as the tenant-api and user-api inboxes). A VendorAdmin record is itself vendor-bound, so cross-vendor leakage is structurally impossible; another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Platform Admins address vendor admins with user_type=4 (NotificationUserType::VENDOR_ADMIN) on POST {{adminUrl}}/v1/notifications/send-notification. FCM to vendor admins uses the single VendorAdmin.fcm_token column (there is no vendor_admin_fcm_tokens table). Topics are the active, subscribable catalog; subscribe/unsubscribe are idempotent.')
+    ], 'The vendor admin\'s OWN notification inbox — every read is recipient-scoped by (user_id, user_type) from the auth context, so auth:vendor-api is the complete authorization story and there is NO vendor_acl permission key for this surface (same as the tenant-api and user-api inboxes). A VendorAdmin record is itself vendor-bound, so cross-vendor leakage is structurally impossible; another recipient\'s notification id returns 404, never 403. Listing covers both direct notifications and broadcast pivot rows on the `database` channel. Filters: read (bool), channel, status (pending|sent|failed), search, per_page (1..100). Platform Admins address vendor admins with user_type=4 (NotificationUserType::VENDOR_ADMIN) on POST {{adminUrl}}/v1/notifications/send-notification. FCM to vendor admins uses the single VendorAdmin.fcm_token column (there is no vendor_admin_fcm_tokens table). Topics are the active, subscribable catalog; subscribe/unsubscribe are idempotent.'),
+    folder('Settings (tenant context)', [
+      item('Get My Tenant Terms', req('GET', 'settings/tenant-context', { tenantHeader: true }))
+    ], [
+      'READ-ONLY commercial terms for the vendor\'s ACTIVE tenant workspace (Modules/Settings,',
+      'REQ-032-004). Requires the X-Tenant-ID header — the whole vendor-api group runs',
+      'ResolveVendorTenantMiddleware, so a missing/non-numeric header, a non-approved relationship',
+      '(pending/suspended/rejected) and no relationship at all are ALL 404 with an identical body',
+      '(anti-enumeration). Never 403.',
+      '',
+      'Returns: commission_percentage / status / status_label / approved_at from tenant_vendors;',
+      'payout_accounts[] (provider, external_account_reference, is_verified) from the vendor\'s own',
+      'vendor_payout_accounts rows FOR THAT WORKSPACE — an account belonging to another tenant is',
+      'invisible here; and tenant_terms (currency_id, timezone, marketplace_mode,',
+      'vendor_marketplace_enabled, vendor_product_auto_publish, return_window_days) from the',
+      'tenant\'s settings row.',
+      '',
+      'NOT returned: the tenant_vendors `notes` column — that is internal admin commentary, not a',
+      'term disclosed to the vendor.',
+      '',
+      'Note on the docs: there is no payout_schedule and no auto_publish_products column on',
+      'tenant_vendors, despite what documentation/modules/settings.md used to claim. The payout',
+      'dimension comes from vendor_payout_accounts and auto-publish is the tenant-level default.',
+      '',
+      'The same vendor reads DIFFERENT terms per workspace — switch X-Tenant-ID to switch workspace.',
+      '',
+      'There is no write endpoint and no settings.manage vendor permission key: vendors read their',
+      'terms, only tenant/platform admins set them.',
+      '',
+      'Permission: vendorPermission:settings.show.'
+    ].join('\n'))
   ]
 };
 

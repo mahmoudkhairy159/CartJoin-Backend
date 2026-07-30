@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Tenant APIs",
-    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (tenant catalog: products, variants, images, attributes,\nattribute groups, attribute values),\nModules/FlashSale (tenant flash sales + nested flash-sale products),\nModules/Banner (tenant-scoped storefront banners),\nModules/Inventory (locations, balances, adjustments, movements).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The remaining\necommerce CRUD modules expose NO tenant-api routes (their CRUD lives under\nuser-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.",
+    "description": "Guard: tenant-api  |  Base URL: {{tenantUrl}}/v1  (resolves to /api/tenant/v1/...)\n\nActor: tenant-admin (staff of a single tenant). Sources: Modules/Auth, Modules/Tenant\n(self-service store profile + branches + dealer-platform), Modules/TenantAdmin\n(roles/staff), Modules/User (tenant users), Modules/Core (dashboard/config/etc),\nModules/Area (read), Modules/Currency (read), Modules/Notification,\nModules/ContactMessage (tenant-scoped), Modules/SupportTicket (tenant-scoped),\nModules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (tenant catalog: products, variants, images, attributes,\nattribute groups, attribute values),\nModules/FlashSale (tenant flash sales + nested flash-sale products),\nModules/Banner (tenant-scoped storefront banners),\nModules/Inventory (locations, balances, adjustments, movements),\nModules/Settings (own-tenant typed settings + export).\n\nAuth: bearer token via {{tenantToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code`;\nchange-password uses `old_password` + `password`/`password_confirmation`. tenant_id is\nauto-merged from the authenticated tenant context (never sent by client). The remaining\necommerce CRUD modules expose NO tenant-api routes (their CRUD lives under\nuser-api/vendor-api/admin-api). Pricing has NO tenant-api surface — vendors own prices.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -6885,6 +6885,92 @@
         }
       ],
       "description": "Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show."
+    },
+    {
+      "name": "Settings (own tenant)",
+      "item": [
+        {
+          "name": "Get My Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update My Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"timezone\": \"Africa/Cairo\",\n  \"tax_mode\": \"inclusive\",\n  \"tax_percentage\": \"14.00\",\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"marketplace_mode\": \"multi_vendor\",\n  \"vendor_marketplace_enabled\": true,\n  \"low_stock_threshold\": 5\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/settings",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export My Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/settings/export",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settings",
+                "export"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "The acting tenant's OWN settings (Modules/Settings, REQ-032-002). There is deliberately no\n{id} segment and no tenant_id body field: the tenant comes from the JWT every time, so\ncross-tenant access is not \"rejected\", it is unrepresentable. A tenant_id sent in the body is\nstripped, never honoured.\n\nWRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,\nshipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,\nlow_stock_threshold, return_window_days.\nNOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):\npayment_gateway, vendor_product_auto_publish.\nAn unregistered key is also 422. Booleans accept true/false or 1/0.\n\nGET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only\ninstead of offering an edit that will come back 422.\n\nEXPORT is offered; IMPORT is NOT (REQ-032-009). An import writes the two admin-only keys above,\nso exposing it here would be a way around the whitelist — POST /settings/import does not exist\non this surface (404). Take a snapshot here, have a platform admin apply it via\nPOST {{adminUrl}}/v1/settings/tenants/{id}/import.\n\nChanges take effect on the very next read — the cache entry is invalidated synchronously after\nthe write commits, not left to TTL expiry.\n\nPermissions: settings.show / settings.manage / settings.export."
     }
   ]
 }

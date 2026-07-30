@@ -44,8 +44,22 @@ class CoreConfig extends Model
 
     protected $appends = ['url', 'logo_light_url', 'logo_url'];
 
+    /**
+     * Public URL of a FILE-typed config's stored path.
+     *
+     * The type guard matters: without it every row's `value` — including a
+     * whole HTML terms-of-service blob — was pushed through the file-URL
+     * builder on each serialization, producing a meaningless storage URL for
+     * non-file configs. `getConfigs()`/`getConfigsBySections()` only ever read
+     * `->url` for TYPE_FILE rows, so returning null elsewhere is invisible to
+     * them and correct for anything reading the attribute directly.
+     */
     protected function getUrlAttribute()
     {
+        if ($this->type !== self::TYPE_FILE) {
+            return null;
+        }
+
         return $this->value ? $this->getFileUrl($this->value) : null;
     }
 
