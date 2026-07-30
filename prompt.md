@@ -1,16 +1,16 @@
-# Implement `031-vendor-admin-audit` (VendorAdmin Module Compliance Audit)
+# Implement `033-category-audit` (Category Module Compliance Audit)
 
 ## Goal
 
-Implement the already-issued VendorAdmin compliance audit at
-`specs/031-vendor-admin-audit/` using GitHub Spec Kit, merge the work into
+Implement the already-issued Category compliance audit at
+`specs/033-category-audit/` using GitHub Spec Kit, merge the work into
 `master`, then sync `documentation/` and `specs/SPEC-KIT-BACKLOG.md` so the
 rollout tracker reflects the merge.
 
 This is a **human-authorized `/speckit.implement` run** for one module. Do
 **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
 `/speckit.tasks`, or `/speckit.taskstoissues` — those stages are already complete
-(status: `issued`, GitHub issues #199–#218).
+(status: `issued`, GitHub issues #253–#280).
 
 ## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
 
@@ -18,9 +18,9 @@ This is a **human-authorized `/speckit.implement` run** for one module. Do
    `composer test`, or any filtered/single-file test command. Do not treat a
    failing or missing test run as a merge blocker. You may still **write** the
    feature test files listed in `tasks.md` (so the suite exists for a later
-   human run) and register `Modules/VendorAdmin/tests` in `phpunit.xml`, but
+   human run) and register `Modules/Category/tests` in `phpunit.xml`, but
    **do not execute them**. Skip any task whose only purpose is “run tests and
-   confirm they pass” (e.g. treat T019 / quickstart Scenario 4 step 2 as a
+   confirm they pass” (e.g. treat T027 / quickstart Scenario 5 step 1 as a
    mental / code walkthrough, not a test run).
 2. **NEVER implement interfaces for repositories.** Do not create
    `*RepositoryInterface` contracts, do not bind repository interfaces in the
@@ -30,34 +30,35 @@ This is a **human-authorized `/speckit.implement` run** for one module. Do
    skip of optional repository-interface hardening. If a task or issue implies
    repository interfaces, **skip it** and note the skip in the backlog note.
 
-Extending existing concrete repositories (e.g. routing destroy/restore through
-`VendorAdminRepository::deleteAccount()` / `restoreAccount()`) is **required** —
-that is not a repository interface.
+Extending the existing concrete `CategoryRepository` (e.g. adding
+`findOneByIdForTenant()`, tenant-scoping `toggleIsActive()`, fixing
+`listForDropdown()`) is **required** — that is not a repository interface.
 
 ## Precedence & memory (read first)
 
 1. `.specify/memory/constitution.md` — non-negotiable; supersedes other docs on conflict
-   (Principle I role isolation + Principle IV dual-scoping are NON-NEGOTIABLE here)
+   (Principle I Tenant Isolation Mandate + Principle III Convention Over Invention
+   are the primary drivers here; no Principle IV RBAC gap was found)
 2. `.specify/memory/{tech-stack,project,product}.md`
 3. `AGENTS.md` + `CLAUDE.md`
 4. Spec pack (in order):
-   - `specs/031-vendor-admin-audit/spec.md`
-   - `specs/031-vendor-admin-audit/plan.md`
-   - `specs/031-vendor-admin-audit/research.md`
-   - `specs/031-vendor-admin-audit/data-model.md`
-   - `specs/031-vendor-admin-audit/contracts/api-contracts.md`
-   - `specs/031-vendor-admin-audit/tasks.md`
-   - `specs/031-vendor-admin-audit/quickstart.md`
-5. Module docs: `documentation/modules/vendor-admin.md`
+   - `specs/033-category-audit/spec.md`
+   - `specs/033-category-audit/plan.md`
+   - `specs/033-category-audit/research.md`
+   - `specs/033-category-audit/data-model.md`
+   - `specs/033-category-audit/contracts/api-contracts.md`
+   - `specs/033-category-audit/tasks.md`
+   - `specs/033-category-audit/quickstart.md`
+5. Module docs: `documentation/modules/category.md`
 6. Sibling precedents (reuse — do not reinvent):
-   - `specs/030-vendor-audit` — `ResolveVendorTenantMiddleware` (consume/share;
-     do **not** duplicate). Confirm it exists under
-     `Modules/Vendor/App/Http/Middleware/` before US1; if missing, stop and ask
-     (cross-spec dependency — 030 must land first or already be present in tree)
-   - `specs/028-tenant-admin-audit` — exact `tenant_roles` → `vendor_roles`
-     duplicate-per-referencing-entity backfill strategy
-   - `specs/025-admin-audit` — `CheckPermission` 401→403 + `strict_types` fix
-   - Completed AUDIT merge rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`030`)
+   - `specs/027-tenant-audit` — `requireTenantOwnership()` / 404-not-403 contract
+     (Category’s Tenant controller already uses this pattern; REQ-033-001
+     centralizes the same guarantee in the Repository)
+   - `specs/023-area-audit` — closest sibling for hierarchical / adjacency-like
+     data; check for any depth-limit enforcement precedent
+   - `Modules/Faqs` — cited in `documentation/modules/category.md` as a layering
+     mirror; confirm `Base{Entity}Resource` pattern if present
+   - Completed AUDIT merge rows in `specs/SPEC-KIT-BACKLOG.md` (`025`–`032`)
 
 Confirm pinned PHP / Laravel / package versions from `composer.json` /
 `composer.lock` before changing behavior. Use Context7 with those versions if
@@ -66,62 +67,57 @@ do not guess.
 
 ## Scope (do exactly this — nothing more)
 
-VendorAdmin account CRUD, Form Requests, vendor-identity scoping (never trust
-`vendor_id` from the body), and Admin-surface global role authority are already
-correct. This audit closes dual-scoping on the VendorAdmin `vendor-api` surface,
-partitions `vendor_roles` by vendor, fixes middleware/delete inconsistencies,
-coordinates ACL keys with Vendor, and adds coverage.
+Category CRUD, tree, translations, slug uniqueness per `(tenant_id, locale, slug)`,
+ACL registries, Vendor/User read-only surfaces, and cross-tenant 404 behavior via
+per-controller checks are already correct. This audit closes repository-level
+tenant scoping centralization, admin cross-tenant `parent_id` validation, the
+unenforced 5-level nesting rule, `BaseCategoryResource` consolidation, dead
+`listForDropdown()` cleanup, and baseline coverage.
 
 | REQ | Work |
 |-----|------|
-| **REQ-031-001** (CRITICAL / NON-NEGOTIABLE) | Apply existing `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` to the VendorAdmin `vendor-api` route group; vendor-portal controllers consume middleware-resolved tenant context. Missing/invalid/non-approved `X-Tenant-ID` → **404** before controllers |
-| **REQ-031-002** (CRITICAL) | Migration: add `vendor_id` to `vendor_roles` (FK → `vendors`, cascade); backfill by duplicating each referenced role once per distinct referencing vendor; repoint every `VendorAdmin.role_id`; then make `vendor_id` non-nullable; working `down()` |
-| **REQ-031-003** (CRITICAL) | Vendor-portal role list/dropdown/show scoped to acting vendor (`vendorId()` filter + show ownership → **404** for foreign roles); model fillable + `vendor()` relation |
-| **REQ-031-004** (MEDIUM) | `CheckPermission` returns HTTP **403** with matching `statusCode: 403` body |
-| **REQ-031-005** (MEDIUM) | Admin/vendor-portal `destroy` routes through `VendorAdminRepository::deleteAccount()` soft-removal (`deleted_by_user_at`), not hard delete |
-| **REQ-031-006** (MEDIUM) | `restoreVendorAdminAccount()` calls `VendorAdminRepository::restoreAccount()` (clears `deleted_by_user_at` + reactivates) |
-| **REQ-031-007** (LOW) | ACL coordination with `030`: if `vendor-documents.*` / `vendor-payout-accounts.*` already live in `Modules/Vendor/config/vendor_acl.php`, do **not** duplicate into VendorAdmin; otherwise add them in Vendor’s file (ownership stays with Vendor). Confirm every `vendorPermission:` key appears in exactly one registry |
-| **REQ-031-008** (HIGH) | Write Feature tests + register `Modules/VendorAdmin/tests` in `phpunit.xml` — **write only, never run** |
-| **REQ-031-009** (LOW) | `CheckPermission.php` declares `strict_types=1` |
+| **REQ-033-001** (HIGH) | Add `CategoryRepository::findOneByIdForTenant(int $id, int $tenantId)`; tenant-scope `toggleIsActive()` when invoked from scoped guards; Tenant/Vendor/User controllers use the repository method instead of duplicated manual checks. Cross-tenant → **404** |
+| **REQ-033-002** (HIGH) | Admin `StoreCategoryRequest` / `UpdateCategoryRequest`: `parent_id` `exists` rule must include `->where('tenant_id', $tenantId)` (same tenant as create payload / category being updated). Cross-tenant parent → **422** |
+| **REQ-033-003** (MEDIUM) | Enforce max nesting depth **5** in `CategoryService` create/update: reject if `new_parent_depth + subtree_max_depth > 5` (use `childrenRecursive()` for subtree max). 6th-level create or over-limit move → validation error |
+| **REQ-033-004** (MEDIUM) | Introduce `BaseCategoryResource` with shared fields; Admin/Tenant/Vendor/User `CategoryResource` extend/compose it. Response shape **unchanged** |
+| **REQ-033-005** (LOW) | Fix `listForDropdown()` to eager-load `translations`; wire Admin/Tenant `list-dropdown` actions to call it instead of `getAll()` (do **not** remove the method) |
+| **REQ-033-006** (MEDIUM) | Write Feature tests + register `Modules/Category/tests` in `phpunit.xml` — **write only, never run** |
 
 ### Clarifications already resolved (do not reopen)
 
-- **Share** `ResolveVendorTenantMiddleware` from Vendor (`030`) — do not build a
-  second copy in VendorAdmin.
-- Backfill = **duplicate role per distinct referencing vendor**, then repoint
-  `VendorAdmin.role_id` (identical to `028` `tenant_roles`).
-- Vendor-portal role controller stays **read-only** (no new create/update/destroy
-  on vendor-api roles).
-- Auth-module self-service delete path stays untouched (already correct).
+- Nesting check on move considers the **deepest descendant** under the moved
+  node: `new_parent_depth + subtree_max_depth > 5` → reject (not only the moved
+  node’s own depth).
+- `listForDropdown()` is **fixed and adopted**, not removed.
+- No new migration; no adjacency-list → closure-table rewrite.
+- Vendor/User remain read-only / guard-only (no ACL keys) — confirmed correct.
+- Slug uniqueness already correct — do not change.
 
 ### Hard constraints (do not violate)
 
-- **Zero behavior regression** for already-correct VendorAdmin CRUD, profile,
-  address, import/export, and vendor-identity scoping on Admin/vendor surfaces
-- `vendor_id` / `tenant_id` never from the request body — JWT + `X-Tenant-ID` only
-- Unapproved / wrong / missing workspace → **404, not 403**
-- Cross-vendor role access on vendor-portal → **404, not 403**
+- **Zero behavior regression** for already-correct CRUD, tree, translation,
+  export, and toggle-active across Admin/Tenant/Vendor/User
+- `tenant_id` never from the request body for Tenant/Vendor/User — resolved
+  context only
+- Cross-tenant category access → **404, not 403**
+- Cross-tenant admin `parent_id` → **422**, not silent accept
 - Keep layering: `Controller → ServiceInterface → Service → Repository → Model`
   (concrete repositories; **no** repository interfaces)
 - Follow module conventions (`ApiResponseTrait`, Form Requests with
   `failedValidation()`, API Resources, eloquentfilter, strict types)
-- Role migration must have a correct working `down()` and must not silently
-  drop any vendor’s ability to use existing role definitions
-- Do **not** redesign the RBAC permission-array model — only add the vendor
-  partition
-- Do **not** add vendor-portal role mutation APIs
-- Do not modify unrelated modules beyond applying/consuming the shared Vendor
-  middleware and the coordinated ACL check; do not overwrite unrelated WIP
+- Do **not** redesign the hierarchy model (adjacency list stays)
+- Do **not** invent ACL keys for Vendor/User surfaces
+- Do not modify unrelated modules; do not overwrite unrelated WIP
 - Do not commit secrets, force-push `master`, or rewrite unrelated history
 
 ### Out of scope
 
-- Redesigning RBAC permission arrays / inventing new permission models
-- Changing `Modules/Auth` self-service account deletion
-- Vendor-portal role create/update/destroy
-- Re-implementing `ResolveVendorTenantMiddleware` inside VendorAdmin
+- Closure table / nested set migration
+- Changing Vendor/User read-only guard-only design
+- Changing slug-uniqueness rules
 - Creating or binding any `*RepositoryInterface`
-- Vendor module entity/address/document/payout work already owned by `030`
+- Brand / Product module work (034 / 035) — only leave Category’s lookup pattern
+  clean for them to reuse later
 
 ---
 
@@ -129,18 +125,14 @@ coordinates ACL keys with Vendor, and adds coverage.
 
 1. Inspect `git status`. Preserve unrelated WIP — stash, leave untouched, or stop
    for human guidance if it cannot be isolated safely. Do **not** discard or
-   reset unrelated work. In particular, if `030-vendor-audit` WIP is present and
-   unfinished, isolate carefully: US1 needs the middleware file to exist; US2–US5
-   can proceed independently of a full 030 merge.
-2. Check out / create branch `031-vendor-admin-audit` from up-to-date `master`
-   (or from a base that already includes `ResolveVendorTenantMiddleware` if 030
-   is not yet on `master` — ask the human which base to use if unclear):
+   reset unrelated work.
+2. Check out / create branch `033-category-audit` from up-to-date `master`:
 
    ```bash
    git fetch origin
    git checkout master
    git pull origin master
-   git checkout 031-vendor-admin-audit 2>/dev/null || git checkout -b 031-vendor-admin-audit
+   git checkout 033-category-audit 2>/dev/null || git checkout -b 033-category-audit
    # if branch exists but is behind master:
    git merge master   # prefer FF into the feature branch; resolve carefully
    ```
@@ -149,7 +141,7 @@ coordinates ACL keys with Vendor, and adds coverage.
 
    ```json
    // .specify/feature.json
-   { "feature_directory": "specs/031-vendor-admin-audit" }
+   { "feature_directory": "specs/033-category-audit" }
    ```
 
 4. Confirm prerequisites:
@@ -159,13 +151,9 @@ coordinates ACL keys with Vendor, and adds coverage.
    ```
 
    (On Windows, Git Bash / WSL is fine. If the script is unavailable, manually
-   confirm `tasks.md` exists and FEATURE_DIR = `specs/031-vendor-admin-audit`.)
+   confirm `tasks.md` exists and FEATURE_DIR = `specs/033-category-audit`.)
 
-5. Confirm `Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware.php`
-   exists before starting US1 (T003). If absent, **stop** and ask — do not
-   duplicate the middleware.
-
-6. Check feature checklists under `specs/031-vendor-admin-audit/checklists/`.
+5. Check feature checklists under `specs/033-category-audit/checklists/`.
    If incomplete, ask whether to proceed; do not invent checklist completions.
 
 ---
@@ -174,77 +162,81 @@ coordinates ACL keys with Vendor, and adds coverage.
 
 Execute `/speckit.implement` (follow `.cursor/commands/speckit.implement.md` /
 `.claude/commands/speckit.implement.md`) against
-`specs/031-vendor-admin-audit/tasks.md`.
+`specs/033-category-audit/tasks.md`.
 
 ### Task execution order
 
 Follow phases in `tasks.md`. Mark each task `[X]` as you finish it.
 **Skip repository-interface work** if any issue suggests it. **Never run tests.**
 
-1. **Setup** — T001 (branch/tree); T002 (register `Modules/VendorAdmin/tests` in
+1. **Setup** — T001 (branch/tree); T002 (register `Modules/Category/tests` in
    `phpunit.xml` only — do not run the suite)
-2. **US1 CRITICAL** — T003–T004 (apply shared `ResolveVendorTenantMiddleware` to
-   VendorAdmin `vendor-api` routes; controllers use resolved tenant context).
-   **Write** T005 dual-scoping test file; do not execute. If middleware missing,
-   stop (see Phase A).
-3. **US2 CRITICAL** — T006–T010 (`vendor_id` on `vendor_roles` + backfill +
-   non-null + model/filter/controller ownership). Mirror `028` exactly.
-   **Write** T011 role isolation / backfill test file; do not execute.
-   US2 can run in parallel with US1 once Setup is done.
-4. **US3 MEDIUM** — T012 CheckPermission 403 + `strict_types`; T013–T014 soft
-   delete/restore via repository methods. **Write** T015 delete/restore test;
-   do not execute
-5. **US4 LOW** — T016 ACL coordination only (confirm Vendor owns
-   `vendor-documents.*` / `vendor-payout-accounts.*`; no duplicate keys in
-   VendorAdmin)
-6. **US5 HIGH** — T017 **write** full CRUD coverage across both guards; do not
-   execute
-7. **Polish** — T018 Pint on touched VendorAdmin files; T019 walk `quickstart.md`
-   scenarios 1–4 against the code (no test runner); T020 is already satisfied
-   for issue creation (`issued`, #199–#218) — Phase D sets backlog to `merged`
+2. **US1 HIGH** — T003–T007 (`findOneByIdForTenant`, tenant-scoped
+   `toggleIsActive`, Tenant/Vendor/User controllers). **Write** T008
+   `CategoryTenantScopingTest.php`; do not execute.
+   US1 can run in parallel with US2 once Setup is done.
+3. **US2 HIGH** — T009–T010 (Admin store/update `parent_id` tenant constraint).
+   **Write** T011 cross-tenant parent rejection cases; do not execute.
+4. **US3 MEDIUM** — T012–T013 (depth helper + wire into create/update). Prefer
+   after US1 to avoid `CategoryService` merge friction. **Write** T014
+   `CategoryTreeTest.php` depth cases; do not execute.
+5. **US4 MEDIUM** — T015–T019 (`BaseCategoryResource` + four surface resources).
+   T020 snapshot/response-shape confirmation via code inspection / fixture
+   comparison — **do not** run the test suite to “prove” it.
+6. **US5 LOW** — T021–T022 (eager-load + adopt `listForDropdown` on Admin/Tenant
+   dropdown endpoints)
+7. **US6 MEDIUM** — T023–T025 **write** CRUD/tree/toggle/read-only coverage; do
+   not execute
+8. **Polish** — T026 Pint on touched Category files; T027 walk `quickstart.md`
+   scenarios 1–5 against the code (no test runner); T028 is already satisfied
+   for issue creation (`issued`, #253–#280) — Phase D sets backlog to `merged`
    (do **not** recreate GitHub issues)
 
 ### Key implementation notes
 
-- Middleware: register/apply the **Vendor-owned** class on VendorAdmin’s
-  `vendor-api` group — same `X-Tenant-ID` + approved `tenant_vendors` → 404
-  contract as 030
-- Role backfill: (1) nullable `vendor_id`, (2) for each `role_id` referenced by
-  ≥1 `VendorAdmin`, duplicate once per distinct vendor, (3) repoint
-  `VendorAdmin.role_id`, (4) non-nullable + FK, (5) correct `down()`
-- Vendor-portal roles remain index/listDropdown/show only; force `vendorId`
-  filter; show foreign role → 404
-- Soft delete: use existing `deleteAccount()` / `restoreAccount()` — do not
-  invent a new SoftDeletes trait on the model
-- ACL: Vendor module owns document/payout keys; VendorAdmin must not redefine them
-- Do not invent Admin-surface role mutation changes beyond what tasks require
+- Repository: new `findOneByIdForTenant` is additive; controllers still go
+  Service → Repository; wrong tenant → 404
+- `toggleIsActive`: accept/apply tenant scope from scoped-guard callers; Admin
+  platform-wide toggle may remain unscoped if that is current correct behavior —
+  do not invent a cross-tenant break for Admin
+- Parent validation: compute `tenant_id` already available in Admin Form Requests;
+  add `where('tenant_id', …)` to `parent_id` exists rules on both Store and Update
+- Depth: reuse `childrenRecursive()` for subtree max depth; reject with a
+  validation-style error (422 path), not a raw 500
+- Resources: shared fields only in `BaseCategoryResource`; surface resources keep
+  any surface-specific extras; JSON for existing fields must stay equivalent
+- Dropdown: fix + adopt — Admin/Tenant `list-dropdown` must call
+  `listForDropdown()`, not `getAll()`
+- Do not invent Admin ACL / Vendor ACL changes
 
 ### Validation gates (must pass before merge — tests excluded)
 
 ```bash
 ./vendor/bin/pint --dirty
-# or: ./vendor/bin/pint Modules/VendorAdmin
+# or: ./vendor/bin/pint Modules/Category
 ```
 
-- Mentally / by code inspection, confirm `quickstart.md` scenarios 1–3
-  (Scenario 4 without running tests: review CRUD/permission paths for no
-  regression; confirm CheckPermission returns HTTP 403).
-- Confirm VendorAdmin `vendor-api` routes run the shared middleware.
-- Confirm `vendor_roles.vendor_id` is non-null post-migration design and every
-  `VendorAdmin.role_id` would still resolve after backfill.
-- Confirm ACL keys are not duplicated across Vendor / VendorAdmin.
+- Mentally / by code inspection, confirm `quickstart.md` scenarios 1–4
+  (Scenario 5 without running tests: review CRUD/tree/export/toggle paths for no
+  regression).
+- Confirm Tenant/Vendor/User single-record paths use `findOneByIdForTenant`.
+- Confirm Admin `parent_id` rules are tenant-constrained.
+- Confirm depth math uses `new_parent_depth + subtree_max_depth`.
+- Confirm `listForDropdown()` eager-loads `translations` and is wired.
+- Confirm four surfaces compose/extend `BaseCategoryResource`.
 - **Do not** run `php artisan test` or PHPUnit in any form.
 
 ### Commit style on the feature branch
 
 Use conventional commits focused on why. Prefer small focused commits. Examples:
 
-- `fix(vendor-admin): enforce approved X-Tenant-ID dual-scope on vendor-api`
-- `fix(vendor-admin): scope vendor_roles by vendor_id with backfill`
-- `fix(vendor-admin): return HTTP 403 from CheckPermission`
-- `fix(vendor-admin): soft-delete and restore via deleteAccount/restoreAccount`
-- `test(vendor-admin): add dual-scoping, role isolation, and CRUD coverage`
-- `docs(vendor-admin): document dual-scope and vendor-scoped roles`
+- `fix(category): centralize tenant-scoped category lookup in repository`
+- `fix(category): reject cross-tenant parent_id on admin create/update`
+- `fix(category): enforce 5-level nesting depth on create/update`
+- `refactor(category): extract BaseCategoryResource for four surfaces`
+- `fix(category): eager-load translations in listForDropdown and adopt it`
+- `test(category): add tenant scoping, parent, tree, and CRUD coverage`
+- `docs(category): document repository scoping and nesting enforcement`
 
 Do **not** commit secrets (`.env`, credentials). Obtain human approval before
 creating commits if repository workflow rules require it; otherwise commit only
@@ -254,22 +246,22 @@ files belonging to this audit.
 
 ## Phase C — Merge into `master`
 
-After Pint is clean and Critical/High/Medium/Low implementation tasks are done
+After Pint is clean and High/Medium/Low implementation tasks are done
 (tests written but **not** run):
 
 1. Push the feature branch if a remote is used:
 
    ```bash
-   git push -u origin 031-vendor-admin-audit
+   git push -u origin 033-category-audit
    ```
 
 2. Merge into `master` (FF preferred when possible; `--no-ff` is acceptable to
-   match recent Tier 2 audits):
+   match recent Tier 2/3 audits):
 
    ```bash
    git checkout master
    git pull origin master
-   git merge --ff-only 031-vendor-admin-audit
+   git merge --ff-only 033-category-audit
    # If FF-only fails: merge/rebase feature onto updated master carefully,
    # re-run Pint only (still no tests), then merge. Do NOT force-push master.
    git push origin master
@@ -288,84 +280,81 @@ audit-merge style. Return the PR URL if used.
 Do this **after** the code merge lands on `master` (same commit or an immediate
 follow-up commit on `master`).
 
-### 1. `documentation/modules/vendor-admin.md`
+### 1. `documentation/modules/category.md`
 
 At minimum, document:
 
-- Dual-scoping is **implemented** on VendorAdmin `vendor-api` via shared
-  `ResolveVendorTenantMiddleware` (owned by Vendor / 030)
-- Required `X-Tenant-ID`; missing/invalid/non-approved → 404
-- `vendor_roles` now vendor-scoped (`vendor_id`); vendor-portal list/show
-  isolated; Admin surface remains platform-wide by design
-- Soft-removal via `deleted_by_user_at` for admin/vendor-portal destroy;
-  restore clears the marker
-- `CheckPermission` returns matching HTTP 403
-- ACL: document/payout keys owned by Vendor’s `vendor_acl.php` (no duplicate)
-- Note spec `031-vendor-admin-audit` implemented & merged; bump code-verified date
+- Single-record reads/toggle for Tenant/Vendor/User are **repository-scoped** via
+  `findOneByIdForTenant` (not duplicated per-controller)
+- Admin `parent_id` must belong to the same tenant (422 on cross-tenant)
+- Nesting depth max **5**, including deepest-descendant math on subtree moves
+- `BaseCategoryResource` shared by four surfaces
+- `listForDropdown()` eager-loads translations and backs Admin/Tenant dropdowns
+- Note spec `033-category-audit` implemented & merged; bump code-verified date
 
 ### 2. Other `documentation/` touchpoints (only if stale)
 
 Inspect and fix **only real contradictions** introduced or left false by this audit:
 
-- `documentation/business-requirements/vendor-admin.md` — workspace selection /
-  dual-scope wording if still describing a gap
-- `documentation/multitenancy.md` — vendor dual-scope / role isolation if stale
-- `documentation/README.md` / matrix — only if VendorAdmin notes contradict
-- `documentation/api-reference.md` — only if `X-Tenant-ID` or role scoping
-  contradicts the live surface
+- `documentation/business-rules.md` — nesting-depth rule now enforced in code
+- `documentation/multitenancy.md` — parent same-tenant / repository scoping if stale
+- `documentation/README.md` / matrix — only if Category notes contradict
+- `documentation/api-reference.md` — only if parent/depth validation contradicts
+  the live surface
 - Prefer not to churn planning docs unless they actively mislead implementers
 
 ### 3. `specs/SPEC-KIT-BACKLOG.md`
 
-Change the `031-vendor-admin-audit` row from `issued` to `merged`. Preserve
-issues #199–#218. Add an accurate note containing:
+Change the `033-category-audit` row from `issued` to `merged`. Preserve
+issues #253–#280. Add an accurate note containing:
 
 - merge commit SHA and merge method (FF / `--no-ff`)
-- Critical: shared dual-scope middleware on VendorAdmin vendor-api
-- Critical: `vendor_roles.vendor_id` + duplicate-per-vendor backfill + portal
-  isolation
-- Medium: CheckPermission 403; soft delete/restore consistency
-- Low: ACL coordination (no duplicate keys)
+- High: repository-level tenant scoping (`findOneByIdForTenant` + toggle)
+- High: Admin cross-tenant `parent_id` → 422
+- Medium: 5-level nesting enforcement (deepest-descendant math)
+- Medium: `BaseCategoryResource` consolidation
+- Medium: Feature tests written + `phpunit.xml` suite registered
+- Low: `listForDropdown` fixed + adopted
 - Explicit: **tests were written/registered but not executed** (per human direction)
 - Explicit: **no repository interfaces added** (per human direction)
-- Branch `031-vendor-admin-audit`
+- Branch `033-category-audit`
 
 Also append a short **Implementation milestone** entry to the Tier checkpoint log
-(same shape as the `025`–`030` milestones).
+(same shape as prior catalog/audit milestones).
 
 Use this shape, replacing placeholders with verified facts:
 
 ```text
 Implemented & merged to `master` (commit `<sha>`, `<merge-method>`). Closes
-REQ-031-001..009 with zero behavior regression for already-correct VendorAdmin
-CRUD / vendor-identity scoping. CRITICAL (Principle IV): VendorAdmin vendor-api
-applies shared `ResolveVendorTenantMiddleware` (from 030); missing/invalid/
-non-approved X-Tenant-ID → 404. CRITICAL (Principle I): `vendor_roles.vendor_id`
-added with duplicate-per-referencing-vendor backfill (mirrors 028); vendor-portal
-role list/show isolated (404 cross-vendor). MEDIUM: CheckPermission HTTP 403 +
-strict_types; destroy/restore via deleteAccount/restoreAccount. LOW: ACL keys
-coordinated with Vendor (no duplicates). Feature tests written and `phpunit.xml`
-suite registered but **not executed** (human override). No repository interfaces
-added (human override). Branch `031-vendor-admin-audit`. Issues #199–#218 retained
-for history.
+REQ-033-001..006 with zero behavior regression for already-correct Category
+CRUD / tree / translations / export / toggle. HIGH: Tenant/Vendor/User
+single-record paths use `CategoryRepository::findOneByIdForTenant` (404
+cross-tenant); `toggleIsActive` tenant-scoped for scoped guards. HIGH: Admin
+`parent_id` exists rule constrained by `tenant_id` (422 cross-tenant). MEDIUM:
+5-level nesting enforced via `new_parent_depth + subtree_max_depth`; 
+`BaseCategoryResource` shared across four surfaces; Feature tests written and
+`phpunit.xml` suite registered but **not executed** (human override). LOW:
+`listForDropdown` eager-loads translations and is adopted by Admin/Tenant
+dropdown endpoints. No repository interfaces added (human override). Branch
+`033-category-audit`. Issues #253–#280 retained for history.
 ```
 
 Ensure relevant tasks are marked `[X]` once the backlog update is complete
-(T020’s intent is satisfied by the existing `issued` issues; Phase D’s `merged`
+(T028’s intent is satisfied by the existing `issued` issues; Phase D’s `merged`
 status completes the audit tracker).
 
 ---
 
 ## Definition of done
 
-- [ ] REQ-031-001 through REQ-031-009 implemented (tests written, not run)
+- [ ] REQ-033-001 through REQ-033-006 implemented (tests written, not run)
 - [ ] No repository interfaces created or bound
 - [ ] No test runner invoked at any point
 - [ ] Pint clean on touched PHP files
-- [ ] Dual-scoping middleware applied + vendor_roles partitioned + delete/restore
-      + CheckPermission + ACL coordination landed
-- [ ] `031-vendor-admin-audit` merged and pushed to `master`
-- [ ] `documentation/modules/vendor-admin.md` (+ related stale docs) updated
+- [ ] Repository tenant scoping + parent validation + nesting depth +
+      BaseCategoryResource + listForDropdown adoption landed
+- [ ] `033-category-audit` merged and pushed to `master`
+- [ ] `documentation/modules/category.md` (+ related stale docs) updated
 - [ ] `SPEC-KIT-BACKLOG.md` status `merged` with real SHA + overrides noted
 - [ ] No unrelated work or secrets included
 
@@ -374,24 +363,23 @@ status completes the audit tracker).
 Stop and ask the human if:
 
 - unrelated dirty work cannot be isolated safely;
-- `ResolveVendorTenantMiddleware` is missing and US1 cannot proceed without
-  inventing a duplicate;
-- the merge base is unclear because `030-vendor-audit` is unmerged WIP;
 - a proposed change would violate Constitution Principles I, II, or IV;
 - GitHub authentication or push permission is unavailable;
 - the merge would require destructive Git operations;
 - any task appears to require creating a repository interface (skip + confirm);
-- the role backfill would silently drop vendor capability and needs an explicit
-  human decision beyond the clarified duplicate-per-vendor strategy.
+- Admin toggle-active tenant semantics are ambiguous and changing them would
+  alter platform-wide Admin behavior beyond the audit;
+- response-shape equivalence after `BaseCategoryResource` cannot be preserved
+  without inventing a new public contract.
 
 ## Final report
 
 Return:
 
 1. merge commit SHA and merge method;
-2. concise files/behavior summary (dual-scoping + role isolation first);
+2. concise files/behavior summary (repository scoping + parent validation first);
 3. Pint result only (state explicitly that tests were **not** run);
 4. documentation files updated;
 5. final `SPEC-KIT-BACKLOG.md` note;
 6. list of skipped items (repository interfaces; any test-execution tasks);
-7. any remaining risks or blockers (especially 030 middleware dependency).
+7. any remaining risks or blockers.
