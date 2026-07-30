@@ -8,76 +8,88 @@ use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
-use Modules\Promotion\App\Models\Promotion;
+use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
 
 /**
  * Stage 4: apply automatic promotion adjustments.
  *
- * Finds the highest-priority active promotion for the tenant whose rules
- * (payload_json) target the variant or order-wide, and applies its reward
- * (percentage or fixed amount off the running gross). Stacking matrix
- * (research.md R4): if the promotion is non-stackable it suppresses the
- * later Coupon stage (recorded in source so the resolver can check it).
+ * Finds the highest-priority active promotion for the tenant whose rules target
+ * the variant's product or apply order-wide, and applies its reward (percentage
+ * or fixed amount off the running gross). Stacking matrix (research.md R4): if
+ * the promotion is non-stackable it suppresses the later Coupon stage (recorded
+ * in source so the resolver can check it).
  *
- * @todo refactor when Modules\Promotion ships PromotionResolverInterface —
- *       replace the direct Promotion/PromotionRule/PromotionReward query
- *       with a contract call.
+ * Delegates promotion lookup and product-targeting evaluation to
+ * PromotionPriceResolverInterface (owned by the Promotion module) so this stage
+ * carries no direct dependency on Promotion Eloquent models, nor on how
+ * promotion_rules encodes targeting. The reward arithmetic stays here — that is
+ * Pricing's domain.
+ *
+ * The variant → product lookup stays on this side of the boundary so that
+ * Promotion needs no dependency on Modules\Product; Pricing already depends on
+ * Product legitimately.
  */
 class PromotionStage implements PriceStage
 {
+    public function __construct(
+        private readonly PromotionPriceResolverInterface $promotionResolver,
+    ) {}
+
     public function __invoke(PriceQuote $quote, PriceContext $ctx): PriceQuote
     {
-        $promotion = Promotion::query()
-            ->where('tenant_id', $ctx->tenantId)
-            ->where('status', true)
-            ->where('starts_at', '<=', $ctx->evaluatedAt())
-            ->where('ends_at', '>=', $ctx->evaluatedAt())
-            ->orderByDesc('priority')
-            ->first();
+        $promotion = $this->promotionResolver->resolve(
+            $ctx->tenantId,
+            $this->resolveProductId($quote->variantId),
+            $ctx->evaluatedAt(),
+        );
 
         if (! $promotion) {
             return $quote->withSource('promotion', ['applied' => false]);
         }
 
-        // Variant-level eligibility: if the promotion has product-targeting rules,
-        // only apply when this variant's product is among the targeted products.
-        if (! $this->isVariantEligible($promotion, $quote->variantId)) {
+        // Variant-level eligibility: the promotion carries product-targeting
+        // rules and this variant's product is not among them.
+        if (! $promotion->eligible) {
             return $quote->withSource('promotion', [
                 'applied' => false,
-                'promotion_id' => $promotion->id,
+                'promotion_id' => $promotion->promotionId,
                 'reason' => 'variant_not_targeted',
             ]);
         }
 
-        $reward = $this->resolveReward($promotion);
-        if ($reward === null) {
+        if ($promotion->rewardType === null) {
             return $quote->withSource('promotion', [
                 'applied' => false,
-                'promotion_id' => $promotion->id,
+                'promotion_id' => $promotion->promotionId,
                 'reason' => 'no_eligible_reward',
             ]);
         }
 
-        $discount = $this->computeDiscount($quote->gross, $reward, $ctx->currency);
+        $discount = $this->computeDiscount(
+            $quote->gross,
+            $promotion->rewardType,
+            $promotion->rewardPayload,
+            $ctx->currency,
+        );
 
         if ($discount->isZero()) {
             return $quote->withSource('promotion', [
                 'applied' => false,
-                'promotion_id' => $promotion->id,
+                'promotion_id' => $promotion->promotionId,
             ]);
         }
 
         $newGross = $quote->gross->sub($discount)->clampToZero();
         $cumulativeDiscount = $quote->discount->add($discount);
-        $isStackable = (bool) $this->payloadField($promotion, 'is_stackable', true);
+        $isStackable = $promotion->isStackable;
 
         return $quote->withAmounts(
             gross: $newGross,
             discount: $cumulativeDiscount,
         )->withSource('promotion', [
             'applied' => true,
-            'promotion_id' => $promotion->id,
-            'reward_type' => $reward['reward_type'],
+            'promotion_id' => $promotion->promotionId,
+            'reward_type' => $promotion->rewardType,
             'discount_amount' => $discount->amount,
             'is_stackable' => $isStackable,
             'suppresses_coupon' => ! $isStackable,
@@ -86,73 +98,21 @@ class PromotionStage implements PriceStage
     }
 
     /**
-     * Check whether the promotion targets specific products and, when it does,
-     * verify this variant's product is among them. Promotions with no
-     * product-targeting rules are considered eligible for all variants.
-     *
-     * Targeting is stored in promotion_rules rows with condition_type = 'product'
-     * and payload_json containing a 'product_id' key (or 'product_ids' array).
+     * Resolve the product owning this variant, or null when the variant is
+     * missing. A null product means a product-targeted promotion cannot match.
      */
-    private function isVariantEligible(Promotion $promotion, int $variantId): bool
+    private function resolveProductId(int $variantId): ?int
     {
-        $productRules = $promotion->rules()
-            ->where('condition_type', 'product')
-            ->get();
-
-        // No product-targeting rules → promotion applies to all products.
-        if ($productRules->isEmpty()) {
-            return true;
-        }
-
         $productId = ProductVariant::query()->where('id', $variantId)->value('product_id');
 
-        if ($productId === null) {
-            return false;
-        }
-
-        foreach ($productRules as $rule) {
-            $payload = is_array($rule->payload_json) ? $rule->payload_json : [];
-
-            // Supports single product_id or an array of product_ids in payload.
-            if (isset($payload['product_id']) && (int) $payload['product_id'] === (int) $productId) {
-                return true;
-            }
-
-            if (isset($payload['product_ids']) && in_array((int) $productId, array_map('intval', (array) $payload['product_ids']), true)) {
-                return true;
-            }
-        }
-
-        return false;
+        return $productId !== null ? (int) $productId : null;
     }
 
     /**
-     * @return array{reward_type:string,payload:array<string,mixed>}|null
+     * @param  array<string, mixed>  $payload
      */
-    private function resolveReward(Promotion $promotion): ?array
+    private function computeDiscount(Money $gross, string $type, array $payload, string $currency): Money
     {
-        $reward = $promotion->rewards()
-            ->orderBy('id')
-            ->first();
-
-        if (! $reward) {
-            return null;
-        }
-
-        return [
-            'reward_type' => (string) $reward->reward_type,
-            'payload' => is_array($reward->payload_json) ? $reward->payload_json : [],
-        ];
-    }
-
-    /**
-     * @param  array{reward_type:string,payload:array<string,mixed>}  $reward
-     */
-    private function computeDiscount(Money $gross, array $reward, string $currency): Money
-    {
-        $payload = $reward['payload'];
-        $type = $reward['reward_type'];
-
         // Convention: 'percentage' reward carries `value` as a percent (e.g. 10 = 10%).
         if ($type === 'percentage' && isset($payload['value'])) {
             $factor = bcdiv((string) $payload['value'], '100', 6);
@@ -166,19 +126,5 @@ class PromotionStage implements PriceStage
         }
 
         return Money::zero($currency);
-    }
-
-    /**
-     * @param  array<string,mixed>|null  $json
-     */
-    private function payloadField(?object $promotion, string $field, mixed $default = null): mixed
-    {
-        if (! $promotion) {
-            return $default;
-        }
-
-        $json = $promotion->payload_json ?? null;
-
-        return is_array($json) && array_key_exists($field, $json) ? $json[$field] : $default;
     }
 }
