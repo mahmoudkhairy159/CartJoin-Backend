@@ -108,14 +108,15 @@ class CategoryController extends BaseController
     /**
      * Ensure the given category belongs to the authenticated tenant.
      * Cross-tenant access returns 404 (not 403) per the constitution.
+     *
+     * Uses the repository-scoped lookup so the tenant filter is structural,
+     * not an ad hoc per-controller comparison.
      */
     protected function requireTenantOwnership(int $id): void
     {
-        $category = $this->categoryService->findOneById($id);
+        $this->categoryService->findOneByIdForTenant($id, $this->resolvedTenantId());
 
-        if ((int) $category->tenant_id !== $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
+        // If firstOrFail() didn't throw, the category belongs to this tenant.
     }
 
     public function index(Request $request): JsonResponse
@@ -184,8 +185,9 @@ class CategoryController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-            $this->categoryService->toggleIsActive($id);
+            $tenantId = $this->resolvedTenantId();
+            $this->categoryService->findOneByIdForTenant($id, $tenantId);
+            $this->categoryService->toggleIsActive($id, $tenantId);
 
             return $this->messageResponse(
                 __('category::app.categories.is-active-updated-successfully'),

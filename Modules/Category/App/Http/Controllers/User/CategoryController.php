@@ -64,9 +64,11 @@ class CategoryController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $category = $this->categoryService->findOneById($id, with: ['translations']);
+            $tenantId = $this->resolvedTenantId();
+            $category = $this->categoryService->findOneByIdForTenant($id, $tenantId, with: ['translations']);
 
-            if (! $category->is_active || (int) $category->tenant_id !== $this->resolvedTenantId()) {
+            // User surface: inactive categories remain invisible (404).
+            if (! $category->is_active) {
                 return $this->errorResponse([], __('category::app.categories.not-found'), 404);
             }
 

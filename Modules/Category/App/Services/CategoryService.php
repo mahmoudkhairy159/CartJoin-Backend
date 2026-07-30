@@ -60,9 +60,19 @@ class CategoryService extends BaseService implements CategoryServiceInterface
         return parent::updateOne($data, $id);
     }
 
-    public function toggleIsActive(int $id): bool
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
     {
-        return $this->categoryRepository->toggleIsActive($id);
+        return $this->categoryRepository->toggleIsActive($id, $tenantId);
+    }
+
+    /**
+     * Find a single category scoped to a specific tenant.
+     *
+     * Cross-tenant requests throw ModelNotFoundException (→ 404).
+     */
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): Model
+    {
+        return $this->categoryRepository->findOneByIdForTenant($id, $tenantId, $with, $selected, $withCount);
     }
 
     public function getTree(int $tenantId, bool $activeOnly = true)

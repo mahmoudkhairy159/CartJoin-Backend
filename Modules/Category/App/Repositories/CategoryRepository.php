@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Category\App\Repositories;
 
 use App\Support\AdminDropdown;
+use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Category\App\Models\Category;
 
@@ -36,11 +37,33 @@ class CategoryRepository extends CustomBaseRepository
     }
 
     /**
-     * Toggle the is_active status of a category.
+     * Find a single category scoped to a specific tenant.
+     *
+     * A wrong tenant is indistinguishable from a missing record (404).
      */
-    public function toggleIsActive(int $id): bool
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): Model
     {
-        $category = $this->model->findOrFail($id);
+        $query = $this->model->newQuery()
+            ->where('id', $id)
+            ->where('tenant_id', $tenantId);
+
+        $this->applyQueryOptions($query, $with, $selected, $withCount);
+
+        return $query->firstOrFail();
+    }
+
+    /**
+     * Toggle the is_active status of a category.
+     *
+     * When $tenantId is provided (scoped guards), the lookup is tenant-scoped
+     * so a cross-tenant toggle throws ModelNotFoundException (→ 404).
+     * When null (Admin), the current unscoped behavior is preserved.
+     */
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
+    {
+        $category = $tenantId !== null
+            ? $this->findOneByIdForTenant($id, $tenantId)
+            : $this->model->findOrFail($id);
 
         return $category->update(['is_active' => ! $category->is_active]);
     }
