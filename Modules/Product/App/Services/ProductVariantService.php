@@ -7,7 +7,6 @@ namespace Modules\Product\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -134,20 +133,5 @@ class ProductVariantService extends BaseService implements ProductVariantService
         }
 
         return $final;
-    }
-
-    /**
-     * Resolve the authenticated tenant id from any scoped guard.
-     * Kept for symmetry even though variants inherit tenant from the product.
-     */
-    protected function resolvedTenantId(): ?int
-    {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
     }
 }

@@ -39,10 +39,17 @@ class UpdateProductRequest extends BaseFormRequest
         return $rules;
     }
 
+    /**
+     * Resolve the tenant id for validation rules (brand/category existence).
+     *
+     * For vendor-api the tenant_id comes from the ResolveVendorTenantMiddleware
+     * (merged into the request), not from the VendorAdmin model which has no
+     * tenant_id attribute.
+     */
     protected function resolvedTenantId(): ?int
     {
         if (Auth::guard('vendor-api')->check()) {
-            return (int) Auth::guard('vendor-api')->user()->tenant_id;
+            return (int) request()->input('tenant_id') ?: null;
         }
 
         foreach (['tenant-api', 'user-api'] as $guard) {

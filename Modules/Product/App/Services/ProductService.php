@@ -232,10 +232,19 @@ class ProductService extends BaseService implements ProductServiceInterface
 
     /**
      * Resolve the authenticated tenant id from any scoped guard.
+     *
+     * For the vendor-api guard, the tenant_id comes from the
+     * ResolveVendorTenantMiddleware (which merges it into the request),
+     * not from the VendorAdmin model (which has no tenant_id attribute).
+     * Tenant-api and user-api continue to read from the authenticated user.
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
+        if (Auth::guard('vendor-api')->check()) {
+            return (int) request()->input('tenant_id') ?: null;
+        }
+
+        foreach (['tenant-api', 'user-api'] as $guard) {
             if (Auth::guard($guard)->check()) {
                 return (int) Auth::guard($guard)->user()->tenant_id;
             }

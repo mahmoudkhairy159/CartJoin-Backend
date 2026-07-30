@@ -28,7 +28,8 @@ class ProductController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor.products.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:vendor.products.create'])->only(['store']);
-        $this->middleware(['vendorPermission:vendor.products.update'])->only(['update', 'submitForReview']);
+        $this->middleware(['vendorPermission:vendor.products.update'])->only(['update']);
+        $this->middleware(['vendorPermission:vendor.products.submit'])->only(['submitForReview']);
         $this->middleware(['vendorPermission:vendor.products.destroy'])->only(['destroy']);
     }
 
@@ -48,15 +49,40 @@ class ProductController extends BaseController
     }
 
     /**
+     * Lazily resolve the tenant_id from the middleware-merged request value.
+     *
+     * The shared ResolveVendorTenantMiddleware (from Modules/Vendor) reads
+     * X-Tenant-ID, validates an approved tenant_vendors row, and merges
+     * the resolved tenant_id into the request via $request->merge().
+     * We read it here, never in the constructor — Laravel instantiates
+     * controllers once for middleware gathering before the pipeline runs,
+     * so a constructor-captured value would always be null. (See the
+     * 030-vendor-audit post-merge review for the identical bug.)
+     *
+     * Returns null when the middleware has not set a tenant (should have
+     * already 404'd, but defense in depth).
+     */
+    protected function tenantId(): ?int
+    {
+        return (int) request()->input('tenant_id') ?: null;
+    }
+
+    /**
      * Dual-scoping: every query restricts to the authenticated vendor
      * AND the current tenant workspace (Constitution Principle I).
      */
     protected function indexFilters(Request $request): array
     {
+        $tenantId = $this->tenantId();
+
+        if ($tenantId === null) {
+            return [];
+        }
+
         return array_merge(
             $request->only(['search', 'status', 'type', 'brandId', 'categoryId']),
             [
-                'tenantId' => $this->resolvedTenantId(),
+                'tenantId' => $tenantId,
                 'vendorId' => $this->resolvedVendorId(),
             ],
         );
@@ -92,14 +118,6 @@ class ProductController extends BaseController
         return __('product::app.products.not-found');
     }
 
-    protected function resolvedTenantId(): int
-    {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-        abort_if($tenantId === null, 401);
-
-        return (int) $tenantId;
-    }
-
     protected function resolvedVendorId(): int
     {
         $vendorId = Auth::guard($this->guard)->user()?->vendor_id;
@@ -114,14 +132,30 @@ class ProductController extends BaseController
      */
     protected function requireVendorOwnership(int $id): void
     {
-        $product = Product::where('id', $id)
-            ->where('tenant_id', $this->resolvedTenantId())
+        $tenantId = $this->tenantId();
+
+        if ($tenantId === null) {
+            abort(404);
+        }
+
+        Product::where('id', $id)
+            ->where('tenant_id', $tenantId)
             ->where('vendor_id', $this->resolvedVendorId())
             ->firstOrFail();
     }
 
     public function index(Request $request): JsonResponse
     {
+        $tenantId = $this->tenantId();
+
+        if ($tenantId === null) {
+            return $this->errorResponse(
+                [],
+                __('product::app.products.not-found'),
+                404
+            );
+        }
+
         return $this->handleIndex($request);
     }
 
@@ -138,6 +172,16 @@ class ProductController extends BaseController
 
     public function store(StoreProductRequest $request): JsonResponse
     {
+        $tenantId = $this->tenantId();
+
+        if ($tenantId === null) {
+            return $this->errorResponse(
+                [],
+                __('product::app.products.not-found'),
+                404
+            );
+        }
+
         return $this->handleStore($request);
     }
 
