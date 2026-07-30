@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Pricing\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -75,11 +78,23 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * ResolveVendorTenantMiddleware reads the X-Tenant-ID header, verifies an
+     * `approved` tenant_vendors row exists for the authenticated vendor, and
+     * merges the resolved tenant_id into the request. A missing, invalid, or
+     * non-approved header returns 404 before any Pricing controller runs
+     * (anti-enumeration — the client cannot distinguish "no such tenant" from
+     * "not approved" or "no such price row").
+     *
+     * This reuses the same middleware built in specs/030-vendor-audit — it is
+     * consumed, not reimplemented. VendorAdmin (031), Settings (032), Brand
+     * (034) and Product (035) already import and mount it the same way, which
+     * is why 036 does not add a Pricing-local copy of a NON-NEGOTIABLE check.
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

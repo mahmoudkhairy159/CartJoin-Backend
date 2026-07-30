@@ -30,23 +30,21 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
 
     /**
      * Create a price row. tenant_id and vendor_id are NEVER trusted from the
-     * request body on scoped guards — they are stamped from auth context
-     * (constitution Principle I, IV). Mirrors TaxService::createOne, then
-     * invalidates the display-price cache for the affected variant (R5).
+     * request body — they are stamped from the resolved scope (constitution
+     * Principle I, IV). Mirrors TaxService::createOne, then invalidates the
+     * display-price cache for the affected variant (R5).
+     *
+     * Pricing has no admin surface (routes/admin-api.php is intentionally
+     * empty), so there is no admin branch here — 036-pricing-audit removed the
+     * unreachable one that trusted a body-supplied tenant_id. A future admin
+     * controller must be built and audited with its own tenant handling rather
+     * than resurrecting dormant trust logic.
      */
     public function createOne(array $data): Model
     {
-        if ($this->currentGuardIsAdmin()) {
-            // Admin is global; request must supply a validated tenant_id.
-            $record = parent::createOne($data);
-            $this->forgetDisplayCacheFor($record);
-
-            return $record;
-        }
-
         unset($data['tenant_id'], $data['vendor_id']);
 
-        $tenantId = $this->resolvedTenantId();
+        $tenantId = $this->resolvedScopeTenantId();
         if ($tenantId === null) {
             throw new Exception(__('basemodule::app.unauthenticated'));
         }
@@ -122,6 +120,9 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
     /**
      * Build a query scoped for the active guard. Used to enforce the
      * vendor_id IS NULL / vendor_id = X distinction at the controller layer.
+     *
+     * The admin branch was removed by 036-pricing-audit — it returned a
+     * completely unscoped query for a surface that does not exist.
      */
     public function scopeForCurrentGuard(): Builder
     {
@@ -129,19 +130,37 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
 
         if ($this->currentGuardIsVendor()) {
             $vendorId = $this->resolvedVendorId();
-            $tenantId = $this->resolvedTenantId();
+            $tenantId = $this->resolvedScopeTenantId();
 
             return $query->where('vendor_id', $vendorId)->where('tenant_id', $tenantId);
         }
 
-        if ($this->currentGuardIsAdmin()) {
-            // Admin: global oversight — no implicit vendor filter.
-            return $query;
-        }
-
         // Tenant surface: tenant-owned prices only (vendor_id IS NULL).
-        $tenantId = $this->resolvedTenantId();
+        $tenantId = $this->resolvedScopeTenantId();
 
         return $query->where('tenant_id', $tenantId)->whereNull('vendor_id');
+    }
+
+    /**
+     * Resolve the tenant scope for the active guard.
+     *
+     * Vendor guard: the active workspace resolved by the shared
+     * ResolveVendorTenantMiddleware and merged into the request. It CANNOT come
+     * from the authenticated user — VendorAdmin has no tenant_id column, so the
+     * shared ResolvesTenantContext trait's vendor branch resolves null. That
+     * bug (found in 030/034/035 and here) made every vendor price query match
+     * nothing: show/update/destroy 404'd on every row and store could not stamp
+     * a tenant. The trait itself is fixed separately; Pricing simply stops
+     * relying on its vendor branch.
+     *
+     * Every other scoped guard keeps the trait's behaviour unchanged.
+     */
+    protected function resolvedScopeTenantId(): ?int
+    {
+        if ($this->currentGuardIsVendor()) {
+            return (int) request()->input('tenant_id') ?: null;
+        }
+
+        return $this->resolvedTenantId();
     }
 }
