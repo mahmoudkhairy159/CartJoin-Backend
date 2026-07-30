@@ -11,6 +11,7 @@ use Modules\Product\App\Contracts\AttributeValueServiceInterface;
 use Modules\Product\App\Http\Requests\Tenant\AttributeValue\StoreAttributeValueRequest;
 use Modules\Product\App\Http\Requests\Tenant\AttributeValue\UpdateAttributeValueRequest;
 use Modules\Product\App\Models\AttributeValue;
+use Modules\Product\App\resources\Tenant\AttributeValue\AttributeValueCollection;
 use Modules\Product\App\resources\Tenant\AttributeValue\AttributeValueResource;
 
 class AttributeValueController extends BaseController
@@ -39,7 +40,7 @@ class AttributeValueController extends BaseController
 
     protected function collectionClass(): string
     {
-        return AttributeValueResource::class;
+        return AttributeValueCollection::class;
     }
 
     protected function createdMessage(): string
