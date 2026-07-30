@@ -33,6 +33,7 @@ flowchart TD
     VendorAdmin
     Product
     Pricing
+    PriceList
     Search
     RecommendationEngine
   end
@@ -111,7 +112,12 @@ flowchart TD
   Product     --> Brand
   Product     --> Vendor
   Pricing     --> Product
+  Pricing     --> Tenant
+  Pricing     --> Vendor
   Pricing     --> Coupon
+  Pricing     --> FlashSale
+  Pricing     --> Promotion
+  Pricing     --> PriceList
   Pricing     --> Tax
   Search      --> Product
   RecommendationEngine --> Product
@@ -128,7 +134,9 @@ flowchart TD
   FlashSale   --> Notification
   Promotion   --> Product
   Promotion   --> Coupon
-  Promotion   --> Pricing
+  %% Promotion does NOT depend on Pricing — the arrow ran the wrong way.
+  %% Pricing reads promotions (via PromotionPriceResolverInterface); nothing
+  %% in Modules/Promotion references Modules\Pricing. Corrected by 036.
 
   FAQs        --> BaseModule
   FAQs        --> Core
@@ -243,12 +251,13 @@ flowchart TD
 | Vendor | Core, Notification *(global org — no Tenant dependency; linked via `tenant_vendors` pivot)* |
 | VendorAdmin | Vendor, Notification |
 | Product | Core, Tenant, Category, Brand, Vendor |
-| Pricing | Product, Coupon, FlashSale, Tax |
+| Pricing | Product, Tenant, Vendor, Coupon, FlashSale, Promotion, PriceList, Tax *(Coupon, FlashSale, Promotion and PriceList are read through their `*ResolverInterface` contracts, not their Eloquent models)* |
 | Search | Product, Category, Brand, CMS |
 | RecommendationEngine | Product, Search, Order, Wishlist |
 | Banner | Core, Tenant, Product, Category |
 | FlashSale | Core, Tenant, Product, Notification |
-| Promotion | Product, Coupon, Pricing |
+| PriceList | Tenant, User *(plus FK-level links to `currencies` and `product_variants`; no PHP import of Currency or Product)* |
+| Promotion | Product, Coupon *(Pricing removed — nothing in Modules/Promotion references Modules\Pricing; the dependency runs the other way)* |
 | FAQs | BaseModule, Core, Tenant |
 | CMS | Core, Tenant, SEO |
 | ContactMessage | BaseModule, Tenant, User, Admin |
