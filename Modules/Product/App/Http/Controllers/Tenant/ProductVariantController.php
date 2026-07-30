@@ -98,7 +98,7 @@ class ProductVariantController extends BaseController
     {
         try {
             $this->loadOwnedProduct($productId);
-            $variant = $this->variantService->updateVariant($variantId, $request->validated());
+            $variant = $this->variantService->updateVariant($productId, $variantId, $request->validated());
 
             return $this->successResponse(new ProductVariantResource($variant));
         } catch (\Exception $e) {
@@ -110,7 +110,7 @@ class ProductVariantController extends BaseController
     {
         try {
             $this->loadOwnedProduct($productId);
-            $this->variantService->deleteVariant($variantId);
+            $this->variantService->deleteVariant($productId, $variantId);
 
             return $this->messageResponse(__('product::app.products.variant-deleted'), true, 200);
         } catch (\Exception $e) {

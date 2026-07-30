@@ -74,10 +74,10 @@ class ProductVariantService extends BaseService implements ProductVariantService
         });
     }
 
-    public function updateVariant(int $variantId, array $data): Model
+    public function updateVariant(int $productId, int $variantId, array $data): Model
     {
         $variant = $this->variantRepository->getOneById($variantId);
-        if (! $variant) {
+        if (! $variant || (int) $variant->product_id !== $productId) {
             throw new Exception(__('product::app.products.not-found'));
         }
 
@@ -97,8 +97,13 @@ class ProductVariantService extends BaseService implements ProductVariantService
         return $variant->fresh(['attributeValues.attribute', 'image']);
     }
 
-    public function deleteVariant(int $variantId): bool
+    public function deleteVariant(int $productId, int $variantId): bool
     {
+        $variant = $this->variantRepository->getOneById($variantId);
+        if (! $variant || (int) $variant->product_id !== $productId) {
+            throw new Exception(__('product::app.products.not-found'));
+        }
+
         return (bool) $this->variantRepository->deleteOne($variantId);
     }
 

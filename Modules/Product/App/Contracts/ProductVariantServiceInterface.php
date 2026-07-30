@@ -20,9 +20,9 @@ interface ProductVariantServiceInterface extends BaseServiceInterface
      */
     public function generate(Product $product, array $matrix): Collection;
 
-    public function updateVariant(int $variantId, array $data): Model;
+    public function updateVariant(int $productId, int $variantId, array $data): Model;
 
-    public function deleteVariant(int $variantId): bool;
+    public function deleteVariant(int $productId, int $variantId): bool;
 
     /**
      * Return all variants belonging to a product, ordered by sort_order.
