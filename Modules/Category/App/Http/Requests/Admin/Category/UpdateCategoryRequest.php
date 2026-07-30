@@ -19,7 +19,7 @@ class UpdateCategoryRequest extends BaseFormRequest
         $rules = [];
 
         $categoryId = (int) $this->route('category');
-        $tenantId = $this->integer('tenant_id');
+        $tenantId = $this->resolvedOwningTenantId($categoryId);
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
@@ -32,8 +32,10 @@ class UpdateCategoryRequest extends BaseFormRequest
         $rules['parent_id'] = [
             'nullable',
             'integer',
-            // parent must exist and not be the category itself (would create a cycle)
-            Rule::exists('categories', 'id')->whereNot('id', $categoryId),
+            // parent must exist in the same tenant and not be the category itself (cycle guard)
+            Rule::exists('categories', 'id')
+                ->where('tenant_id', $tenantId)
+                ->whereNot('id', $categoryId),
         ];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];
@@ -44,13 +46,26 @@ class UpdateCategoryRequest extends BaseFormRequest
     }
 
     /**
+     * Resolve the owning tenant from the category being updated.
+     * tenant_id is NOT part of the update payload for Admin — it is immutable.
+     * Falls back to 0 to fail the parent_id exists constraint safely if the
+     * category does not exist.
+     */
+    protected function resolvedOwningTenantId(int $categoryId): int
+    {
+        $category = Category::find($categoryId);
+
+        return $category ? (int) $category->tenant_id : 0;
+    }
+
+    /**
      * Per-(tenant, locale, slug) uniqueness checks, excluding the current category.
      */
     public function withValidator($validator): void
     {
         $validator->after(function ($validator) {
             $categoryId = (int) $this->route('category');
-            $tenantId = $this->integer('tenant_id');
+            $tenantId = $this->resolvedOwningTenantId($categoryId);
             $locales = core()->getSupportedLanguagesKeys();
 
             foreach ($locales as $locale) {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Http\Requests\Admin\Category;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Category\App\Models\Category;
 
@@ -28,7 +29,7 @@ class StoreCategoryRequest extends BaseFormRequest
         }
 
         $rules['tenant_id'] = ['required', 'integer', 'exists:tenants,id'];
-        $rules['parent_id'] = ['nullable', 'integer', 'exists:categories,id'];
+        $rules['parent_id'] = ['nullable', 'integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];
         $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
