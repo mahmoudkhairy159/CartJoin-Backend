@@ -106,6 +106,13 @@ Vendors are the **only actor that breaks the simple tenant-owned model**.
 against `tenant_vendors WHERE vendor_id = auth.vendor_id AND tenant_id = current_tenant AND status = approved`.
 This check happens in `ResolveVendorTenantMiddleware` on every request.
 
+The middleware is owned by `Modules\Vendor` and **reused, not reimplemented**, by
+every module exposing a vendor surface — mounted on that module's whole
+`api/vendor` route group in its `RouteServiceProvider`. Modules consuming it
+today: `VendorAdmin` (031), `Settings` (032), `Brand` (034), `Product` (035),
+`Pricing` (036). A missing, non-numeric, unknown or non-approved `X-Tenant-ID`
+returns **404** with an identical body in all four cases.
+
 ## Commerce Data Isolation
 
 | Module | `tenant_id` | Additional scope |
@@ -118,7 +125,7 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | Vendor | ✗ on `vendors`; ✓ on pivot | `tenant_vendors` validates marketplace relationship |
 | VendorAdmin | ✗ | `vendor_id`; tenant resolved per request |
 | Product | ✓ | `vendor_id` for vendor-owned listings; variant/image mutations verify parent-product ownership (`035-product-audit`) |
-| Pricing | ✓ | `user_group_id`, `vendor_id`, currency where applicable |
+| Pricing | ✓ | `user_group_id`, `vendor_id`, currency where applicable; vendor surface dual-scoped via the shared middleware (`036-pricing-audit`) |
 | Banner | ✓ | — |
 | FlashSale | ✓ | — |
 | Promotion | ✓ | product/category/User eligibility |

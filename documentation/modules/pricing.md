@@ -4,6 +4,8 @@
 
 > **Status:** Implemented — `ProductPriceController` surfaces are live on `tenant-api` and `vendor-api`. `PriceQuoteController` is live on `user-api`. `PriceContext`, `PriceQuote`, and `PriceResolver` are fully implemented. Admin surface (`admin-api.php`) is intentionally empty — platform admins access pricing data through MarketplaceOperations.
 
+> **Compliance audit:** spec `036-pricing-audit` implemented and merged (code verified 2026-07-31). See "Audit notes (036)" below for the vendor workspace resolution, the cross-module read contracts, and the open defects it surfaced.
+
 **Namespace**: `Modules\Pricing`
 **Guards**: `auth:tenant-api`, `auth:vendor-api`, public (`auth:user-api`)
 **Route files**: `tenant-api.php`, `vendor-api.php`, `user-api.php`
@@ -44,13 +46,25 @@ Centralizes price resolution for product variants, User groups, flash sales, cou
 | `type` | enum(regular, wholesale, member) | default `regular` |
 | `price` | decimal(10,2) | — |
 | `min_quantity` | integer | default `1` |
-| `is_active` | boolean | default `true` — controls whether this price row participates in resolution |
-| `start_at` | timestamp | nullable |
-| `end_at` | timestamp | nullable |
+| `start_at` | timestamp | nullable — NULL means open-ended in the past |
+| `end_at` | timestamp | nullable — NULL means open-ended in the future |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`, `INDEX(vendor_id)`
+Indexes: `INDEX(variant_id)`, `INDEX(tenant_id)`, `INDEX(vendor_id)`, plus
+`UNIQUE(variant_id, tenant_id, vendor_id, type, min_quantity)`.
+
+There is **no `is_active` column** — a row's availability is the
+`start_at`/`end_at` window alone. The `active` list filter is defined against
+that window, not a flag.
+
+**Future migrations in this module must use
+`foreignId(...)->constrained(...)->cascadeOnDelete()`** for tenant/vendor/variant
+foreign keys, per constitution Principle V. The existing `product_prices`
+migration uses `unsignedBigInteger` + manual `$table->foreign(...)`; it is
+functionally equivalent (the cascades are present) and is **intentionally not
+rewritten** — REQ-036-006 governs new migrations only, and editing a shipped
+migration's column definitions is out of scope.
 
 ---
 
@@ -101,6 +115,28 @@ PUT    /api/vendor/v1/product-prices/{id}         — update a vendor price
 DELETE /api/vendor/v1/product-prices/{id}         — delete a vendor price
 ```
 
+**Every vendor request must send `X-Tenant-ID`.** The active tenant workspace is
+resolved by `Modules\Vendor`'s shared `ResolveVendorTenantMiddleware`, mounted on
+the whole `api/vendor` group in Pricing's `RouteServiceProvider`. It validates
+an `approved` `tenant_vendors` row for the authenticated vendor and merges the
+resolved `tenant_id` into the request. A missing, non-numeric, unknown or
+non-approved value returns **404** — never 403 — with a body identical across
+all four cases, so a caller cannot probe which applies (anti-enumeration).
+
+The middleware is **reused, not reimplemented**: `VendorAdmin` (031), `Settings`
+(032), `Brand` (034) and `Product` (035) mount the same class. This deviates
+from `036-pricing-audit`'s `tasks.md` T002/T003, which predate `030` and asked
+for a Pricing-local copy registered in `PricingServiceProvider`; a fifth
+divergent copy of a NON-NEGOTIABLE security check is worse than reuse, and route
+groups belong in `RouteServiceProvider`.
+
+Controllers read the merged `tenant_id` **lazily, inside each action** — never in
+the constructor. Laravel instantiates a controller once to gather
+constructor-bound middleware, *before* the route middleware pipeline runs, so a
+constructor-captured workspace is always null (the bug `030` shipped).
+
+Permissions required: `pricing.product-prices.show` / `.create` / `.update` / `.destroy`.
+
 ### User API Endpoints (public / `auth:user-api`)
 
 ```
@@ -122,12 +158,114 @@ Tenant is resolved from the authenticated user's context or the
 
 ## Dependencies
 
-`Product`, `ProductVariant`, `PriceList`, `FlashSale`, `Promotion`, `Coupon`, `Tax`, `Currency`, `Tenant`.
+`Product`, `ProductVariant`, `PriceList`, `FlashSale`, `Promotion`, `Coupon`,
+`Tax`, `Currency`, `Tenant`, `Vendor`.
+
+`Coupon`, `FlashSale`, `Promotion` and `PriceList` are read **through contracts
+owned by those modules**, not through their Eloquent models — see "Cross-module
+read contracts" below. `documentation/dependency-map.md` was corrected to match
+(REQ-036-004).
+
+## Cross-module read contracts
+
+Each upstream module owns the interface, DTO, implementation and container
+binding for the data Pricing needs:
+
+| Module | Contract | Implementation | Consumed by |
+|---|---|---|---|
+| `FlashSale` | `FlashSalePriceResolverInterface` | `FlashSalePriceResolver` | `FlashSaleStage` |
+| `PriceList` | `PriceListResolverInterface` | `PriceListResolver` | `BasePriceStage` |
+| `Promotion` | `PromotionPriceResolverInterface` | `PromotionPriceResolver` | `PromotionStage` |
+| `Coupon` | `CouponPriceResolverInterface` | `CouponPriceResolver` | `CouponStage` |
+
+Stages inject the interface by constructor and never import a sibling's models,
+so those modules can change their schema without breaking price resolution
+(constitution Principle II). Money arithmetic, the stacking matrix and the
+`source` metadata stay in Pricing — the contracts return plain DTOs of scalars
+and never reference `PriceContext`, which would invert the dependency direction.
+
+`PromotionStage` resolves variant → `product_id` itself and passes the id across
+the boundary, so `Promotion` needs no dependency on `Modules\Product`.
+
+**Placement deviates from `036-pricing-audit`'s Clarification**, which asked for
+the interfaces under `Modules/Pricing/App/Contracts` on the stated grounds that
+`FlashSalePriceResolverInterface` already lives there. It does not — it lives in
+`Modules/FlashSale`, which is exactly why `FlashSaleStage` carries no Eloquent
+dependency. Pricing-owned interfaces would have required Pricing-owned adapters
+still importing the siblings' models, relocating the violation instead of
+removing it. Confirmed with the human before implementing.
+
+`TaxStage` still imports `Modules\Tax`'s model directly — the same class of gap,
+explicitly out of `036`'s scope and awaiting a `TaxResolverInterface`.
+
+## Tenant / vendor scoping
+
+- `ProductPriceService::createOne()` strips any body-supplied `tenant_id` and
+  `vendor_id` and stamps both from resolved scope.
+- `scopeForCurrentGuard()` returns tenant-owned rows (`vendor_id IS NULL`) for
+  `tenant-api`, and `vendor_id` + workspace `tenant_id` for `vendor-api`.
+- The vendor branch takes its tenant from the middleware-merged request value,
+  **not** from the shared `App\Traits\ResolvesTenantContext` trait: that trait's
+  vendor branch reads `VendorAdmin.tenant_id`, a column that does not exist. The
+  trait is fixed separately; Pricing simply stops relying on that branch. Before
+  `036` this made the whole vendor surface non-functional — `show`/`update`/
+  `destroy` 404'd on every row and `store` could not stamp a tenant.
+- Pricing has **no admin surface**. `036` removed two unreachable
+  `currentGuardIsAdmin()` branches (one trusting a body-supplied `tenant_id` in
+  `createOne()`, one returning an entirely unscoped query in
+  `scopeForCurrentGuard()`). A future admin controller must be built and audited
+  with its own tenant handling rather than resurrecting dormant trust logic.
+
+## Filtering
+
+`ProductPriceFilter` supports `tenantId`, `vendorId`, `variantId`, `type`,
+`minQty`, `priceRange`, `dateRange` and `active`.
+
+`active=1` returns rows inside their `start_at`/`end_at` window; `active=0`
+returns the complement (not yet started, or already ended). There is no
+`is_active` column. Before `036` the filter method was named `activeOnly()`,
+which eloquentfilter never matched to the `active` request key, so the filter
+silently did nothing.
+
+## Audit notes (036)
+
+Test suite: `Modules/Pricing/tests`, already registered in `phpunit.xml`.
+`036` added `ProductPriceVendorDualScopingTest`, `ProductPriceActiveFilterTest`
+and `PriceResolverFullPipelineTest`, and extended `ProductPriceTypeTest`.
+**These were written but not executed** — per explicit human direction for this
+implementation run.
+
+Open defects found while extracting the contracts, preserved verbatim rather
+than fixed under a dependency-direction refactor, each needing its own spec:
+
+1. **Price-list overrides never resolve.** `BasePriceStage` (now
+   `PriceListResolver`) filters `price_lists` on a `currency` column that does
+   not exist — the table stores `currency_id` (FK to `currencies`). The lookup
+   raises an SQL error on every base-price resolution.
+2. **Promotions never apply.** `PromotionStage` (now `PromotionPriceResolver`)
+   compares `promotions.status` — a string enum
+   (`draft|active|ended|cancelled`) — against boolean `true`.
+3. **Tax class lookup targets a missing column.** `TaxStage` filters `taxes` on
+   `tax_class_id`, which the table does not have; reached only when a product
+   carries a `tax_class_id`.
+4. **Display-cache invalidation never matches.** `ProductPriceService::forgetDisplayCacheFor()`
+   forgets `price:display:{tenant}:{variant}` while `PriceResolver::displayCacheKey()`
+   builds `price:display:{tenant}:{variant}:{currency}:{segment}:{qty}`.
+5. **`IndexProductPriceRequest` is dead on both surfaces** — both `index()`
+   methods type-hint plain `Illuminate\Http\Request`, so its `active`, `type`
+   and `per_page` rules never run.
+6. **`ProductPriceResource` exposes `is_active`**, which is always null (no such
+   column).
+7. `config/acl.php` declares admin permission keys while `routes/admin-api.php`
+   is empty.
 
 ## TODOs
 
 - [ ] Add price audit snapshots to order items.
-- [ ] Add User-group and vendor-specific price overrides.
+- [ ] Add vendor-specific price overrides. *(User-group overrides already work:
+      `PriceContext::$userGroupId` feeds the price-list lookup in
+      `BasePriceStage` — blocked in practice by open defect 1 above.)*
+- [ ] Fix the seven open defects listed under "Audit notes (036)".
 
 ---
 
