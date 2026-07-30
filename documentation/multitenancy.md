@@ -32,9 +32,10 @@ Resolution by guard (`config/auth.php`, JWT driver):
    `X-Tenant-ID` header selects the workspace, validated against
    `tenant_vendors WHERE vendor_id = ? AND tenant_id = ? AND status = approved`
    (a vendor admin may only operate on a tenant their vendor is approved on).
-3. **`user-api`** — the Customer's own `tenant_id`. Customer-facing branch
-   browsing additionally requires a validated `tenant_id`/`code` query param
-   because a Customer browses *another* tenant's storefront (REQ-027-003).
+3. **`user-api`** — the Customer's own `tenant_id` when authenticated.
+   Unauthenticated (guest) storefront browsing resolves tenant from a
+   validated `X-Tenant-ID` header (ctype_digit, positive, tenant exists,
+   `is_active=1`) — per `035-product-audit`. Missing/invalid → **404**.
 4. **`admin-api`** — intentionally **no tenant scope**. The Platform Admin is
    cross-tenant by design; admin queries are never filtered by `tenant_id`.
 
@@ -116,7 +117,7 @@ This check happens in `ResolveVendorTenantMiddleware` on every request.
 | Brand | ✓ | — |
 | Vendor | ✗ on `vendors`; ✓ on pivot | `tenant_vendors` validates marketplace relationship |
 | VendorAdmin | ✗ | `vendor_id`; tenant resolved per request |
-| Product | ✓ | `vendor_id` for vendor-owned listings |
+| Product | ✓ | `vendor_id` for vendor-owned listings; variant/image mutations verify parent-product ownership (`035-product-audit`) |
 | Pricing | ✓ | `user_group_id`, `vendor_id`, currency where applicable |
 | Banner | ✓ | — |
 | FlashSale | ✓ | — |

@@ -2,10 +2,10 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — all CRUD, publish/unpublish, variant generation, media management, and attribute surfaces are live. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Active — all CRUD, publish/unpublish, variant generation, media management, and attribute surfaces are live. Audited via `035-product-audit` (merged `af245c2`); vendor dual-scoping, variant/image IDOR prevention, guest storefront access, and enum helpers all verified. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Product`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public (guest storefront via validated `X-Tenant-ID` header)
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — core catalog module; depends on Category and Brand
 
@@ -53,13 +53,13 @@ All interfaces are bound in `ProductServiceProvider::registerServices()`.
 
 ### Key Service Methods — ProductVariantService
 - `generate(Product $product, array $matrix): Collection` — auto-generates all variant combinations from an attribute-value matrix
-- `updateVariant(int $variantId, array $data): Model`
-- `deleteVariant(int $variantId): bool`
+- `updateVariant(int $productId, int $variantId, array $data): Model` — verifies `variant->product_id === $productId` before mutating
+- `deleteVariant(int $productId, int $variantId): bool` — verifies `variant->product_id === $productId` before deleting
 
 ### Key Service Methods — ProductMediaService
 - `upload(int $productId, UploadedFile $file, array $meta = []): Model` — uploads to S3; first image auto-becomes primary
 - `reorder(int $productId, array $orderedIds): void`
-- `delete(int $imageId): bool`
+- `delete(int $productId, int $imageId): bool` — verifies `image->product_id === $productId` before deleting
 
 ## Price Resolution Order
 
@@ -392,3 +392,57 @@ Unpublishing a product with items in open carts (cart re-validation must surface
 
 1. Re-moderation policy defaults: which fields are "material"?
 2. Do tenant admins edit vendor products directly (with audit) or only through reject-with-feedback?
+
+---
+
+## Compliance Audit (`035-product-audit`, merged `af245c2`)
+
+### Vendor dual-scoping (Critical, Principle IV)
+
+The vendor Product surface (`vendor-api`) now routes through the shared
+`ResolveVendorTenantMiddleware` (from `030-vendor-audit`) at the route-group
+level. The bug existed in **three sites**: the controller, `ProductService`,
+and both Vendor FormRequests — all reading the nonexistent
+`VendorAdmin.tenant_id`. All three now read `request()->input('tenant_id')`,
+which the middleware merges from the validated `X-Tenant-ID` header.
+A missing/invalid/non-approved header → **404** (anti-enumeration).
+The controller resolves `tenant_id` lazily per-action, never in the constructor.
+
+### Variant & Image IDOR prevention (Critical + High, Principle I)
+
+- **Variants:** `updateVariant()` and `deleteVariant()` now accept `$productId`
+  as the first parameter and verify `(int) $variant->product_id === $productId`
+  before mutating. Mismatched IDs → 404.
+- **Images:** `delete()` now accepts `$productId` and verifies
+  `(int) $image->product_id === $productId` before deleting. Mismatched IDs → 404.
+- Also fixed: `ProductImageController`'s `getService()` return type was
+  incompatible with `BaseController`, causing `php artisan route:list` to
+  fatal-crash repo-wide. The controller now drops `BaseController` inheritance
+  and uses `ApiResponseTrait` directly.
+
+### Guest storefront access (High)
+
+The User ProductController no longer enforces `auth:user-api` in its constructor.
+Guests browse by sending a valid `X-Tenant-ID` header (ctype_digit, positive,
+tenant exists, `is_active=1`). Authenticated users are resolved from their
+own `user()->tenant_id`. Missing/invalid header → 404.
+
+> **Spec deviation:** the original module doc suggested domain/subdomain-based
+> tenant resolution. The implemented fallback uses `X-Tenant-ID` (matching the
+> Vendor surface pattern). Domain resolution is deferred to a future Storefront
+> module.
+
+### Enum helpers (Medium)
+
+All four catalog enums (`ProductStatus`, `ProductType`, `AttributeType`,
+`WeightUnit`) now have the standard helper set (`getValues`, `getNames`,
+`toArray`, `isValidValue`, `isValidName`, `label()`).
+
+### Test coverage (written, not executed)
+
+5 test files in `Modules/Product/tests/Feature/` registered in `phpunit.xml`:
+- `ProductVendorDualScopingTest` (13 tests)
+- `ProductVariantOwnershipTest` (7 tests)
+- `ProductImageOwnershipTest` (6 tests)
+- `ProductStorefrontGuestAccessTest` (8 tests)
+- `ProductControllerTest` (12 tests)

@@ -118,7 +118,7 @@ should always agree with it.
 | Brand | **Active** | [modules/brand.md](modules/brand.md) |
 | Currency | **Active** | [modules/currency.md](modules/currency.md) |
 | Tax | **Active** | [modules/tax.md](modules/tax.md) |
-| Product | Scaffolded — P1 | [modules/product.md](modules/product.md) |
+| Product | **Active** (audited `035`) | [modules/product.md](modules/product.md) |
 | Pricing | Scaffolded — P1 | [modules/pricing.md](modules/pricing.md) |
 | Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
 | Search | Scaffolded — P1 | [modules/search.md](modules/search.md) |
