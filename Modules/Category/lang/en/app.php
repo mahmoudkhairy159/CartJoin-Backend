@@ -19,6 +19,7 @@ return [
         'created-failed' => 'Category creation failed',
         'updated-failed' => 'Category update failed',
         'deleted-failed' => 'Category deletion failed',
+        'max-nesting-depth-exceeded' => 'Maximum nesting depth of 5 levels exceeded.',
     ],
     'export' => [
         'no_categories_found' => 'No categories found matching the specified criteria.',

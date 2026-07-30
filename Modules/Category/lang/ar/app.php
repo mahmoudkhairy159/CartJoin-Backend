@@ -19,6 +19,7 @@ return [
         'created-failed' => 'فشل إنشاء الفئة',
         'updated-failed' => 'فشل تحديث الفئة',
         'deleted-failed' => 'فشل حذف الفئة',
+        'max-nesting-depth-exceeded' => 'تم تجاوز الحد الأقصى لعمق التداخل وهو 5 مستويات.',
     ],
     'export' => [
         'no_categories_found' => 'لم يتم العثور على فئات تطابق المعايير المحددة.',
