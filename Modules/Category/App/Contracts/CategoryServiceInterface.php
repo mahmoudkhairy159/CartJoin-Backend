@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Contracts;
 
+use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface CategoryServiceInterface extends BaseServiceInterface
@@ -22,7 +23,7 @@ interface CategoryServiceInterface extends BaseServiceInterface
      *
      * Cross-tenant requests throw ModelNotFoundException (→ 404).
      */
-    public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): \Illuminate\Database\Eloquent\Model;
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): Model;
 
     /**
      * Lightweight dropdown list with translations eager-loaded.
