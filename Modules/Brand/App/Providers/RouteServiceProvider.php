@@ -1,38 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Brand\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
-    /**
-     * The module name, used for module_path() resolution.
-     */
     protected string $name = 'Brand';
 
-    /**
-     * The module namespace to assume when generating URLs to actions.
-     */
     protected string $moduleNamespace = 'Modules\Brand\App\Http\Controllers';
 
-    /**
-     * Called before routes are registered.
-     *
-     * Register any model bindings or pattern based filters.
-     */
     public function boot(): void
     {
         parent::boot();
     }
 
-    /**
-     * Define the routes for the application.
-     *
-     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
-     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
-     */
     public function map(): void
     {
         $this->mapWebRoutes();
@@ -42,20 +28,12 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapApiRoutes();
     }
 
-    /**
-     * Define the "web" routes for the application.
-     *
-     * These routes all receive session state, CSRF protection, etc.
-     */
     protected function mapWebRoutes(): void
     {
         Route::middleware('web')
             ->group(module_path($this->name, '/routes/web.php'));
     }
 
-    /**
-     * Admin API routes — prefix "api/admin", served under the admin-api guard.
-     */
     protected function mapAdminApiRoutes(): void
     {
         Route::prefix('api/admin')
@@ -63,9 +41,6 @@ class RouteServiceProvider extends ServiceProvider
             ->group(module_path($this->name, '/routes/admin-api.php'));
     }
 
-    /**
-     * Tenant admin API routes — prefix "api/tenant", served under the tenant-api guard.
-     */
     protected function mapTenantApiRoutes(): void
     {
         Route::prefix('api/tenant')
@@ -74,18 +49,25 @@ class RouteServiceProvider extends ServiceProvider
     }
 
     /**
-     * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     * Vendor API routes — dual-scoped via the shared ResolveVendorTenantMiddleware.
+     *
+     * The middleware reads X-Tenant-ID, validates an approved tenant_vendors row
+     * for the authenticated vendor, and merges the resolved tenant_id into the
+     * request. A missing, invalid, or non-approved header returns 404 before any
+     * Brand controller runs (anti-enumeration — the client cannot distinguish
+     * "no such tenant" from "not approved" or "brand not found").
+     *
+     * This reuses the same middleware built in specs/030-vendor-audit — it is
+     * consumed, not reimplemented. VendorAdmin (031) and Settings (032) already
+     * import and mount it the same way.
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 
-    /**
-     * User API routes — prefix "api/user", served under the user-api guard.
-     */
     protected function mapApiRoutes(): void
     {
         Route::prefix('api/user')
