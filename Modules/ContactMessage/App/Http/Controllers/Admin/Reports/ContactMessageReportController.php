@@ -4,19 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\ContactMessage\App\Http\Controllers\Admin\Reports;
 
-use App\Http\Controllers\Controller;
-use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\ContactMessage\App\Contracts\ContactMessageServiceInterface;
 use Modules\ContactMessage\App\resources\Admin\Reports\ContactMessageReportCollection;
+use Modules\ContactMessage\App\resources\Admin\Reports\ContactMessageReportResource;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
-class ContactMessageReportController extends Controller
+class ContactMessageReportController extends BaseController
 {
-    use ApiResponseTrait;
-
     protected string $guard;
 
     protected array $_config;
@@ -32,6 +30,21 @@ class ContactMessageReportController extends Controller
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:reports.contact-messages.show'])->only(['index']);
         $this->middleware(['permission:reports.contact-messages.export'])->only(['export']);
+    }
+
+    protected function getService(): ContactMessageServiceInterface
+    {
+        return $this->contactMessageService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return ContactMessageReportResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return ContactMessageReportCollection::class;
     }
 
     /**
