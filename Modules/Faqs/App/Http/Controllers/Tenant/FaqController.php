@@ -108,15 +108,12 @@ class FaqController extends BaseController
 
     /**
      * Verify the record belongs to the authenticated tenant.
-     * Throws a "not found" message so it maps to 404, never 403 (Principle I).
+     * Uses the repository-scoped lookup so the tenant filter is structural
+     * at the SQL level — a wrong tenant is indistinguishable from not-found.
      */
     protected function requireTenantOwnership(int $id): void
     {
-        $faq = $this->faqService->findOneById($id);
-
-        if ((int) $faq->tenant_id !== $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
-        }
+        $this->faqService->findOneByIdForTenant($id, $this->resolvedTenantId());
     }
 
     public function index(Request $request): JsonResponse
@@ -165,8 +162,8 @@ class FaqController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-            $this->faqService->toggleIsActive($id);
+            $tenantId = $this->resolvedTenantId();
+            $this->faqService->toggleIsActive($id, $tenantId);
 
             return $this->messageResponse(
                 __('faqs::app.faqs.is-active-updated-successfully'),

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Repositories;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Faqs\App\Models\Faq;
@@ -20,6 +21,22 @@ class FaqRepository extends CustomBaseRepository
         return [];
     }
 
+    /**
+     * Find a single FAQ scoped to a specific tenant.
+     *
+     * A wrong tenant is indistinguishable from a missing record (404).
+     */
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): Model
+    {
+        $query = $this->model->newQuery()
+            ->where('id', $id)
+            ->where('tenant_id', $tenantId);
+
+        $this->applyQueryOptions($query, $with, $selected, $withCount);
+
+        return $query->firstOrFail();
+    }
+
     public function countForExport(array $filters = []): int
     {
         return $this->model->newQuery()->filter($filters)->count();
@@ -27,10 +44,16 @@ class FaqRepository extends CustomBaseRepository
 
     /**
      * Toggle the is_active status of a FAQ.
+     *
+     * When $tenantId is provided (scoped guards), the lookup is tenant-scoped
+     * so a cross-tenant toggle throws ModelNotFoundException (→ 404).
+     * When null (Admin), the current unscoped behavior is preserved.
      */
-    public function toggleIsActive(int $id): bool
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
     {
-        $faq = $this->model->findOrFail($id);
+        $faq = $tenantId !== null
+            ? $this->findOneByIdForTenant($id, $tenantId)
+            : $this->model->findOrFail($id);
 
         return $faq->update(['is_active' => ! $faq->is_active]);
     }

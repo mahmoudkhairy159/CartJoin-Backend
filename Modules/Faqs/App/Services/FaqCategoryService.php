@@ -48,9 +48,19 @@ class FaqCategoryService extends BaseService implements FaqCategoryServiceInterf
         return parent::createOne($data);
     }
 
-    public function toggleIsActive(int $id): bool
+    /**
+     * Find a single FAQ category scoped to a specific tenant.
+     * Delegates to the repository-scoped lookup so the tenant filter is
+     * structural at the SQL level, not an ad hoc comparison.
+     */
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = []): Model
     {
-        return $this->faqCategoryRepository->toggleIsActive($id);
+        return $this->faqCategoryRepository->findOneByIdForTenant($id, $tenantId, $with);
+    }
+
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
+    {
+        return $this->faqCategoryRepository->toggleIsActive($id, $tenantId);
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array

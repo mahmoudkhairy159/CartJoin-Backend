@@ -50,9 +50,19 @@ class FaqService extends BaseService implements FaqServiceInterface
         return parent::createOne($data);
     }
 
-    public function toggleIsActive(int $id): bool
+    /**
+     * Find a single FAQ scoped to a specific tenant.
+     * Delegates to the repository-scoped lookup so the tenant filter is
+     * structural at the SQL level, not an ad hoc comparison.
+     */
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = []): Model
     {
-        return $this->faqRepository->toggleIsActive($id);
+        return $this->faqRepository->findOneByIdForTenant($id, $tenantId, $with);
+    }
+
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool
+    {
+        return $this->faqRepository->toggleIsActive($id, $tenantId);
     }
 
     public function reorder(array $orderedIds): void

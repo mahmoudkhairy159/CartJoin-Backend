@@ -4,14 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Contracts;
 
+use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface FaqServiceInterface extends BaseServiceInterface
 {
     /**
-     * Toggle the is_active status of a FAQ.
+     * Find a single FAQ scoped to a specific tenant.
+     * Throws ModelNotFoundException if not found or wrong tenant (→ 404).
      */
-    public function toggleIsActive(int $id): bool;
+    public function findOneByIdForTenant(int $id, int $tenantId, array $with = []): Model;
+
+    /**
+     * Toggle the is_active status of a FAQ.
+     * When $tenantId is provided, the lookup is tenant-scoped.
+     */
+    public function toggleIsActive(int $id, ?int $tenantId = null): bool;
 
     /**
      * Reorder FAQs by updating sort_order according to the given ordered IDs.
