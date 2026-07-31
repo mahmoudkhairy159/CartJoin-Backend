@@ -16,13 +16,10 @@ use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleResource;
 
 class FlashSaleController extends BaseController
 {
-    protected ?int $tenantID;
-
     public function __construct(
         protected FlashSaleServiceInterface $flashSaleService
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:flash-sales.show')->only(['index', 'show']);
@@ -53,7 +50,7 @@ class FlashSaleController extends BaseController
     {
         return array_merge(
             $request->only(['search', 'status', 'dateRange']),
-            ['tenantId' => $this->tenantID],
+            ['tenantId' => $this->resolvedTenantId()],
         );
     }
 
@@ -86,9 +83,23 @@ class FlashSaleController extends BaseController
     {
         $flashSale = $this->flashSaleService->findOneById($id);
 
-        if ((int) $flashSale->tenant_id !== (int) $this->tenantID) {
+        if ((int) $flashSale->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
+    }
+
+    /**
+     * Resolve the tenant id lazily inside action methods.
+     *
+     * Laravel builds the controller once (before the middleware pipeline runs)
+     * to gather controller middleware, so the JWT guard may not yet be
+     * resolved during __construct. Reading the tenant_id inside each action
+     * avoids this fragility without changing behavior for a normal
+     * authenticated request.
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        return Auth::guard('tenant-api')->user()?->tenant_id;
     }
 
     public function index(Request $request): JsonResponse
@@ -100,7 +111,7 @@ class FlashSaleController extends BaseController
     {
         try {
             $data = $request->validated();
-            $data['tenant_id'] = $this->tenantID;
+            $data['tenant_id'] = $this->resolvedTenantId();
 
             $this->flashSaleService->createOne($data);
 

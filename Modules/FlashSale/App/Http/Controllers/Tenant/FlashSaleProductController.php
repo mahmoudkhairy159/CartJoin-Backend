@@ -18,14 +18,11 @@ class FlashSaleProductController extends Controller
 {
     use ApiResponseTrait;
 
-    protected ?int $tenantID;
-
     public function __construct(
         protected FlashSaleServiceInterface $flashSaleService,
         protected FlashSaleProductServiceInterface $flashSaleProductService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:flash-sales.show')->only(['index']);
@@ -81,8 +78,22 @@ class FlashSaleProductController extends Controller
     {
         $flashSale = $this->flashSaleService->findOneById($flashSaleId);
 
-        if ((int) $flashSale->tenant_id !== (int) $this->tenantID) {
+        if ((int) $flashSale->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
+    }
+
+    /**
+     * Resolve the tenant id lazily inside action methods.
+     *
+     * Laravel builds the controller once (before the middleware pipeline runs)
+     * to gather controller middleware, so the JWT guard may not yet be
+     * resolved during __construct. Reading the tenant_id inside each action
+     * avoids this fragility without changing behavior for a normal
+     * authenticated request.
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        return Auth::guard('tenant-api')->user()?->tenant_id;
     }
 }
