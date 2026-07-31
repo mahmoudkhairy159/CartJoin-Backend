@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Http\Requests\Tenant\Faq;
 
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreFaqRequest extends BaseFormRequest
@@ -19,15 +21,34 @@ class StoreFaqRequest extends BaseFormRequest
         $supportedLocales = core()->getSupportedLanguagesKeys();
         $rules = [];
 
+        $tenantId = $this->resolvedTenantId();
+
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.question'] = ['required', 'string', 'max:500'];
             $rules[$locale.'.answer'] = ['required', 'string'];
         }
 
-        $rules['faq_category_id'] = ['nullable', 'exists:faq_categories,id'];
+        $rules['faq_category_id'] = [
+            'nullable',
+            'integer',
+            Rule::exists('faq_categories', 'id')->where(function ($query) use ($tenantId) {
+                $query->where('tenant_id', $tenantId);
+            }),
+        ];
         $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;
+    }
+
+    /**
+     * Resolve the tenant_id from the authenticated tenant-api guard only.
+     *
+     * Returns null when the guard is not set, which causes the faq_category_id
+     * exists rule to fail closed (reject the value) rather than silently pass.
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        return Auth::guard('tenant-api')->user()?->tenant_id;
     }
 }
