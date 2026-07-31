@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Faqs\App\resources\Tenant\FaqCategory;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Faqs\App\Providers;
 
 use Modules\Faqs\App\Contracts\FaqCategoryServiceInterface;
