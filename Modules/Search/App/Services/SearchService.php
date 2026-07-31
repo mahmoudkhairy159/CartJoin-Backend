@@ -28,32 +28,16 @@ class SearchService implements SearchServiceInterface
      */
     public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12): LengthAwarePaginator
     {
-        $productFilters = [
-            'tenantId' => $tenantId,
-            'published' => true,
+        $applied = $this->normalizeFilters($filters);
+
+        // tenantId/published are forced last: a caller can never widen the
+        // scope past the resolved tenant or reach unpublished catalog.
+        $productFilters = $applied + [
             'searchContent' => $query,
             'relevance' => $query,
         ];
-
-        if (! empty($filters['categoryId'])) {
-            $productFilters['categoryId'] = $filters['categoryId'];
-        }
-
-        if (! empty($filters['brandId'])) {
-            $productFilters['brandId'] = $filters['brandId'];
-        }
-
-        if (isset($filters['minPrice']) && $filters['minPrice'] !== '') {
-            $productFilters['minPrice'] = $filters['minPrice'];
-        }
-
-        if (isset($filters['maxPrice']) && $filters['maxPrice'] !== '') {
-            $productFilters['maxPrice'] = $filters['maxPrice'];
-        }
-
-        if (! empty($filters['inStock'])) {
-            $productFilters['inStock'] = true;
-        }
+        $productFilters['tenantId'] = $tenantId;
+        $productFilters['published'] = true;
 
         $paginator = $this->productService->getAll(
             filters: $productFilters,
@@ -61,19 +45,31 @@ class SearchService implements SearchServiceInterface
             perPage: $perPage,
         );
 
-        // Dispatch async log — does not block the response.
+        // Dispatch async log — does not block the response. Only the filters
+        // that actually reached the query are recorded, so the analytics rows
+        // describe the search that ran rather than the raw querystring.
         LogSearchQueryJob::dispatch(
             tenantId: $tenantId,
             query: $query,
             resultCount: $paginator->total(),
-            filters: $filters,
+            filters: $applied,
         );
 
         return $paginator;
     }
 
     /**
-     * Retrieve search query logs for the given tenant, with optional filters.
+     * Retrieve one tenant's search query log.
+     */
+    public function getTenantQueryLog(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $filters['tenantId'] = $tenantId;
+
+        return $this->getQueryLog($filters, $perPage);
+    }
+
+    /**
+     * Retrieve search query logs across any/all tenants (admin surface only).
      */
     public function getQueryLog(array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
@@ -83,12 +79,32 @@ class SearchService implements SearchServiceInterface
     }
 
     /**
-     * Retrieve search query logs across all tenants (admin surface).
+     * Keep only the filters Search supports, in the shape ProductFilter wants.
+     *
+     * inStock is forwarded only when truthy: ProductFilter::inStock() ignores
+     * its argument and always narrows to products with an active variant, so
+     * passing inStock=0 through would silently filter rather than no-op.
      */
-    public function getAllQueryLogs(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    private function normalizeFilters(array $filters): array
     {
-        return $this->searchQueryLogRepository
-            ->getAll($filters)
-            ->paginate($perPage);
+        $applied = [];
+
+        foreach (['categoryId', 'brandId'] as $key) {
+            if (isset($filters[$key]) && $filters[$key] !== '') {
+                $applied[$key] = (int) $filters[$key];
+            }
+        }
+
+        foreach (['minPrice', 'maxPrice'] as $key) {
+            if (isset($filters[$key]) && $filters[$key] !== '' && is_numeric($filters[$key])) {
+                $applied[$key] = $filters[$key];
+            }
+        }
+
+        if (filter_var($filters['inStock'] ?? false, FILTER_VALIDATE_BOOLEAN)) {
+            $applied['inStock'] = true;
+        }
+
+        return $applied;
     }
 }

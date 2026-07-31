@@ -48,7 +48,11 @@ class SearchServiceProvider extends ServiceProvider
      *
      * - `search` holds the module config.
      * - `acl` is the admin permission tree.
-     * - `tenant_acl` is the tenant permission tree.
+     * - `tenant-acl` is the tenant permission tree.
+     *
+     * The tenant key is hyphenated because App\Helpers\Core::getTenantACL()
+     * reads config('tenant-acl'); merging under 'tenant_acl' would hide these
+     * permissions from the tenant role editor entirely.
      *
      * No vendor-acl key: Search has no vendor surface in this MVP.
      */
@@ -64,7 +68,7 @@ class SearchServiceProvider extends ServiceProvider
         );
         $this->mergeConfigFrom(
             module_path($this->moduleName, 'config/tenant_acl.php'),
-            'tenant_acl'
+            'tenant-acl'
         );
     }
 

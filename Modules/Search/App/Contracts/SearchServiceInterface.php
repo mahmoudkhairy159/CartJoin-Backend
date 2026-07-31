@@ -15,12 +15,15 @@ interface SearchServiceInterface
     public function searchProducts(int $tenantId, string $query, array $filters = [], int $perPage = 12): LengthAwarePaginator;
 
     /**
-     * Retrieve search query logs for the given tenant, with optional filters.
+     * Retrieve one tenant's search query log.
+     *
+     * $tenantId is applied last and overrides any tenantId in $filters, so a
+     * caller cannot widen the scope past the resolved tenant.
      */
-    public function getQueryLog(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function getTenantQueryLog(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 
     /**
-     * Retrieve search query logs across all tenants (admin surface).
+     * Retrieve search query logs across any/all tenants (admin surface only).
      */
-    public function getAllQueryLogs(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+    public function getQueryLog(array $filters = [], int $perPage = 15): LengthAwarePaginator;
 }

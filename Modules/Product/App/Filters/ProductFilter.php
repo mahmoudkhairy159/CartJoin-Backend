@@ -151,42 +151,42 @@ class ProductFilter extends ModelFilter
     /**
      * Search module additive: CASE-based relevance ordering.
      * Name/slug matches score higher than description-only matches.
+     *
+     * Locale-agnostic on purpose: searchContent() matches translations in
+     * every locale, so scoring only the active locale would rank a foreign
+     * -locale name match below a description match.
      */
     public function relevance($search): static
     {
-        $term = strtolower($search);
+        $term = '%'.strtolower((string) $search).'%';
+
+        // selectRaw() appends to an empty column list, which would make the
+        // query select ONLY this expression and hydrate column-less models.
+        // Pin products.* first whenever nothing has been selected yet.
+        if (is_null($this->query->getQuery()->columns)) {
+            $this->query->select('products.*');
+        }
 
         return $this->selectRaw('CASE
-            WHEN LOWER(sku) LIKE ? THEN 4
+            WHEN LOWER(products.sku) LIKE ? THEN 4
+            WHEN LOWER(products.slug) LIKE ? THEN 3
             WHEN EXISTS (
-                SELECT 1 FROM product_translations
-                WHERE product_translations.product_id = products.id
-                AND product_translations.locale = ?
-                AND LOWER(product_translations.name) LIKE ?
-            ) THEN 3
-            WHEN LOWER(slug) LIKE ? THEN 3
-            WHEN EXISTS (
-                SELECT 1 FROM product_translations
-                WHERE product_translations.product_id = products.id
-                AND product_translations.locale = ?
-                AND LOWER(product_translations.slug) LIKE ?
+                SELECT 1 FROM product_translations pt
+                WHERE pt.product_id = products.id
+                AND (LOWER(pt.name) LIKE ? OR LOWER(pt.slug) LIKE ?)
             ) THEN 3
             WHEN EXISTS (
-                SELECT 1 FROM product_translations
-                WHERE product_translations.product_id = products.id
-                AND product_translations.locale = ?
-                AND LOWER(product_translations.description) LIKE ?
+                SELECT 1 FROM product_translations pt
+                WHERE pt.product_id = products.id
+                AND LOWER(pt.description) LIKE ?
             ) THEN 1
             ELSE 0
         END as search_relevance', [
-            "%$term%",
-            app()->getLocale(),
-            "%$term%",
-            "%$term%",
-            app()->getLocale(),
-            "%$term%",
-            app()->getLocale(),
-            "%$term%",
+            $term,
+            $term,
+            $term,
+            $term,
+            $term,
         ])->orderByDesc('search_relevance');
     }
 }

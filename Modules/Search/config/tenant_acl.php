@@ -5,7 +5,8 @@ declare(strict_types=1);
 /**
  * Tenant ACL tree (tenant-api guard) for the Search module.
  *
- * Merged into the global `tenant_acl` config key by SearchServiceProvider.
+ * Merged into the global `tenant-acl` config key by SearchServiceProvider
+ * (the key App\Helpers\Core::getTenantACL() reads).
  * A Tenant Admin acts only on their OWN tenant's query log.
  */
 return [

@@ -55,7 +55,7 @@ class SearchController extends Controller
                 $filters['dateRange'] = $request->input('dateRange');
             }
 
-            $data = $this->searchService->getAllQueryLogs(
+            $data = $this->searchService->getQueryLog(
                 filters: $filters,
                 perPage: (int) $request->get('per_page', 15),
             );

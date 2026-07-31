@@ -61,9 +61,17 @@ class SearchController extends Controller
                 );
             }
 
-            $filters = [
-                'tenantId' => $tenantId,
-            ];
+            // Naming another tenant is treated as "no such log", never as a
+            // filtered-empty 200 and never as 403 (anti-enumeration).
+            if ($request->filled('tenantId') && (int) $request->input('tenantId') !== $tenantId) {
+                return $this->errorResponse(
+                    [],
+                    __('basemodule::app.not-found'),
+                    404
+                );
+            }
+
+            $filters = [];
 
             if ($request->boolean('zeroResultsOnly')) {
                 $filters['zeroResultsOnly'] = true;
@@ -73,7 +81,8 @@ class SearchController extends Controller
                 $filters['dateRange'] = $request->input('dateRange');
             }
 
-            $data = $this->searchService->getQueryLog(
+            $data = $this->searchService->getTenantQueryLog(
+                tenantId: $tenantId,
                 filters: $filters,
                 perPage: (int) $request->get('per_page', 15),
             );

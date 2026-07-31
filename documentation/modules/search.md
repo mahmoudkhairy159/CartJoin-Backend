@@ -33,12 +33,21 @@ No `SearchSynonym` model in Phase-1 (synonyms deferred).
 User\SearchController → SearchServiceInterface → SearchService → ProductServiceInterface → ProductFilter
                                                     └→ SearchQueryLogRepository → SearchQueryLog
                                                     └→ LogSearchQueryJob (async, default queue)
-Tenant\SearchController → SearchServiceInterface → getQueryLog()
-Admin\SearchController  → SearchServiceInterface → getAllQueryLogs()
+Tenant\SearchController → SearchServiceInterface → getTenantQueryLog()
+Admin\SearchController  → SearchServiceInterface → getQueryLog()
 ```
 
 - `SearchService` injects `ProductServiceInterface` (contract, not direct model) to reuse Product's full filter pipeline.
 - Additive `searchContent()` and `relevance()` methods on `ProductFilter` extend the existing `search()` filter to also match translated description and apply CASE-based relevance ordering.
+- `relevance()` pins `products.*` onto the select list before appending its raw
+  `CASE` column. Calling `selectRaw()` on an untouched builder replaces the
+  whole select list, which would hydrate products carrying only the computed
+  score — no `id`, no `sku`, no price.
+- `relevance()` is deliberately locale-agnostic, matching `searchContent()`,
+  which searches translations in every locale.
+- `getTenantQueryLog()` applies the resolved `tenant_id` last, so no caller can
+  widen the scope past its own tenant; `getQueryLog()` is the unscoped admin
+  entry point.
 - `SearchQueryLogRepository` is a concrete repository (no interface, per project convention).
 
 ## API Endpoints
@@ -78,7 +87,13 @@ GET  /api/admin/v1/search/query-log     ?tenantId=&zeroResultsOnly=&dateRange[fr
 | `categoryId` | Optional query param | Filter by category |
 | `brandId` | Optional query param | Filter by brand |
 | `minPrice` / `maxPrice` | Optional query params | Price range filter |
-| `inStock` | Optional query param | Active variants only |
+| `inStock` | Optional query param (forwarded only when truthy) | Active variants only |
+
+`ProductFilter::inStock()` ignores its argument and always narrows to products
+with an active variant — which the forced `published` filter already requires.
+Until `Inventory` lands, `inStock` is therefore a no-op on this endpoint; it is
+forwarded only when truthy so that `inStock=0` cannot silently narrow results.
+"In stock" currently means "has an active variant", not a real stock level.
 
 ## Rules
 
@@ -100,13 +115,17 @@ GET  /api/admin/v1/search/query-log     ?tenantId=&zeroResultsOnly=&dateRange[fr
 | Tenant | `tenant_acl.php` | `search-query-log.show` |
 | Vendor | — | None (no vendor surface) |
 
+`tenant_acl.php` is merged into the global **`tenant-acl`** config key (hyphen),
+because that is what `App\Helpers\Core::getTenantACL()` reads. Merging it under
+`tenant_acl` hides the permission from the tenant role editor.
+
 ## Tests
 
 | File | Coverage |
 |---|---|
-| `SearchControllerTest` | Guest header resolution, validation, job dispatch |
-| `SearchFilterTest` | Filter pipeline, per_page, optional filters |
-| `SearchQueryLogTest` | Job → DB row, model casts/scopes, tenant isolation |
+| `SearchControllerTest` | Guest header resolution, tenant scoping, published-only visibility, relevance ordering, validation, job dispatch |
+| `SearchFilterTest` | Each filter dimension in isolation and combined, pagination envelope, invalid-input rejection |
+| `SearchQueryLogTest` | Job → DB row, zero-result logging, model casts, tenant/admin query-log endpoints, cross-tenant 404 |
 
 Tests registered in `phpunit.xml` under `Search` testsuite. **Not executed** (human override).
 

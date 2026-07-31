@@ -57,11 +57,13 @@ class SearchController extends Controller
                 );
             }
 
+            $validated = $request->validated();
+
             $paginator = $this->searchService->searchProducts(
                 tenantId: $tenantId,
-                query: $request->validated('q'),
-                filters: $request->only(['categoryId', 'brandId', 'minPrice', 'maxPrice', 'inStock']),
-                perPage: (int) $request->get('per_page', 12),
+                query: (string) $validated['q'],
+                filters: $validated,
+                perPage: (int) ($validated['per_page'] ?? 12),
             );
 
             return $this->successResponse(new ProductCollection($paginator));

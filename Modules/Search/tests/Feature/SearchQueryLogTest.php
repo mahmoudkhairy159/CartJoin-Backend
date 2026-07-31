@@ -5,20 +5,18 @@ declare(strict_types=1);
 namespace Modules\Search\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Queue;
+use Illuminate\Testing\TestResponse;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Search\App\Jobs\LogSearchQueryJob;
 use Modules\Search\App\Models\SearchQueryLog;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
- * Search query log tests.
- *
- * Validates:
- *   1. LogSearchQueryJob creates a SearchQueryLog row.
- *   2. SearchQueryLog model has correct fillable/casts.
- *   3. Tenant admin can view query log.
- *   4. Tenant admin query log is scoped to their tenant.
+ * REQ-037-004 / REQ-037-005 — query logging and its tenant/admin surfaces.
  */
 class SearchQueryLogTest extends TestCase
 {
@@ -27,6 +25,10 @@ class SearchQueryLogTest extends TestCase
     private Tenant $tenantA;
 
     private Tenant $tenantB;
+
+    private TenantAdmin $tenantAdminA;
+
+    private Admin $platformAdmin;
 
     protected function setUp(): void
     {
@@ -45,24 +47,62 @@ class SearchQueryLogTest extends TestCase
             'phone' => '+6100000301',
             'is_active' => 1,
         ]);
+
+        $this->tenantAdminA = TenantAdmin::create([
+            'tenant_id' => $this->tenantA->id,
+            'role_id' => TenantRole::create([
+                'tenant_id' => $this->tenantA->id,
+                'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+            ])->id,
+            'name' => 'Log Tenant A Admin',
+            'username' => 'log_tenant_a',
+            'email' => 'log.tenant.a@example.test',
+            'phone' => '+6110000300',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $this->platformAdmin = Admin::create([
+            'name' => 'Log Platform Admin',
+            'username' => 'log_platform_admin',
+            'email' => 'log.platform@example.test',
+            'phone' => '6120000300',
+            'password' => 'Sup3rSecret!1',
+            'role_id' => Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL])->id,
+            'is_active' => 1,
+        ]);
+    }
+
+    private function seedLog(Tenant $tenant, string $query, int $resultCount = 3): SearchQueryLog
+    {
+        return SearchQueryLog::create([
+            'tenant_id' => $tenant->id,
+            'query' => $query,
+            'result_count' => $resultCount,
+        ]);
+    }
+
+    /** @return array<int, string> */
+    private function queries(TestResponse $response): array
+    {
+        return array_map(
+            static fn (array $row): string => (string) $row['query'],
+            $response->json('data.data') ?? []
+        );
     }
 
     // ─── LogSearchQueryJob ────────────────────────────────────────────────
 
     public function test_log_search_query_job_creates_database_row(): void
     {
-        Queue::fake();
-
         $this->assertDatabaseCount('search_query_logs', 0);
 
-        $job = new LogSearchQueryJob(
+        (new LogSearchQueryJob(
             tenantId: $this->tenantA->id,
             query: 'widget',
             resultCount: 5,
             filters: ['categoryId' => 2],
-        );
-
-        $job->handle();
+        ))->handle();
 
         $this->assertDatabaseCount('search_query_logs', 1);
 
@@ -75,25 +115,38 @@ class SearchQueryLogTest extends TestCase
         $this->assertNull($log->updated_at);
     }
 
-    public function test_log_search_query_job_uses_default_queue(): void
+    public function test_zero_result_queries_are_logged_with_zero_count(): void
+    {
+        (new LogSearchQueryJob(
+            tenantId: $this->tenantA->id,
+            query: 'nothing matches this',
+            resultCount: 0,
+        ))->handle();
+
+        $this->assertDatabaseHas('search_query_logs', [
+            'tenant_id' => $this->tenantA->id,
+            'query' => 'nothing matches this',
+            'result_count' => 0,
+        ]);
+    }
+
+    public function test_log_search_query_job_targets_the_default_queue(): void
     {
         $job = new LogSearchQueryJob(
             tenantId: $this->tenantA->id,
             query: 'test',
             resultCount: 0,
-            filters: [],
         );
 
-        $this->assertEquals('default', $job->queue);
+        $this->assertSame('default', $job->queue);
     }
 
-    public function test_log_search_query_job_has_tags(): void
+    public function test_log_search_query_job_has_tenant_scoped_tags(): void
     {
         $job = new LogSearchQueryJob(
             tenantId: $this->tenantA->id,
             query: 'gadget',
             resultCount: 3,
-            filters: [],
         );
 
         $this->assertContains('search-query-log:'.$this->tenantA->id, $job->tags());
@@ -101,7 +154,7 @@ class SearchQueryLogTest extends TestCase
 
     // ─── SearchQueryLog model ─────────────────────────────────────────────
 
-    public function test_search_query_log_model_filters_json_cast(): void
+    public function test_search_query_log_casts_filters_json_to_array(): void
     {
         $log = SearchQueryLog::create([
             'tenant_id' => $this->tenantA->id,
@@ -117,35 +170,94 @@ class SearchQueryLogTest extends TestCase
 
     public function test_search_query_log_belongs_to_tenant(): void
     {
-        $log = SearchQueryLog::create([
-            'tenant_id' => $this->tenantA->id,
-            'query' => 'headphones',
-            'result_count' => 7,
-        ]);
+        $log = $this->seedLog($this->tenantA, 'headphones', 7);
 
         $this->assertEquals($this->tenantA->id, $log->tenant->id);
     }
 
-    // ─── Tenant isolation ──────────────────────────────────────────────────
+    // ─── Tenant surface (REQ-037-005) ─────────────────────────────────────
 
-    public function test_logs_are_tenant_scoped(): void
+    public function test_tenant_admin_sees_only_their_own_logs(): void
     {
-        SearchQueryLog::create([
-            'tenant_id' => $this->tenantA->id,
-            'query' => 'laptop',
-            'result_count' => 3,
-        ]);
+        $this->seedLog($this->tenantA, 'laptop');
+        $this->seedLog($this->tenantB, 'keyboard');
 
-        SearchQueryLog::create([
-            'tenant_id' => $this->tenantB->id,
-            'query' => 'keyboard',
-            'result_count' => 1,
-        ]);
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/search/query-log');
 
-        $this->assertDatabaseCount('search_query_logs', 2);
+        $response->assertOk();
 
-        $tenantALogs = SearchQueryLog::where('tenant_id', $this->tenantA->id)->get();
-        $this->assertCount(1, $tenantALogs);
-        $this->assertEquals('laptop', $tenantALogs->first()->query);
+        $queries = $this->queries($response);
+        $this->assertContains('laptop', $queries);
+        $this->assertNotContains('keyboard', $queries);
+    }
+
+    public function test_tenant_admin_naming_another_tenant_gets_404(): void
+    {
+        $this->seedLog($this->tenantB, 'keyboard');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/search/query-log?tenantId='.$this->tenantB->id)
+            ->assertNotFound();
+    }
+
+    public function test_tenant_admin_naming_their_own_tenant_is_allowed(): void
+    {
+        $this->seedLog($this->tenantA, 'laptop');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/search/query-log?tenantId='.$this->tenantA->id)
+            ->assertOk();
+    }
+
+    public function test_tenant_query_log_requires_authentication(): void
+    {
+        $this->getJson('/api/tenant/v1/search/query-log')->assertUnauthorized();
+    }
+
+    public function test_tenant_admin_can_filter_zero_result_queries(): void
+    {
+        $this->seedLog($this->tenantA, 'has results', 4);
+        $this->seedLog($this->tenantA, 'no results', 0);
+
+        $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/tenant/v1/search/query-log?zeroResultsOnly=1');
+
+        $response->assertOk();
+        $this->assertSame(['no results'], $this->queries($response));
+    }
+
+    // ─── Admin surface (REQ-037-005) ──────────────────────────────────────
+
+    public function test_platform_admin_sees_all_tenants_logs(): void
+    {
+        $this->seedLog($this->tenantA, 'laptop');
+        $this->seedLog($this->tenantB, 'keyboard');
+
+        $response = $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/search/query-log');
+
+        $response->assertOk();
+
+        $queries = $this->queries($response);
+        $this->assertContains('laptop', $queries);
+        $this->assertContains('keyboard', $queries);
+    }
+
+    public function test_platform_admin_can_filter_by_tenant(): void
+    {
+        $this->seedLog($this->tenantA, 'laptop');
+        $this->seedLog($this->tenantB, 'keyboard');
+
+        $response = $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/search/query-log?tenantId='.$this->tenantB->id);
+
+        $response->assertOk();
+        $this->assertSame(['keyboard'], $this->queries($response));
+    }
+
+    public function test_admin_query_log_requires_authentication(): void
+    {
+        $this->getJson('/api/admin/v1/search/query-log')->assertUnauthorized();
     }
 }
