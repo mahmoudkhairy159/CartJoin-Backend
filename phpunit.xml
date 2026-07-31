@@ -65,6 +65,9 @@
         <testsuite name="Faqs">
             <directory>Modules/Faqs/tests</directory>
         </testsuite>
+        <testsuite name="FlashSale">
+            <directory>Modules/FlashSale/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
