@@ -252,7 +252,7 @@ flowchart TD
 | VendorAdmin | Vendor, Notification |
 | Product | Core, Tenant, Category, Brand, Vendor |
 | Pricing | Product, Tenant, Vendor, Coupon, FlashSale, Promotion, PriceList, Tax *(Coupon, FlashSale, Promotion and PriceList are read through their `*ResolverInterface` contracts, not their Eloquent models)* |
-| Search | Product, Category, Brand, CMS |
+| Search | Product *(via `ProductServiceInterface` contract; no Category/Brand/CMS import)* |
 | RecommendationEngine | Product, Search, Order, Wishlist |
 | Banner | Core, Tenant, Product, Category |
 | FlashSale | Core, Tenant, Product, Notification |

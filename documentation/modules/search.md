@@ -2,80 +2,124 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (Phase-1 MVP) — DB-level search reusing Product's filter machinery; Scout/Meilisearch deferred. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Search`
-**Guards**: public, `auth:user-api`, `auth:tenant-api`
-**Route files**: `user-api.php`, `tenant-api.php`
+**Guards**: public (guest), `auth:user-api`, `auth:tenant-api`, `auth:admin-api`
+**Route files**: `user-api.php`, `tenant-api.php`, `admin-api.php`
 **Priority**: P1 - product discovery
+**Implemented**: 2026-07-31 (commit `d8c6ffa`)
 
 ## Responsibility
 
-Manages full-text search indexing, faceted filters, autocomplete, synonyms, typo tolerance, search analytics, and zero-result handling. Search indexes mirror tenant-scoped catalog visibility and vendor approval rules.
+Phase-1 MVP: tenant-scoped, guest-accessible DB-level product search via
+Product's existing `ProductFilter` machinery. Asynchronous query logging for
+analytics. Tenant admin and platform admin query-log visibility.
 
-## Indexes
-
-| Index | Documents |
-|---|---|
-| `products_{tenant_id}` | active products and variants visible for one tenant |
-| `categories_{tenant_id}` | active category navigation and aliases |
-| `cms_{tenant_id}` | published CMS pages and FAQs |
-| `suggestions_{tenant_id}` | autocomplete terms, brands, categories, popular queries |
+Scout/Meilisearch, autocomplete, synonyms, and typo tolerance are explicitly
+deferred to a future phase driven by a data-backed engine-selection decision.
 
 ## Key Entities
 
 | Model | Table | Purpose |
 |---|---|---|
-| `SearchQueryLog` | `search_query_logs` | `tenant_id`, `user_id?`, `query`, `result_count`, `clicked_product_id?`, `converted` — feeds zero-result and analytics reporting |
-| `SearchSynonym` | `search_synonyms` | `tenant_id`, `term`, `synonyms[]`, `locale` |
+| `SearchQueryLog` | `search_query_logs` | `tenant_id`, `query`, `result_count`, `filters_json`, `created_at` — async-logged via `LogSearchQueryJob` |
 
-Product/category/CMS documents themselves are **not** stored in MySQL; they
-are synced into the Scout driver's index from their owning module.
+No `SearchSynonym` model in Phase-1 (synonyms deferred).
 
-## Key Workflows
-
-1. **Index sync** — `SyncProductSearchIndexJob` (queued, idempotent) fires
-   from a `Product`/`ProductVariant` model observer on any create/publish/
-   price/stock/status change and upserts the Scout document.
-2. **Query** — `SearchService::search()` builds a Scout query scoped to
-   `tenant_{id}`, applies facet filters (category, brand, price range,
-   in-stock, rating), applies typo tolerance, and paginates.
-3. **Autocomplete** — lightweight prefix query against the `suggestions_{tenant_id}`
-   index, cached per tenant + locale + prefix for a short TTL.
-4. **Zero-result capture** — every query with `result_count = 0` is logged
-   to `search_query_logs` for merchandising review.
-5. **Removal** — unpublishing, deactivating, or vendor-suspending a product
-   removes it from the index via the same observer (not a separate job).
-
-## API Endpoints (planned)
+## Architecture
 
 ```
-GET /api/user/v1/search                    query, filters[category,brand,price_min,price_max,in_stock], sort, page
-GET /api/user/v1/search/autocomplete       q
-GET /api/tenant/v1/search/analytics        tenantPermission:search.analytics — zero-result & top-query report
+User\SearchController → SearchServiceInterface → SearchService → ProductServiceInterface → ProductFilter
+                                                    └→ SearchQueryLogRepository → SearchQueryLog
+                                                    └→ LogSearchQueryJob (async, default queue)
+Tenant\SearchController → SearchServiceInterface → getQueryLog()
+Admin\SearchController  → SearchServiceInterface → getAllQueryLogs()
 ```
+
+- `SearchService` injects `ProductServiceInterface` (contract, not direct model) to reuse Product's full filter pipeline.
+- Additive `searchContent()` and `relevance()` methods on `ProductFilter` extend the existing `search()` filter to also match translated description and apply CASE-based relevance ordering.
+- `SearchQueryLogRepository` is a concrete repository (no interface, per project convention).
+
+## API Endpoints
+
+```
+GET  /api/user/v1/search/products       ?q={query}&categoryId=&brandId=&minPrice=&maxPrice=&inStock=&per_page=
+     Public (no auth) — tenant resolved via X-Tenant-ID header or authenticated user's tenant_id
+     Returns ProductCollection (data + pagination)
+
+GET  /api/tenant/v1/search/query-log    ?zeroResultsOnly=&dateRange[from]=&dateRange[to]=&page=
+     auth:tenant-api + tenantPermission:search-query-log.show
+     Scoped to authenticated tenant admin's tenant_id
+     Returns SearchQueryLogCollection
+
+GET  /api/admin/v1/search/query-log     ?tenantId=&zeroResultsOnly=&dateRange[from]=&dateRange[to]=&page=
+     auth:admin-api + permission:search-query-log.show
+     Cross-tenant (optional tenantId filter)
+     Returns SearchQueryLogCollection
+```
+
+## Tenant Resolution (Storefront)
+
+1. If any scoped guard is authenticated (`user-api` / `tenant-api` / `vendor-api`), use that user's `tenant_id`.
+2. Otherwise, read `X-Tenant-ID` from the request header, validate (numeric, positive, tenant exists, `is_active=1`).
+3. Unresolvable → **404** (anti-enumeration, per Constitution Principle I).
+
+`tenant_id` never comes from the request body.
+
+## Search Filters (passed to ProductService::getAll)
+
+| Filter key | Source | Purpose |
+|---|---|---|
+| `tenantId` | Resolved tenant | Scope to tenant |
+| `published` | `true` (hardcoded) | Only published, active products with active priced variants |
+| `searchContent` | `q` parameter | Matches SKU, slug, name, description (translated), tenant name/code |
+| `relevance` | `q` parameter | CASE-based ordering: name/slug (score 3-4) > description (score 1) |
+| `categoryId` | Optional query param | Filter by category |
+| `brandId` | Optional query param | Filter by brand |
+| `minPrice` / `maxPrice` | Optional query params | Price range filter |
+| `inStock` | Optional query param | Active variants only |
 
 ## Rules
 
-- Search documents include `tenant_id` and never mix tenant data in a shared query without filters.
-- Vendor products are indexed only when the vendor is approved for the tenant (`tenant_vendors.status = approved`).
-- Index updates are asynchronous and idempotent — replaying a sync job must not create duplicate documents.
-- Public search returns only published, active, visible catalog items.
-- Search analytics (`search_query_logs`) are tenant-scoped; platform admin can view cross-tenant trends only through an explicit aggregate report.
+- Search results are tenant-scoped; cross-tenant requests return **404**, not 403.
+- Public search returns only published, active, visible catalog items with active priced variants.
+- Query logging is asynchronous (`LogSearchQueryJob` on `default` queue) — never blocks the search response.
+- `SearchQueryLog` has no `updated_at` (immutable append-only log).
+- Search analytics (`search_query_logs`) are tenant-scoped; platform admin can view cross-tenant logs via the admin surface.
 
 ## Dependencies
 
-`Product`, `Category`, `Brand`, `CMS`, `Vendor` (approval status), `Tenant`.
+`Product` (via `ProductServiceInterface` + `ProductFilter`), `Tenant`, `BaseModule` (BaseService/BaseFormRequest/CustomBaseRepository).
 
-## TODOs
+## ACL Keys
 
-- [ ] Choose Scout driver, preferably Meilisearch or OpenSearch for faceting.
-- [ ] Add search event tracking for query, result count, click, conversion, and zero result.
+| Surface | Config | Keys |
+|---|---|---|
+| Admin | `acl.php` | `search-query-log.show` |
+| Tenant | `tenant_acl.php` | `search-query-log.show` |
+| Vendor | — | None (no vendor surface) |
+
+## Tests
+
+| File | Coverage |
+|---|---|
+| `SearchControllerTest` | Guest header resolution, validation, job dispatch |
+| `SearchFilterTest` | Filter pipeline, per_page, optional filters |
+| `SearchQueryLogTest` | Job → DB row, model casts/scopes, tenant isolation |
+
+Tests registered in `phpunit.xml` under `Search` testsuite. **Not executed** (human override).
+
+## TODOs (Future Phases)
+
+- [ ] Choose Scout driver (Meilisearch, Typesense, or MySQL FULLTEXT) based on data.
+- [ ] Add autocomplete endpoint (`GET /api/user/v1/search/autocomplete?q=`).
 - [ ] Add synonym and typo configuration per tenant and locale.
 - [ ] Define reindex-all console command for backfill/recovery.
+- [ ] Add search event tracking for click, conversion, and zero-result analytics.
+- [ ] Centralize storefront tenant-resolution helper (currently duplicated in Product and Search controllers).
 
 ---
-
 ## Search — Business Feature Brief
 
 ### Problem & outcome
@@ -86,46 +130,40 @@ Buyers can't find products: no full-text search, facets, or autocomplete exists,
 
 | Actor | Guard | Capabilities | Data scope |
 |-------|-------|--------------|------------|
-| Guest / User | public / `auth:user-api` | Search, facets, autocomplete | One tenant's published catalog |
-| Tenant Admin | `auth:tenant-api` | Synonyms CRUD, zero-result report, reindex trigger | Own tenant |
-| Vendor Admin | `auth:vendor-api` | None in MVP (their products appear when approved) | — |
-| Platform Admin | `auth:admin-api` | Index health, cross-tenant reindex | All tenants |
+| Guest / User | public / `auth:user-api` | Search, facets | One tenant's published catalog |
+| Tenant Admin | `auth:tenant-api` | Query log (zero-result report) | Own tenant |
+| Vendor Admin | `auth:vendor-api` | None in MVP | — |
+| Platform Admin | `auth:admin-api` | Cross-tenant query log | All tenants |
 
-### User stories (MVP)
+### User stories (Phase-1 MVP)
 
-- As a **buyer**, I want typo-tolerant search with category/brand/price/in-stock facets, so that I find products fast.
-  - Acceptance: results only ever contain the current tenant's published products; suspended-vendor products never appear; p95 < 200ms.
-- As a **tenant admin**, I want zero-result queries reported, so that I can add synonyms or products.
-  - Acceptance: synonym save reflects in results without full reindex.
-- As a **platform admin**, I want a rebuild command per tenant (`search:reindex {tenant}`), so that index drift is recoverable.
+- As a **buyer**, I want to search products by keyword with optional category/brand/price/in-stock filters, so that I find products fast.
+  - Acceptance: results only contain the current tenant's published products; guest access via X-Tenant-ID header; results ordered by relevance.
+- As a **tenant admin**, I want to see search query logs (including zero-result queries), so that I can optimize my catalog.
+  - Acceptance: query log scoped to own tenant; filterable by zero-results-only and date range.
+- As a **platform admin**, I want to view search query logs across all tenants, so that I can monitor platform-wide search patterns.
 
 ### Marketplace-specific scenarios
 
-- **Multi-vendor tenant** — vendor suspension (pivot status change) must purge that vendor's products from the tenant index within one queue cycle.
-- **Vendor on multiple tenants** — the same product concept may exist per tenant with different prices/visibility; each tenant index holds its own document.
+- **Multi-vendor tenant** — all approved vendor products appear in search results.
+- **Vendor on multiple tenants** — products appear per-tenant with tenant-scoped visibility rules.
 
 ### Data ownership
 
 | Entity | tenant_id | vendor_id | Global |
 |--------|-----------|-----------|--------|
 | `search_query_logs` | ✅ | — | — |
-| `search_synonyms` | ✅ | — | — |
-| index documents | per-tenant index | ✅ attribute on doc (for purge) | — |
 
 ### Notifications & audit
 
-None to end users. Index-sync job failures alert platform admin. Audit: synonym changes, manual reindex triggers.
-
-### KPIs / reports
-
-Zero-result rate, search→click CTR, search→conversion, index freshness lag.
+None to end users.
 
 ### Risks & edge cases
 
-Index/DB drift after failed jobs (nightly reconciliation count check); price/stock staleness in documents (index display fields only, re-resolve price server-side at cart); cross-tenant leakage via shared engine (index-per-tenant naming + scoped API keys if Meilisearch).
+DB-level `LIKE` search won't scale to very large catalogs — Scout/Meilisearch is the planned upgrade path. SearchQueryLog table grows unbounded; a retention/cleanup strategy is needed.
 
 ### Open decisions
 
-1. Engine: Laravel Scout + Meilisearch (recommended) vs. Typesense vs. MySQL FULLTEXT for MVP?
-2. Are CMS/FAQ documents in MVP scope or Phase 2?
+1. Engine: Laravel Scout + Meilisearch (recommended) vs. Typesense vs. MySQL FULLTEXT?
+2. Are CMS/FAQ documents in a future phase scope?
 3. Index-per-tenant vs. single index with mandatory `tenant_id` filter (cost vs. isolation trade-off)?

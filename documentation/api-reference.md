@@ -363,6 +363,12 @@ PUT    /vendor-addresses/{id}              DELETE /vendor-addresses/{id}   GET /
 > return 422 (`duplicate-account`). `external_account_reference` is masked in list responses,
 > full on single `show`.
 
+### Search Query Log (`permission:search-query-log.show`) — `037-search`
+```
+GET    /search/query-log                    ?tenantId=&zeroResultsOnly=&dateRange[from]=&dateRange[to]=&page=
+```
+> Cross-tenant (optional `tenantId` filter). Returns `SearchQueryLogCollection`.
+
 ---
 
 ## Tenant API  `/api/tenant/v1/`
@@ -513,6 +519,12 @@ PATCH  /faq-categories/{id}/toggle-is-active
 ```
 > `tenant_id` is auto-merged from the authenticated tenant context (never sent by client).
 
+### Search Query Log (tenant-scoped, `tenantPermission:search-query-log.show`) — `037-search`
+```
+GET    /search/query-log                    ?zeroResultsOnly=&dateRange[from]=&dateRange[to]=&page=
+```
+> Force-scoped to the authenticated tenant. Returns `SearchQueryLogCollection`.
+
 ---
 
 ## User API  `/api/user/v1/`
@@ -610,6 +622,13 @@ GET    /cities/country/{country_id}        GET /cities/state/{state_id}   GET /c
 GET    /configs | /configs/web | /configs/mobile | /configs/terms
 GET    /tags                               GET /colors
 ```
+
+### Search (PUBLIC — no token) — `037-search`
+```
+GET    /search/products                    ?q={query}&categoryId=&brandId=&minPrice=&maxPrice=&inStock=&per_page=
+```
+> Tenant resolved via `X-Tenant-ID` header (validated, numeric, active) or authenticated user's `tenant_id`.
+> Missing/unresolvable tenant → **404**. Returns `ProductCollection` (data + pagination).
 
 ---
 

@@ -121,7 +121,7 @@ should always agree with it.
 | Product | **Active** (audited `035`) | [modules/product.md](modules/product.md) |
 | Pricing | Scaffolded — P1 | [modules/pricing.md](modules/pricing.md) |
 | Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
-| Search | Scaffolded — P1 | [modules/search.md](modules/search.md) |
+| Search | **Implemented** (Phase-1 MVP, `037-search`) | [modules/search.md](modules/search.md) |
 | Recommendation Engine | Deferred — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
 
 ### Shopping, Orders, and Fulfillment
