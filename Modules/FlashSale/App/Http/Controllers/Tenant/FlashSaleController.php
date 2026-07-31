@@ -110,10 +110,7 @@ class FlashSaleController extends BaseController
     public function store(StoreFlashSaleRequest $request): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $data['tenant_id'] = $this->resolvedTenantId();
-
-            $this->flashSaleService->createOne($data);
+            $this->flashSaleService->createOne($request->validated());
 
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (\Exception $e) {

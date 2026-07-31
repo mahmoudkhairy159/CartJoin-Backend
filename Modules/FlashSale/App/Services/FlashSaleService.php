@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\FlashSale\App\Services;
 
 use Exception;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -24,6 +26,67 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
     protected function getRepository(): CustomBaseRepository
     {
         return $this->flashSaleRepository;
+    }
+
+    /**
+     * Create a flash sale. Tenant identity is never trusted from the
+     * request body for scoped guards — it is stamped from the
+     * authenticated user (defense-in-depth, matching Brand/Banner pattern).
+     */
+    public function createOne(array $data): Model
+    {
+        if ($this->currentGuardIsAdmin()) {
+            return parent::createOne($data);
+        }
+
+        // Tenant surface: strip any client-supplied tenant_id and stamp
+        // from the authenticated guard.
+        unset($data['tenant_id']);
+
+        $tenantId = $this->resolvedTenantId();
+        if ($tenantId === null) {
+            throw new Exception(__('basemodule::app.unauthenticated'));
+        }
+
+        $data['tenant_id'] = $tenantId;
+
+        return parent::createOne($data);
+    }
+
+    /**
+     * Update a flash sale. Tenant identity must never change after
+     * creation for scoped guards (anti-takeover). Admin is allowed
+     * to reassign tenant_id (cross-tenant management).
+     */
+    public function updateOne(array $data, int $id): bool
+    {
+        if (! $this->currentGuardIsAdmin()) {
+            unset($data['tenant_id']);
+        }
+
+        return parent::updateOne($data, $id);
+    }
+
+    /**
+     * Determine whether the active guard is the platform admin (global, unscoped).
+     */
+    protected function currentGuardIsAdmin(): bool
+    {
+        return Auth::getDefaultDriver() === 'admin-api' || Auth::guard('admin-api')->check();
+    }
+
+    /**
+     * Resolve the tenant_id from the authenticated user on a scoped guard.
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
+            if (Auth::guard($guard)->check()) {
+                return (int) Auth::guard($guard)->user()->tenant_id;
+            }
+        }
+
+        return null;
     }
 
     /** @throws Exception */
