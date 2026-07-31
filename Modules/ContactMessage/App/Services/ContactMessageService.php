@@ -8,12 +8,14 @@ use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Maatwebsite\Excel\Facades\Excel;
+use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\ContactMessage\App\Contracts\ContactMessageServiceInterface;
 use Modules\ContactMessage\App\Enums\ContactMessageStatus;
 use Modules\ContactMessage\App\Exports\ContactMessageReportExport;
 use Modules\ContactMessage\App\Repositories\ContactMessageRepository;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ContactMessageService extends BaseService implements ContactMessageServiceInterface
@@ -52,7 +54,7 @@ class ContactMessageService extends BaseService implements ContactMessageService
 
     /**
      * Update the status (and optional feedback) of a contact message,
-     * stamping the authenticated admin/tenant as `updated_by`.
+     * stamping the authenticated admin/tenant as a polymorphic `updated_by`.
      */
     public function updateStatus(int $id, array $data): Model
     {
@@ -62,20 +64,34 @@ class ContactMessageService extends BaseService implements ContactMessageService
             throw new Exception(__('basemodule::app.not-found'));
         }
 
-        $updater = Auth::guard('admin-api')->id()
-            ?? Auth::guard('tenant-api')->id();
-
-        if ($updater === null) {
-            throw new Exception(__('basemodule::app.unauthenticated'));
-        }
+        [$updatedById, $updatedByType] = $this->resolveUpdater();
 
         $payload = array_merge([
-            'updated_by' => $updater,
+            'updated_by_id' => $updatedById,
+            'updated_by_type' => $updatedByType,
         ], $data);
 
         $record->update($payload);
 
         return $record->fresh();
+    }
+
+    /**
+     * Resolve the currently authenticated updater to a morph pair.
+     *
+     * @return array{0: int|null, 1: string|null}
+     */
+    protected function resolveUpdater(): array
+    {
+        if (Auth::guard('admin-api')->check()) {
+            return [(int) Auth::guard('admin-api')->id(), Admin::class];
+        }
+
+        if (Auth::guard('tenant-api')->check()) {
+            return [(int) Auth::guard('tenant-api')->id(), TenantAdmin::class];
+        }
+
+        throw new Exception(__('basemodule::app.unauthenticated'));
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array

@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Admin\App\Models\Admin;
 use Modules\ContactMessage\App\Enums\ContactMessageStatus;
 use Modules\ContactMessage\App\Filters\ContactMessageFilter;
@@ -33,7 +34,8 @@ class ContactMessage extends Model
         'assigned_to_id',
         'ip_address',
         'feedback',
-        'updated_by',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $casts = [
@@ -76,11 +78,11 @@ class ContactMessage extends Model
     }
 
     /**
-     * Get the admin who last updated the message status.
+     * Get the admin/tenant admin who last updated the message status (polymorphic).
      */
-    public function updatedBy(): BelongsTo
+    public function updatedBy(): MorphTo
     {
-        return $this->belongsTo(Admin::class, 'updated_by');
+        return $this->morphTo();
     }
 
     /**
