@@ -47,6 +47,8 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         // Defensive re-check: the enrolled variant must belong to the same tenant
         // as the flash sale, even though the FormRequest already scopes the
         // validation. The service owns this invariant.
+        // Uses a raw query because the Product module may not be loaded in
+        // all contexts (e.g. testing without Product).
         $variantTenantId = DB::table('product_variants')
             ->where('id', $data['variant_id'])
             ->value('tenant_id');

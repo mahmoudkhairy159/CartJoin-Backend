@@ -34,7 +34,7 @@ class FlashSaleProduct extends Model
         'sale_price' => 'decimal:2',
         'stock_limit' => 'integer',
         'sold_count' => 'integer',
-
+        'is_active' => 'boolean',
     ];
 
     public function modelFilter(): string
@@ -45,6 +45,11 @@ class FlashSaleProduct extends Model
     public function flashSale(): BelongsTo
     {
         return $this->belongsTo(FlashSale::class, 'flash_sale_id');
+    }
+
+    public function variant(): BelongsTo
+    {
+        return $this->belongsTo(\Modules\Product\App\Models\ProductVariant::class, 'variant_id');
     }
 
     public function tenant(): BelongsTo
