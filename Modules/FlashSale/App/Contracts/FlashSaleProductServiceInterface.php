@@ -20,4 +20,10 @@ interface FlashSaleProductServiceInterface
     public function addProduct(FlashSale $flashSale, array $data): FlashSaleProduct;
 
     public function removeProduct(FlashSale $flashSale, int $variantId): bool;
+
+    /**
+     * Atomically increment sold_count on a flash sale product, enforcing stock_limit.
+     * Returns true on success, false if quantity < 1 or the cap would be exceeded.
+     */
+    public function incrementSoldCount(int $flashSaleProductId, int $quantity): bool;
 }

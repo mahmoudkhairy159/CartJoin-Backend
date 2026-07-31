@@ -17,6 +17,15 @@ class EventServiceProvider extends ServiceProvider
         FlashSaleEnded::class => [
             BustFlashSaleEndedCache::class,
         ],
+
+        // Registered by string FQCN — the OrderConfirmed event class does not
+        // yet exist in Modules/Order. Laravel never autoloads a string listener
+        // key until the event is dispatched, so this is inert and safe. Once
+        // Order emits OrderConfirmed, the listener will activate automatically.
+        // Contract: documentation/planning/10-events-jobs-queues.md.
+        'Modules\Order\App\Events\OrderConfirmed' => [
+            \Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount::class,
+        ],
     ];
 
     protected static $shouldDiscoverEvents = false;
