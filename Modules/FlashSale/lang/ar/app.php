@@ -20,6 +20,8 @@ return [
         'created-successfully' => 'تمت إضافة المنتج إلى العرض الخاطف بنجاح.',
         'deleted-successfully' => 'تمت إزالة المنتج من العرض الخاطف بنجاح.',
         'already-exists' => 'هذا المتغير مسجل بالفعل في العرض الخاطف.',
+        'sale-price-must-be-lower' => 'يجب أن يكون سعر البيع أقل من السعر العادي للمتغير.',
+        'variant-in-active-flash-sale' => 'هذا المتغير مسجل بالفعل في عرض خاطف نشط.',
     ],
     'admin' => [
         'flash_sales' => [

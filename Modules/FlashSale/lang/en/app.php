@@ -20,6 +20,8 @@ return [
         'created-successfully' => 'Product added to flash sale successfully.',
         'deleted-successfully' => 'Product removed from flash sale successfully.',
         'already-exists' => 'This variant is already enrolled in the flash sale.',
+        'sale-price-must-be-lower' => 'The sale price must be lower than the variant\'s regular price.',
+        'variant-in-active-flash-sale' => 'This variant is already enrolled in an active flash sale.',
     ],
     'admin' => [
         'flash_sales' => [
