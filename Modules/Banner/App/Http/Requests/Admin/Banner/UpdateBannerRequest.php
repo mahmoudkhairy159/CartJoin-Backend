@@ -11,6 +11,15 @@ use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 class UpdateBannerRequest extends BaseFormRequest
 {
     /**
+     * Admin (platform-admin) banner update request.
+     *
+     * `tenant_id` is intentionally omitted from the rules — it is
+     * immutable after creation.  The admin create request (StoreBannerRequest)
+     * is the one that supplies `tenant_id` as a Principle I carve-out;
+     * updates may not re-assign a banner to a different tenant.
+     */
+
+    /**
      * Get the validation rules that apply to the request.
      * tenant_id is intentionally omitted — immutable after create.
      */

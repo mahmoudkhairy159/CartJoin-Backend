@@ -11,6 +11,18 @@ use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 class StoreBannerRequest extends BaseFormRequest
 {
     /**
+     * Admin (platform-admin) banner creation request.
+     *
+     * Principle I carve-out: the `tenant_id` rule below is the one
+     * sanctioned exception to the "never from the request body" rule.
+     * Platform Admin is the only actor permitted to write across tenants,
+     * so it must supply a validated `tenant_id` in the payload.  The
+     * service (BannerService::createOne) passes it straight through for
+     * the admin guard only — scoped guards (tenant/user) never trust the
+     * body and always stamp from the authenticated user.
+     */
+
+    /**
      * Get the validation rules that apply to the request.
      */
     public function rules(): array
