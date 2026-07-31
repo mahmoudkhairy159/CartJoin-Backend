@@ -6,9 +6,11 @@ namespace Modules\Faqs\App\Http\Controllers\Vendor;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
 use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\resources\Vendor\Faq\FaqCollection;
 use Modules\Faqs\App\resources\Vendor\Faq\FaqResource;
@@ -27,31 +29,44 @@ class FaqController extends Controller
         Auth::setDefaultDriver($this->guard);
 
         $this->middleware('auth:'.$this->guard);
+        $this->middleware(['vendorPermission:faqs.show'])->only(['index', 'show']);
     }
 
     /**
-     * Resolve the vendor admin's tenant_id from the active guard.
+     * Lazily resolve the tenant_id from the middleware-merged request value.
+     *
+     * The shared ResolveVendorTenantMiddleware (from Modules/Vendor) reads
+     * X-Tenant-ID, validates an approved tenant_vendors row, and merges
+     * the resolved tenant_id into the request via $request->merge().
+     * We read it here, never in the constructor — Laravel instantiates
+     * controllers once for middleware gathering before the pipeline runs,
+     * so a constructor-captured value would always be null. (See the
+     * 030-vendor-audit post-merge review for the identical bug.)
      */
-    protected function resolvedTenantId(): int
+    protected function tenantId(): ?int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-
-        abort_if($tenantId === null, 401);
-
-        return (int) $tenantId;
+        return (int) request()->input('tenant_id') ?: null;
     }
 
     public function index(Request $request): JsonResponse
     {
         try {
+            $tenantId = $this->tenantId();
+
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+            }
+
             $data = $this->faqService->getAll(
-                ['isActive' => 1, 'tenantId' => $this->resolvedTenantId()],
+                ['isActive' => 1, 'tenantId' => $tenantId],
                 with: ['translations', 'faqCategory.translations'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
 
             return $this->successResponse(new FaqCollection($data));
         } catch (\Exception $e) {
+            Log::error('Faq vendor index error: '.$e->getMessage());
+
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
@@ -61,13 +76,19 @@ class FaqController extends Controller
         try {
             $faq = $this->faqService->findOneById($id, with: ['translations', 'faqCategory.translations']);
 
-            if ((int) $faq->tenant_id !== $this->resolvedTenantId()) {
+            $tenantId = $this->tenantId();
+
+            if ($tenantId === null || (int) $faq->tenant_id !== $tenantId) {
                 return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
             }
 
             return $this->successResponse(new FaqResource($faq));
-        } catch (\Exception $e) {
+        } catch (ModelNotFoundException $e) {
             return $this->errorResponse([], __('faqs::app.faqs.not-found'), 404);
+        } catch (\Exception $e) {
+            Log::error('Faq vendor show error: '.$e->getMessage());
+
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

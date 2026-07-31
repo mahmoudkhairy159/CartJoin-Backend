@@ -51,7 +51,7 @@ class FaqsServiceProvider extends ModuleServiceProvider
 
     /**
      * Register config. Delegates to the parent for normal module config,
-     * then merges ACL definitions into the global acl/tenant-acl keys.
+     * then merges ACL definitions into the global acl/tenant-acl/vendor-acl keys.
      */
     protected function registerConfig(): void
     {
@@ -65,6 +65,11 @@ class FaqsServiceProvider extends ModuleServiceProvider
         $this->mergeConfigFrom(
             module_path($this->name, 'config/tenant_acl.php'),
             'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
         );
     }
 }
