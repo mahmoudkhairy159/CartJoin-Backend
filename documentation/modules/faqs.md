@@ -7,10 +7,14 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P2 — promotions & content phase
 
-> **Status: Implemented.** Full CRUD for both FAQs and FAQ categories,
-> translations, reorder, dropdown, export, and toggle-active are built and
-> live across the Admin, Tenant, Vendor (read-only), and User (read-only)
-> surfaces — shipped ahead of its originally-planned Phase 2 slot.
+> **Status: Implemented (audit `039-faqs-audit`, merged).** Full CRUD for both
+> FAQs and FAQ categories, translations, reorder, dropdown, export, and
+> toggle-active are built and live across the Admin, Tenant, Vendor (read-only),
+> and User (read-only) surfaces — shipped ahead of its originally-planned
+> Phase 2 slot. The audit closed a Critical Principle I cross-tenant category
+> rejection gap, added `vendor_acl.php` + `ResolveVendorTenantMiddleware` for
+> vendor dual-scoping, added an additive migration for missing morph columns,
+> hardened vendor error handling, and wrote feature/unit tests (not executed).
 
 ## Responsibility
 
@@ -47,7 +51,7 @@ Controller
 
 - **Admin** (`Admin\FaqController`, `Admin\FaqCategoryController`) extend `BaseController` and use `handleIndex` / `handleShow` / `handleStore` / `handleUpdate` / `handleDestroy`. Admin is global; the request must supply a validated `tenant_id` on create. Additional actions: `listDropdown` (categories), `toggleIsActive`, `exportFaqs` / `exportFaqCategories`, `reorder`.
 - **Tenant** (`Tenant\FaqController`, `Tenant\FaqCategoryController`) extend `BaseController`, force-scope every query to the auth tenant's `tenant_id` via `indexFilters()` + `requireTenantOwnership()`. Cross-tenant access returns **404, never 403** (Constitution Principle I). `tenant_id` is stripped from the body and stamped from auth on create.
-- **Vendor** (`Vendor\FaqController`, `Vendor\FaqCategoryController`) extend plain `Controller` + `ApiResponseTrait`; read-only `index`/`show` scoped to the vendor's resolved `tenant_id` and active records only.
+- **Vendor** (`Vendor\FaqController`, `Vendor\FaqCategoryController`) extend plain `Controller` + `ApiResponseTrait`; read-only `index`/`show` scoped to the vendor's resolved `tenant_id` (via `ResolveVendorTenantMiddleware` → `X-Tenant-ID` header) and active records only. Protected by `vendorPermission:faqs.show` / `vendorPermission:faq-categories.show` middleware. Error handling splits `ModelNotFoundException` → 404 and generic `Exception` → `Log::error()` + 500.
 - **User** (`User\FaqController`, `User\FaqCategoryController`) extend plain `Controller` + `ApiResponseTrait`; read-only storefront `index`/`show` scoped to the customer's `tenant_id`, active records only, ordered by `sort_order`.
 
 ## ACL Permission Keys (`config/acl.php`)
@@ -76,6 +80,13 @@ faq-categories.show
 faq-categories.create
 faq-categories.update
 faq-categories.destroy
+```
+
+### Vendor ACL (`config/vendor_acl.php`)
+
+```
+faqs.show
+faq-categories.show
 ```
 
 ## API Endpoints
@@ -121,7 +132,7 @@ PATCH  /api/tenant/v1/faq-categories/{id}/toggle-is-active  toggleIsActive
 DELETE /api/tenant/v1/faq-categories/{id}          destroy
 ```
 
-### Vendor (`vendor-api` guard, auth, read-only)
+### Vendor (`vendor-api` guard, auth + `ResolveVendorTenantMiddleware` + `vendorPermission:` middleware, read-only)
 
 ```
 GET    /api/vendor/v1/faqs                         index    (active only, scoped to vendor's tenant_id)
@@ -141,7 +152,8 @@ GET    /api/user/v1/faq-categories/{id}            show
 
 ## Business Rules
 
-- `tenant_id` is never trusted from the request body on scoped guards (tenant/user/vendor); it is stripped and stamped from `Auth::guard(...)->user()->tenant_id` in the service. Admin is the only surface that accepts a validated `tenant_id` (it is global, unscoped).
+- `tenant_id` is never trusted from the request body on scoped guards (tenant/user/vendor); it is stripped and stamped from `Auth::guard(...)->user()->tenant_id` in the service. Admin is the only surface that accepts a validated `tenant_id` (it is global, unscoped). This is the sanctioned Platform Admin carve-out per Constitution Principle I.
+- On the Tenant surface, `faq_category_id` is validated with a tenant-scoped exists rule (`WHERE tenant_id = resolvedTenantId`). Cross-tenant category IDs are rejected with 422 — a Critical Principle I fix.
 - Cross-tenant single-record access (show/update/destroy/toggle) returns **404, never 403** via `requireTenantOwnership()` — existence is not enumerable.
 - List queries are always scoped: Tenant/Vendor/User controllers force-merge `tenantId` server-side into `indexFilters()`. Vendor/User surfaces additionally force `isActive = 1`.
 - `is_active` is an unsigned tinyInteger (`0` = inactive, `1` = active; default `1`). `toggleIsActive` flips the value.
@@ -158,6 +170,10 @@ GET    /api/user/v1/faq-categories/{id}            show
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `sort_order` | integer | default `0` |
 | `is_active` | tinyint unsigned | default `1` |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -190,10 +206,10 @@ Unique: `(faq_category_id, locale, slug)`
 | `is_active` | tinyint unsigned | default `1` |
 | `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
 | `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, faq_category_id, is_active)`
 
 ---
 
@@ -211,4 +227,17 @@ Unique: `(faq_id, locale)`
 
 ## Dependencies
 
-`BaseModule`, `Core`, `Tenant`
+`BaseModule`, `Core`, `Tenant`, `Vendor` (for `ResolveVendorTenantMiddleware`)
+
+## Tests
+
+Feature tests written as part of audit `039-faqs-audit` (not executed per human direction):
+
+| File | Coverage |
+|---|---|
+| `tests/Feature/FaqTenantScopingTest.php` | Cross-tenant category 422 rejection, own-tenant success, foreign FAQ 404, index isolation, reorder foreign-ID 404 |
+| `tests/Feature/FaqVendorPermissionTest.php` | Vendor 403/200 gating, missing X-Tenant-ID → 404, non-approved → 404, cross-workspace invisibility, anti-enumeration, unauthenticated → 401, categories surface |
+| `tests/Feature/FaqControllerTest.php` | Admin CRUD, auth 401 gates, validation 422, Tenant CRUD, 404 on missing |
+| `tests/Feature/FaqConsolidatedTest.php` | Reorder sort_order rewrite, User surface (active-only, own-tenant, inactive → 404, other-tenant → 404), Vendor category surface |
+
+Tests registered in `phpunit.xml` under `<testsuite name="Faqs">`.
