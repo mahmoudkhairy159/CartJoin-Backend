@@ -147,7 +147,7 @@ should always agree with it.
 | ContactMessage | **Active** | [modules/contact-message.md](modules/contact-message.md) |
 | Support Ticket | **Active** | [modules/support-ticket.md](modules/support-ticket.md) |
 | CMS | Scaffolded — P1 | [modules/cms.md](modules/cms.md) |
-| Banner | Scaffolded — P2 | [modules/banner.md](modules/banner.md) |
+| Banner | **Implemented** (audited `038-banner-audit`) | [modules/banner.md](modules/banner.md) |
 | FlashSale | Scaffolded — P2 | [modules/flash-sale.md](modules/flash-sale.md) |
 | Review & Rating | Scaffolded — P1 (post-launch) | [modules/review.md](modules/review.md) |
 | Returns & RMA | Scaffolded — P1 (post-launch; folder is `Modules/OrderReturn`) | [modules/return.md](modules/return.md) |
