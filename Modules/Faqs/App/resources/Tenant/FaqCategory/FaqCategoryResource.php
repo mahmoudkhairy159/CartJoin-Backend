@@ -1,17 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Faqs\App\resources\Tenant\FaqCategory;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Faqs\App\resources\BaseFaqCategoryResource;
 
-class FaqCategoryResource extends JsonResource
+class FaqCategoryResource extends BaseFaqCategoryResource
 {
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
-            'name' => $this->name,
-            'slug' => $this->slug,
+        return array_merge($this->baseFields(), [
             'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'faqs_count' => $this->when(isset($this->faqs_count), $this->faqs_count),
@@ -19,6 +18,6 @@ class FaqCategoryResource extends JsonResource
             'created_at' => $this->created_at?->toISO8601String(),
 
             'translations' => $this->getTranslationsArray(),
-        ];
+        ]);
     }
 }

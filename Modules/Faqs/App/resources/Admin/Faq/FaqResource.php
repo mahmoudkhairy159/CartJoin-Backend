@@ -1,31 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Faqs\App\resources\Admin\Faq;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Faqs\App\resources\BaseFaqResource;
 
-class FaqResource extends JsonResource
+class FaqResource extends BaseFaqResource
 {
     /**
      * Transform the resource into an array.
      */
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
+        return array_merge($this->baseFields(), [
             'tenant_id' => $this->tenant_id,
-            'faq_category_id' => $this->faq_category_id,
-            'question' => $this->question,
-            'answer' => $this->answer,
-            'sort_order' => $this->sort_order,
             'is_active' => $this->is_active,
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),
 
-            'faq_category' => $this->whenLoaded('faqCategory', fn () => [
-                'id' => $this->faqCategory->id,
-                'name' => $this->faqCategory->name,
-            ]),
             'created_by' => $this->whenLoaded('createdBy', fn () => [
                 'id' => $this->createdBy->id,
                 'name' => $this->createdBy->name,
@@ -40,6 +33,6 @@ class FaqResource extends JsonResource
             ]),
 
             'translations' => $this->getTranslationsArray(),
-        ];
+        ]);
     }
 }

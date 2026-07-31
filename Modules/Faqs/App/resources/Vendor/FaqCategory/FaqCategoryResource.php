@@ -1,18 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Faqs\App\resources\Vendor\FaqCategory;
 
-use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Faqs\App\resources\BaseFaqCategoryResource;
 
-class FaqCategoryResource extends JsonResource
+class FaqCategoryResource extends BaseFaqCategoryResource
 {
     public function toArray($request): array
     {
-        return [
-            'id' => $this->id,
-            'name' => $this->name,
-            'slug' => $this->slug,
+        return array_merge($this->baseFields(), [
             'sort_order' => $this->sort_order,
-        ];
+        ]);
     }
 }
