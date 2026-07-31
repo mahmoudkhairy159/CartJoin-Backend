@@ -30,4 +30,32 @@ enum ContactMessageStatus: int
     {
         return array_map(fn ($case) => $case->label(), self::cases());
     }
+
+    public static function getValues(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
+    public static function getNames(): array
+    {
+        return array_column(self::cases(), 'name');
+    }
+
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_column(self::cases(), 'name'),
+            array_column(self::cases(), 'value'),
+        );
+    }
+
+    public static function isValidValue(int|string $value): bool
+    {
+        return in_array((int) $value, self::getValues(), true);
+    }
+
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
 }
