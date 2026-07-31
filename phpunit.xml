@@ -62,6 +62,9 @@
         <testsuite name="Banner">
             <directory>Modules/Banner/tests</directory>
         </testsuite>
+        <testsuite name="Faqs">
+            <directory>Modules/Faqs/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
