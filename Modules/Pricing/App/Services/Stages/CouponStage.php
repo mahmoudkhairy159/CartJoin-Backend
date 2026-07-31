@@ -5,23 +5,27 @@ declare(strict_types=1);
 namespace Modules\Pricing\App\Services\Stages;
 
 use Modules\Coupon\App\Contracts\CouponPriceResolverInterface;
-use Modules\Coupon\App\DTOs\CouponDiscountCandidate;
+use Modules\Coupon\App\DTOs\CouponCartContext;
 use Modules\Pricing\App\DTOs\Money;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 
 /**
- * Stage 5: apply a coupon discount after eligibility checks.
+ * Stage 5: apply a coupon discount.
  *
  * Requires ctx->couponCode and an authenticated user (guest coupons are out
- * of scope). Stacking matrix (research.md R4): skipped if a prior
- * non-stackable promotion suppressed coupons (source.promotion.suppresses_coupon)
- * OR the coupon itself is non-stackable and a discount already applied.
+ * of scope). One Pricing-owned stacking rule stays here: a prior
+ * non-stackable promotion can suppress coupons outright
+ * (source.promotion.suppresses_coupon) — that is a fact about the promotion,
+ * not about the coupon.
  *
- * Delegates lookup to CouponPriceResolverInterface (owned by the Coupon module)
- * so this stage carries no direct dependency on Coupon Eloquent models. The
- * discount arithmetic and the stacking decisions stay here — that is Pricing's
- * domain.
+ * Everything else — validity window, usage caps, minimum order value,
+ * product/category restrictions, first-order-only, the coupon's own
+ * stackability, and the discount arithmetic for all three coupon types — is
+ * the Coupon module's rulebook and is answered by a single
+ * CouponPriceResolverInterface::resolveForCart() call (REQ-042-002,
+ * REQ-042-005). This stage runs no eligibility logic of its own and holds no
+ * dependency on Coupon's Eloquent models.
  */
 class CouponStage implements PriceStage
 {
@@ -50,49 +54,19 @@ class CouponStage implements PriceStage
             ]);
         }
 
-        $coupon = $this->couponResolver->resolve($ctx->couponCode, $ctx->tenantId, $ctx->evaluatedAt());
-        if (! $coupon) {
-            return $quote->withSource('coupon', ['applied' => false, 'reason' => 'invalid_or_expired']);
-        }
+        $result = $this->couponResolver->resolveForCart($ctx->couponCode, $this->contextFor($quote, $ctx));
 
-        // Coupon non-stackable and a discount already applied → skip.
-        $isStackable = $coupon->isStackable;
-        if (! $isStackable && ! $quote->discount->isZero()) {
-            return $quote->withSource('coupon', [
+        if (! $result->eligible) {
+            return $quote->withSource('coupon', array_filter([
                 'applied' => false,
-                'reason' => 'non_stackable_and_discount_already_applied',
-                'coupon_code' => $coupon->code,
-            ]);
+                'reason' => $result->reasonCode(),
+                'coupon_code' => $result->code,
+            ], fn ($value) => $value !== null));
         }
 
-        $discount = $this->computeCouponDiscount($coupon, $quote->gross, $ctx->currency);
-        if ($discount->isZero()) {
-            return $quote->withSource('coupon', [
-                'applied' => false,
-                'reason' => 'zero_discount',
-                'coupon_code' => $coupon->code,
-            ]);
-        }
-
-        // Cap at max_discount_amount when set.
-        if (! empty($coupon->maxDiscountAmount)) {
-            $cap = new Money($coupon->maxDiscountAmount, $ctx->currency);
-            if ($discount->cmp($cap) > 0) {
-                $discount = $cap;
-            }
-        }
-
-        // Enforce min_order_amount when set.
-        if (! empty($coupon->minOrderAmount)) {
-            $min = new Money($coupon->minOrderAmount, $ctx->currency);
-            if ($quote->gross->cmp($min) < 0) {
-                return $quote->withSource('coupon', [
-                    'applied' => false,
-                    'reason' => 'below_min_order_amount',
-                    'coupon_code' => $coupon->code,
-                ]);
-            }
-        }
+        // The resolver computed the discount against the running gross, so it
+        // is already capped at that gross — clampToZero stays as belt-and-braces.
+        $discount = new Money($result->discountAmount, $ctx->currency);
 
         $newGross = $quote->gross->sub($discount)->clampToZero();
         $cumulativeDiscount = $quote->discount->add($discount);
@@ -102,28 +76,37 @@ class CouponStage implements PriceStage
             discount: $cumulativeDiscount,
         )->withSource('coupon', [
             'applied' => true,
-            'coupon_id' => $coupon->id,
-            'coupon_code' => $coupon->code,
+            'coupon_id' => $result->couponId,
+            'coupon_code' => $result->code,
             'discount_amount' => $discount->amount,
-            'type' => $coupon->type,
+            'type' => $result->type?->value,
             'rule' => 'compound',
         ]);
     }
 
-    private function computeCouponDiscount(CouponDiscountCandidate $coupon, Money $gross, string $currency): Money
+    /**
+     * Translate the running quote into the resolver's scalar cart context.
+     *
+     * The coupon is scored against the RUNNING gross (post flash-sale,
+     * post-promotion), not the original base — preserving this stage's
+     * historical compounding behaviour.
+     *
+     * The single-variant quote path carries no line-item catalogue data, so
+     * product/category restrictions cannot be evaluated here; a restricted
+     * coupon is resolved with an empty cart and refused. Cart's coupon port
+     * (CartCouponEligibilityService) supplies the real line items.
+     */
+    private function contextFor(PriceQuote $quote, PriceContext $ctx): CouponCartContext
     {
-        // 'percentage' type: value is a percent (e.g. 10 = 10%).
-        if ($coupon->type === 'percentage') {
-            $factor = bcdiv($coupon->value, '100', 6);
-
-            return $gross->mul($factor, 2);
-        }
-
-        // 'fixed' type: value is a flat currency amount.
-        if ($coupon->type === 'fixed') {
-            return new Money($coupon->value, $currency);
-        }
-
-        return Money::zero($currency);
+        return new CouponCartContext(
+            tenantId: $ctx->tenantId,
+            userId: $ctx->userId,
+            subtotal: $quote->gross->amount,
+            shippingTotal: '0.00',
+            productIds: [],
+            categoryIds: [],
+            hasExistingDiscount: ! $quote->discount->isZero(),
+            evaluatedAt: $ctx->evaluatedAt(),
+        );
     }
 }

@@ -1,1 +1,33 @@
 <?php
+
+use Illuminate\Support\Facades\Route;
+use Modules\Coupon\App\Http\Controllers\Tenant\CouponController;
+
+/*
+    |--------------------------------------------------------------------------
+    | Tenant API Routes — Coupon Module
+    |--------------------------------------------------------------------------
+    |
+    | Tenant admins manage their own tenant-scoped coupons. Tenant identity is
+    | resolved from the authenticated tenant-api guard, never from the request
+    | body. Permission gates live in the controller constructor and are
+    | registered in config/tenant_acl.php (REQ-042-007).
+    |
+*/
+
+Route::prefix('v1')->name('tenant-api.')->group(function () {
+
+    Route::controller(CouponController::class)->prefix('coupons')->name('coupons.')->group(function () {
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        // Must precede /{id}, or 'export' is captured as an id. Throttled
+        // because a spreadsheet build is expensive (ContactMessage 041
+        // precedent).
+        Route::get('/export', 'export')->middleware('throttle:10,1')->name('export');
+        Route::get('/{id}', 'show')->name('show');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
+        Route::get('/{id}/redemptions', 'redemptions')->name('redemptions.index');
+    });
+
+});

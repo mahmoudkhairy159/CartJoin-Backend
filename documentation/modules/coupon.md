@@ -2,35 +2,44 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (spec `042-coupon`) — full Controller→Service→Repository→Model stack across Admin/Tenant/User surfaces, plus the `CouponPriceResolverInterface` contract consumed by Pricing and Cart. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Coupon`
-**Guards**: `auth:admin-api`, `auth:tenant-api`
-**Route files**: `admin-api.php`, `tenant-api.php`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
 **Priority**: P1 — needed before Cart and Checkout can apply discounts
 
 ## Responsibility
 
 Manages tenant-scoped coupon codes: creation, eligibility rule definition,
-validity window control, and redemption tracking. The `CouponValidationService`
-is called by the Cart module (on application) and the Order module (at checkout).
+validity window control, and redemption tracking. `CouponPriceResolverInterface`
+is called by the Cart module (on application) and by Pricing's `CouponStage`
+(on every quote); `CouponRedemptionServiceInterface::redeem()` is called by the
+Order module at checkout.
 Coupon eligibility is always re-validated at checkout — never trusted from cart state alone.
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Coupon` | `coupons` | `tenant_id`, `code`, `name`, `description`, `type` (percentage\|fixed\|free_shipping), `value`, `min_order_amount`, `max_discount_amount`, `usage_limit_global`, `usage_limit_per_user`, `used_count`, `is_active`, `starts_at`, `ends_at`, `first_order_only` |
+| `Coupon` | `coupons` | `tenant_id`, `code`, `name`, `description`, `type` (percentage\|fixed\|free_shipping), `value`, `min_order_amount`, `max_discount_amount`, `usage_limit_global`, `usage_limit_per_user`, `used_count`, `is_active`, `starts_at`, `ends_at`, `first_order_only`, `is_stackable`, `created_by`, `updated_by` |
 | `CouponProduct` | `coupon_products` | `coupon_id`, `product_id` |
 | `CouponCategory` | `coupon_categories` | `coupon_id`, `category_id` |
-| `CouponRedemption` | `coupon_redemptions` | `coupon_id`, `tenant_id`, `user_id`, `order_id`, `discount_amount`, `status` (pending\|confirmed\|released) |
+| `CouponRedemption` | `coupon_redemptions` | `coupon_id`, `tenant_id`, `user_id`, `order_id`, `discount_amount`, `status` (pending\|confirmed\|released), `confirmed_at`, `released_at` |
 
 ## Services & Contracts
 
 | Interface | Implementation |
 |---|---|
-| `CouponServiceInterface` | `CouponService` |
-| `CouponValidationServiceInterface` | `CouponValidationService` |
+| `CouponServiceInterface` | `CouponService` — CRUD, per-tenant code uniqueness, restriction sync, redemption history |
+| `CouponPriceResolverInterface` | `CouponPriceResolver` — single-call eligibility + discount computation; consumed by `Pricing\CouponStage` and Cart's port |
+| `CouponRedemptionServiceInterface` | `CouponRedemptionService` — pending/confirmed/released lifecycle and usage-count accounting |
+| `Cart\CouponEligibilityInterface` | `CartCouponEligibilityService` — Coupon's implementation of Cart's port (Cart declares the port; Coupon ships the binding) |
+
+> The `CouponValidationServiceInterface` named in earlier drafts of this doc was
+> never built. Its responsibilities landed on `CouponPriceResolverInterface`
+> (validation + discount quote) and `CouponRedemptionServiceInterface`
+> (redemption lifecycle) — see `specs/042-coupon/`.
 
 ### Key Service Methods — CouponService
 - `list(array $filters): LengthAwarePaginator`
@@ -39,12 +48,20 @@ Coupon eligibility is always re-validated at checkout — never trusted from car
 - `delete(Coupon $coupon): bool` — not allowed if redemptions exist
 - `getRedemptions(Coupon $coupon): LengthAwarePaginator`
 
-### Key Service Methods — CouponValidationService
-- `validate(string $code, Cart $cart, ?User $user): CouponValidationResult` — returns valid + calculated discount or error
-- `apply(Coupon $coupon, Cart $cart): Cart`
-- `createRedemption(Coupon $coupon, Order $order, User $user): CouponRedemption` — status = pending
-- `confirmRedemption(CouponRedemption $redemption): void` — after payment success
-- `releaseRedemption(CouponRedemption $redemption): void` — after payment fail / order cancel
+### Key Service Methods — CouponPriceResolver
+- `resolveForCart(string $code, CouponCartContext $ctx): CouponDiscountResult` — runs every eligibility check and computes the discount in one call; returns `eligible` + amounts, or a specific `reason` code
+
+### Key Service Methods — CouponRedemptionService
+- `redeem(string $code, CouponCartContext $ctx, ?int $orderId): CouponRedemptionResult` — **the entry point order placement must use.** Re-runs full eligibility, then claims a usage slot. Idempotent per `(coupon, order)`
+- `recordPending(...)` — lower-level slot claim for an already-validated coupon; skips re-validation, so prefer `redeem()`
+- `confirmRedemption` → `confirm(CouponRedemption $r): CouponRedemption` — after payment success; stamps `confirmed_at`
+- `releaseRedemption` → `release(CouponRedemption $r): CouponRedemption` — after payment fail / order cancel; stamps `released_at` and reverts `used_count`
+
+> **Checkout re-validation is enforced in code, not by convention.** `redeem()`
+> re-runs the full rulebook against the *current* cart inside a transaction
+> that locks the coupon row, so a coupon which expired, was deactivated, or
+> hit its cap while sitting in a cart cannot discount an order. See
+> `Modules/Coupon/tests/Feature/CouponCheckoutRevalidationTest.php`.
 
 ## Discount Calculation Rules
 
@@ -74,21 +91,34 @@ coupons.create
 coupons.update
 coupons.destroy
 coupons.redemptions.show
+coupons.export
 ```
+
+The same six keys exist in `config/tenant_acl.php` for the Tenant surface.
 
 ## API Endpoints
 
 ```
-// Admin surface
-GET              /api/admin/coupons
-GET              /api/admin/coupons/{coupon}
+// Admin surface (cross-tenant; tenant_id IS body-sourced here)
+GET|POST         /api/admin/v1/coupons
+GET|PUT|DELETE   /api/admin/v1/coupons/{id}
+GET              /api/admin/v1/coupons/{id}/redemptions
+GET              /api/admin/v1/coupons/export             (throttled 10/min)
 
-// Tenant admin surface
-GET|POST         /api/tenant/coupons
-GET|PUT|DELETE   /api/tenant/coupons/{coupon}
-GET              /api/tenant/coupons/{coupon}/redemptions
-GET              /api/tenant/coupons/export
+// Tenant admin surface (tenant resolved from the guard, never the body)
+GET|POST         /api/tenant/v1/coupons
+GET|PUT|DELETE   /api/tenant/v1/coupons/{id}
+GET              /api/tenant/v1/coupons/{id}/redemptions
+GET              /api/tenant/v1/coupons/export            (throttled 10/min)
+
+// Customer surface — validate a code against a cart, throttled 20/min
+POST             /api/user/v1/coupons/apply
 ```
+
+`POST /coupons/apply` always returns 200 with a verdict body; an ineligible
+coupon is `{"eligible": false, "reason_code": "expired", ...}`, never an error
+status. The endpoint quotes only — redemption happens at order placement and
+re-runs the full eligibility check.
 
 ## Database Tables
 
@@ -110,8 +140,11 @@ GET              /api/tenant/coupons/export
 | `starts_at` | timestamp | nullable |
 | `ends_at` | timestamp | nullable |
 | `first_order_only` | tinyint unsigned | default `0` |
-| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `is_stackable` | tinyint unsigned | default `1` — may this coupon combine with other discounts? Read by `Pricing\CouponStage` via `CouponPriceResolverInterface` (added by spec `042-coupon`, REQ-042-006) |
+| `created_by_id` | bigint unsigned | nullable (nullableMorphs) — stamped by `TracksUserActionsTrait` |
 | `created_by_type` | varchar | nullable (nullableMorphs) |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) — stamped on every edit |
+| `updated_by_type` | varchar | nullable (nullableMorphs) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -166,9 +199,13 @@ Primary key: `(coupon_id, category_id)`
 | `user_id` | bigint unsigned | nullable |
 | `order_id` | bigint unsigned | nullable |
 | `discount_amount` | decimal(10,2) | default `0` |
+| `status` | varchar(20) | default `pending` — `pending` \| `confirmed` \| `released` (added by spec `042-coupon`, REQ-042-004) |
+| `confirmed_at` | timestamp | nullable — when the redemption became permanent |
+| `released_at` | timestamp | nullable — when the slot was given back |
 | `created_at` | timestamp | useCurrent (append-only) |
 
-Indexes: `INDEX(coupon_id, user_id)`, `INDEX(tenant_id, order_id)`
+Indexes: `INDEX(coupon_id, user_id)`, `INDEX(tenant_id, order_id)`, `INDEX(coupon_id, user_id, status)`.
+Unique: `(coupon_id, order_id)` — makes a retried order placement idempotent instead of claiming a second usage slot. NULL `order_id` rows are exempt (SQL treats NULLs as distinct), which cart-stage redemptions rely on.
 
 ## Dependencies
 
@@ -219,5 +256,5 @@ Stacking with flash sales/promotions (explicit stacking matrix per tenant); refu
 
 ### Open decisions
 
-1. Discount allocation formula across vendor sub-orders (needed by Commission/Refund).
-2. Free-shipping coupons: implemented in Coupon or as a Shipping-rate adjustment?
+1. Discount allocation formula across vendor sub-orders (needed by Commission/Refund). **Still open** — Coupon computes a single cart-level discount; per-vendor allocation is Commission's (057) concern.
+2. Free-shipping coupons: implemented in Coupon or as a Shipping-rate adjustment? **Resolved — implemented in Coupon.** `CouponDiscountResult` carries `shippingDiscountAmount` separately from `discountAmount`, so a free-shipping coupon zeroes the shipping line without touching the goods subtotal, and no Shipping-side rule is needed.

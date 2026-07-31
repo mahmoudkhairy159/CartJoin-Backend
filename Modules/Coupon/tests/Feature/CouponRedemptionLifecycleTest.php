@@ -1,0 +1,186 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Coupon\Tests\Feature;
+
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\Coupon\App\Enums\CouponRedemptionStatus;
+
+/**
+ * REQ-042-004 / REQ-042-008 — pending → confirmed → released, and the
+ * usage-count accounting that goes with each transition (quickstart.md
+ * Scenario 5).
+ */
+class CouponRedemptionLifecycleTest extends CouponTestCase
+{
+    private function service(): CouponRedemptionServiceInterface
+    {
+        return $this->app->make(CouponRedemptionServiceInterface::class);
+    }
+
+    public function test_placing_an_order_records_a_pending_redemption_and_increments_the_count(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'LIFE1', 'usage_limit_global' => 3]);
+
+        $redemption = $this->service()->recordPending(
+            $coupon->id,
+            $this->tenantA->id,
+            $this->customerA->id,
+            null,
+            '10.00',
+        );
+
+        $this->assertNotNull($redemption);
+        $this->assertSame(CouponRedemptionStatus::PENDING->value, $redemption->status);
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+    }
+
+    public function test_confirming_a_redemption_keeps_the_usage_count_unchanged(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'LIFE2']);
+
+        $redemption = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+
+        $confirmed = $this->service()->confirm($redemption);
+
+        $this->assertSame(CouponRedemptionStatus::CONFIRMED->value, $confirmed->status);
+        // The slot was claimed at `pending`; confirming must not double-count.
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+    }
+
+    public function test_releasing_a_redemption_reverts_the_usage_count(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'LIFE3']);
+
+        $redemption = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+
+        $released = $this->service()->release($redemption);
+
+        $this->assertSame(CouponRedemptionStatus::RELEASED->value, $released->status);
+        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+    }
+
+    public function test_releasing_twice_does_not_give_back_two_slots(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, ['code' => 'LIFE4']);
+
+        $redemption = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+
+        $this->service()->release($redemption);
+        $this->service()->release($redemption->refresh());
+
+        $this->assertSame(0, (int) $coupon->refresh()->used_count);
+    }
+
+    /**
+     * The cap check and the increment are one statement, so the coupon's
+     * last remaining use cannot be handed out twice.
+     */
+    public function test_a_redemption_beyond_the_global_cap_is_refused(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, [
+            'code' => 'LASTONE',
+            'usage_limit_global' => 1,
+        ]);
+
+        $first = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+        $second = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+
+        $this->assertNotNull($first);
+        $this->assertNull($second, 'the second redemption must not be issued');
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+    }
+
+    /**
+     * A released redemption frees the slot for someone else — the whole point
+     * of the released state.
+     */
+    public function test_a_released_slot_can_be_claimed_again(): void
+    {
+        $coupon = $this->makeCoupon($this->tenantA->id, [
+            'code' => 'REUSE',
+            'usage_limit_global' => 1,
+        ]);
+
+        $first = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+        $this->service()->release($first);
+
+        $second = $this->service()->recordPending(
+            $coupon->id, $this->tenantA->id, $this->customerA->id, null, '10.00'
+        );
+
+        $this->assertNotNull($second);
+        $this->assertSame(1, (int) $coupon->refresh()->used_count);
+    }
+
+    // ─── Storefront apply endpoint ───────────────────────────────────────
+
+    public function test_the_apply_endpoint_returns_an_eligible_verdict(): void
+    {
+        $this->makeCoupon($this->tenantA->id, ['code' => 'APPLYOK', 'value' => '10.00']);
+
+        $this->actingAs($this->customerA, 'user-api')
+            ->postJson('/api/user/v1/coupons/apply', [
+                'code' => 'APPLYOK',
+                'subtotal' => 100,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.eligible', true)
+            ->assertJsonPath('data.discount_amount', '10.00');
+    }
+
+    public function test_the_apply_endpoint_returns_the_specific_rejection_reason(): void
+    {
+        $this->makeCoupon($this->tenantA->id, [
+            'code' => 'APPLYOLD',
+            'ends_at' => now()->subDay(),
+        ]);
+
+        $this->actingAs($this->customerA, 'user-api')
+            ->postJson('/api/user/v1/coupons/apply', [
+                'code' => 'APPLYOLD',
+                'subtotal' => 100,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.eligible', false)
+            ->assertJsonPath('data.reason_code', 'expired');
+    }
+
+    /**
+     * The customer's tenant comes from the guard, so a code belonging to
+     * another tenant is simply unknown.
+     */
+    public function test_the_apply_endpoint_cannot_reach_another_tenants_coupon(): void
+    {
+        $this->makeCoupon($this->tenantB->id, ['code' => 'OTHERTENANT']);
+
+        $this->actingAs($this->customerA, 'user-api')
+            ->postJson('/api/user/v1/coupons/apply', [
+                'code' => 'OTHERTENANT',
+                'subtotal' => 100,
+            ])
+            ->assertOk()
+            ->assertJsonPath('data.reason_code', 'not_found');
+    }
+
+    public function test_the_apply_endpoint_requires_authentication(): void
+    {
+        $this->postJson('/api/user/v1/coupons/apply', ['code' => 'X', 'subtotal' => 10])
+            ->assertUnauthorized();
+    }
+}

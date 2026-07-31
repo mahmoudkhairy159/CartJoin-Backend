@@ -29,10 +29,15 @@ class CouponRedemption extends Model
         'order_id',
         'discount_amount',
         'status',
+        'confirmed_at',
+        'released_at',
     ];
 
     protected $casts = [
         'discount_amount' => 'decimal:2',
+        'created_at' => 'datetime',
+        'confirmed_at' => 'datetime',
+        'released_at' => 'datetime',
     ];
 
     public function modelFilter(): string

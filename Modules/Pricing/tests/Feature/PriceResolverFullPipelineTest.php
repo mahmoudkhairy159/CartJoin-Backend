@@ -337,7 +337,10 @@ class PriceResolverFullPipelineTest extends TestCase
         $quote = $this->cartQuote(quantity: 1, couponCode: 'NOPE-DOES-NOT-EXIST');
 
         $this->assertFalse($quote->source['coupon']['applied']);
-        $this->assertSame('invalid_or_expired', $quote->source['coupon']['reason']);
+        // 042-coupon replaced the stage's generic 'invalid_or_expired' with
+        // the resolver's specific reason codes, so the storefront can tell
+        // the customer exactly why a code was refused.
+        $this->assertSame('not_found', $quote->source['coupon']['reason']);
     }
 
     /**
@@ -364,7 +367,9 @@ class PriceResolverFullPipelineTest extends TestCase
         $quote = $this->cartQuote(quantity: 1, couponCode: 'OTHERTENANT');
 
         $this->assertFalse($quote->source['coupon']['applied']);
-        $this->assertSame('invalid_or_expired', $quote->source['coupon']['reason']);
+        // Another tenant's code is not "expired" — it does not exist in this
+        // tenant at all, which is exactly what the reason code now says.
+        $this->assertSame('not_found', $quote->source['coupon']['reason']);
     }
 
     public function test_no_active_tax_row_yields_a_zero_rated_quote(): void

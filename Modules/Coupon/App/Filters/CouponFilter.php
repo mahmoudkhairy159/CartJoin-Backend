@@ -54,6 +54,26 @@ class CouponFilter extends ModelFilter
         return $this->where('first_order_only', $value);
     }
 
+    public function isStackable($value = true): static
+    {
+        return $this->where('is_stackable', $value);
+    }
+
+    /**
+     * Coupons whose window has closed — the natural counterpart to active(),
+     * and what a tenant admin needs to prune stale campaigns.
+     */
+    public function expired($value = true): static
+    {
+        if ($value) {
+            return $this->whereNotNull('ends_at')->where('ends_at', '<', now());
+        }
+
+        return $this->where(function ($q) {
+            $q->whereNull('ends_at')->orWhere('ends_at', '>=', now());
+        });
+    }
+
     public function valueRange($range): static
     {
         if (is_array($range) && count($range) === 2) {

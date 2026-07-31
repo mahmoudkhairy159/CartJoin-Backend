@@ -13,8 +13,8 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Category\App\Models\Category;
+use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Coupon\App\Filters\CouponFilter;
 use Modules\Product\App\Models\Product;
 use Modules\Tenant\App\Models\Tenant;
@@ -24,6 +24,9 @@ class Coupon extends Model implements TranslatableContract
     use Filterable,
         HasActiveScope,
         HasFactory,
+        // Stamps created_by/updated_by morphs, which the migration created
+        // but nothing ever wrote before. Supplies createdBy()/updatedBy().
+        TracksUserActionsTrait,
         Translatable;
 
     protected $table = 'coupons';
@@ -45,17 +48,25 @@ class Coupon extends Model implements TranslatableContract
         'usage_limit_per_user',
         'used_count',
         'is_active',
+        'is_stackable',
         'starts_at',
         'ends_at',
         'first_order_only',
         'created_by_id',
         'created_by_type',
+        'updated_by_id',
+        'updated_by_type',
     ];
 
     protected $casts = [
         'value' => 'decimal:2',
         'min_order_amount' => 'decimal:2',
         'max_discount_amount' => 'decimal:2',
+
+        // Whether this coupon may combine with other discounts. Read by
+        // Pricing's CouponStage through CouponPriceResolverInterface.
+        'is_stackable' => 'boolean',
+        'first_order_only' => 'boolean',
 
         'starts_at' => 'datetime',
         'ends_at' => 'datetime',
@@ -69,11 +80,6 @@ class Coupon extends Model implements TranslatableContract
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
-    }
-
-    public function createdBy(): MorphTo
-    {
-        return $this->morphTo();
     }
 
     public function translations(): HasMany

@@ -5,15 +5,20 @@ use Modules\Coupon\App\Http\Controllers\User\CouponController;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | User API Routes — Coupon Module
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Customers do not manage coupons; they check whether a code applies to
+    | their cart. The endpoint is throttled because a coupon-code check is an
+    | oracle for guessing valid codes (documentation/modules/coupon.md,
+    | "Risks & edge cases" — brute-force code guessing).
     |
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('coupons', CouponController::class)->names('coupon');
+Route::prefix('v1')->name('user-api.')->group(function () {
+
+    Route::controller(CouponController::class)->prefix('coupons')->name('coupons.')->group(function () {
+        Route::post('/apply', 'apply')->middleware('throttle:20,1')->name('apply');
+    });
+
 });
