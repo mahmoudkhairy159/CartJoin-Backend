@@ -49,6 +49,19 @@ class FaqCategoryService extends BaseService implements FaqCategoryServiceInterf
     }
 
     /**
+     * Update a FAQ category. Tenant identity is immutable for scoped guards —
+     * strip client-supplied tenant_id to prevent cross-tenant injection.
+     */
+    public function updateOne(array $data, int $id): bool
+    {
+        if (! $this->currentGuardIsAdmin()) {
+            unset($data['tenant_id']);
+        }
+
+        return parent::updateOne($data, $id);
+    }
+
+    /**
      * Find a single FAQ category scoped to a specific tenant.
      * Delegates to the repository-scoped lookup so the tenant filter is
      * structural at the SQL level, not an ad hoc comparison.
