@@ -115,7 +115,7 @@ class FlashSaleTenantScopingTest extends TestCase
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->postJson('/api/tenant/v1/flash-sale/flash-sale-products?flashSaleId='.$sale->id, [
+            ->postJson('/api/tenant/v1/flash-sales/'.$sale->id.'/products', [
                 'variant_id' => 1001,
                 'sale_price' => 50.00,
             ]);
@@ -133,7 +133,7 @@ class FlashSaleTenantScopingTest extends TestCase
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->postJson('/api/tenant/v1/flash-sale/flash-sale-products?flashSaleId='.$sale->id, [
+            ->postJson('/api/tenant/v1/flash-sales/'.$sale->id.'/products', [
                 'variant_id' => 1002,
                 'sale_price' => 50.00,
             ]);
@@ -150,7 +150,7 @@ class FlashSaleTenantScopingTest extends TestCase
         $this->createFlashSale($this->tenantB->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/flash-sale/flash-sales/'.$saleA->id)
+            ->getJson('/api/tenant/v1/flash-sales/'.$saleA->id)
             ->assertOk()
             ->assertJsonPath('data.id', $saleA->id);
     }
@@ -160,7 +160,7 @@ class FlashSaleTenantScopingTest extends TestCase
         $saleB = $this->createFlashSale($this->tenantB->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/flash-sale/flash-sales/'.$saleB->id)
+            ->getJson('/api/tenant/v1/flash-sales/'.$saleB->id)
             ->assertNotFound();
     }
 
@@ -171,7 +171,7 @@ class FlashSaleTenantScopingTest extends TestCase
         $saleB = $this->createFlashSale($this->tenantB->id);
 
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/flash-sale/flash-sales')
+            ->getJson('/api/tenant/v1/flash-sales')
             ->assertOk();
 
         $ids = collect($response->json('data.data.data'))->pluck('id');

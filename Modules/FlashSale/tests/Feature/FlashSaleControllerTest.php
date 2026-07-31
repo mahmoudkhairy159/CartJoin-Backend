@@ -125,15 +125,15 @@ class FlashSaleControllerTest extends TestCase
             ->assertNotFound();
     }
 
-    public function test_admin_update_updates_status(): void
+    public function test_admin_update_updates_metadata(): void
     {
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $this->actingAs($this->platformAdmin, 'admin-api')
             ->putJson('/api/admin/v1/flash-sales/'.$sale->id, [
-                'status' => FlashSaleStatus::ACTIVE->value,
                 'starts_at' => now()->toDateTimeString(),
                 'ends_at' => now()->addDay()->toDateTimeString(),
+                'en' => ['name' => 'Updated Name'],
             ])
             ->assertOk();
     }
@@ -143,7 +143,7 @@ class FlashSaleControllerTest extends TestCase
     public function test_tenant_store_creates_flash_sale(): void
     {
         $response = $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->postJson('/api/tenant/v1/flash-sale/flash-sales', [
+            ->postJson('/api/tenant/v1/flash-sales', [
                 'en' => ['name' => 'New Sale', 'description' => 'Desc'],
                 'ar' => ['name' => 'عرض جديد', 'description' => 'وصف'],
             ]);
@@ -157,7 +157,7 @@ class FlashSaleControllerTest extends TestCase
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/flash-sale/flash-sales/'.$sale->id)
+            ->getJson('/api/tenant/v1/flash-sales/'.$sale->id)
             ->assertOk()
             ->assertJsonPath('data.id', $sale->id);
     }
@@ -167,7 +167,7 @@ class FlashSaleControllerTest extends TestCase
         $saleB = $this->createFlashSale($this->tenantB->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->getJson('/api/tenant/v1/flash-sale/flash-sales/'.$saleB->id)
+            ->getJson('/api/tenant/v1/flash-sales/'.$saleB->id)
             ->assertNotFound();
     }
 
@@ -176,7 +176,7 @@ class FlashSaleControllerTest extends TestCase
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->deleteJson('/api/tenant/v1/flash-sale/flash-sales/'.$sale->id)
+            ->deleteJson('/api/tenant/v1/flash-sales/'.$sale->id)
             ->assertOk();
 
         $this->assertDatabaseMissing('flash_sales', ['id' => $sale->id]);
@@ -192,20 +192,21 @@ class FlashSaleControllerTest extends TestCase
 
     public function test_tenant_store_requires_authentication(): void
     {
-        $this->postJson('/api/tenant/v1/flash-sale/flash-sales', [
+        $this->postJson('/api/tenant/v1/flash-sales', [
             'en' => ['name' => 'No Auth'],
         ])->assertUnauthorized();
     }
 
     // ─── Validation ────────────────────────────────────────────────────
 
-    public function test_admin_update_validates_status(): void
+    public function test_admin_update_validates_schedule(): void
     {
         $sale = $this->createFlashSale($this->tenantA->id);
 
         $this->actingAs($this->platformAdmin, 'admin-api')
             ->putJson('/api/admin/v1/flash-sales/'.$sale->id, [
-                'status' => 999,
+                'starts_at' => now()->addDay()->toDateTimeString(),
+                'ends_at' => now()->toDateTimeString(), // ends_at before starts_at
             ])
             ->assertStatus(422);
     }
