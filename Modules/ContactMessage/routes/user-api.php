@@ -19,7 +19,7 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
         ->name('contact-messages.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
-            Route::post('/', 'store')->name('store');
+            Route::post('/', 'store')->name('store')->middleware('throttle:10,1');
             Route::get('/{id}', 'show')->name('show')->whereNumber('id');
         });
 

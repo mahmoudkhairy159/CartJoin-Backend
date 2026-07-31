@@ -29,7 +29,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         ->name('reports.contact-messages.')
         ->group(function () {
             Route::get('/', 'index')->name('index');
-            Route::get('/export', 'export')->name('export');
+            Route::get('/export', 'export')->name('export')->middleware('throttle:5,1');
         });
 
 });
