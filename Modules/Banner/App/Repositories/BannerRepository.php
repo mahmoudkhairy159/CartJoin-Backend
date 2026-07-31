@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Banner\App\Repositories;
 
+use Illuminate\Database\Eloquent\Collection;
 use Modules\Banner\App\Models\Banner;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
@@ -45,7 +46,7 @@ class BannerRepository extends CustomBaseRepository
      * Schedule-aware active banners for a tenant + placement, ordered for
      * storefront rendering. Used by the cached public endpoint.
      */
-    public function getActiveForPlacement(int $tenantId, int $placementValue)
+    public function getActiveForPlacement(int $tenantId, int $placementValue): Collection
     {
         return $this->model
             ->newQuery()

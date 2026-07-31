@@ -33,8 +33,11 @@ class BannerTenantResolutionTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenant;
+
     private Admin $platformAdmin;
+
     private TenantAdmin $tenantAdmin;
+
     private User $customerUser;
 
     protected function setUp(): void
@@ -96,7 +99,7 @@ class BannerTenantResolutionTest extends TestCase
         return $method->invoke($service);
     }
 
-    public function test_service_resolvedTenantId_returns_null_for_admin_guard(): void
+    public function test_service_resolved_tenant_id_returns_null_for_admin_guard(): void
     {
         Auth::guard('admin-api')->setUser($this->platformAdmin);
 
@@ -109,7 +112,7 @@ class BannerTenantResolutionTest extends TestCase
         );
     }
 
-    public function test_service_resolvedTenantId_returns_tenant_for_tenant_guard(): void
+    public function test_service_resolved_tenant_id_returns_tenant_for_tenant_guard(): void
     {
         Auth::guard('tenant-api')->setUser($this->tenantAdmin);
 
@@ -119,7 +122,7 @@ class BannerTenantResolutionTest extends TestCase
         $this->assertSame($this->tenant->id, $result);
     }
 
-    public function test_service_resolvedTenantId_returns_tenant_for_user_guard(): void
+    public function test_service_resolved_tenant_id_returns_tenant_for_user_guard(): void
     {
         Auth::guard('user-api')->setUser($this->customerUser);
 
@@ -129,7 +132,7 @@ class BannerTenantResolutionTest extends TestCase
         $this->assertSame($this->tenant->id, $result);
     }
 
-    public function test_service_resolvedTenantId_returns_null_for_vendor_guard(): void
+    public function test_service_resolved_tenant_id_returns_null_for_vendor_guard(): void
     {
         // VendorAdmin has NO tenant_id column. Even if we set a vendor user,
         // resolvedTenantId() must NOT iterate vendor-api — it was removed.
@@ -151,7 +154,7 @@ class BannerTenantResolutionTest extends TestCase
         );
     }
 
-    public function test_service_resolvedTenantId_loop_does_not_contain_vendor_api(): void
+    public function test_service_resolved_tenant_id_loop_does_not_contain_vendor_api(): void
     {
         // Structural check: grep the source for the vendor-api guard string
         // inside resolvedTenantId().  The reflection-based tests above confirm
@@ -183,7 +186,7 @@ class BannerTenantResolutionTest extends TestCase
         return $method->invoke($controller);
     }
 
-    public function test_controller_resolvedTenantId_returns_tenant_for_user_guard(): void
+    public function test_controller_resolved_tenant_id_returns_tenant_for_user_guard(): void
     {
         Auth::guard('user-api')->setUser($this->customerUser);
 
@@ -193,7 +196,7 @@ class BannerTenantResolutionTest extends TestCase
         $this->assertSame($this->tenant->id, $result);
     }
 
-    public function test_controller_resolvedTenantId_returns_tenant_for_tenant_guard(): void
+    public function test_controller_resolved_tenant_id_returns_tenant_for_tenant_guard(): void
     {
         Auth::guard('tenant-api')->setUser($this->tenantAdmin);
 
@@ -203,7 +206,7 @@ class BannerTenantResolutionTest extends TestCase
         $this->assertSame($this->tenant->id, $result);
     }
 
-    public function test_controller_resolvedTenantId_loop_does_not_contain_vendor_api(): void
+    public function test_controller_resolved_tenant_id_loop_does_not_contain_vendor_api(): void
     {
         $method = new ReflectionMethod(BannerController::class, 'resolvedTenantId');
         $sourceFile = $method->getFileName();
@@ -221,31 +224,37 @@ class BannerTenantResolutionTest extends TestCase
     }
 
     /**
-     * Grep-level assertion: no file under Modules/Banner/App reads
-     * ->tenant_id off a vendor-guard user in a resolvedTenantId() context.
-     * This is the acceptance criterion from REQ-038-001.
+     * Module-wide acceptance criterion for REQ-038-001: no source file under
+     * Modules/Banner/App may authenticate against the vendor-api guard, since
+     * VendorAdmin has no tenant_id and Banner exposes no vendor surface.
+     *
+     * The RouteServiceProvider is exempt: it still maps the (empty)
+     * vendor-api.php route stub, matching the FlashSale pattern.
      */
-    public function test_no_banner_code_reads_tenant_id_from_vendor_guard(): void
+    public function test_no_banner_source_file_uses_the_vendor_api_guard(): void
     {
-        $serviceMethod = new ReflectionMethod(BannerService::class, 'resolvedTenantId');
-        $controllerMethod = new ReflectionMethod(BannerController::class, 'resolvedTenantId');
+        $appPath = dirname(__DIR__, 2).'/App';
 
-        foreach ([$serviceMethod, $controllerMethod] as $method) {
-            $sourceFile = $method->getFileName();
-            $startLine = $method->getStartLine();
-            $endLine = $method->getEndLine();
+        $files = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($appPath, \FilesystemIterator::SKIP_DOTS),
+        );
 
-            $lines = array_slice(file($sourceFile), $startLine - 1, $endLine - $startLine + 1);
-            $source = implode('', $lines);
+        $offenders = [];
 
-            $this->assertStringNotContainsString(
-                'vendor-api',
-                $source,
-                sprintf(
-                    '%s::resolvedTenantId() must not reference vendor-api.',
-                    $method->getDeclaringClass()->getShortName(),
-                ),
-            );
+        foreach ($files as $file) {
+            if ($file->getExtension() !== 'php' || $file->getFilename() === 'RouteServiceProvider.php') {
+                continue;
+            }
+
+            if (str_contains((string) file_get_contents($file->getPathname()), "'vendor-api'")) {
+                $offenders[] = $file->getFilename();
+            }
         }
+
+        $this->assertSame(
+            [],
+            $offenders,
+            'These Banner files still reference the vendor-api guard: '.implode(', ', $offenders),
+        );
     }
 }

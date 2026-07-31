@@ -205,3 +205,17 @@ Compliance audit — 5 requirements (REQ-038-001..005).
 | REQ-038-005 | Medium | Zero test coverage; no `phpunit.xml` suite | 5 test files written; `Banner` testsuite registered |
 
 Tests written but not executed (human direction). No repository interfaces added. No schema changes. No new packages.
+
+### Post-audit review pass
+
+A follow-up review of the merged audit closed five correctness gaps found by reading the code against the response envelope and the platform's 404 convention:
+
+| Area | Gap | Resolution |
+|---|---|---|
+| Storefront 404 | `showByPlacement()` decided 404-vs-500 by substring-matching the exception message (`'not found'` / `'placement'`), so an unknown placement returned **500** under the `ar` locale | Placement key is now resolved via `BannerPlacement::fromKey()` before the call; unknown keys return 404 structurally. `abort(401)` from tenant resolution is no longer swallowed by the catch |
+| Tenant 404 | `requireTenantOwnership()` threw `__('basemodule::app.not-found')` and relied on the same substring match — cross-tenant access returned **500** under `ar`, weakening the anti-enumeration guarantee | Replaced with `guardTenantOwnership()`, which returns a 404 `JsonResponse` directly. Missing and foreign records are indistinguishable, in every locale |
+| Missing-record writes | `updateOne()` / `deleteOne()` / `toggleIsActive()` on a nonexistent id surfaced the repository's generic failure (or `ModelNotFoundException`) as **500** instead of 404 | All three resolve the record through `findOneById()` first, which raises the standard not-found exception. This also removes the extra post-write lookup in `toggleIsActive()` |
+| Filter | `BannerFilter::placement()` matched an unknown key by comparing an unsigned column against `-1` | Uses a literal false predicate (`whereRaw('1 = 0')`) |
+| Tests | Assertions read `json('data')` where the envelope nests the collection under `data.data`; the Admin store test asserted a `data.id` that `messageResponse()` never returns; two Tenant update payloads omitted the required `placement` and would have failed validation (422) before reaching the assertion under test | Assertions corrected against the real envelope and FormRequest rules; added coverage for storefront cache invalidation on create/delete/toggle, Admin 404 on update/toggle of a missing id, and a module-wide check that no `Modules/Banner/App` file references the `vendor-api` guard |
+
+Behavior is unchanged for every request that already succeeded; only error-path status codes and locale robustness improved. Still not executed — tests remain written-only per standing direction.

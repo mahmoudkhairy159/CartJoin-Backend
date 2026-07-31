@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\Banner\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Cache;
+use Illuminate\Testing\TestResponse;
 use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Models\Banner;
 use Modules\Banner\App\Models\BannerTranslation;
@@ -26,6 +26,7 @@ class BannerSchedulingTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenant;
+
     private User $customerUser;
 
     protected function setUp(): void
@@ -61,8 +62,8 @@ class BannerSchedulingTest extends TestCase
         BannerTranslation::create([
             'banner_id' => $banner->id,
             'locale' => 'en',
-            'title' => 'Banner ' . $banner->id,
-            'slug' => 'banner-' . $banner->id,
+            'title' => 'Banner '.$banner->id,
+            'slug' => 'banner-'.$banner->id,
             'subtitle' => 'Subtitle',
             'description' => 'Description',
         ]);
@@ -70,7 +71,7 @@ class BannerSchedulingTest extends TestCase
         return $banner;
     }
 
-    private function showPlacement(string $placement = 'homepage_hero'): \Illuminate\Testing\TestResponse
+    private function showPlacement(string $placement = 'homepage_hero'): TestResponse
     {
         return $this->actingAs($this->customerUser, 'user-api')
             ->getJson("/api/user/v1/banners/{$placement}");
@@ -89,7 +90,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertNotEmpty($data);
     }
 
@@ -101,20 +102,20 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertNotEmpty($data);
     }
 
     public function test_banners_are_ordered_by_sort_order(): void
     {
-        $this->createBanner(['sort_order' => 10, 'title_override' => 'Z']);
-        $this->createBanner(['sort_order' => 1, 'title_override' => 'A']);
-        $this->createBanner(['sort_order' => 5, 'title_override' => 'M']);
+        $this->createBanner(['sort_order' => 10]);
+        $this->createBanner(['sort_order' => 1]);
+        $this->createBanner(['sort_order' => 5]);
 
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertCount(3, $data);
         // Verify ordering: sort_order 1, 5, 10
         $sortOrders = array_column($data, 'sort_order');
@@ -133,7 +134,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertEmpty($data);
     }
 
@@ -149,7 +150,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertEmpty($data);
     }
 
@@ -176,7 +177,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertCount(1, $data);
         $this->assertEquals($active->id, $data[0]['id']);
     }
@@ -194,7 +195,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement();
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertEmpty($data);
     }
 
@@ -209,7 +210,7 @@ class BannerSchedulingTest extends TestCase
         $response = $this->showPlacement('homepage_hero');
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertEmpty($data);
     }
 

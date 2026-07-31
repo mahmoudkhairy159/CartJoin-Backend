@@ -28,9 +28,13 @@ class BannerControllerTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenantA;
+
     private Tenant $tenantB;
+
     private Admin $platformAdmin;
+
     private TenantAdmin $tenantAdminA;
+
     private User $customerUser;
 
     protected function setUp(): void
@@ -99,8 +103,8 @@ class BannerControllerTest extends TestCase
         BannerTranslation::create([
             'banner_id' => $banner->id,
             'locale' => 'en',
-            'title' => 'Test Banner ' . $banner->id,
-            'slug' => 'test-banner-' . $banner->id,
+            'title' => 'Test Banner '.$banner->id,
+            'slug' => 'test-banner-'.$banner->id,
             'subtitle' => 'Test subtitle',
             'description' => 'Test description',
         ]);
@@ -154,10 +158,16 @@ class BannerControllerTest extends TestCase
         $response = $this->actingAs($this->platformAdmin, 'admin-api')
             ->postJson('/api/admin/v1/banners', $this->validAdminPayload($this->tenantA->id));
 
+        // handleStore() replies with messageResponse() — a message envelope
+        // with no `data` key — so assert the message and the persisted row.
         $response->assertCreated()
-            ->assertJsonPath('data.id', fn ($id) => $id !== null);
+            ->assertJsonPath('message', __('banner::app.banners.created-successfully'));
 
-        $this->assertDatabaseHas('banners', ['tenant_id' => $this->tenantA->id]);
+        $this->assertDatabaseHas('banners', [
+            'tenant_id' => $this->tenantA->id,
+            'placement' => BannerPlacement::HOMEPAGE_HERO->value,
+        ]);
+        $this->assertDatabaseHas('banner_translations', ['title' => 'Admin Banner']);
     }
 
     public function test_admin_show_returns_banner(): void
@@ -328,12 +338,86 @@ class BannerControllerTest extends TestCase
             ->assertJsonStructure(['data' => ['data', 'pagination']]);
     }
 
+    // --- Cache invalidation ---
+    //
+    // The storefront endpoint caches per tenant+placement for 10 minutes, so
+    // every write must flush that key. These tests prime the cache through the
+    // real endpoint, perform a write, then re-read to prove the flush happened.
+
+    private function storefrontBanners(): array
+    {
+        return $this->actingAs($this->customerUser, 'user-api')
+            ->getJson('/api/user/v1/banners/homepage_hero')
+            ->assertOk()
+            ->json('data.data');
+    }
+
+    public function test_toggle_is_active_invalidates_storefront_cache(): void
+    {
+        $banner = $this->createBanner($this->tenantA->id, ['is_active' => 1]);
+
+        $this->assertCount(1, $this->storefrontBanners(), 'Cache primed with the active banner.');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->patchJson("/api/tenant/v1/banners/{$banner->id}/toggle-is-active")
+            ->assertOk();
+
+        $this->assertEmpty($this->storefrontBanners(), 'Deactivated banner must not be served from a stale cache.');
+    }
+
+    public function test_destroy_invalidates_storefront_cache(): void
+    {
+        $banner = $this->createBanner($this->tenantA->id, ['is_active' => 1]);
+
+        $this->assertCount(1, $this->storefrontBanners());
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->deleteJson("/api/tenant/v1/banners/{$banner->id}")
+            ->assertOk();
+
+        $this->assertEmpty($this->storefrontBanners());
+    }
+
+    public function test_store_invalidates_storefront_cache(): void
+    {
+        // Prime the cache while the placement is empty.
+        $this->assertEmpty($this->storefrontBanners());
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/banners', array_merge(
+                $this->validTenantPayload(),
+                ['placement' => BannerPlacement::HOMEPAGE_HERO->value],
+            ))
+            ->assertCreated();
+
+        $this->assertCount(1, $this->storefrontBanners(), 'A newly created banner must not be hidden by a stale empty cache.');
+    }
+
     // --- 404 ---
 
     public function test_admin_show_returns_404_for_missing_banner(): void
     {
         $this->actingAs($this->platformAdmin, 'admin-api')
             ->getJson('/api/admin/v1/banners/999999')
+            ->assertNotFound();
+    }
+
+    public function test_admin_toggle_returns_404_for_missing_banner(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->patchJson('/api/admin/v1/banners/999999/toggle-is-active')
+            ->assertNotFound();
+    }
+
+    public function test_admin_update_returns_404_for_missing_banner(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->putJson('/api/admin/v1/banners/999999', [
+                'placement' => BannerPlacement::HOMEPAGE_HERO->value,
+                'is_active' => 1,
+                'en' => ['title' => 'Missing'],
+                'ar' => ['title' => 'مفقود'],
+            ])
             ->assertNotFound();
     }
 }

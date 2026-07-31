@@ -24,10 +24,15 @@ class BannerTenantScopingTest extends TestCase
     use RefreshDatabase;
 
     private Tenant $tenantA;
+
     private Tenant $tenantB;
+
     private TenantAdmin $tenantAdminA;
+
     private TenantAdmin $tenantAdminB;
+
     private User $customerA;
+
     private User $customerB;
 
     protected function setUp(): void
@@ -107,13 +112,28 @@ class BannerTenantScopingTest extends TestCase
         BannerTranslation::create([
             'banner_id' => $banner->id,
             'locale' => 'en',
-            'title' => 'Banner ' . $banner->id,
-            'slug' => 'banner-' . $banner->id,
+            'title' => 'Banner '.$banner->id,
+            'slug' => 'banner-'.$banner->id,
             'subtitle' => 'Subtitle',
             'description' => 'Description',
         ]);
 
         return $banner;
+    }
+
+    /**
+     * A payload that satisfies Tenant\UpdateBannerRequest in full, so the
+     * request reaches the controller and the assertion is about tenant
+     * scoping rather than validation.
+     */
+    private function validUpdatePayload(): array
+    {
+        return [
+            'placement' => BannerPlacement::HOMEPAGE_HERO->value,
+            'is_active' => 0,
+            'en' => ['title' => 'Updated', 'subtitle' => 'Updated', 'description' => 'Updated'],
+            'ar' => ['title' => 'محدث', 'subtitle' => 'محدث', 'description' => 'محدث'],
+        ];
     }
 
     // -----------------------------------------------------------------
@@ -131,7 +151,7 @@ class BannerTenantScopingTest extends TestCase
 
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertCount(1, $data);
         $this->assertEquals($bannerA->id, $data[0]['id']);
     }
@@ -145,7 +165,7 @@ class BannerTenantScopingTest extends TestCase
 
         $response->assertOk();
 
-        $data = $response->json('data');
+        $data = $response->json('data.data');
         $this->assertEmpty($data);
     }
 
@@ -167,12 +187,14 @@ class BannerTenantScopingTest extends TestCase
         $bannerB = $this->createBanner($this->tenantB->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->putJson("/api/tenant/v1/banners/{$bannerB->id}", [
-                'is_active' => 0,
-                'en' => ['title' => 'Hacked', 'description' => 'Hacked'],
-                'ar' => ['title' => 'مخترق', 'description' => 'مخترق'],
-            ])
+            ->putJson("/api/tenant/v1/banners/{$bannerB->id}", $this->validUpdatePayload())
             ->assertNotFound();
+
+        // The foreign record must be untouched by the rejected write.
+        $this->assertDatabaseHas('banners', [
+            'id' => $bannerB->id,
+            'is_active' => 1,
+        ]);
     }
 
     public function test_tenant_destroy_foreign_banner_returns_404(): void
@@ -212,12 +234,13 @@ class BannerTenantScopingTest extends TestCase
         $bannerA = $this->createBanner($this->tenantA->id);
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
-            ->putJson("/api/tenant/v1/banners/{$bannerA->id}", [
-                'is_active' => 0,
-                'en' => ['title' => 'Updated', 'subtitle' => 'Updated', 'description' => 'Updated'],
-                'ar' => ['title' => 'محدث', 'subtitle' => 'محدث', 'description' => 'محدث'],
-            ])
+            ->putJson("/api/tenant/v1/banners/{$bannerA->id}", $this->validUpdatePayload())
             ->assertOk();
+
+        $this->assertDatabaseHas('banners', [
+            'id' => $bannerA->id,
+            'is_active' => 0,
+        ]);
     }
 
     public function test_tenant_destroy_own_banner_succeeds(): void

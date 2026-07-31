@@ -66,10 +66,17 @@ class BannerService extends BaseService implements BannerServiceInterface
         return $banner;
     }
 
+    /**
+     * Update a banner and invalidate its tenant's cached placements.
+     *
+     * The record is resolved through findOneById() first so a missing id
+     * raises the standard "not found" exception (→ 404) rather than falling
+     * through to the repository's generic update failure (→ 500).
+     */
     public function updateOne(array $data, int $id): bool
     {
         // Capture tenant before mutation so cache can be cleared afterwards.
-        $tenantId = (int) $this->bannerRepository->getOneById($id)?->tenant_id;
+        $tenantId = (int) $this->findOneById($id)->tenant_id;
 
         $updated = parent::updateOne($data, $id);
 
@@ -80,9 +87,13 @@ class BannerService extends BaseService implements BannerServiceInterface
         return $updated;
     }
 
+    /**
+     * Delete a banner and invalidate its tenant's cached placements.
+     * Missing ids surface as "not found" (→ 404), see updateOne().
+     */
     public function deleteOne(int $id): bool
     {
-        $tenantId = (int) $this->bannerRepository->getOneById($id)?->tenant_id;
+        $tenantId = (int) $this->findOneById($id)->tenant_id;
 
         $deleted = parent::deleteOne($id);
 
@@ -93,15 +104,22 @@ class BannerService extends BaseService implements BannerServiceInterface
         return $deleted;
     }
 
+    /**
+     * Flip a banner's is_active flag.
+     *
+     * The record is loaded first so a missing id raises the standard
+     * "not found" exception (→ 404) instead of the repository's
+     * ModelNotFoundException (→ 500), and so the tenant is known without a
+     * second lookup after the write.
+     */
     public function toggleIsActive(int $id): bool
     {
+        $tenantId = (int) $this->findOneById($id)->tenant_id;
+
         $toggled = $this->bannerRepository->toggleIsActive($id);
 
-        if ($toggled) {
-            $banner = $this->bannerRepository->findOneById($id);
-            if ($banner?->tenant_id) {
-                $this->clearBannerCache((int) $banner->tenant_id);
-            }
+        if ($toggled && $tenantId) {
+            $this->clearBannerCache($tenantId);
         }
 
         return $toggled;

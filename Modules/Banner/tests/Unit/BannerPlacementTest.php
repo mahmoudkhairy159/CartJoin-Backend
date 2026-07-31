@@ -31,7 +31,11 @@ class BannerPlacementTest extends TestCase
         $labels = BannerPlacement::labels();
 
         $this->assertCount(6, $labels);
-        $this->assertContainsOnly('string', $labels);
+
+        // assertContainsOnly() is deprecated in PHPUnit 11.5 — assert directly.
+        foreach ($labels as $label) {
+            $this->assertIsString($label);
+        }
     }
 
     public function test_keys_returns_all_machine_keys(): void
@@ -48,7 +52,7 @@ class BannerPlacementTest extends TestCase
         $this->assertEquals($expected, BannerPlacement::keys());
     }
 
-    public function test_fromKey_resolves_known_key(): void
+    public function test_from_key_resolves_known_key(): void
     {
         $case = BannerPlacement::fromKey('homepage_hero');
 
@@ -57,7 +61,7 @@ class BannerPlacementTest extends TestCase
         $this->assertSame(1, $case->value);
     }
 
-    public function test_fromKey_returns_null_for_unknown_key(): void
+    public function test_from_key_returns_null_for_unknown_key(): void
     {
         $this->assertNull(BannerPlacement::fromKey('nonexistent'));
         $this->assertNull(BannerPlacement::fromKey(null));
@@ -85,13 +89,13 @@ class BannerPlacementTest extends TestCase
     // New standard helpers
     // -----------------------------------------------------------------
 
-    public function test_getValues_returns_same_as_values(): void
+    public function test_get_values_returns_same_as_values(): void
     {
         $this->assertEquals(BannerPlacement::values(), BannerPlacement::getValues());
         $this->assertEquals([1, 2, 3, 4, 5, 6], BannerPlacement::getValues());
     }
 
-    public function test_getNames_returns_all_case_names(): void
+    public function test_get_names_returns_all_case_names(): void
     {
         $expected = [
             'HOMEPAGE_HERO',
@@ -105,7 +109,7 @@ class BannerPlacementTest extends TestCase
         $this->assertEquals($expected, BannerPlacement::getNames());
     }
 
-    public function test_toArray_returns_name_value_pairs(): void
+    public function test_to_array_returns_name_value_pairs(): void
     {
         $array = BannerPlacement::toArray();
 
@@ -119,7 +123,7 @@ class BannerPlacementTest extends TestCase
         ], $array);
     }
 
-    public function test_isValidValue_returns_true_for_all_valid_int_values(): void
+    public function test_is_valid_value_returns_true_for_all_valid_int_values(): void
     {
         foreach (BannerPlacement::getValues() as $value) {
             $this->assertTrue(BannerPlacement::isValidValue($value), "Value {$value} should be valid.");
@@ -127,7 +131,7 @@ class BannerPlacementTest extends TestCase
         }
     }
 
-    public function test_isValidValue_returns_false_for_invalid(): void
+    public function test_is_valid_value_returns_false_for_invalid(): void
     {
         $this->assertFalse(BannerPlacement::isValidValue(0));
         $this->assertFalse(BannerPlacement::isValidValue(7));
@@ -135,14 +139,14 @@ class BannerPlacementTest extends TestCase
         $this->assertFalse(BannerPlacement::isValidValue(-1));
     }
 
-    public function test_isValidName_returns_true_for_all_valid_names(): void
+    public function test_is_valid_name_returns_true_for_all_valid_names(): void
     {
         foreach (BannerPlacement::getNames() as $name) {
             $this->assertTrue(BannerPlacement::isValidName($name), "Name {$name} should be valid.");
         }
     }
 
-    public function test_isValidName_returns_false_for_invalid(): void
+    public function test_is_valid_name_returns_false_for_invalid(): void
     {
         $this->assertFalse(BannerPlacement::isValidName('NONEXISTENT'));
         $this->assertFalse(BannerPlacement::isValidName('homepage_hero')); // that's a key, not a name

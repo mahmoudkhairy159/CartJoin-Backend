@@ -41,9 +41,11 @@ class BannerFilter extends ModelFilter
         // Otherwise resolve the machine key to the enum value.
         $case = BannerPlacement::fromKey((string) $placement);
 
+        // An unknown key must match nothing. A literal false predicate avoids
+        // comparing an unsigned column against a negative sentinel value.
         return $case
             ? $this->where('placement', $case->value)
-            : $this->where('placement', -1); // unreachable — no rows match.
+            : $this->whereRaw('1 = 0');
     }
 
     public function isActive($value)

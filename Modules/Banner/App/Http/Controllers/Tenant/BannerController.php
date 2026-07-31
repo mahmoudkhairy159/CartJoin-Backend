@@ -105,16 +105,32 @@ class BannerController extends BaseController
     }
 
     /**
-     * Verify the record belongs to the authenticated tenant.
-     * Throws a "not found" message so it maps to 404, never 403 (Principle I).
+     * Guard every single-record action against cross-tenant access.
+     *
+     * Returns a 404 response when the banner is missing OR belongs to another
+     * tenant — never 403, so tenant existence cannot be enumerated
+     * (Principle I). The status is decided structurally rather than by
+     * sniffing an exception message, which would misclassify as 500 under a
+     * non-English locale.
+     *
+     * @return JsonResponse|null Null when the caller owns the record.
      */
-    protected function requireTenantOwnership(int $id): void
+    protected function guardTenantOwnership(int $id): ?JsonResponse
     {
-        $banner = $this->bannerService->findOneById($id);
-
-        if ((int) $banner->tenant_id !== $this->resolvedTenantId()) {
-            throw new \Exception(__('basemodule::app.not-found'));
+        try {
+            $banner = $this->bannerService->findOneById($id);
+        } catch (\Exception) {
+            return $this->notFoundResponse();
         }
+
+        return (int) $banner->tenant_id === $this->resolvedTenantId()
+            ? null
+            : $this->notFoundResponse();
+    }
+
+    protected function notFoundResponse(): JsonResponse
+    {
+        return $this->errorResponse([], $this->notFoundMessage(), 404);
     }
 
     public function index(Request $request): JsonResponse
@@ -124,13 +140,7 @@ class BannerController extends BaseController
 
     public function show(int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleShow($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->guardTenantOwnership($id) ?? $this->handleShow($id);
     }
 
     public function store(StoreBannerRequest $request): JsonResponse
@@ -140,30 +150,21 @@ class BannerController extends BaseController
 
     public function update(UpdateBannerRequest $request, int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleUpdate($request, $id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->guardTenantOwnership($id) ?? $this->handleUpdate($request, $id);
     }
 
     public function destroy(int $id): JsonResponse
     {
-        try {
-            $this->requireTenantOwnership($id);
-
-            return $this->handleDestroy($id);
-        } catch (\Exception $e) {
-            return $this->handleNotFoundException($e);
-        }
+        return $this->guardTenantOwnership($id) ?? $this->handleDestroy($id);
     }
 
     public function toggleIsActive(int $id): JsonResponse
     {
+        if ($guard = $this->guardTenantOwnership($id)) {
+            return $guard;
+        }
+
         try {
-            $this->requireTenantOwnership($id);
             $this->bannerService->toggleIsActive($id);
 
             return $this->messageResponse(
