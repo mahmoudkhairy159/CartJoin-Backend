@@ -98,10 +98,14 @@ class FaqService extends BaseService implements FaqServiceInterface
 
     /**
      * Resolve the tenant_id from the authenticated user on a scoped guard.
+     *
+     * vendor-api is intentionally excluded: VendorAdmin has no tenant_id column,
+     * so looping it would stamp 0. The vendor surface is read-only and resolves
+     * its tenant via ResolveVendorTenantMiddleware + X-Tenant-ID.
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
+        foreach (['tenant-api', 'user-api'] as $guard) {
             if (Auth::guard($guard)->check()) {
                 return (int) Auth::guard($guard)->user()->tenant_id;
             }
