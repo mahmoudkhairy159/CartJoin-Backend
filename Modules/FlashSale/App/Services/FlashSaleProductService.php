@@ -8,6 +8,7 @@ use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
+use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Models\FlashSaleProduct;
 use Modules\FlashSale\App\Repositories\FlashSaleProductRepository;
@@ -52,6 +53,22 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
 
         if ($variantTenantId !== (int) $flashSale->tenant_id) {
             throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        // Business-rule invariant: a variant may be enrolled in only one
+        // ACTIVE flash sale at a time. A flash sale may have been activated
+        // between the request and this insert, so this is a service-level
+        // check (not just a FormRequest guard).
+        $inActiveSale = FlashSaleProduct::where('variant_id', $data['variant_id'])
+            ->where('tenant_id', $flashSale->tenant_id)
+            ->where('is_active', true)
+            ->whereHas('flashSale', function ($q) {
+                $q->where('status', FlashSaleStatus::ACTIVE);
+            })
+            ->exists();
+
+        if ($inActiveSale) {
+            throw new Exception(__('flashsale::app.flash-sale-products.variant-in-active-flash-sale'));
         }
 
         $product = $this->flashSaleProductRepository->createOne(array_merge($data, [
