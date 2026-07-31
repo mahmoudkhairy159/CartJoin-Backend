@@ -49,22 +49,31 @@ class FlashSaleProductController extends Controller
     public function store(StoreFlashSaleProductRequest $request, int $flashSaleId): JsonResponse
     {
         try {
-            $flashSale = $this->flashSaleService->findOneById($flashSaleId);
-            $this->requireTenantOwnership($flashSaleId);
+            $flashSale = $this->requireTenantOwnership($flashSaleId);
 
             $this->flashSaleProductService->addProduct($flashSale, $request->validated());
 
             return $this->messageResponse(__('flashsale::app.flash-sale-products.created-successfully'), true, 201);
         } catch (\Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            // Ownership violations throw a generic Exception with the
+            // not-found message — return 404 (anti-enumeration). All
+            // other errors (validation, duplicate, etc.) get 422.
+            $message = $e->getMessage();
+            $isNotFound = $message === __('basemodule::app.not-found')
+                || $message === __('flashsale::app.flash-sale-products.variant-in-active-flash-sale');
+
+            return $this->errorResponse(
+                [$message],
+                $message,
+                $isNotFound ? 404 : 422,
+            );
         }
     }
 
     public function destroy(int $flashSaleId, int $variantId): JsonResponse
     {
         try {
-            $flashSale = $this->flashSaleService->findOneById($flashSaleId);
-            $this->requireTenantOwnership($flashSaleId);
+            $flashSale = $this->requireTenantOwnership($flashSaleId);
 
             $this->flashSaleProductService->removeProduct($flashSale, $variantId);
 
@@ -74,13 +83,22 @@ class FlashSaleProductController extends Controller
         }
     }
 
-    protected function requireTenantOwnership(int $flashSaleId): void
+    /**
+     * Verify the flash sale belongs to the current tenant. Returns the
+     * flash sale model so callers can pass it to the service without a
+     * second query.
+     *
+     * @throws \Exception Always — on mismatch or not-found.
+     */
+    protected function requireTenantOwnership(int $flashSaleId): \Modules\FlashSale\App\Models\FlashSale
     {
         $flashSale = $this->flashSaleService->findOneById($flashSaleId);
 
         if ((int) $flashSale->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
+
+        return $flashSale;
     }
 
     /**

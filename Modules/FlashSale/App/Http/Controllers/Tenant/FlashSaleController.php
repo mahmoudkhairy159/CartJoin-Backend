@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
+use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\StoreFlashSaleRequest;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\UpdateFlashSaleRequest;
 use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleCollection;
@@ -79,13 +80,15 @@ class FlashSaleController extends BaseController
         return __('flashsale::app.flash-sales.deleted-successfully');
     }
 
-    protected function requireTenantOwnership(int $id): void
+    protected function requireTenantOwnership(int $id): FlashSale
     {
         $flashSale = $this->flashSaleService->findOneById($id);
 
         if ((int) $flashSale->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
+
+        return $flashSale;
     }
 
     /**
@@ -154,8 +157,7 @@ class FlashSaleController extends BaseController
     public function activate(int $id): JsonResponse
     {
         try {
-            $flashSale = $this->flashSaleService->findOneById($id);
-            $this->requireTenantOwnership($id);
+            $flashSale = $this->requireTenantOwnership($id);
             $this->flashSaleService->activate($flashSale);
 
             return $this->messageResponse(__('flashsale::app.flash-sales.activated-successfully'), true, 200);
@@ -167,8 +169,7 @@ class FlashSaleController extends BaseController
     public function end(int $id): JsonResponse
     {
         try {
-            $flashSale = $this->flashSaleService->findOneById($id);
-            $this->requireTenantOwnership($id);
+            $flashSale = $this->requireTenantOwnership($id);
             $this->flashSaleService->end($flashSale);
 
             return $this->messageResponse(__('flashsale::app.flash-sales.ended-successfully'), true, 200);
@@ -180,8 +181,7 @@ class FlashSaleController extends BaseController
     public function cancel(int $id): JsonResponse
     {
         try {
-            $flashSale = $this->flashSaleService->findOneById($id);
-            $this->requireTenantOwnership($id);
+            $flashSale = $this->requireTenantOwnership($id);
             $this->flashSaleService->cancel($flashSale);
 
             return $this->messageResponse(__('flashsale::app.flash-sales.cancelled-successfully'), true, 200);
