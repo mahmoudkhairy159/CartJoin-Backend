@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\FlashSale\App\Filters\FlashSaleProductFilter;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 
 class FlashSaleProduct extends Model
@@ -49,7 +50,7 @@ class FlashSaleProduct extends Model
 
     public function variant(): BelongsTo
     {
-        return $this->belongsTo(\Modules\Product\App\Models\ProductVariant::class, 'variant_id');
+        return $this->belongsTo(ProductVariant::class, 'variant_id');
     }
 
     public function tenant(): BelongsTo

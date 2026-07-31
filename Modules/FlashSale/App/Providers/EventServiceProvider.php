@@ -9,6 +9,7 @@ use Modules\FlashSale\App\Events\FlashSaleEnded;
 use Modules\FlashSale\App\Events\FlashSaleStarted;
 use Modules\FlashSale\App\Listeners\BustFlashSaleEndedCache;
 use Modules\FlashSale\App\Listeners\BustFlashSaleStartedCache;
+use Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -26,7 +27,7 @@ class EventServiceProvider extends ServiceProvider
         // Order emits OrderConfirmed, the listener will activate automatically.
         // Contract: documentation/planning/10-events-jobs-queues.md.
         'Modules\Order\App\Events\OrderConfirmed' => [
-            \Modules\FlashSale\App\Listeners\IncrementFlashSaleSoldCount::class,
+            IncrementFlashSaleSoldCount::class,
         ],
     ];
 

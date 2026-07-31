@@ -7,12 +7,13 @@ namespace Modules\FlashSale\App\Http\Controllers\Tenant;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\FlashSale\App\Contracts\FlashSaleProductServiceInterface;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct\StoreFlashSaleProductRequest;
+use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\Tenant\FlashSaleProduct\FlashSaleProductCollection;
-use Illuminate\Http\Request;
 
 class FlashSaleProductController extends Controller
 {
@@ -90,7 +91,7 @@ class FlashSaleProductController extends Controller
      *
      * @throws \Exception Always — on mismatch or not-found.
      */
-    protected function requireTenantOwnership(int $flashSaleId): \Modules\FlashSale\App\Models\FlashSale
+    protected function requireTenantOwnership(int $flashSaleId): FlashSale
     {
         $flashSale = $this->flashSaleService->findOneById($flashSaleId);
 

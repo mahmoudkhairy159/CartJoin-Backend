@@ -9,9 +9,9 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\FlashSale\App\Contracts\FlashSaleServiceInterface;
-use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\StoreFlashSaleRequest;
 use Modules\FlashSale\App\Http\Requests\Tenant\FlashSale\UpdateFlashSaleRequest;
+use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleCollection;
 use Modules\FlashSale\App\resources\Tenant\FlashSale\FlashSaleResource;
 

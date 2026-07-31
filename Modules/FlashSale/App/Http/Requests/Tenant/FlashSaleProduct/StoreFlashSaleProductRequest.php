@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct;
 
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 
 class StoreFlashSaleProductRequest extends BaseFormRequest
 {
