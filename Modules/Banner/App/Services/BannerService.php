@@ -32,6 +32,12 @@ class BannerService extends BaseService implements BannerServiceInterface
     /**
      * Create a banner. Tenant identity is never trusted from the request
      * body for scoped guards — it is stamped from the authenticated user.
+     *
+     * Admin carve-out (Principle I exception): Platform Admin is the one
+     * legitimate cross-tenant writer. Admin create supplies a validated
+     * `tenant_id` from the request body, which is passed straight through
+     * to the repository. This is a documented, sanctioned exception — not
+     * a tenant-isolation leak.
      */
     public function createOne(array $data): Model
     {
@@ -43,7 +49,7 @@ class BannerService extends BaseService implements BannerServiceInterface
             return $banner;
         }
 
-        // Tenant/User/Vendor surface: strip any client-supplied tenant_id
+        // Tenant/User surface: strip any client-supplied tenant_id
         // and stamp it from the authenticated user.
         unset($data['tenant_id']);
 
@@ -155,7 +161,7 @@ class BannerService extends BaseService implements BannerServiceInterface
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
+        foreach (['tenant-api', 'user-api'] as $guard) {
             if (Auth::guard($guard)->check()) {
                 return (int) Auth::guard($guard)->user()->tenant_id;
             }

@@ -38,7 +38,7 @@ class BannerController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        foreach (['user-api', 'tenant-api', 'vendor-api'] as $guard) {
+        foreach (['user-api', 'tenant-api'] as $guard) {
             if (Auth::guard($guard)->check()) {
                 $tenantId = Auth::guard($guard)->user()->tenant_id;
                 abort_if($tenantId === null, 401);
