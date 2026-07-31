@@ -11,7 +11,7 @@
 
 ## Responsibility
 
-Manages inbound User inquiries submitted through the storefront contact form.
+Manages inbound User inquiries submitted by authenticated customers.
 Tenant admin staff and platform admins can review messages, update their status,
 attach feedback, and delete them. Messages are strictly tenant-scoped.
 
@@ -35,14 +35,14 @@ Controller
 | Service | `ContactMessageService` (extends `BaseService`) |
 | Repository | `ContactMessageRepository` (extends `CustomBaseRepository`; `fileFields(): []`) |
 | Model | `ContactMessage`, `ContactMessageReply` |
-| Filter | `ContactMessageFilter`, `ContactMessageReplyFilter` (EloquentFilter) |
+| Filter | `ContactMessageFilter` (EloquentFilter) |
 | Export | `ContactMessageReportExport` (extends `BaseExportFile`) |
 | Enum | `ContactMessageStatus` (int-backed: `NEW=1`, `IN_REVIEW=2`, `REPLIED=3`, `CLOSED=4`) |
 | Form Requests | `Admin\ContactMessages\UpdateContactStatusRequest`, `Tenant\ContactMessages\UpdateContactStatusRequest`, `User\ContactMessages\StoreContactMessageRequest` |
 
 ### Controllers
 
-- **Admin** (`Admin\ContactMessageController`, `Admin\Reports\ContactMessageReportController`) extend `BaseController` and use `handleIndex` / `handleShow` / `handleDestroy`. `updateStatus` calls `ContactMessageService::updateStatus()` which stamps `updated_by`.
+- **Admin** (`Admin\ContactMessageController`, `Admin\Reports\ContactMessageReportController`) extend `BaseController` and use `handleIndex` / `handleShow` / `handleDestroy`. `updateStatus` calls `ContactMessageService::updateStatus()` which stamps the polymorphic `updated_by_id`/`updated_by_type` pair.
 - **Tenant** (`Tenant\ContactMessageController`) extends `BaseController`, force-scopes every query to the auth tenant's `tenant_id` via `indexFilters()` + `requireTenantOwnership()`. Cross-tenant access returns **404, never 403** (Constitution Principle I).
 - **User** (`User\ContactMessageController`) extends plain `Controller` + `ApiResponseTrait`; authenticated users can list their own messages, submit new ones, and view their own (ownership check → 404 on mismatch).
 
@@ -80,7 +80,7 @@ PATCH  /api/tenant/v1/contact-messages/{id}/update-status updateStatus  { status
 DELETE /api/tenant/v1/contact-messages/{id}            destroy
 ```
 
-### User (`user-api` guard, auth required)
+### User (`user-api` guard, auth required — submission requires an authenticated customer)
 
 ```
 GET    /api/user/v1/contact-messages                   index   (own messages only)
@@ -92,7 +92,7 @@ GET    /api/user/v1/contact-messages/{id}              show    (own message only
 
 - `tenant_id`, `user_id`, and `ip_address` are auto-resolved on submission (never from the request body for tenant context).
 - On submission the `status` is forced to `ContactMessageStatus::NEW` (`1`).
-- `updateStatus` stamps `updated_by` with the authenticated admin/tenant id.
+- `updateStatus` stamps the polymorphic `updated_by_id`/`updated_by_type` pair with the authenticated admin (`Admin::class`) or tenant admin (`TenantAdmin::class`).
 - Cross-tenant and cross-user access returns **404, never 403** (existence is not enumerable).
 - The `status` field is an int-backed enum (`ContactMessageStatus`); API responses expose `status` (int) and `status_label` (translated string).
 
@@ -111,10 +111,11 @@ GET    /api/user/v1/contact-messages/{id}              show    (own message only
 | `subject` | varchar | nullable |
 | `message` | text | nullable |
 | `status` | tinyInteger | default `1`; 1=new, 2=in_review, 3=replied, 4=closed |
-| `assigned_to_id` | bigint unsigned | nullable; soft ref to tenant_admins |
+| `assigned_to_id` | bigint unsigned | nullable; FK → admins (set by Admin surface only) |
 | `ip_address` | varchar | nullable |
 | `feedback` | text | nullable |
-| `updated_by` | bigint unsigned | nullable; FK → admins, set null |
+| `updated_by_id` | bigint unsigned | nullable (nullableMorphs) |
+| `updated_by_type` | varchar | nullable (nullableMorphs); `Admin::class` or `TenantAdmin::class` |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
