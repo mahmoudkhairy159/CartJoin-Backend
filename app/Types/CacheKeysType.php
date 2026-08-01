@@ -66,4 +66,53 @@ class CacheKeysType
     {
         return self::DASHBOARD_TENANT_CACHE_PREFIX.$locale.'_'.$tenantId;
     }
+
+    // CMS Content Block Cache Keys (per tenant + key)
+    const CMS_CONTENT_BLOCK_CACHE_PREFIX = 'CMS_CONTENT_BLOCK_';
+
+    // CMS Navigation Menu Cache Keys (per tenant + location)
+    const CMS_NAVIGATION_MENU_CACHE_PREFIX = 'CMS_NAVIGATION_MENU_';
+
+    // CMS Published Pages Cache Keys (per tenant)
+    const CMS_PUBLISHED_PAGES_CACHE_PREFIX = 'CMS_PUBLISHED_PAGES_';
+
+    /**
+     * Get the cache key for a content block of a tenant by machine key.
+     */
+    public static function cmsContentBlockCacheKey(int $tenantId, string $key): string
+    {
+        return self::CMS_CONTENT_BLOCK_CACHE_PREFIX.$tenantId.':'.$key;
+    }
+
+    /**
+     * Get the cache key for all active content blocks of a tenant.
+     */
+    public static function cmsContentBlocksAllCacheKey(int $tenantId): string
+    {
+        return self::CMS_CONTENT_BLOCK_CACHE_PREFIX.$tenantId.':__all__';
+    }
+
+    /**
+     * Get the cache key for a navigation menu of a tenant by location.
+     */
+    public static function cmsNavigationMenuCacheKey(int $tenantId, string $location): string
+    {
+        return self::CMS_NAVIGATION_MENU_CACHE_PREFIX.$tenantId.':'.$location;
+    }
+
+    /**
+     * Get the cache key for all published pages of a tenant.
+     */
+    public static function cmsPublishedPagesCacheKey(int $tenantId): string
+    {
+        return self::CMS_PUBLISHED_PAGES_CACHE_PREFIX.$tenantId;
+    }
+
+    /**
+     * Get the cache key for a single published page by tenant and slug.
+     */
+    public static function cmsPublishedPageSlugCacheKey(int $tenantId, string $slug): string
+    {
+        return self::CMS_PUBLISHED_PAGES_CACHE_PREFIX.$tenantId.':slug:'.$slug;
+    }
 }

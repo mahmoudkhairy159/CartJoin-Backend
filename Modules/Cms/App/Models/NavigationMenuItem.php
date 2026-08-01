@@ -9,6 +9,8 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Cms\App\Enums\NavigationMenuItemLinkType;
 use Modules\Cms\App\Filters\NavigationMenuItemFilter;
 
 class NavigationMenuItem extends Model
@@ -33,7 +35,8 @@ class NavigationMenuItem extends Model
 
     protected $casts = [
         'sort_order' => 'integer',
-
+        'is_active' => 'integer',
+        'entity_id' => 'integer',
     ];
 
     public function modelFilter(): string
@@ -49,5 +52,20 @@ class NavigationMenuItem extends Model
     public function parent(): BelongsTo
     {
         return $this->belongsTo(NavigationMenuItem::class, 'parent_id');
+    }
+
+    public function children(): HasMany
+    {
+        return $this->hasMany(NavigationMenuItem::class, 'parent_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
+    }
+
+    /**
+     * Derived link kind — see NavigationMenuItemLinkType.
+     */
+    public function linkType(): NavigationMenuItemLinkType
+    {
+        return NavigationMenuItemLinkType::resolveFor($this->entity_type, $this->url);
     }
 }

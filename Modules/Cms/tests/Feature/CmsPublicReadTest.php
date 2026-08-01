@@ -1,0 +1,274 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cms\Tests\Feature;
+
+use Modules\Cms\App\Enums\CmsPageStatus;
+use Modules\User\App\Models\User;
+
+/**
+ * REQ-043-004 — the storefront surface is guest-accessible, published-only
+ * and tenant-scoped. Also covers REQ-043-005's requirement that moderated
+ * content leaves the public surface.
+ */
+class CmsPublicReadTest extends CmsTestCase
+{
+    private function customer(int $tenantId): User
+    {
+        return User::create([
+            'name' => 'Customer',
+            'email' => "cms.customer.{$tenantId}@example.test",
+            'phone' => '+97000009'.$tenantId,
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'tenant_id' => $tenantId,
+        ]);
+    }
+
+    // --- Guest access (the core of REQ-043-004) ---
+
+    public function test_guest_reads_a_published_page_without_authentication(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'shipping-policy')
+            ->assertJsonPath('data.status', CmsPageStatus::PUBLISHED->value);
+    }
+
+    public function test_guest_cannot_read_a_draft_page(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::DRAFT);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    public function test_guest_cannot_read_an_archived_page(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::ARCHIVED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    public function test_guest_cannot_read_another_tenants_published_page(): void
+    {
+        $this->createPage($this->tenantB->id, 'secret-policy', CmsPageStatus::PUBLISHED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/secret-policy')
+            ->assertNotFound();
+    }
+
+    public function test_guest_page_list_contains_only_published_pages_of_the_tenant(): void
+    {
+        $this->createPage($this->tenantA->id, 'live-page', CmsPageStatus::PUBLISHED);
+        $this->createPage($this->tenantA->id, 'draft-page', CmsPageStatus::DRAFT);
+        $this->createPage($this->tenantA->id, 'old-page', CmsPageStatus::ARCHIVED);
+        $this->createPage($this->tenantB->id, 'other-tenant-page', CmsPageStatus::PUBLISHED);
+
+        $slugs = array_column(
+            $this->guest($this->tenantA->id)
+                ->getJson('/api/user/v1/cms/pages')
+                ->assertOk()
+                ->json('data'),
+            'slug'
+        );
+
+        $this->assertEquals(['live-page'], $slugs);
+    }
+
+    public function test_a_page_is_reachable_by_its_translated_slug(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED, [
+            'en' => ['title' => 'Shipping Policy', 'slug' => 'shipping-policy', 'content' => 'EN'],
+            'ar' => ['title' => 'سياسة الشحن', 'slug' => 'siyasat-alshahn', 'content' => 'AR'],
+        ]);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/siyasat-alshahn')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'shipping-policy');
+    }
+
+    // --- Tenant resolution ---
+
+    public function test_an_unresolvable_tenant_returns_404_not_500(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+
+        // No X-Tenant-Id, no token, no tenant subdomain in the test host.
+        $this->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    public function test_an_unknown_tenant_id_header_returns_404(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+
+        $this->guest(999999)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    public function test_an_inactive_tenant_serves_no_content(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+        $this->tenantA->update(['is_active' => 0]);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    public function test_an_authenticated_customer_gets_their_own_tenants_content(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+        $customer = $this->customer($this->tenantA->id);
+
+        // No header at all — the tenant comes from the authenticated claim.
+        $this->actingAs($customer, 'user-api')
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk()
+            ->assertJsonPath('data.slug', 'shipping-policy');
+    }
+
+    public function test_an_authenticated_customer_cannot_override_their_tenant_with_a_header(): void
+    {
+        $this->createPage($this->tenantB->id, 'secret-policy', CmsPageStatus::PUBLISHED);
+        $customer = $this->customer($this->tenantA->id);
+
+        // The authenticated claim wins over the client-supplied header, so a
+        // logged-in customer cannot browse another tenant by spoofing it.
+        $this->actingAs($customer, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenantB->id)
+            ->getJson('/api/user/v1/cms/pages/secret-policy')
+            ->assertNotFound();
+    }
+
+    // --- Lifecycle visible end to end (quickstart scenario 1) ---
+
+    public function test_publishing_then_archiving_toggles_public_visibility(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::DRAFT);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/publish")
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/archive")
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
+    // --- Platform moderation (REQ-043-005) ---
+
+    public function test_admin_can_force_archive_any_tenants_published_page(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'illegal-page', CmsPageStatus::PUBLISHED);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->postJson("/api/admin/v1/cms/pages/{$page->id}/moderate")
+            ->assertOk();
+
+        $this->assertEquals(CmsPageStatus::ARCHIVED, $page->fresh()->status);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/illegal-page')
+            ->assertNotFound();
+    }
+
+    public function test_the_tenant_sees_the_moderated_status_on_its_next_read(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'illegal-page', CmsPageStatus::PUBLISHED);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->postJson("/api/admin/v1/cms/pages/{$page->id}/moderate")
+            ->assertOk();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson("/api/tenant/v1/cms/pages/{$page->id}")
+            ->assertOk()
+            ->assertJsonPath('data.status', CmsPageStatus::ARCHIVED->value);
+    }
+
+    public function test_moderation_bypasses_the_normal_transition_rules(): void
+    {
+        // draft → archived is legal for a tenant too, but draft is the state
+        // a tenant cannot reach from archived without the restore path; what
+        // matters here is that the platform never sees a 422.
+        $page = $this->createPage($this->tenantA->id, 'illegal-page', CmsPageStatus::DRAFT);
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->postJson("/api/admin/v1/cms/pages/{$page->id}/moderate")
+            ->assertOk();
+
+        $this->assertEquals(CmsPageStatus::ARCHIVED, $page->fresh()->status);
+    }
+
+    public function test_admin_index_spans_tenants(): void
+    {
+        $this->createPage($this->tenantA->id, 'page-a', CmsPageStatus::PUBLISHED);
+        $this->createPage($this->tenantB->id, 'page-b', CmsPageStatus::DRAFT);
+
+        $slugs = array_column(
+            $this->actingAs($this->platformAdmin, 'admin-api')
+                ->getJson('/api/admin/v1/cms/pages')
+                ->assertOk()
+                ->json('data.data'),
+            'slug'
+        );
+
+        $this->assertContains('page-a', $slugs);
+        $this->assertContains('page-b', $slugs);
+    }
+
+    public function test_admin_endpoints_require_authentication(): void
+    {
+        $this->getJson('/api/admin/v1/cms/pages')->assertUnauthorized();
+        $this->postJson('/api/admin/v1/cms/pages/1/moderate')->assertUnauthorized();
+    }
+
+    public function test_admin_moderate_returns_404_for_a_missing_page(): void
+    {
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/cms/pages/999999/moderate')
+            ->assertNotFound();
+    }
+
+    // --- The public surface is read-only ---
+
+    /**
+     * The storefront routes are registered GET-only, so a write verb is
+     * rejected by the router (405) rather than reaching a controller.
+     */
+    public function test_the_public_surface_exposes_no_write_routes(): void
+    {
+        $this->postJson('/api/user/v1/cms/pages', ['slug' => 'x'])
+            ->assertMethodNotAllowed();
+
+        $this->deleteJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertMethodNotAllowed();
+
+        $this->postJson('/api/user/v1/cms/content-blocks/footer_text', [])
+            ->assertMethodNotAllowed();
+    }
+}

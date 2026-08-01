@@ -74,6 +74,9 @@
         <testsuite name="Coupon">
             <directory>Modules/Coupon/tests</directory>
         </testsuite>
+        <testsuite name="Cms">
+            <directory>Modules/Cms/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

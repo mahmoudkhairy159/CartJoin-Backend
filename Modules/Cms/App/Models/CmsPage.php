@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Models;
 
-use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
@@ -13,21 +12,44 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Cms\App\Enums\CmsPageStatus;
 use Modules\Cms\App\Filters\CmsPageFilter;
 use Modules\Tenant\App\Models\Tenant;
 
+/**
+ * A tenant's static storefront page.
+ *
+ * Deliberately does NOT use HasActiveScope: `cms_pages` has no `is_active`
+ * column — visibility is driven by the `status` lifecycle instead, and the
+ * global scope would emit `where is_active = 1` against a column that does
+ * not exist. Public visibility is enforced explicitly through
+ * CmsPageRepository::getPublishedBySlug() / scopePublished().
+ */
 class CmsPage extends Model implements TranslatableContract
 {
     use Filterable,
-        HasActiveScope,
         HasFactory,
         Translatable;
 
     protected $table = 'cms_pages';
 
+    public $translationModel = CmsPageTranslation::class;
+
+    /**
+     * `slug` is deliberately NOT listed here even though
+     * `cms_page_translations` has one.
+     *
+     * The schema carries a slug in both tables: `cms_pages.slug` is the
+     * canonical, tenant-unique identifier, while the translated slug is the
+     * per-locale SEO path. Declaring `slug` as a translated attribute makes
+     * astrotomic intercept every write to `$page->slug` and route it to the
+     * translation, leaving the NOT NULL canonical column unset. Per-locale
+     * slugs are still persisted — a locale-keyed payload fills
+     * CmsPageTranslation directly — and public lookups match either form
+     * (see CmsPageRepository::getPublishedBySlug()).
+     */
     public $translatedAttributes = [
         'title',
-        'slug',
         'content',
         'meta_title',
         'meta_description',
@@ -46,6 +68,7 @@ class CmsPage extends Model implements TranslatableContract
     ];
 
     protected $casts = [
+        'status' => CmsPageStatus::class,
         'published_at' => 'datetime',
         'sort_order' => 'integer',
     ];
@@ -53,6 +76,20 @@ class CmsPage extends Model implements TranslatableContract
     public function modelFilter(): string
     {
         return $this->provideFilter(CmsPageFilter::class);
+    }
+
+    /**
+     * Limit a query to pages visible on the guest storefront surface.
+     */
+    public function scopePublished($query)
+    {
+        return $query->where('status', CmsPageStatus::PUBLISHED->value);
+    }
+
+    public function isPubliclyVisible(): bool
+    {
+        return $this->status instanceof CmsPageStatus
+            && $this->status->isPubliclyVisible();
     }
 
     public function tenant(): BelongsTo

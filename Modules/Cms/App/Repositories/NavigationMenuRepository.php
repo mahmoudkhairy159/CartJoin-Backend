@@ -1,0 +1,122 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Cms\App\Repositories;
+
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Cms\App\Models\NavigationMenu;
+use Modules\Cms\App\Models\NavigationMenuItem;
+
+class NavigationMenuRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return NavigationMenu::class;
+    }
+
+    /** Menus hold structure and labels, never uploads. */
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * An active menu of a tenant, addressed by its `location` key
+     * (e.g. "header", "footer"). Items come back pre-ordered by the relation.
+     */
+    public function getActiveByLocation(int $tenantId, string $location, array $with = []): ?NavigationMenu
+    {
+        return $this->model
+            ->newQuery()
+            ->where('tenant_id', $tenantId)
+            ->where('location', $location)
+            ->where('is_active', 1)
+            ->with($with)
+            ->first();
+    }
+
+    /**
+     * Whether a location key is already used within a tenant. The table has a
+     * unique (tenant_id, location) index; this check turns the would-be
+     * database error into a 422.
+     */
+    public function locationExistsForTenant(int $tenantId, string $location, ?int $ignoreId = null): bool
+    {
+        return $this->model
+            ->newQuery()
+            ->where('tenant_id', $tenantId)
+            ->where('location', $location)
+            ->when($ignoreId !== null, fn ($q) => $q->where('id', '!=', $ignoreId))
+            ->exists();
+    }
+
+    /**
+     * Replace a menu's items with the supplied set.
+     *
+     * Entries carrying an `id` that belongs to this menu are updated, unknown
+     * ids are ignored (never adopted from another menu), everything else is
+     * created, and any pre-existing item absent from the payload is deleted.
+     * `parent_id` is only kept when it points at an item of the same menu.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     */
+    public function syncItems(NavigationMenu $menu, array $items): void
+    {
+        $existing = $this->itemQuery($menu->id)->get()->keyBy('id');
+        $keptIds = [];
+
+        foreach (array_values($items) as $position => $item) {
+            $item['sort_order'] = $item['sort_order'] ?? $position;
+
+            $id = isset($item['id']) ? (int) $item['id'] : null;
+            unset($item['id']);
+
+            if ($id !== null && $existing->has($id)) {
+                $existing->get($id)->update($item);
+                $keptIds[] = $id;
+
+                continue;
+            }
+
+            $item['navigation_menu_id'] = $menu->id;
+            $keptIds[] = NavigationMenuItem::create($item)->id;
+        }
+
+        $survivors = $keptIds ?: [0];
+
+        $this->itemQuery($menu->id)->whereNotIn('id', $survivors)->delete();
+
+        // Drop parent links that point outside this menu's surviving items.
+        $this->itemQuery($menu->id)
+            ->whereNotNull('parent_id')
+            ->whereNotIn('parent_id', $survivors)
+            ->update(['parent_id' => null]);
+    }
+
+    /**
+     * Remove every item of a menu, including deactivated ones.
+     */
+    public function deleteItems(NavigationMenu $menu): void
+    {
+        $this->itemQuery($menu->id)->delete();
+    }
+
+    /**
+     * Unordered, unscoped query over a menu's items.
+     *
+     * Deliberately not `$menu->items()`: that relation carries an ORDER BY for
+     * rendering, which is invalid in a DELETE, and the model's active scope
+     * would hide deactivated items from a sync that must see all of them.
+     */
+    protected function itemQuery(int $menuId)
+    {
+        return NavigationMenuItem::withoutActiveScope()
+            ->where('navigation_menu_id', $menuId);
+    }
+
+    public function countForExport(array $filters = []): int
+    {
+        return $this->model->newQuery()->filter($filters)->count();
+    }
+}

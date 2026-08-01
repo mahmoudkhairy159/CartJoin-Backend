@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Cms\App\Enums\ContentBlockType;
 use Modules\Cms\App\Filters\ContentBlockFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -23,6 +24,8 @@ class ContentBlock extends Model implements TranslatableContract
         Translatable;
 
     protected $table = 'content_blocks';
+
+    public $translationModel = ContentBlockTranslation::class;
 
     public $translatedAttributes = [
         'content',
@@ -36,7 +39,8 @@ class ContentBlock extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-
+        'type' => ContentBlockType::class,
+        'is_active' => 'integer',
     ];
 
     public function modelFilter(): string

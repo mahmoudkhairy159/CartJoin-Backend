@@ -24,6 +24,8 @@ class NavigationMenu extends Model implements TranslatableContract
 
     protected $table = 'navigation_menus';
 
+    public $translationModel = NavigationMenuTranslation::class;
+
     public $translatedAttributes = [
         'name',
         'slug',
@@ -36,7 +38,7 @@ class NavigationMenu extends Model implements TranslatableContract
     ];
 
     protected $casts = [
-
+        'is_active' => 'integer',
     ];
 
     public function modelFilter(): string
@@ -49,9 +51,15 @@ class NavigationMenu extends Model implements TranslatableContract
         return $this->belongsTo(Tenant::class);
     }
 
+    /**
+     * Menu entries, always in the tenant's configured render order
+     * (REQ-043-003 — "items render in the configured order").
+     */
     public function items(): HasMany
     {
-        return $this->hasMany(NavigationMenuItem::class, 'navigation_menu_id');
+        return $this->hasMany(NavigationMenuItem::class, 'navigation_menu_id')
+            ->orderBy('sort_order')
+            ->orderBy('id');
     }
 
     public function translations(): HasMany
