@@ -15,7 +15,8 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->string('slug');
-            $table->enum('status', ['draft', 'published', 'archived'])->default('draft');
+            // CmsPageStatus: 1 = draft, 2 = published, 3 = archived.
+            $table->unsignedTinyInteger('status')->default(1);
             $table->timestamp('published_at')->nullable();
             $table->integer('sort_order')->default(0);
 

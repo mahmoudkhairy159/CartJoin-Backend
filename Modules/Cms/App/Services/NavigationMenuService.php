@@ -167,7 +167,7 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
     {
         $items = $menu->relationLoaded('items') ? $menu->items : $menu->items()->get();
 
-        $slugsByType = $this->resolveEntitySlugs($items);
+        $slugsByType = $this->resolveEntitySlugs($items, (int) $menu->tenant_id);
 
         foreach ($items as $item) {
             $type = $item->linkType();
@@ -186,10 +186,17 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
     /**
      * Slug lookup tables keyed by link type, then entity id.
      *
+     * Resolution is confined to the menu's own tenant. Write-time validation
+     * already rejects foreign link targets, but an id can go stale — a page
+     * deleted and its id reused, or a row predating that validation — and
+     * without this constraint the public menu endpoint would happily render
+     * another tenant's slug (Principle I). A foreign id resolves to null, so
+     * the menu still renders minus that link.
+     *
      * @param  iterable<int, NavigationMenuItem>  $items
      * @return array<int, array<int, string|null>>
      */
-    protected function resolveEntitySlugs(iterable $items): array
+    protected function resolveEntitySlugs(iterable $items, int $tenantId): array
     {
         $idsByType = [];
 
@@ -206,10 +213,16 @@ class NavigationMenuService extends BaseService implements NavigationMenuService
         foreach ($idsByType as $typeValue => $ids) {
             $slugs[$typeValue] = match ($typeValue) {
                 NavigationMenuItemLinkType::CMS_PAGE->value => CmsPage::query()
+                    ->where('tenant_id', $tenantId)
                     ->whereIn('id', $ids)
                     ->pluck('slug', 'id')
                     ->all(),
-                NavigationMenuItemLinkType::CATEGORY->value => Category::query()
+                // is_active is asserted explicitly rather than left to the
+                // model's guard-conditional ActiveScope, so a menu resolves
+                // the same way for a guest and for the management UI.
+                NavigationMenuItemLinkType::CATEGORY->value => Category::withoutActiveScope()
+                    ->where('tenant_id', $tenantId)
+                    ->where('is_active', 1)
                     ->whereIn('id', $ids)
                     ->get()
                     ->mapWithKeys(fn (Category $category) => [$category->id => $category->slug])

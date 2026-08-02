@@ -179,6 +179,112 @@ class CmsPublicReadTest extends CmsTestCase
             ->assertNotFound();
     }
 
+    // --- Storefront cache invalidation ---
+    //
+    // Published pages are cached per tenant+slug for 10 minutes, keyed by the
+    // slug the guest actually asked for. Every one of these tests primes that
+    // cache through the real endpoint first, so a write that fails to flush it
+    // leaves content readable after it should have disappeared.
+
+    public function test_archiving_a_page_read_by_its_translated_slug_clears_that_entry(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED, [
+            'en' => ['title' => 'Shipping', 'slug' => 'shipping-en', 'content' => 'How we ship.'],
+        ]);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-en')
+            ->assertOk();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson("/api/tenant/v1/cms/pages/{$page->id}/archive")
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-en')
+            ->assertNotFound();
+    }
+
+    public function test_moderating_a_cached_page_removes_it_from_the_public_surface(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'illegal-page', CmsPageStatus::PUBLISHED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/illegal-page')
+            ->assertOk();
+
+        $this->actingAs($this->platformAdmin, 'admin-api')
+            ->postJson("/api/admin/v1/cms/pages/{$page->id}/moderate")
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/illegal-page')
+            ->assertNotFound();
+    }
+
+    public function test_updating_a_published_page_invalidates_the_cached_content(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED, [
+            'en' => ['title' => 'Shipping', 'slug' => 'shipping-policy', 'content' => 'Original'],
+        ]);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertJsonPath('data.content', 'Original');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson("/api/tenant/v1/cms/pages/{$page->id}", [
+                'en' => ['title' => 'Shipping', 'slug' => 'shipping-policy', 'content' => 'Revised'],
+            ])
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk()
+            ->assertJsonPath('data.content', 'Revised');
+    }
+
+    public function test_renaming_a_published_slug_invalidates_the_old_entry(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson("/api/tenant/v1/cms/pages/{$page->id}", [
+                'slug' => 'delivery-policy',
+                'en' => ['title' => 'Delivery', 'slug' => 'delivery-policy'],
+            ])
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/delivery-policy')
+            ->assertOk();
+    }
+
+    public function test_deleting_a_published_page_invalidates_the_cached_entry(): void
+    {
+        $page = $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::PUBLISHED);
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertOk();
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->deleteJson("/api/tenant/v1/cms/pages/{$page->id}")
+            ->assertOk();
+
+        $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/pages/shipping-policy')
+            ->assertNotFound();
+    }
+
     // --- Platform moderation (REQ-043-005) ---
 
     public function test_admin_can_force_archive_any_tenants_published_page(): void

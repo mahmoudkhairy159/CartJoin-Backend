@@ -42,20 +42,21 @@ trait StampsTenantContext
     }
 
     /**
-     * The tenant_id of the authenticated tenant-scoped guard, if any.
+     * The tenant_id of the authenticated tenant-admin guard, if any.
+     *
+     * Only `tenant-api` is consulted. A customer (`user-api`) carries a
+     * tenant_id too, but authoring CMS content is not a capability that guard
+     * ever has — accepting it here would mean any future write path reachable
+     * with a customer token silently stamped itself as tenant-owned content.
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                $tenantId = Auth::guard($guard)->user()?->tenant_id;
-
-                if ($tenantId !== null) {
-                    return (int) $tenantId;
-                }
-            }
+        if (! Auth::guard('tenant-api')->check()) {
+            return null;
         }
 
-        return null;
+        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        return $tenantId === null ? null : (int) $tenantId;
     }
 }

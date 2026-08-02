@@ -281,6 +281,53 @@ class CmsPageControllerTest extends CmsTestCase
             ->assertOk();
     }
 
+    /**
+     * The public lookup matches a canonical slug OR any translated slug, so a
+     * translated slug shared by two pages of one tenant would make the URL
+     * resolve to an arbitrary one of them.
+     */
+    public function test_translated_slug_must_be_unique_within_a_tenant(): void
+    {
+        $this->createPage($this->tenantA->id, 'shipping-policy', CmsPageStatus::DRAFT, [
+            'en' => ['title' => 'Shipping', 'slug' => 'policy-en'],
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/pages', $this->validPayload([
+                'slug' => 'returns-policy',
+                'en' => ['title' => 'Returns', 'slug' => 'policy-en'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['en.slug']);
+    }
+
+    public function test_a_translated_slug_may_not_collide_with_another_pages_canonical_slug(): void
+    {
+        $this->createPage($this->tenantA->id, 'about-us');
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/pages', $this->validPayload([
+                'slug' => 'company',
+                'en' => ['title' => 'Company', 'slug' => 'about-us'],
+            ]))
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['en.slug']);
+    }
+
+    public function test_the_same_translated_slug_is_allowed_across_different_tenants(): void
+    {
+        $this->createPage($this->tenantB->id, 'shipping-policy', CmsPageStatus::DRAFT, [
+            'en' => ['title' => 'Shipping', 'slug' => 'policy-en'],
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/cms/pages', $this->validPayload([
+                'slug' => 'returns-policy',
+                'en' => ['title' => 'Returns', 'slug' => 'policy-en'],
+            ]))
+            ->assertCreated();
+    }
+
     // --- Validation ---
 
     public function test_store_validates_required_fields(): void

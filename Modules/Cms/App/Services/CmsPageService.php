@@ -58,12 +58,40 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
      * Update a page's content. Status is deliberately not writable here —
      * lifecycle changes go through transitionStatus() so the allowed-transition
      * rules cannot be bypassed with a plain field update.
+     *
+     * The page's slugs are cleared from the storefront cache both before and
+     * after the write: an update may rename a slug, and the pre-write name
+     * would otherwise keep serving the old content until its TTL expired.
      */
     public function updateOne(array $data, int $id): bool
     {
         unset($data['tenant_id'], $data['status'], $data['published_at']);
 
-        return parent::updateOne($data, $id);
+        $this->clearPageCache($this->loadPageWithSlugs($id));
+
+        $updated = parent::updateOne($data, $id);
+
+        if ($updated) {
+            $this->clearPageCache($this->loadPageWithSlugs($id));
+        }
+
+        return $updated;
+    }
+
+    /**
+     * Delete a page, taking its cached storefront entries with it.
+     */
+    public function deleteOne(int $id): bool
+    {
+        $page = $this->loadPageWithSlugs($id);
+
+        $deleted = parent::deleteOne($id);
+
+        if ($deleted) {
+            $this->clearPageCache($page);
+        }
+
+        return $deleted;
     }
 
     /**
@@ -76,7 +104,7 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
      */
     public function transitionStatus(int $id, CmsPageStatus $status, bool $force = false): bool
     {
-        $page = $this->findOneById($id);
+        $page = $this->loadPageWithSlugs($id);
         $current = $page->status;
 
         if ($current === $status) {
@@ -94,8 +122,10 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
 
         $result = $this->cmsPageRepository->applyStatus($id, $status);
 
-        // Invalidate storefront caches for this tenant's published pages.
-        $this->clearPublishedPageCache((int) $page->tenant_id);
+        // Invalidate against the page as it stood *before* the transition: an
+        // archived page is no longer discoverable through a published-only
+        // query, so its cached slug entries could not be found afterwards.
+        $this->clearPageCache($page);
 
         return $result;
     }
@@ -140,22 +170,43 @@ class CmsPageService extends BaseService implements CmsPageServiceInterface
     }
 
     /**
-     * Invalidate all published page caches for a tenant.
+     * Load a page together with its translations, so every address it is
+     * cacheable under is known before a write changes or removes it.
      */
-    protected function clearPublishedPageCache(int $tenantId): void
+    protected function loadPageWithSlugs(int $id): CmsPage
     {
+        /** @var CmsPage $page */
+        $page = $this->findOneById($id, ['translations']);
+
+        return $page;
+    }
+
+    /**
+     * Invalidate the storefront cache for one page, plus the tenant's
+     * published-page listing.
+     *
+     * Every address the page answers to is cleared — its canonical slug and
+     * each per-locale translated slug — because findPublishedBySlug() caches
+     * under whichever of them the guest asked for. Invalidating by
+     * re-querying the tenant's *currently* published pages would miss exactly
+     * the cases that matter most: a page that has just been archived,
+     * moderated, renamed or deleted is by definition no longer in that set.
+     */
+    protected function clearPageCache(CmsPage $page): void
+    {
+        $tenantId = (int) $page->tenant_id;
+
         $this->deleteCache(CacheKeysType::cmsPublishedPagesCacheKey($tenantId));
 
-        // Enumerate published slugs and clear each individual slug cache.
-        $publishedSlugs = $this->cmsPageRepository->getPublishedForTenant($tenantId, [])
-            ->pluck('slug')
+        $slugs = collect([$page->slug])
+            ->merge($page->relationLoaded('translations')
+                ? $page->translations->pluck('slug')
+                : $page->translations()->pluck('slug'))
+            ->filter(fn ($slug) => is_string($slug) && $slug !== '')
+            ->unique()
+            ->map(fn (string $slug) => CacheKeysType::cmsPublishedPageSlugCacheKey($tenantId, $slug))
             ->all();
 
-        $cacheKeys = array_map(
-            fn (string $slug) => CacheKeysType::cmsPublishedPageSlugCacheKey($tenantId, $slug),
-            $publishedSlugs,
-        );
-
-        $this->deleteCaches($cacheKeys);
+        $this->deleteCaches($slugs);
     }
 }

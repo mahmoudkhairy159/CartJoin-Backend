@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Http\Requests\Tenant\CmsPage;
 
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Cms\App\Traits\ValidatesCmsPageSlugs;
 
 class StoreCmsPageRequest extends BaseFormRequest
 {
+    use ValidatesCmsPageSlugs;
+
     /**
      * Per-locale slugs are optional — an omitted one is derived from that
      * locale's title, so a tenant only has to supply slugs when it wants to
@@ -67,6 +71,11 @@ class StoreCmsPageRequest extends BaseFormRequest
         }
 
         return $rules;
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(fn (Validator $v) => $this->validateTranslatedSlugUniqueness($v));
     }
 
     /**

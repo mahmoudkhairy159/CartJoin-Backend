@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Http\Requests\Tenant\CmsPage;
 
+use Illuminate\Contracts\Validation\Validator;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Cms\App\Traits\ValidatesCmsPageSlugs;
 
 class UpdateCmsPageRequest extends BaseFormRequest
 {
+    use ValidatesCmsPageSlugs;
+
     protected function prepareForValidation(): void
     {
         $payload = [];
@@ -64,6 +68,14 @@ class UpdateCmsPageRequest extends BaseFormRequest
         }
 
         return $rules;
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(fn (Validator $v) => $this->validateTranslatedSlugUniqueness(
+            $v,
+            (int) $this->route('id'),
+        ));
     }
 
     protected function resolvedTenantId(): ?int

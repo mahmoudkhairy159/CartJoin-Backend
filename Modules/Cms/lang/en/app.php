@@ -18,6 +18,7 @@ return [
         'moderated-successfully' => 'CMS page archived by platform moderation',
         'not-found' => 'CMS page not found',
         'invalid-transition' => 'A CMS page cannot move from :from to :to.',
+        'slug-taken' => 'The slug ":slug" is already used by another page.',
         'statuses' => [
             'draft' => 'Draft',
             'published' => 'Published',

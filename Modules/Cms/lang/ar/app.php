@@ -18,6 +18,7 @@ return [
         'moderated-successfully' => 'تمت أرشفة صفحة المحتوى بواسطة إدارة المنصة',
         'not-found' => 'صفحة المحتوى غير موجودة',
         'invalid-transition' => 'لا يمكن نقل صفحة المحتوى من :from إلى :to.',
+        'slug-taken' => 'الرابط ":slug" مستخدم بالفعل في صفحة أخرى.',
         'statuses' => [
             'draft' => 'مسودة',
             'published' => 'منشورة',

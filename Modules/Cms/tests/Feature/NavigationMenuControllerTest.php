@@ -311,6 +311,55 @@ class NavigationMenuControllerTest extends CmsTestCase
         $this->assertNull($items[0]['link_target']);
     }
 
+    /**
+     * The public route is guard-free, so a tenant-admin token can reach it.
+     * Item visibility must not depend on the guard-conditional ActiveScope,
+     * or that request would load deactivated items and cache them under the
+     * shared public key for every subsequent guest.
+     */
+    public function test_a_tenant_token_on_the_public_route_cannot_leak_inactive_items(): void
+    {
+        $this->createMenu($this->tenantA->id, 'footer', [
+            ['label' => 'Live', 'url' => 'https://example.test/live', 'sort_order' => 0],
+            ['label' => 'Hidden', 'url' => 'https://example.test/hidden', 'sort_order' => 1, 'is_active' => 0],
+        ]);
+
+        $primed = $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->getJson('/api/user/v1/cms/navigation-menus/footer')
+            ->assertOk()
+            ->json('data.items');
+
+        $this->assertEquals(['Live'], array_column($primed, 'label'));
+
+        $items = $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/navigation-menus/footer')
+            ->assertOk()
+            ->json('data.items');
+
+        $this->assertEquals(['Live'], array_column($items, 'label'));
+    }
+
+    /**
+     * Write-time validation rejects foreign link targets, but an id can go
+     * stale. A menu item pointing outside its own tenant must resolve to
+     * null rather than render that tenant's slug.
+     */
+    public function test_a_link_target_in_another_tenant_resolves_to_null(): void
+    {
+        $foreignPage = $this->createPage($this->tenantB->id, 'secret-policy', CmsPageStatus::PUBLISHED);
+
+        $this->createMenu($this->tenantA->id, 'footer', [
+            ['label' => 'Leak', 'entity_type' => NavigationMenuItemLinkType::CMS_PAGE->value, 'entity_id' => $foreignPage->id, 'sort_order' => 0],
+        ]);
+
+        $items = $this->guest($this->tenantA->id)
+            ->getJson('/api/user/v1/cms/navigation-menus/footer')
+            ->assertOk()
+            ->json('data.items');
+
+        $this->assertNull($items[0]['link_target']);
+    }
+
     public function test_guest_cannot_read_an_inactive_menu(): void
     {
         $this->createMenu($this->tenantA->id, 'footer', [], isActive: 0);

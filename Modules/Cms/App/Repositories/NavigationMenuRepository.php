@@ -24,6 +24,12 @@ class NavigationMenuRepository extends CustomBaseRepository
     /**
      * An active menu of a tenant, addressed by its `location` key
      * (e.g. "header", "footer"). Items come back pre-ordered by the relation.
+     *
+     * Item activity is constrained here rather than left to the model's
+     * global ActiveScope, which is guard-conditional: a tenant-admin or
+     * platform-admin token sent to the guard-free storefront route would
+     * otherwise load deactivated items and cache them under the shared
+     * public cache key, serving them to every subsequent guest.
      */
     public function getActiveByLocation(int $tenantId, string $location, array $with = []): ?NavigationMenu
     {
@@ -32,8 +38,31 @@ class NavigationMenuRepository extends CustomBaseRepository
             ->where('tenant_id', $tenantId)
             ->where('location', $location)
             ->where('is_active', 1)
-            ->with($with)
+            ->with($this->activeItemsOnly($with))
             ->first();
+    }
+
+    /**
+     * Rewrite an `items` entry in an eager-load list into a constrained one.
+     *
+     * @param  array<int, string>  $with
+     * @return array<int|string, mixed>
+     */
+    protected function activeItemsOnly(array $with): array
+    {
+        $constrained = [];
+
+        foreach ($with as $relation) {
+            if ($relation === 'items') {
+                $constrained['items'] = fn ($query) => $query->where('is_active', 1);
+
+                continue;
+            }
+
+            $constrained[] = $relation;
+        }
+
+        return $constrained;
     }
 
     /**

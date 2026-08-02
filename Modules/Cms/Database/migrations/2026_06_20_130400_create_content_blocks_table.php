@@ -15,7 +15,8 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->string('key');
-            $table->string('type')->default('html');
+            // ContentBlockType: 1 = html, 2 = text, 3 = markdown.
+            $table->unsignedTinyInteger('type')->default(1);
             $table->unsignedTinyInteger('is_active')->default(1);
 
             $table->timestamps();

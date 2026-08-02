@@ -17,7 +17,9 @@ return new class extends Migration
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->string('label');
             $table->string('url')->nullable();
-            $table->string('entity_type')->nullable();
+            // NavigationMenuItemLinkType: 1 = cms_page, 2 = category.
+            // Null means the item is an external URL or a plain label.
+            $table->unsignedTinyInteger('entity_type')->nullable();
             $table->unsignedBigInteger('entity_id')->nullable();
             $table->integer('sort_order')->default(0);
             $table->string('target')->default('_self');
