@@ -36,7 +36,7 @@ is explicitly out of scope (see Business Rules).
 | **Contracts** | `CartServiceInterface extends BaseServiceInterface` (bound in `CartServiceProvider::registerServices()`), `CouponEligibilityInterface`, `ShippingEstimatorInterface` (both lazy, resolved from the container — missing bindings yield `FeatureUnavailableException` → clean 422) |
 | **Service** | `CartService extends BaseService implements CartServiceInterface` — injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, `Container` |
 | **Repositories** | `CartRepository`, `CartItemRepository` (both extend `CustomBaseRepository`) — injected as concrete classes, not via repository interfaces |
-| **DTOs** | `CartValidationResult` (readonly, `fromIssues()`, issue codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`) |
+| **DTOs** | `CartValidationResult` (readonly, `fromIssues()`, issue codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`), `AddItemResult` (readonly: `item`, `wasCreated`, `adjustment`, `inventoryChecked`), `UpdateItemResult` (readonly: `item`, `adjustment`, `inventoryChecked`) |
 | **Exceptions** | `CartItemNotFoundException extends RuntimeException`, `FeatureUnavailableException` |
 | **Jobs** | `ExpireCartsJob` — scheduled every 15 minutes from `CartServiceProvider::boot()` |
 | **Requests** | `StoreCartItemRequest`, `UpdateCartItemRequest`, `ApplyCouponRequest`, `ShippingEstimateRequest` (all `User/`, extending `BaseFormRequest`) |
@@ -46,14 +46,14 @@ is explicitly out of scope (see Business Rules).
 
 ### Key Service Methods
 - `getOrCreateForUser(int $userId, int $tenantId): Cart` — upsert active cart with `DB::transaction` + `lockForUpdate()` to prevent duplicate-cart races
-- `addItem(Cart $cart, int $variantId, int $qty = 1): mixed` — tenant-match check, stock clamp, cap enforcement; 201-vs-200 driven by `consumeWasCreated()`, clamp metadata by `consumeAdjustment()`
-- `updateItem(CartItem $item, int $qty): ?CartItem` — `null` when qty ≤ 0 removed the line
+- `addItem(Cart $cart, int $variantId, int $qty = 1): mixed` — tenant-match check, stock clamp, cap enforcement with `lockForUpdate()` + unique-constraint catch for race safety; result consumed via `consumeAddResult()` returning an `AddItemResult` DTO
+- `updateItem(CartItem $item, int $qty): ?CartItem` — `null` when qty ≤ 0 removed the line; quantity save and recalculate in a single `DB::transaction`; result consumed via `consumeUpdateResult()` returning an `UpdateItemResult` DTO
 - `removeItem(CartItem $item): bool`
 - `applyCoupon(Cart $cart, string $code): Cart`
 - `removeCoupon(Cart $cart): Cart`
 - `estimateShipping(Cart $cart, array $address): array` — returns `array<int, array{method, rate, eta}>`
 - `recalculate(Cart $cart): Cart` — recomputes all totals server-side via `PriceResolverInterface::forCart()`
-- `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check (iterates `issues()` unconditionally per item)
+- `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check; eager-loads `items.variant.product` to prevent N+1, then iterates model `issues()` plus per-item inventory resolution (service-layer, fail-open)
 - `list(Cart $cart): Cart` — lazy expiry-reset on read
 
 ## Cart Total Calculation
@@ -71,7 +71,7 @@ Client-submitted totals are ignored.
 
 ## API Endpoints
 
-All endpoints require the `X-Tenant-Id` header (or `tenant_id` query fallback) to resolve the storefront tenant. A missing tenant context returns 422 with the standard envelope on every action.
+All endpoints require the `X-Tenant-Id` header to resolve the storefront tenant (Constitution Principle I — tenant context comes from resolved context, never from the request body or query parameters). A missing tenant context returns 422 with the standard envelope on every action.
 
 ```
 GET     /api/user/v1/cart                          index — view active cart
@@ -95,7 +95,7 @@ POST    /api/user/v1/cart/shipping-estimate        shippingEstimate — estimate
 - Cart items reference `product_variants`, never parent products.
 - `unit_price` snapshot at add-time; recalculated server-side via `PriceResolverInterface::forCart()` on every mutation.
 - Cart expiry: configurable via `config('cart.expiry_days', 7)` (env `CART_EXPIRY_DAYS`). `ExpireCartsJob` scheduled every 15 minutes from `CartServiceProvider::boot()`. Lazy expiry-reset on read: expired cart items are cleared and `expires_at` refreshed.
-- **A cart cannot be checked out if any item has quantity > available stock.** Enforced via the `insufficient-stock` issue code in `CartItem::issues()` (report-only — the buyer must adjust quantity via `PUT /cart/items/{id}`). The check fails open when the Inventory module is unbound or has no balance row.
+- **A cart cannot be checked out if any item has quantity > available stock.** Enforced via the `insufficient-stock` issue code injected by `CartService::validate()` — the service layer resolves `InventoryServiceInterface` per item with eager-loaded relations (no N+1). `CartItem::issues()` provides static issue codes only (variant/product state, cross-tenant). Report-only — the buyer must adjust quantity via `PUT /cart/items/{id}`. The check fails open when the Inventory module is unbound or has no balance row.
 - **Cart line cap:** `config('cart.max_items', 50)` (env `CART_MAX_ITEMS`) limits the number of distinct variant lines per cart. Enforced transactionally on new distinct lines only in `addItem()`; quantity bumps on existing variants are exempt.
 - Server-authoritative pricing: `PriceResolverInterface::forCart()` runs the full Pricing pipeline on every add/update/remove/coupon mutation. Client-sent totals are ignored. `bcmath` (`bcadd`/`bcsub`/`bcdiv`) at scale 2 throughout `recalculate()`.
 - Stock soft-clamping at add/update time via `clampQuantity()` — best-effort against `InventoryServiceInterface::getBalance()`.
