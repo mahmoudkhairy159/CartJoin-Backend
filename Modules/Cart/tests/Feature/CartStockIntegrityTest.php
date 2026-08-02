@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Cart\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
@@ -18,8 +19,8 @@ use Tests\TestCase;
 
 class CartStockIntegrityTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesActiveVariant;
+    use RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -104,7 +105,7 @@ class CartStockIntegrityTest extends TestCase
         ]);
 
         // Call validate() directly — inventory check now lives in the service.
-        $service = app(\Modules\Cart\App\Contracts\CartServiceInterface::class);
+        $service = app(CartServiceInterface::class);
         $result = $service->validate($cart);
 
         $this->assertFalse($result->ready);
@@ -157,7 +158,7 @@ class CartStockIntegrityTest extends TestCase
             'line_total' => 0,
         ]);
 
-        $service = app(\Modules\Cart\App\Contracts\CartServiceInterface::class);
+        $service = app(CartServiceInterface::class);
         $result = $service->validate($cart);
 
         $this->assertFalse($result->ready);

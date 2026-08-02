@@ -19,22 +19,22 @@ trait CreatesActiveVariant
     {
         $product = Product::create([
             'tenant_id' => $tenantId,
-            'sku' => 'ctest-prod-' . uniqid(),
-            'slug' => 'ctest-prod-' . uniqid(),
+            'sku' => 'ctest-prod-'.uniqid(),
+            'slug' => 'ctest-prod-'.uniqid(),
             'status' => ProductStatus::ACTIVE->value,
         ]);
 
         DB::table('product_translations')->insert([
             'product_id' => $product->id,
             'locale' => 'en',
-            'name' => 'Cart Test Product ' . uniqid(),
-            'slug' => 'cart-test-product-' . uniqid(),
+            'name' => 'Cart Test Product '.uniqid(),
+            'slug' => 'cart-test-product-'.uniqid(),
         ]);
 
         return ProductVariant::create([
             'product_id' => $product->id,
             'tenant_id' => $tenantId,
-            'sku' => 'ctest-variant-' . uniqid(),
+            'sku' => 'ctest-variant-'.uniqid(),
             'price' => '19.99',
             'is_active' => true,
         ]);

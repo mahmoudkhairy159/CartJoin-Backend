@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
-use Illuminate\Database\QueryException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;

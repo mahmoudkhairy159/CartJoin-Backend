@@ -19,8 +19,8 @@ use Tests\TestCase;
 
 class CartTenantIsolationTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesActiveVariant;
+    use RefreshDatabase;
 
     private Tenant $tenantA;
 
@@ -227,5 +227,4 @@ class CartTenantIsolationTest extends TestCase
         // And carries the product-cross-tenant issue code.
         $this->assertContains('product-cross-tenant', $items[0]['issues']);
     }
-
 }

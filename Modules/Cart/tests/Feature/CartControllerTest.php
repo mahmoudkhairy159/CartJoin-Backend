@@ -13,8 +13,8 @@ use Tests\TestCase;
 
 class CartControllerTest extends TestCase
 {
-    use RefreshDatabase;
     use CreatesActiveVariant;
+    use RefreshDatabase;
 
     private Tenant $tenant;
 
@@ -352,7 +352,7 @@ class CartControllerTest extends TestCase
         // Query param should NOT resolve tenant — must use header.
         $this
             ->actingAs($this->user, 'user-api')
-            ->postJson('/api/user/v1/cart/items?tenant_id=' . $this->tenant->id, [
+            ->postJson('/api/user/v1/cart/items?tenant_id='.$this->tenant->id, [
                 'variant_id' => $variant->id,
             ])
             ->assertStatus(422);
@@ -362,7 +362,7 @@ class CartControllerTest extends TestCase
     {
         $this
             ->actingAs($this->user, 'user-api')
-            ->getJson('/api/user/v1/cart?tenant_id=' . $this->tenant->id)
+            ->getJson('/api/user/v1/cart?tenant_id='.$this->tenant->id)
             ->assertStatus(422);
     }
 }
