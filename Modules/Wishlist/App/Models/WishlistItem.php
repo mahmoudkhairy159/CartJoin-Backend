@@ -56,8 +56,10 @@ class WishlistItem extends Model
     }
 
     /**
-     * A saved item is "available" iff the variant exists, is active, and its
-     * product exists and is active. Eager-load `variant.product` to avoid N+1.
+     * A saved item is "available" iff the variant exists, is active, its
+     * product exists and is active, and both the variant and its product
+     * belong to the same tenant as this wishlist item (Constitution Principle I).
+     * Eager-load `variant.product` to avoid N+1.
      * Stock-level and vendor-suspension gating are layered in later.
      */
     public function isAvailable(): bool
@@ -65,6 +67,8 @@ class WishlistItem extends Model
         return $this->variant !== null
             && (bool) $this->variant->is_active
             && $this->variant->product !== null
-            && (bool) $this->variant->product->is_active;
+            && (bool) $this->variant->product->is_active
+            && (int) $this->variant->tenant_id === (int) $this->tenant_id
+            && (int) $this->variant->product->tenant_id === (int) $this->tenant_id;
     }
 }

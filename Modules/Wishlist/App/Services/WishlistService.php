@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Product\App\Models\ProductVariant;
 use Modules\Wishlist\App\Contracts\WishlistServiceInterface;
 use Modules\Wishlist\App\Exceptions\WishlistItemNotFoundException;
 use Modules\Wishlist\App\Models\Wishlist;
@@ -76,6 +77,17 @@ class WishlistService extends BaseService implements WishlistServiceInterface
     public function addItem(Wishlist $wishlist, int $variantId): array
     {
         return DB::transaction(function () use ($wishlist, $variantId) {
+            // Tenant-match check (Principle I): variant must belong to the wishlist's tenant.
+            $variant = ProductVariant::with('product')->find($variantId);
+            if (
+                ! $variant
+                || ! $variant->product
+                || (int) $variant->tenant_id !== (int) $wishlist->tenant_id
+                || (int) $variant->product->tenant_id !== (int) $wishlist->tenant_id
+            ) {
+                throw new WishlistItemNotFoundException;
+            }
+
             $existing = $this->itemQuery($wishlist, $variantId)->first();
             if ($existing) {
                 return [$existing, false];
