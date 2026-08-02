@@ -128,7 +128,7 @@ should always agree with it.
 
 | Module | Status | Link |
 |---|---|---|
-| Wishlist | Scaffolded — P1 | [modules/wishlist.md](modules/wishlist.md) |
+| Wishlist | Implemented (User guard) — P1 | [modules/wishlist.md](modules/wishlist.md) |
 | Cart | Scaffolded — P1 | [modules/cart.md](modules/cart.md) |
 | Coupon | Scaffolded — P1 | [modules/coupon.md](modules/coupon.md) |
 | Promotion | Scaffolded — P2 | [modules/promotion.md](modules/promotion.md) |

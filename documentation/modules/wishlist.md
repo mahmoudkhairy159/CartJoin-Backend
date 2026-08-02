@@ -2,12 +2,12 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (User guard — list, add, remove, move-to-cart). See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Wishlist`
 **Guard**: `auth:user-api` (User)
 **Route file**: `user-api.php`
-**Priority**: P1 — build at the start of the shopping phase
+**Priority**: P1 — shopping phase
 
 ## Responsibility
 
@@ -30,29 +30,68 @@ low-stock hook.
 |---|---|
 | `WishlistServiceInterface` | `WishlistService` |
 
+### Repositories
+
+| Repository | Base |
+|---|---|
+| `WishlistRepository` | `CustomBaseRepository` |
+| `WishlistItemRepository` | `CustomBaseRepository` |
+
 ### Key Service Methods
-- `getOrCreate(int $userId, int $tenantId): Wishlist` — upsert the wishlist record
-- `addItem(Wishlist $wishlist, int $variantId): WishlistItem`
+- `getOrCreateForUser(int $userId, int $tenantId): Wishlist` — upsert the wishlist record
+- `addItem(Wishlist $wishlist, int $variantId): array{0: WishlistItem, 1: bool}` — idempotent add (201 on first, 200 on re-add); returns `[item, wasCreated]`; enforces `config('wishlist.max_items', 200)` cap transactionally
 - `removeItem(Wishlist $wishlist, int $variantId): bool`
-- `moveToCart(Wishlist $wishlist, int $variantId, Cart $cart): CartItem`
-- `list(Wishlist $wishlist): Collection` — items with variant + product eager loaded
+- `moveToCart(Wishlist $wishlist, int $variantId): bool` — cart resolved internally via `CartServiceInterface`, never passed in
+- `list(Wishlist $wishlist): Wishlist` — eager-loads `items.variant.product`, `items.variant.image`, `items_count`
 
-## API Endpoints (planned)
+## API Endpoints (implemented — User guard)
+
+All endpoints require `auth:user-api` and `X-Tenant-Id` header (or `tenant_id` query param). Missing tenant context returns 422.
 
 ```
-GET     /api/user/v1/wishlist                      User's wishlist with items
-POST    /api/user/v1/wishlist/items                { variant_id }
-DELETE  /api/user/v1/wishlist/items/{variantId}
-POST    /api/user/v1/wishlist/items/{variantId}/move-to-cart
+GET     /api/user/v1/wishlist                      User's wishlist with items (200)
+POST    /api/user/v1/wishlist/items                { variant_id } (201 new, 200 existing)
+DELETE  /api/user/v1/wishlist/items/{variantId}    Remove item (200)
+POST    /api/user/v1/wishlist/items/{variantId}/move-to-cart  Move to cart (200)
 ```
+
+Cross-tenant variant access returns **404** (Constitution Principle I).
+
+## Filters
+
+| Filter | Model |
+|---|---|
+| `WishlistFilter` | `Wishlist` |
+| `WishlistItemFilter` | `WishlistItem` |
+
+## Exceptions
+
+| Exception | Extends | Purpose |
+|---|---|---|
+| `WishlistItemNotFoundException` | `RuntimeException` | Typed 404 for missing items or cross-tenant variant access |
+
+## API Resources
+
+| Resource | Purpose |
+|---|---|
+| `WishlistResource` | Wishlist detail (with items) |
+| `WishlistItemResource` | Item detail (includes `is_available` badge) |
+| `WishlistCollection` | Wishlist collection |
+
+## Config
+
+`config/wishlist.php` — `max_items` (env `WISHLIST_MAX_ITEMS`, default 200). No `acl.php` / `tenant_acl.php` / `vendor_acl.php` — no admin/tenant/vendor surface exists by design.
 
 ## Business Rules
 
 - One wishlist record per `(tenant_id, user_id)` — `UNIQUE(tenant_id, user_id)` on `wishlists`
 - `UNIQUE(wishlist_id, variant_id)` on `wishlist_items` — no duplicate variants
 - Adding an item that already exists returns 200 (idempotent, not 422)
+- **Tenant-match rule (Principle I):** A saved variant's `tenant_id` and its product's `tenant_id` must both equal the wishlist's tenant. At add-time, a mismatch throws `WishlistItemNotFoundException` → 404. At read-time, the item is still listed with `is_available: false` and blocked from move-to-cart (422 "unavailable").
+- Item cap: `config('wishlist.max_items', 200)`, enforced transactionally inside `addItem()` (resolves Open decision #2 below)
 - Moving to cart validates: variant is active, variant is in stock, cart is not expired
 - Wishlist items are soft-kept even when the variant goes out of stock (shown with badge)
+- `wishlist_items` uses `$timestamps = false` with `const CREATED_AT = 'added_at'` — no `updated_at` column
 
 ## Database Tables
 
@@ -86,7 +125,11 @@ Unique: `(wishlist_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 
 ## Dependencies
 
-`Core`, `Tenant`, `User`, `Product`, `Notification`
+`Core`, `Tenant`, `User`, `Product`, `Cart` (via `CartServiceInterface` — lazy port, only move-to-cart needs it). Notification is unused today.
+
+## Admin / Tenant / Vendor surface
+
+No Admin, Tenant, or Vendor controllers, routes, or ACL files exist. Aggregate wishlist-count reporting is **Phase 2** per the feature brief — this is by design, not a gap.
 
 ---
 
@@ -135,5 +178,9 @@ Variant hard-deleted (soft ref survives — render "no longer available"); wishl
 
 ### Open decisions
 
-1. Are back-in-stock notifications part of Wishlist or the Notification module's topic system?
-2. MVP cap on wishlist size?
+1. Are back-in-stock notifications part of Wishlist or the Notification module's topic system? *(still open)*
+2. ~~MVP cap on wishlist size?~~ **Resolved:** `config('wishlist.max_items')`, default 200, env `WISHLIST_MAX_ITEMS`, enforced transactionally in `addItem()`.
+
+### Tests
+
+Feature tests written (`WishlistControllerTest`, `WishlistTenantIsolationTest`) but not executed this session. Tests cover: 401 auth matrix, 422 tenant-missing on all actions, validation, idempotent add (201/200), cross-tenant isolation (404), legacy cross-tenant item display (`is_available: false`), move-to-cart blocking (422), and product-reassignment mismatch detection.
