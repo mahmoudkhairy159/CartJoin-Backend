@@ -2,47 +2,59 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — fully functional User-guard surface (7 actions). No Admin/Tenant/Vendor surface (correct for MVP; Phase 2 per this doc). See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Cart`
 **Guard**: `auth:user-api` (User) — only authenticated users can have a cart
 **Route file**: `user-api.php`
-**Priority**: P1 — core shopping module; depends on Coupon and Shipping for estimates
+**Priority**: P1 — core shopping module; depends on Product, Pricing, Inventory (hard), Coupon and Shipping (lazy optional ports), Currency
 
 ## Responsibility
 
 Manages User shopping carts: line items referencing product variants,
-price snapshots recorded at add-time, coupon application, shipping estimation,
-and cart expiry. Serves as the checkout entry point — the `CheckoutService`
-(in the Order module) reads the cart and validates it before creating an order.
+server-authoritative price snapshots via `PriceResolverInterface` on every mutation,
+coupon application, shipping estimation, and cart expiry. Serves as the checkout
+entry point — the `CheckoutService` (in the Order module) reads the cart and calls
+`validate()` before creating an order.
 
 **Only authenticated users can have a cart.** There is no guest/session cart
 support — `carts.user_id` is NOT NULL and there is no `session_id` column.
+The guest-cart-via-token flow described in earlier planning was never built and
+is explicitly out of scope (see Business Rules).
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Cart` | `carts` | `tenant_id`, `user_id` ,`coupon_id`, `coupon_code`, `coupon_discount`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
+| `Cart` | `carts` | `tenant_id`, `user_id`, `coupon_id`, `coupon_code`, `coupon_discount`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `tax_total`, `shipping_total`, `grand_total`, `expires_at` |
 | `CartItem` | `cart_items` | `cart_id`, `tenant_id`, `variant_id`, `quantity`, `unit_price`, `unit_discount`, `tax_amount`, `line_total` |
 
-## Services & Contracts
+## Layer Inventory
 
-| Interface | Implementation |
+| Layer | Details |
 |---|---|
-| `CartServiceInterface` | `CartService` |
+| **Contracts** | `CartServiceInterface extends BaseServiceInterface` (bound in `CartServiceProvider::registerServices()`), `CouponEligibilityInterface`, `ShippingEstimatorInterface` (both lazy, resolved from the container — missing bindings yield `FeatureUnavailableException` → clean 422) |
+| **Service** | `CartService extends BaseService implements CartServiceInterface` — injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, `Container` |
+| **Repositories** | `CartRepository`, `CartItemRepository` (both extend `CustomBaseRepository`) — injected as concrete classes, not via repository interfaces |
+| **DTOs** | `CartValidationResult` (readonly, `fromIssues()`, issue codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`) |
+| **Exceptions** | `CartItemNotFoundException extends RuntimeException`, `FeatureUnavailableException` |
+| **Jobs** | `ExpireCartsJob` — scheduled every 15 minutes from `CartServiceProvider::boot()` |
+| **Requests** | `StoreCartItemRequest`, `UpdateCartItemRequest`, `ApplyCouponRequest`, `ShippingEstimateRequest` (all `User/`, extending `BaseFormRequest`) |
+| **Resources** | `CartResource`, `CartItemResource` (under `App/resources/User/Cart/`) |
+| **Filters** | `CartFilter`, `CartItemFilter` (eloquentfilter) |
+| **Config** | `config/config.php` — `expiry_days` (7, env `CART_EXPIRY_DAYS`), `max_items` (50, env `CART_MAX_ITEMS`), `default_currency` (USD) |
 
 ### Key Service Methods
-- `getOrCreate(int $userId, int $tenantId): Cart` — upsert active cart
-- `addItem(Cart $cart, int $variantId, int $qty): CartItem`
-- `updateItem(CartItem $item, int $qty): CartItem` — qty = 0 removes the item
+- `getOrCreateForUser(int $userId, int $tenantId): Cart` — upsert active cart with `DB::transaction` + `lockForUpdate()` to prevent duplicate-cart races
+- `addItem(Cart $cart, int $variantId, int $qty = 1): mixed` — tenant-match check, stock clamp, cap enforcement; 201-vs-200 driven by `consumeWasCreated()`, clamp metadata by `consumeAdjustment()`
+- `updateItem(CartItem $item, int $qty): ?CartItem` — `null` when qty ≤ 0 removed the line
 - `removeItem(CartItem $item): bool`
 - `applyCoupon(Cart $cart, string $code): Cart`
 - `removeCoupon(Cart $cart): Cart`
-- `estimateShipping(Cart $cart, array $address): Collection` — returns available methods
-- `recalculate(Cart $cart): Cart` — recomputes all totals server-side
-- `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check
-- `expire(Cart $cart): void` — called by `ExpireCartsJob`
+- `estimateShipping(Cart $cart, array $address): array` — returns `array<int, array{method, rate, eta}>`
+- `recalculate(Cart $cart): Cart` — recomputes all totals server-side via `PriceResolverInterface::forCart()`
+- `validate(Cart $cart): CartValidationResult` — pre-checkout readiness check (iterates `issues()` unconditionally per item)
+- `list(Cart $cart): Cart` — lazy expiry-reset on read
 
 ## Cart Total Calculation
 
@@ -59,30 +71,40 @@ Client-submitted totals are ignored.
 
 ## API Endpoints
 
+All endpoints require the `X-Tenant-Id` header (or `tenant_id` query fallback) to resolve the storefront tenant. A missing tenant context returns 422 with the standard envelope on every action.
+
 ```
-GET     /api/user/cart
-POST    /api/user/cart/items              { variant_id, quantity }
-PUT     /api/user/cart/items/{item}       { quantity }
-DELETE  /api/user/cart/items/{item}
-POST    /api/user/cart/coupon             { code }
-DELETE  /api/user/cart/coupon
-POST    /api/user/cart/shipping-estimate  { address }
+GET     /api/user/v1/cart                          index — view active cart
+POST    /api/user/v1/cart/items                     store — add a variant
+PUT     /api/user/v1/cart/items/{itemId}            update — update quantity (0 removes)
+DELETE  /api/user/v1/cart/items/{itemId}            destroy — remove a line
+POST    /api/user/v1/cart/coupon                   applyCoupon — apply coupon code
+DELETE  /api/user/v1/cart/coupon                   removeCoupon — remove applied coupon
+POST    /api/user/v1/cart/shipping-estimate        shippingEstimate — estimate shipping
 ```
+
+- Adding a variant belonging to a different tenant's product returns **404**
+  ("cart item not found" — same resolution as Wishlist's `044` audit).
+- A legacy cross-tenant line already in the cart is still shown in `GET /cart`
+  with `is_available: false` and `product-cross-tenant` in its `issues`.
 
 ## Business Rules
 
-- Only authenticated users can have a cart — no guest/session carts
-- All items in a cart belong to the same tenant — no cross-tenant mixing
-- Cart items reference `product_variants`, never parent products
-- `unit_price` snapshot at add-time; recalculated server-side at checkout
-- Cart expiry: 7 days for authenticated users (configurable)
-- A cart cannot be checked out if any item has quantity > available stock
+- Only authenticated users can have a cart — **no guest/session carts**. The guest-cart-via-token and guest→login merge flows described in earlier planning were never built and are not a gap.
+- All items in a cart belong to the same tenant — **no cross-tenant mixing**. An added variant's `tenant_id` (and its product's `tenant_id`) must equal the cart's tenant at add-time (404 otherwise) and at read-time (`is_available: false` + `product-cross-tenant`, still listed).
+- Cart items reference `product_variants`, never parent products.
+- `unit_price` snapshot at add-time; recalculated server-side via `PriceResolverInterface::forCart()` on every mutation.
+- Cart expiry: configurable via `config('cart.expiry_days', 7)` (env `CART_EXPIRY_DAYS`). `ExpireCartsJob` scheduled every 15 minutes from `CartServiceProvider::boot()`. Lazy expiry-reset on read: expired cart items are cleared and `expires_at` refreshed.
+- **A cart cannot be checked out if any item has quantity > available stock.** Enforced via the `insufficient-stock` issue code in `CartItem::issues()` (report-only — the buyer must adjust quantity via `PUT /cart/items/{id}`). The check fails open when the Inventory module is unbound or has no balance row.
+- **Cart line cap:** `config('cart.max_items', 50)` (env `CART_MAX_ITEMS`) limits the number of distinct variant lines per cart. Enforced transactionally on new distinct lines only in `addItem()`; quantity bumps on existing variants are exempt.
+- Server-authoritative pricing: `PriceResolverInterface::forCart()` runs the full Pricing pipeline on every add/update/remove/coupon mutation. Client-sent totals are ignored. `bcmath` (`bcadd`/`bcsub`/`bcdiv`) at scale 2 throughout `recalculate()`.
+- Stock soft-clamping at add/update time via `clampQuantity()` — best-effort against `InventoryServiceInterface::getBalance()`.
 
 ## Scheduled Jobs
 
 | Job | Schedule | Purpose |
 |---|---|---|
-| `ExpireCartsJob` | Every 15 minutes | Mark expired carts, release inventory reservations |
+| `ExpireCartsJob` | Every 15 minutes | Expire stale carts and clear their items |
 
 ## Database Tables
 
@@ -117,7 +139,7 @@ Indexes: `INDEX(tenant_id, user_id)`
 | `id` | bigint unsigned | PK |
 | `cart_id` | bigint unsigned | FK → carts, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `variant_id` | bigint unsigned | — |
+| `variant_id` | bigint unsigned | soft reference (no FK — by design) |
 | `quantity` | integer | default `1` |
 | `unit_price` | decimal(10,2) | default `0` |
 | `unit_discount` | decimal(10,2) | default `0` |
@@ -130,33 +152,34 @@ Unique: `(cart_id, variant_id)`. Indexes: `INDEX(tenant_id, variant_id)`
 
 ## Dependencies
 
-`Core`, `Tenant`, `User`, `Product`, `Coupon`, `Shipping`
-
----
+**Hard:** `Core`, `Tenant`, `User`, `Product`, `Pricing` (`PriceResolverInterface`), `Inventory` (`InventoryServiceInterface`), `Currency`
+**Lazy optional:** `Coupon` (`CouponEligibilityInterface`), `Shipping` (`ShippingEstimatorInterface`) — a missing binding yields a clean 422 "feature-unavailable", not a crash.
 
 ## Cart — Business Feature Brief
 
 ### Problem & outcome
 
-No cart, no checkout. Outcome: a persistent, server-priced cart per `(tenant, user)` — plus a guest cart via token — holding price snapshots, re-validated on every mutation, feeding Order placement with trustworthy totals.
+No cart, no checkout. Outcome: a persistent, server-priced cart per `(tenant, user)` holding price snapshots, re-validated on every mutation, feeding Order placement with trustworthy totals.
 
 ### Primary actors & permissions
 
 | Actor | Guard | Capabilities | Data scope |
 |-------|-------|--------------|------------|
 | User | `auth:user-api` | Own cart CRUD, coupon attach, checkout prep | Own `(tenant, user)` cart |
-| Guest | public + cart token | Same, keyed by signed token; merged on login | Own token cart |
-| Tenant Admin | `auth:tenant-api` | Abandoned-cart report (Phase 2) | Own tenant |
+| Guest | — | **Not built.** Guest cart is out of scope — `carts.user_id` is NOT NULL. | — |
+| Tenant Admin | `auth:tenant-api` | Abandoned-cart report (**Phase 2**) | Own tenant |
 | Vendor Admin | `auth:vendor-api` | None (cart is buyer-private) | — |
 
 ### User stories (MVP)
 
 - As a **buyer**, I want cart line prices resolved server-side on every change, so that displayed totals are always chargeable.
-  - Acceptance: every add/update/remove/coupon-apply triggers full `PriceResolver` recalculation; client-sent prices ignored by design.
-- As a **buyer**, I want my guest cart merged when I log in, so that nothing is lost.
-  - Acceptance: quantity-sum merge with stock re-validation; duplicates collapse to one line.
+  - Acceptance: every add/update/remove/coupon-apply triggers full `PriceResolverInterface::forCart()` recalculation; client-sent prices ignored by design.
 - As a **buyer**, I want expired flash-sale or out-of-stock items flagged in-cart, so that checkout never fails silently.
-  - Acceptance: cart GET returns per-line `issues[]`; checkout blocked until issues resolved.
+  - Acceptance: cart GET returns per-line `issues[]` (codes: `variant-deleted`, `variant-inactive`, `product-inactive`, `product-cross-tenant`, `insufficient-stock`); checkout blocked until issues resolved.
+- As a **buyer**, I want a clear error when the storefront tenant context is missing, so that I never see a server error while shopping.
+  - Acceptance: all 7 endpoints return 422 with the standard envelope when `X-Tenant-Id` is absent.
+- As a **buyer**, I want my cart to only contain products sold on the storefront I'm shopping on, so that I'm never charged for a product from the wrong store.
+  - Acceptance: cross-tenant variant add → 404; legacy cross-tenant line → shown as unavailable.
 
 ### Marketplace-specific scenarios
 
@@ -177,5 +200,5 @@ Price snapshot staleness between last mutation and placement (re-resolve at plac
 
 ### Open decisions
 
-1. Cart TTL/expiry policy (days) and cleanup job cadence?
-2. Reserve stock at add-to-cart (no) vs. at checkout initiation (recommended) — confirm with Inventory design.
+1. ~~Cart TTL/expiry policy (days) and cleanup job cadence?~~ **Resolved** — `config('cart.expiry_days', 7)` (env `CART_EXPIRY_DAYS`), `ExpireCartsJob` scheduled every 15 minutes, plus lazy expiry-reset on read.
+2. Reserve stock at add-to-cart (no) vs. at checkout initiation (recommended) — confirm with Inventory design. **Still open** (Inventory owns this decision).
