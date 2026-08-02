@@ -16,7 +16,8 @@ return new class extends Migration
 
             $table->string('name');
             $table->string('type');
-            $table->enum('status', ['draft', 'active', 'ended', 'cancelled'])->default('draft');
+            // 1=draft, 2=active, 3=ended, 4=cancelled — backed by PromotionStatus enum
+            $table->unsignedTinyInteger('status')->default(1);
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('ends_at')->nullable();
             $table->integer('priority')->default(0);

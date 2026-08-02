@@ -83,6 +83,9 @@
         <testsuite name="Cart">
             <directory>Modules/Cart/tests</directory>
         </testsuite>
+        <testsuite name="Promotion">
+            <directory>Modules/Promotion/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

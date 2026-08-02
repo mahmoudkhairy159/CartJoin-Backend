@@ -6,24 +6,15 @@ namespace Modules\Promotion\App\Services;
 
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
 use Modules\Promotion\App\DTOs\PromotionAdjustment;
+use Modules\Promotion\App\Enums\PromotionStatus;
 use Modules\Promotion\App\Models\Promotion;
 
 /**
  * Default PromotionPriceResolverInterface implementation.
  *
- * The queries below were moved verbatim out of
- * Modules\Pricing\App\Services\Stages\PromotionStage by 036-pricing-audit.
- * That audit is a dependency-direction refactor only, so every predicate, the
- * ordering, the payload key handling and the defaults are preserved exactly —
- * the computed quote for a given input must not change.
- *
- * KNOWN PRE-EXISTING DEFECT, deliberately carried over rather than fixed here:
- * the `status` predicate compares a string enum column
- * ('draft'|'active'|'ended'|'cancelled') against boolean true, so no promotion
- * ever matches. Correcting it to 'active' would make promotions start applying
- * for the first time — a real pricing-behaviour change, outside this audit's
- * scope. Reported to the human for a follow-up spec instead of being silently
- * changed under a refactor.
+ * Originally moved out of PromotionStage by 036-pricing-audit. The status
+ * predicate was fixed in 046-promotion to use the PromotionStatus enum value
+ * instead of the boolean true that MySQL's enum index would mis-resolve.
  */
 class PromotionPriceResolver implements PromotionPriceResolverInterface
 {
@@ -34,7 +25,7 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
     ): ?PromotionAdjustment {
         $promotion = Promotion::query()
             ->where('tenant_id', $tenantId)
-            ->where('status', true)
+            ->where('status', PromotionStatus::ACTIVE)
             ->where('starts_at', '<=', $evaluatedAt)
             ->where('ends_at', '>=', $evaluatedAt)
             ->orderByDesc('priority')
@@ -44,7 +35,7 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
             return null;
         }
 
-        $isStackable = (bool) $this->payloadField($promotion, 'is_stackable', true);
+        $isStackable = (bool) $promotion->is_stackable;
 
         if (! $this->isProductEligible($promotion, $productId)) {
             return new PromotionAdjustment(
@@ -112,15 +103,5 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
         }
 
         return false;
-    }
-
-    /**
-     * Read a key out of the promotion's payload_json, falling back to $default.
-     */
-    private function payloadField(Promotion $promotion, string $field, mixed $default = null): mixed
-    {
-        $json = $promotion->payload_json ?? null;
-
-        return is_array($json) && array_key_exists($field, $json) ? $json[$field] : $default;
     }
 }
