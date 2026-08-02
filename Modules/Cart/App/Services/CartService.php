@@ -198,9 +198,7 @@ class CartService extends BaseService implements CartServiceInterface
                 'discount_total' => $discountTotal,
                 'tax_total' => $taxTotal,
                 'grand_total' => $grand,
-                'expires_at' => $cart->isExpired()
-                    ? now()->addDays((int) config('cart.expiry_days', 7))
-                    : now()->addDays((int) config('cart.expiry_days', 7)),
+                'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
             ])->save();
 
             return $cart->refresh();
@@ -236,10 +234,35 @@ class CartService extends BaseService implements CartServiceInterface
 
     public function validate(Cart $cart): CartValidationResult
     {
+        // Eager-load variant + product once to prevent N+1 across the loop.
+        $cart->loadMissing(['items.variant.product']);
+
         $issues = [];
+
         foreach ($cart->items as $item) {
+            // Collect static model-level issues (variant-deleted, -inactive,
+            // product-inactive, product-cross-tenant).
             foreach ($item->issues() as $code) {
                 $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
+            }
+
+            // Per-line inventory check (fail open — no issue if Inventory
+            // is unresolvable or has no balance row).
+            try {
+                $balance = $this->inventoryService->getBalance(
+                    (int) $item->variant_id,
+                    (int) $item->tenant_id,
+                );
+
+                if ($balance !== null) {
+                    $available = (int) ($balance->available ?? 0);
+
+                    if ((int) $item->quantity > $available) {
+                        $issues[] = ['item_id' => (int) $item->id, 'code' => 'insufficient-stock'];
+                    }
+                }
+            } catch (\Throwable) {
+                // Inventory module disabled or unbound — emit no issue (fail open).
             }
         }
 

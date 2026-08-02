@@ -10,7 +10,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 use Modules\Cart\App\Filters\CartFilter;
 use Modules\Coupon\App\Models\Coupon;
 use Modules\Currency\App\Models\Currency;
@@ -107,6 +106,7 @@ class Cart extends Model
      */
     public function isExpired(): bool
     {
-        return $this->expires_at !== null && Carbon::parse($this->expires_at)->lessThanOrEqualTo(now());
+        return $this->expires_at !== null
+            && $this->expires_at->lessThanOrEqualTo(now());
     }
 }

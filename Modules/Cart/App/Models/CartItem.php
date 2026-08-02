@@ -9,7 +9,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Cart\App\Filters\CartItemFilter;
-use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
@@ -82,11 +81,15 @@ class CartItem extends Model
     }
 
     /**
-     * Human-readable issue codes for this line. Surfaced in the resource as
-     * `issues[]`; the Order module will block checkout on non-empty arrays.
+     * Static issue codes for this line. Surfaced in the resource as `issues[]`;
+     * the Order module will block checkout on non-empty arrays.
      *
      * Codes: variant-deleted, variant-inactive, product-inactive,
-     *        product-cross-tenant, insufficient-stock.
+     *        product-cross-tenant.
+     *
+     * The `insufficient-stock` code is injected by the service layer
+     * (CartService::validate()), not here — the model must not resolve
+     * services from the container.
      *
      * @return list<string>
      */
@@ -117,22 +120,6 @@ class CartItem extends Model
                 && (int) $this->variant->product->tenant_id !== (int) $this->tenant_id)
         ) {
             $issues[] = 'product-cross-tenant';
-        }
-
-        // Stock-integrity check (fail open — no issue if Inventory is unresolvable)
-        try {
-            $inventory = app(InventoryServiceInterface::class);
-            $balance = $inventory->getBalance((int) $this->variant_id, (int) $this->tenant_id);
-
-            if ($balance !== null) {
-                $available = (int) ($balance->available ?? 0);
-
-                if ((int) $this->quantity > $available) {
-                    $issues[] = 'insufficient-stock';
-                }
-            }
-        } catch (\Throwable) {
-            // Inventory module disabled or unbound — emit no issue (fail open).
         }
 
         return $issues;
