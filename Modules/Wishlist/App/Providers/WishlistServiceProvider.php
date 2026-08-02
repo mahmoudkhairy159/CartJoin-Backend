@@ -27,7 +27,8 @@ class WishlistServiceProvider extends ServiceProvider
         $this->registerTranslations();
         $this->registerConfig();
         $this->registerViews();
-        $this->loadMigrationsFrom(module_path($this->name, 'database/migrations'));
+        // Capitalized `Database/` — the lowercase form breaks on case-sensitive filesystems.
+        $this->loadMigrationsFrom(module_path($this->name, 'Database/migrations'));
     }
 
     public function register(): void

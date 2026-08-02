@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Wishlist\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
@@ -26,15 +28,19 @@ class WishlistControllerTest extends TestCase
         parent::setUp();
 
         $this->tenant = Tenant::create([
-            'name' => 'WCTL Tenant',
-            'is_active' => true,
+            'code' => 'WCTL_T',
+            'email' => 'wctl-tenant@example.test',
+            'phone' => '+8910000001',
+            'is_active' => 1,
         ]);
 
         $this->user = User::create([
             'name' => 'Test Buyer',
-            'email' => 'buyer@example.com',
-            'password' => bcrypt('password'),
-            'is_active' => true,
+            'email' => 'wctl.buyer@example.test',
+            'phone' => '+8910000002',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'tenant_id' => $this->tenant->id,
         ]);
     }
 
@@ -162,9 +168,15 @@ class WishlistControllerTest extends TestCase
         $response->assertStatus(201)
             ->assertJsonStructure(['success', 'statusCode', 'data', 'message']);
 
+        // wishlist_items has no user_id column — ownership is asserted through
+        // the parent wishlist row.
+        $wishlist = Wishlist::where('user_id', $this->user->id)
+            ->where('tenant_id', $this->tenant->id)
+            ->firstOrFail();
+
         $this->assertDatabaseHas('wishlist_items', [
+            'wishlist_id' => $wishlist->id,
             'tenant_id' => $this->tenant->id,
-            'user_id' => null, // wishlist_items does not have user_id; verify via wishlist
             'variant_id' => $variant->id,
         ]);
     }
@@ -269,11 +281,11 @@ class WishlistControllerTest extends TestCase
             'tenant_id' => $tenantId,
             'sku' => 'test-prod-'.uniqid(),
             'slug' => 'test-prod-'.uniqid(),
-            'status' => 1, // ProductStatus::ACTIVE
+            'status' => ProductStatus::ACTIVE->value,
         ]);
 
         // Create the required en translation.
-        \DB::table('product_translations')->insert([
+        DB::table('product_translations')->insert([
             'product_id' => $product->id,
             'locale' => 'en',
             'name' => 'Test Product '.uniqid(),

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wishlist\App\resources\User\Wishlist;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Product\App\Enums\ProductStatus;
 
 class WishlistItemResource extends JsonResource
 {
@@ -23,7 +24,9 @@ class WishlistItemResource extends JsonResource
                     'is_active' => (bool) $this->variant->is_active,
                     'product' => $this->whenLoaded('variant.product', fn () => [
                         'id' => $this->variant->product->id,
-                        'is_active' => (bool) $this->variant->product->is_active,
+                        // `products` has no `is_active` column — activeness is the
+                        // ProductStatus enum on `products.status`.
+                        'is_active' => $this->variant->product->status === ProductStatus::ACTIVE,
                     ]),
                     'image' => $this->whenLoaded('variant.image', fn () => [
                         'id' => $this->variant->image?->id,

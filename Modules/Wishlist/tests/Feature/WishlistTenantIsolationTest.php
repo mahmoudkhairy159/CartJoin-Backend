@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Wishlist\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
@@ -28,20 +30,26 @@ class WishlistTenantIsolationTest extends TestCase
         parent::setUp();
 
         $this->tenantA = Tenant::create([
-            'name' => 'Iso Tenant A',
-            'is_active' => true,
+            'code' => 'WISO_A',
+            'email' => 'wiso-a@example.test',
+            'phone' => '+8920000001',
+            'is_active' => 1,
         ]);
 
         $this->tenantB = Tenant::create([
-            'name' => 'Iso Tenant B',
-            'is_active' => true,
+            'code' => 'WISO_B',
+            'email' => 'wiso-b@example.test',
+            'phone' => '+8920000002',
+            'is_active' => 1,
         ]);
 
         $this->userA = User::create([
             'name' => 'Tenant A Buyer',
-            'email' => 'buyer-a@example.com',
-            'password' => bcrypt('password'),
-            'is_active' => true,
+            'email' => 'wiso.buyer.a@example.test',
+            'phone' => '+8920000003',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+            'tenant_id' => $this->tenantA->id,
         ]);
     }
 
@@ -122,7 +130,7 @@ class WishlistTenantIsolationTest extends TestCase
             ->getJson('/api/user/v1/wishlist/')
             ->assertStatus(200);
 
-        $items = $response->json('data.items.data');
+        $items = $response->json('data.items');
         $this->assertCount(1, $items);
         $this->assertTrue((bool) $items[0]['is_available']);
     }
@@ -155,7 +163,7 @@ class WishlistTenantIsolationTest extends TestCase
             ->getJson('/api/user/v1/wishlist/')
             ->assertStatus(200);
 
-        $items = $response->json('data.items.data');
+        $items = $response->json('data.items');
 
         // The item is still listed — never hidden.
         $this->assertCount(1, $items);
@@ -212,10 +220,10 @@ class WishlistTenantIsolationTest extends TestCase
             'tenant_id' => $this->tenantB->id,
             'sku' => 'mismatch-prod-'.uniqid(),
             'slug' => 'mismatch-prod-'.uniqid(),
-            'status' => 1,
+            'status' => ProductStatus::ACTIVE->value,
         ]);
 
-        \DB::table('product_translations')->insert([
+        DB::table('product_translations')->insert([
             'product_id' => $product->id,
             'locale' => 'en',
             'name' => 'Mismatch Product '.uniqid(),
@@ -251,10 +259,10 @@ class WishlistTenantIsolationTest extends TestCase
             'tenant_id' => $tenantId,
             'sku' => 'iso-prod-'.uniqid(),
             'slug' => 'iso-prod-'.uniqid(),
-            'status' => 1,
+            'status' => ProductStatus::ACTIVE->value,
         ]);
 
-        \DB::table('product_translations')->insert([
+        DB::table('product_translations')->insert([
             'product_id' => $product->id,
             'locale' => 'en',
             'name' => 'Iso Product '.uniqid(),

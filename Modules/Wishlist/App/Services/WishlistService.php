@@ -133,25 +133,30 @@ class WishlistService extends BaseService implements WishlistServiceInterface
      */
     public function moveToCart(Wishlist $wishlist, int $variantId): bool
     {
-        $item = $this->itemQuery($wishlist, $variantId)
-            ->with('variant.product')
-            ->first();
+        // The cart insert and the wishlist removal are one unit of work: a
+        // failed delete after a successful add would otherwise leave the
+        // variant in both the cart and the wishlist.
+        return DB::transaction(function () use ($wishlist, $variantId) {
+            $item = $this->itemQuery($wishlist, $variantId)
+                ->with('variant.product')
+                ->first();
 
-        if (! $item) {
-            throw new WishlistItemNotFoundException;
-        }
+            if (! $item) {
+                throw new WishlistItemNotFoundException;
+            }
 
-        if (! $item->isAvailable()) {
-            throw new Exception(__('wishlist::app.wishlist.items.unavailable'));
-        }
+            if (! $item->isAvailable()) {
+                throw new Exception(__('wishlist::app.wishlist.items.unavailable'));
+            }
 
-        // Cart port: get-or-create the buyer's cart, then add one unit.
-        // Cart-layer exceptions propagate (message forwarded by the controller).
-        $cartService = $this->cartService();
-        $cart = $cartService->getOrCreateForUser($wishlist->user_id, $wishlist->tenant_id);
-        $cartService->addItem($cart, $variantId, 1);
+            // Cart port: get-or-create the buyer's cart, then add one unit.
+            // Cart-layer exceptions propagate (message forwarded by the controller).
+            $cartService = $this->cartService();
+            $cart = $cartService->getOrCreateForUser($wishlist->user_id, $wishlist->tenant_id);
+            $cartService->addItem($cart, $variantId, 1);
 
-        return (bool) $item->delete();
+            return (bool) $item->delete();
+        });
     }
 
     /**

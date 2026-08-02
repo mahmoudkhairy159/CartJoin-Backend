@@ -89,7 +89,8 @@ Cross-tenant variant access returns **404** (Constitution Principle I).
 - Adding an item that already exists returns 200 (idempotent, not 422)
 - **Tenant-match rule (Principle I):** A saved variant's `tenant_id` and its product's `tenant_id` must both equal the wishlist's tenant. At add-time, a mismatch throws `WishlistItemNotFoundException` → 404. At read-time, the item is still listed with `is_available: false` and blocked from move-to-cart (422 "unavailable").
 - Item cap: `config('wishlist.max_items', 200)`, enforced transactionally inside `addItem()` (resolves Open decision #2 below)
-- Moving to cart validates: variant is active, variant is in stock, cart is not expired
+- **Availability (`WishlistItem::isAvailable()`)**: the variant exists and `variant.is_active`, its product exists and `products.status === ProductStatus::ACTIVE`, and both tenant ids match the item's tenant. Note there is **no `products.is_active` column** — product activeness is the `status` enum; reading `is_active` on a product yields `null` and would make every item unavailable
+- Moving to cart validates availability as above, then delegates to `CartServiceInterface` (stock and cart-expiry rules are Cart's); the cart insert and the wishlist-item delete run in one `DB::transaction`
 - Wishlist items are soft-kept even when the variant goes out of stock (shown with badge)
 - `wishlist_items` uses `$timestamps = false` with `const CREATED_AT = 'added_at'` — no `updated_at` column
 

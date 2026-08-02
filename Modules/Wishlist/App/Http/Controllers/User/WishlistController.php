@@ -59,7 +59,7 @@ class WishlistController extends Controller
         try {
             $tenantId = $this->resolveTenantId($request);
             if ($tenantId === null) {
-                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+                return $this->errorResponse([], __('wishlist::app.wishlist.tenant-missing'), 422);
             }
 
             $wishlist = $this->resolveWishlist($request);
@@ -79,7 +79,7 @@ class WishlistController extends Controller
         try {
             $tenantId = $this->resolveTenantId($request);
             if ($tenantId === null) {
-                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+                return $this->errorResponse([], __('wishlist::app.wishlist.tenant-missing'), 422);
             }
 
             $wishlist = $this->resolveWishlist($request);
@@ -109,7 +109,7 @@ class WishlistController extends Controller
         try {
             $tenantId = $this->resolveTenantId($request);
             if ($tenantId === null) {
-                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+                return $this->errorResponse([], __('wishlist::app.wishlist.tenant-missing'), 422);
             }
 
             $wishlist = $this->resolveWishlist($request);
@@ -131,7 +131,7 @@ class WishlistController extends Controller
         try {
             $tenantId = $this->resolveTenantId($request);
             if ($tenantId === null) {
-                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+                return $this->errorResponse([], __('wishlist::app.wishlist.tenant-missing'), 422);
             }
 
             $wishlist = $this->resolveWishlist($request);
