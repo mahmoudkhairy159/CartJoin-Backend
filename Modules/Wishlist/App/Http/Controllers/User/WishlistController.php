@@ -21,8 +21,6 @@ class WishlistController extends Controller
 {
     use ApiResponseTrait;
 
-    protected ?int $tenantId;
-
     public function __construct(
         protected WishlistServiceInterface $wishlistService,
     ) {
@@ -79,6 +77,11 @@ class WishlistController extends Controller
     public function store(StoreWishlistItemRequest $request): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+            }
+
             $wishlist = $this->resolveWishlist($request);
             [$item, $wasCreated] = $this->wishlistService->addItem(
                 $wishlist,
@@ -91,6 +94,8 @@ class WishlistController extends Controller
                 : __('wishlist::app.wishlist.items.already-saved');
 
             return $this->successResponse(new WishlistItemResource($item), $message, $statusCode);
+        } catch (WishlistItemNotFoundException $e) {
+            return $this->errorResponse([], $e->getMessage(), 404);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
         }
@@ -102,6 +107,11 @@ class WishlistController extends Controller
     public function destroy(Request $request, int $variantId): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+            }
+
             $wishlist = $this->resolveWishlist($request);
             $this->wishlistService->removeItem($wishlist, $variantId);
 
@@ -119,6 +129,11 @@ class WishlistController extends Controller
     public function moveToCart(Request $request, int $variantId): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 422);
+            }
+
             $wishlist = $this->resolveWishlist($request);
             $this->wishlistService->moveToCart($wishlist, $variantId);
 
