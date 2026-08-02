@@ -77,6 +77,9 @@
         <testsuite name="Cms">
             <directory>Modules/Cms/tests</directory>
         </testsuite>
+        <testsuite name="Wishlist">
+            <directory>Modules/Wishlist/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
