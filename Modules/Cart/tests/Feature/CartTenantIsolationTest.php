@@ -8,6 +8,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
+use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
@@ -19,6 +20,7 @@ use Tests\TestCase;
 class CartTenantIsolationTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesActiveVariant;
 
     private Tenant $tenantA;
 
@@ -226,32 +228,4 @@ class CartTenantIsolationTest extends TestCase
         $this->assertContains('product-cross-tenant', $items[0]['issues']);
     }
 
-    // ---------------------------------------------------------------
-    // Helpers
-    // ---------------------------------------------------------------
-
-    private function createActiveVariant(int $tenantId): ProductVariant
-    {
-        $product = Product::create([
-            'tenant_id' => $tenantId,
-            'sku' => 'ciso-prod-'.uniqid(),
-            'slug' => 'ciso-prod-'.uniqid(),
-            'status' => ProductStatus::ACTIVE->value,
-        ]);
-
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Cart Iso Product '.uniqid(),
-            'slug' => 'cart-iso-product-'.uniqid(),
-        ]);
-
-        return ProductVariant::create([
-            'product_id' => $product->id,
-            'tenant_id' => $tenantId,
-            'sku' => 'ciso-variant-'.uniqid(),
-            'price' => '19.99',
-            'is_active' => true,
-        ]);
-    }
 }

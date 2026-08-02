@@ -5,11 +5,8 @@ declare(strict_types=1);
 namespace Modules\Cart\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
+use Modules\Cart\Tests\Concerns\CreatesActiveVariant;
 use Modules\Currency\App\Models\Currency;
-use Modules\Product\App\Enums\ProductStatus;
-use Modules\Product\App\Models\Product;
-use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
@@ -17,6 +14,7 @@ use Tests\TestCase;
 class CartControllerTest extends TestCase
 {
     use RefreshDatabase;
+    use CreatesActiveVariant;
 
     private Tenant $tenant;
 
@@ -222,31 +220,149 @@ class CartControllerTest extends TestCase
     }
 
     // ---------------------------------------------------------------
-    // Helpers
+    // Happy path — store returns 201 with item + adjustment metadata
     // ---------------------------------------------------------------
 
-    private function createActiveVariant(int $tenantId): ProductVariant
+    public function test_store_returns_201_for_new_cart_item(): void
     {
-        $product = Product::create([
-            'tenant_id' => $tenantId,
-            'sku' => 'ctest-prod-'.uniqid(),
-            'slug' => 'ctest-prod-'.uniqid(),
-            'status' => ProductStatus::ACTIVE->value,
-        ]);
+        $variant = $this->createActiveVariant($this->tenant->id);
 
-        DB::table('product_translations')->insert([
-            'product_id' => $product->id,
-            'locale' => 'en',
-            'name' => 'Cart Test Product '.uniqid(),
-            'slug' => 'cart-test-product-'.uniqid(),
-        ]);
+        $response = $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->postJson('/api/user/v1/cart/items', [
+                'variant_id' => $variant->id,
+                'quantity' => 2,
+            ]);
 
-        return ProductVariant::create([
-            'product_id' => $product->id,
-            'tenant_id' => $tenantId,
-            'sku' => 'ctest-variant-'.uniqid(),
-            'price' => '19.99',
-            'is_active' => true,
-        ]);
+        $response->assertStatus(201)
+            ->assertJsonStructure([
+                'success',
+                'statusCode',
+                'data' => ['item'],
+                'message',
+            ]);
+
+        $this->assertEquals(2, (int) $response->json('data.item.quantity'));
+        $this->assertEquals($variant->id, $response->json('data.item.variant_id'));
+    }
+
+    public function test_store_returns_200_when_variant_already_in_cart(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+
+        // First add — 201.
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->postJson('/api/user/v1/cart/items', [
+                'variant_id' => $variant->id,
+            ])
+            ->assertStatus(201);
+
+        // Second add — 200 (idempotent sum).
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->postJson('/api/user/v1/cart/items', [
+                'variant_id' => $variant->id,
+                'quantity' => 3,
+            ])
+            ->assertStatus(200);
+    }
+
+    // ---------------------------------------------------------------
+    // Happy path — update returns 200
+    // ---------------------------------------------------------------
+
+    public function test_update_returns_200_for_quantity_change(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+
+        // Add the item first.
+        $addResponse = $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->postJson('/api/user/v1/cart/items', [
+                'variant_id' => $variant->id,
+                'quantity' => 1,
+            ])
+            ->assertStatus(201);
+
+        $itemId = $addResponse->json('data.item.id');
+
+        // Update quantity.
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->putJson("/api/user/v1/cart/items/{$itemId}", [
+                'quantity' => 5,
+            ])
+            ->assertStatus(200)
+            ->assertJsonStructure([
+                'success',
+                'statusCode',
+                'data' => ['item'],
+                'message',
+            ]);
+    }
+
+    // ---------------------------------------------------------------
+    // Happy path — destroy returns 200
+    // ---------------------------------------------------------------
+
+    public function test_destroy_returns_200_and_removes_item(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+
+        $addResponse = $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->postJson('/api/user/v1/cart/items', [
+                'variant_id' => $variant->id,
+            ])
+            ->assertStatus(201);
+
+        $itemId = $addResponse->json('data.item.id');
+
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->deleteJson("/api/user/v1/cart/items/{$itemId}")
+            ->assertStatus(200)
+            ->assertJsonStructure(['success', 'statusCode', 'message']);
+
+        // Verify the cart is now empty.
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->withHeader('X-Tenant-Id', (string) $this->tenant->id)
+            ->getJson('/api/user/v1/cart')
+            ->assertStatus(200)
+            ->assertJsonPath('data.items_count', 0);
+    }
+
+    // ---------------------------------------------------------------
+    // 422 — query param tenant_id no longer resolves (header-only)
+    // ---------------------------------------------------------------
+
+    public function test_store_returns_422_when_tenant_sent_as_query_param(): void
+    {
+        $variant = $this->createActiveVariant($this->tenant->id);
+
+        // Query param should NOT resolve tenant — must use header.
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->postJson('/api/user/v1/cart/items?tenant_id=' . $this->tenant->id, [
+                'variant_id' => $variant->id,
+            ])
+            ->assertStatus(422);
+    }
+
+    public function test_index_returns_422_when_tenant_sent_as_query_param(): void
+    {
+        $this
+            ->actingAs($this->user, 'user-api')
+            ->getJson('/api/user/v1/cart?tenant_id=' . $this->tenant->id)
+            ->assertStatus(422);
     }
 }
