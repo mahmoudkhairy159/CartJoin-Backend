@@ -36,11 +36,12 @@ class CartController extends Controller
 
     /**
      * Resolve the tenant id from the storefront context (X-Tenant-Id header),
-     * never from the request body. Returns null when unresolved.
+     * never from the request body or query parameters (Constitution Principle I).
+     * Returns null when unresolved.
      */
     protected function resolveTenantId(Request $request): ?int
     {
-        $tenantId = $request->header('X-Tenant-Id') ?? $request->query('tenant_id');
+        $tenantId = $request->header('X-Tenant-Id');
 
         return $tenantId !== null ? (int) $tenantId : null;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Services;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Support\Facades\DB;
@@ -275,7 +276,14 @@ class CartService extends BaseService implements CartServiceInterface
         );
 
         $item = DB::transaction(function () use ($cart, $variantId, $appliedQty) {
-            $existing = $cart->items()->where('variant_id', $variantId)->first();
+            // Lock-for-update on the lookup so two concurrent addItem calls
+            // for the same variant do not both miss the existing row and race
+            // to insert — the second would hit the (cart_id, variant_id)
+            // unique constraint and throw an unhandled QueryException.
+            $existing = $cart->items()
+                ->where('variant_id', $variantId)
+                ->lockForUpdate()
+                ->first();
 
             if ($existing) {
                 $existing->forceFill([
@@ -292,14 +300,36 @@ class CartService extends BaseService implements CartServiceInterface
                 throw new \RuntimeException(__('cart::app.cart-item.limit-reached'));
             }
 
-            return CartItem::create([
-                'cart_id' => $cart->id,
-                'tenant_id' => $cart->tenant_id,
-                'variant_id' => $variantId,
-                'quantity' => $appliedQty,
-                'unit_price' => 0,
-                'line_total' => 0,
-            ]);
+            try {
+                return CartItem::create([
+                    'cart_id' => $cart->id,
+                    'tenant_id' => $cart->tenant_id,
+                    'variant_id' => $variantId,
+                    'quantity' => $appliedQty,
+                    'unit_price' => 0,
+                    'line_total' => 0,
+                ]);
+            } catch (QueryException $e) {
+                // Belt-and-suspenders: if the unique constraint on
+                // (cart_id, variant_id) fires despite the lock (e.g. nested
+                // transaction / savepoint), re-query and sum into the row.
+                if (str_contains($e->getMessage(), '23000') || str_contains($e->getMessage(), 'UNIQUE')) {
+                    $existing = $cart->items()
+                        ->where('variant_id', $variantId)
+                        ->lockForUpdate()
+                        ->first();
+
+                    if ($existing) {
+                        $existing->forceFill([
+                            'quantity' => (int) $existing->quantity + $appliedQty,
+                        ])->save();
+
+                        return $existing->refresh();
+                    }
+                }
+
+                throw $e;
+            }
         });
 
         // Capture wasRecentlyCreated BEFORE fresh() — fresh() rebuilds the
@@ -336,12 +366,12 @@ class CartService extends BaseService implements CartServiceInterface
             $qty,
         );
 
-        DB::transaction(function () use ($item, $appliedQty) {
-            $item->forceFill(['quantity' => $appliedQty])->save();
-        });
-
         $cart = $item->cart()->first();
-        $this->recalculate($cart);
+
+        DB::transaction(function () use ($item, $appliedQty, $cart) {
+            $item->forceFill(['quantity' => $appliedQty])->save();
+            $this->recalculate($cart);
+        });
 
         $this->lastAdjustment = $adjusted ? [
             'requested' => $qty,
