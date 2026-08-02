@@ -47,6 +47,21 @@ class CartController extends Controller
     }
 
     /**
+     * Require a resolved tenant id — returns the int or a 422 JSON response.
+     * Callers must `return` the result to short-circuit.
+     */
+    protected function requireTenantId(Request $request): int|JsonResponse
+    {
+        $tenantId = $this->resolveTenantId($request);
+
+        if ($tenantId === null) {
+            return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+        }
+
+        return $tenantId;
+    }
+
+    /**
      * Resolve (or create) the buyer's cart for the resolved tenant.
      */
     protected function resolveCart(Request $request): Cart
@@ -77,9 +92,9 @@ class CartController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $cart = $this->resolveCart($request);
@@ -97,9 +112,9 @@ class CartController extends Controller
     public function store(StoreCartItemRequest $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $cart = $this->resolveCart($request);
@@ -128,7 +143,7 @@ class CartController extends Controller
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
@@ -138,9 +153,9 @@ class CartController extends Controller
     public function update(UpdateCartItemRequest $request, int $itemId): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $userId = (int) Auth::guard('user-api')->id();
@@ -170,7 +185,7 @@ class CartController extends Controller
         } catch (CartItemNotFoundException $e) {
             return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
@@ -180,9 +195,9 @@ class CartController extends Controller
     public function destroy(Request $request, int $itemId): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $userId = (int) Auth::guard('user-api')->id();
@@ -207,9 +222,9 @@ class CartController extends Controller
     public function applyCoupon(ApplyCouponRequest $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $cart = $this->resolveCart($request);
@@ -219,7 +234,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
@@ -229,9 +244,9 @@ class CartController extends Controller
     public function removeCoupon(Request $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $cart = $this->resolveCart($request);
@@ -241,7 +256,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.coupon-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
@@ -251,9 +266,9 @@ class CartController extends Controller
     public function shippingEstimate(ShippingEstimateRequest $request): JsonResponse
     {
         try {
-            $tenantId = $this->resolveTenantId($request);
-            if ($tenantId === null) {
-                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            $tenantId = $this->requireTenantId($request);
+            if ($tenantId instanceof JsonResponse) {
+                return $tenantId;
             }
 
             $cart = $this->resolveCart($request);
@@ -267,7 +282,7 @@ class CartController extends Controller
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse([], __('cart::app.cart.shipping-unavailable'), 422);
         } catch (Exception $e) {
-            return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 }
