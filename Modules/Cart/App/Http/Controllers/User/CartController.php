@@ -126,17 +126,19 @@ class CartController extends Controller
                 (int) ($data['quantity'] ?? 1),
             );
 
-            $wasCreated = $this->cartService->consumeWasCreated();
-            $adjustment = $this->cartService->consumeAdjustment();
+            $result = $this->cartService->consumeAddResult();
 
-            $statusCode = $wasCreated ? 201 : 200;
-            $message = $adjustment !== null
+            $statusCode = $result->wasCreated ? 201 : 200;
+            $message = $result->adjustment !== null
                 ? __('cart::app.cart-item.quantity-adjusted')
                 : __('cart::app.cart-item.added');
 
             $payload = ['item' => new CartItemResource($item)];
-            if ($adjustment !== null) {
-                $payload['meta'] = $adjustment;
+            if ($result->adjustment !== null) {
+                $payload['meta'] = [
+                    'quantity_adjusted' => $result->adjustment,
+                    'inventory_checked' => $result->inventoryChecked,
+                ];
             }
 
             return $this->successResponse($payload, $message, $statusCode);
@@ -171,14 +173,17 @@ class CartController extends Controller
                 return $this->messageResponse(__('cart::app.cart-item.removed'), true, 200);
             }
 
-            $adjustment = $this->cartService->consumeAdjustment();
-            $message = $adjustment !== null
+            $result = $this->cartService->consumeUpdateResult();
+            $message = $result->adjustment !== null
                 ? __('cart::app.cart-item.quantity-adjusted')
                 : __('cart::app.cart-item.updated');
 
             $payload = ['item' => new CartItemResource($updated)];
-            if ($adjustment !== null) {
-                $payload['meta'] = $adjustment;
+            if ($result->adjustment !== null) {
+                $payload['meta'] = [
+                    'quantity_adjusted' => $result->adjustment,
+                    'inventory_checked' => $result->inventoryChecked,
+                ];
             }
 
             return $this->successResponse($payload, $message);

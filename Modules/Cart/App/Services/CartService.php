@@ -13,7 +13,9 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\CouponEligibilityInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
+use Modules\Cart\App\DTOs\AddItemResult;
 use Modules\Cart\App\DTOs\CartValidationResult;
+use Modules\Cart\App\DTOs\UpdateItemResult;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
@@ -30,19 +32,16 @@ use Modules\Product\App\Models\ProductVariant;
 class CartService extends BaseService implements CartServiceInterface
 {
     /**
-     * Response metadata for the most recent add/update that soft-clamped
-     * quantity. Read once by the controller via consumeAdjustment().
+     * Result of the most recent addItem() call. Read once by the controller
+     * via consumeAddResult() to pick 201 vs 200 and attach clamping metadata.
      */
-    protected ?array $lastAdjustment = null;
-
-    protected bool $lastInventoryChecked = true;
+    protected ?AddItemResult $lastAddResult = null;
 
     /**
-     * Whether the most recent addItem() call created a brand-new line (true)
-     * or summed into an existing one (false). Read once via
-     * consumeWasCreated() so the controller can pick 201 vs 200.
+     * Result of the most recent updateItem() call. Read once by the controller
+     * via consumeUpdateResult() to attach clamping metadata.
      */
-    protected bool $lastItemCreated = false;
+    protected ?UpdateItemResult $lastUpdateResult = null;
 
     public function __construct(
         protected readonly CartRepository $cartRepository,
@@ -357,16 +356,22 @@ class CartService extends BaseService implements CartServiceInterface
 
         // Capture wasRecentlyCreated BEFORE fresh() — fresh() rebuilds the
         // model from the DB and resets the flag to false.
-        $this->lastItemCreated = (bool) $item->wasRecentlyCreated;
+        $wasCreated = (bool) $item->wasRecentlyCreated;
 
         $this->recalculate($cart);
 
-        $this->lastAdjustment = $adjusted ? [
+        $adjustment = $adjusted ? [
             'requested' => $qty,
             'applied' => $appliedQty,
             'available' => $adjusted['available'],
         ] : null;
-        $this->lastInventoryChecked = $checked;
+
+        $this->lastAddResult = new AddItemResult(
+            item: $item->fresh(['variant.product', 'variant.image']),
+            wasCreated: $wasCreated,
+            adjustment: $adjustment,
+            inventoryChecked: $checked,
+        );
 
         return $item->fresh(['variant.product', 'variant.image']);
     }
@@ -377,8 +382,12 @@ class CartService extends BaseService implements CartServiceInterface
 
         if ($qty <= 0) {
             $this->removeItem($item);
-            $this->lastAdjustment = null;
-            $this->lastInventoryChecked = true;
+
+            $this->lastUpdateResult = new UpdateItemResult(
+                item: null,
+                adjustment: null,
+                inventoryChecked: true,
+            );
 
             return null;
         }
@@ -396,12 +405,17 @@ class CartService extends BaseService implements CartServiceInterface
             $this->recalculate($cart);
         });
 
-        $this->lastAdjustment = $adjusted ? [
+        $adjustment = $adjusted ? [
             'requested' => $qty,
             'applied' => $appliedQty,
             'available' => $adjusted['available'],
         ] : null;
-        $this->lastInventoryChecked = $checked;
+
+        $this->lastUpdateResult = new UpdateItemResult(
+            item: $item->fresh(['variant.product', 'variant.image']),
+            adjustment: $adjustment,
+            inventoryChecked: $checked,
+        );
 
         return $item->fresh(['variant.product', 'variant.image']);
     }
@@ -416,8 +430,8 @@ class CartService extends BaseService implements CartServiceInterface
             $this->recalculate($cart);
         }
 
-        $this->lastAdjustment = null;
-        $this->lastInventoryChecked = true;
+        $this->lastAddResult = null;
+        $this->lastUpdateResult = null;
 
         return $deleted;
     }
@@ -461,31 +475,27 @@ class CartService extends BaseService implements CartServiceInterface
     }
 
     /**
-     * Controller-side accessor that reads (and clears) the most recent
-     * quantity-adjustment metadata so it can be attached to the response.
+     * Controller-side accessor: read (and clear) the most recent addItem()
+     * result so the controller can pick 201 vs 200 and attach metadata.
      */
-    public function consumeAdjustment(): ?array
+    public function consumeAddResult(): ?AddItemResult
     {
-        $adj = $this->lastAdjustment;
-        $this->lastAdjustment = null;
+        $result = $this->lastAddResult;
+        $this->lastAddResult = null;
 
-        return $adj === null ? null : [
-            'quantity_adjusted' => $adj,
-            'inventory_checked' => $this->lastInventoryChecked,
-        ];
+        return $result;
     }
 
     /**
-     * Controller-side accessor: read (and clear) whether the most recent
-     * addItem() created a brand-new line (→ 201) vs summed into an existing
-     * one (→ 200). Must be captured before fresh() resets the flag.
+     * Controller-side accessor: read (and clear) the most recent updateItem()
+     * result so the controller can attach quantity-clamping metadata.
      */
-    public function consumeWasCreated(): bool
+    public function consumeUpdateResult(): ?UpdateItemResult
     {
-        $created = $this->lastItemCreated;
-        $this->lastItemCreated = false;
+        $result = $this->lastUpdateResult;
+        $this->lastUpdateResult = null;
 
-        return $created;
+        return $result;
     }
 
     // ---------------------------------------------------------------------
