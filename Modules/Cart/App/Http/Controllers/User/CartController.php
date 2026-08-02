@@ -96,6 +96,11 @@ class CartController extends Controller
     public function store(StoreCartItemRequest $request): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
             $cart = $this->resolveCart($request);
             $data = $request->validated();
 
@@ -119,6 +124,8 @@ class CartController extends Controller
             }
 
             return $this->successResponse($payload, $message, $statusCode);
+        } catch (CartItemNotFoundException $e) {
+            return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
         }
@@ -199,6 +206,11 @@ class CartController extends Controller
     public function applyCoupon(ApplyCouponRequest $request): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
             $cart = $this->resolveCart($request);
             $cart = $this->cartService->applyCoupon($cart, (string) $request->validated('code'));
 
@@ -216,6 +228,11 @@ class CartController extends Controller
     public function removeCoupon(Request $request): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
             $cart = $this->resolveCart($request);
             $cart = $this->cartService->removeCoupon($cart);
 
@@ -233,6 +250,11 @@ class CartController extends Controller
     public function shippingEstimate(ShippingEstimateRequest $request): JsonResponse
     {
         try {
+            $tenantId = $this->resolveTenantId($request);
+            if ($tenantId === null) {
+                return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
+            }
+
             $cart = $this->resolveCart($request);
             $methods = $this->cartService->estimateShipping($cart, (array) $request->validated('address'));
 

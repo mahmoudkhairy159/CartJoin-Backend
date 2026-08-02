@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Cart\App\resources\User\Cart;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Product\App\Enums\ProductStatus;
 
 class CartItemResource extends JsonResource
 {
@@ -28,7 +29,7 @@ class CartItemResource extends JsonResource
                     'is_active' => (bool) $this->variant->is_active,
                     'product' => $this->whenLoaded('variant.product', fn () => [
                         'id' => $this->variant->product->id,
-                        'is_active' => (bool) $this->variant->product->is_active,
+                        'is_active' => $this->variant->product->status === ProductStatus::ACTIVE,
                     ]),
                     'image' => $this->whenLoaded('variant.image', fn () => [
                         'id' => $this->variant->image?->id,

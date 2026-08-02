@@ -19,5 +19,6 @@ return [
         'variant-inactive' => 'Selected variant is not available.',
         'quantity-adjusted' => 'Requested quantity exceeded available stock and was adjusted.',
         'inventory-unchecked' => 'Stock could not be verified; quantity applied as requested.',
+        'limit-reached' => 'Cart has reached the maximum number of distinct items.',
     ],
 ];

@@ -6,9 +6,10 @@ namespace Modules\Cart\App\DTOs;
 
 /**
  * Pre-checkout readiness result. `issues` carries per-line problem codes
- * (variant-inactive / variant-deleted / product-inactive). `ready` is true
- * only when there are no blocking issues. Surfaced read-only at the cart
- * layer; the Order module will enforce it at checkout.
+ * (variant-deleted / variant-inactive / product-inactive /
+ *  product-cross-tenant / insufficient-stock).
+ * `ready` is true only when there are no blocking issues.
+ * Surfaced read-only at the cart layer; the Order module will enforce it at checkout.
  */
 final readonly class CartValidationResult
 {

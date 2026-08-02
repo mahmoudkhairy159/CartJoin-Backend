@@ -13,6 +13,7 @@ use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\CouponEligibilityInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
 use Modules\Cart\App\DTOs\CartValidationResult;
+use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
@@ -236,10 +237,8 @@ class CartService extends BaseService implements CartServiceInterface
     {
         $issues = [];
         foreach ($cart->items as $item) {
-            if (! $item->isAvailable()) {
-                foreach ($item->issues() as $code) {
-                    $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
-                }
+            foreach ($item->issues() as $code) {
+                $issues[] = ['item_id' => (int) $item->id, 'code' => $code];
             }
         }
 
@@ -254,9 +253,15 @@ class CartService extends BaseService implements CartServiceInterface
     {
         $qty = max(1, (int) $qty);
 
-        $variant = ProductVariant::find($variantId);
-        if (! $variant) {
-            throw new \RuntimeException(__('cart::app.cart-item.variant-not-found'));
+        // Tenant-match check (Principle I): variant must belong to the cart's tenant.
+        $variant = ProductVariant::with('product')->find($variantId);
+        if (
+            ! $variant
+            || ! $variant->product
+            || (int) $variant->tenant_id !== (int) $cart->tenant_id
+            || (int) $variant->product->tenant_id !== (int) $cart->tenant_id
+        ) {
+            throw new CartItemNotFoundException;
         }
         if (! (bool) $variant->is_active) {
             throw new \RuntimeException(__('cart::app.cart-item.variant-inactive'));
@@ -278,6 +283,13 @@ class CartService extends BaseService implements CartServiceInterface
                 ])->save();
 
                 return $existing->refresh();
+            }
+
+            // Cap check (inside transaction to close concurrent-overshoot race)
+            $maxItems = (int) config('cart.max_items', 50);
+            $currentCount = $cart->items()->count();
+            if ($currentCount >= $maxItems) {
+                throw new \RuntimeException(__('cart::app.cart-item.limit-reached'));
             }
 
             return CartItem::create([
