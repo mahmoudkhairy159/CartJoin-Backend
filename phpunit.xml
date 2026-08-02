@@ -80,6 +80,9 @@
         <testsuite name="Wishlist">
             <directory>Modules/Wishlist/tests</directory>
         </testsuite>
+        <testsuite name="Cart">
+            <directory>Modules/Cart/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
