@@ -12,7 +12,7 @@ class ShippingEstimateRequest extends BaseFormRequest
     {
         return [
             'address' => ['required', 'array'],
-            'address.country' => ['required', 'string', 'max:4'],
+            'address.country' => ['required', 'string', 'regex:/^[A-Z]{2}$/i'],
             'address.region' => ['required', 'string', 'max:120'],
             'address.city' => ['nullable', 'string', 'max:120'],
             'address.postal_code' => ['nullable', 'string', 'max:32'],

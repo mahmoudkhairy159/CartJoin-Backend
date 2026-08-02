@@ -12,7 +12,7 @@ class UpdateCartItemRequest extends BaseFormRequest
     {
         // quantity = 0 is the explicit "remove via update" path.
         return [
-            'quantity' => ['required', 'integer', 'min:0'],
+            'quantity' => ['required', 'integer', 'min:0', 'max:1000'],
         ];
     }
 }

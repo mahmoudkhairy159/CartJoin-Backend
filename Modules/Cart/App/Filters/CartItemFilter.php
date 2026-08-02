@@ -8,17 +8,17 @@ use EloquentFilter\ModelFilter;
 
 class CartItemFilter extends ModelFilter
 {
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function cartId($id)
+    public function cartId($id): static
     {
         return $this->where('cart_id', $id);
     }
 
-    public function variantId($id)
+    public function variantId($id): static
     {
         return $this->where('variant_id', $id);
     }

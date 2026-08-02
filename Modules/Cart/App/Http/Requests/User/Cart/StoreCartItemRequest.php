@@ -14,7 +14,7 @@ class StoreCartItemRequest extends BaseFormRequest
     {
         return [
             'variant_id' => ['required', 'integer', Rule::exists(ProductVariant::class, 'id')],
-            'quantity' => ['required', 'integer', 'min:1'],
+            'quantity' => ['required', 'integer', 'min:1', 'max:1000'],
         ];
     }
 }

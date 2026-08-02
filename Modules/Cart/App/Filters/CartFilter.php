@@ -10,36 +10,38 @@ class CartFilter extends ModelFilter
 {
     public function search($search): static
     {
-        return $this->where(function ($q) use ($search) {
-            $q->whereLike('coupon_code', "%$search%")
-                ->orWhereHas('user', function ($q) use ($search) {
-                    $q->whereLike('name', "%$search%")
-                        ->orWhereLike('email', "%$search%")
-                        ->orWhereLike('phone', "%$search%");
+        $safe = addcslashes((string) $search, '%_');
+
+        return $this->where(function ($q) use ($safe) {
+            $q->whereLike('coupon_code', "%{$safe}%")
+                ->orWhereHas('user', function ($q) use ($safe) {
+                    $q->whereLike('name', "%{$safe}%")
+                        ->orWhereLike('email', "%{$safe}%")
+                        ->orWhereLike('phone', "%{$safe}%");
                 })
-                ->orWhereHas('tenant', function ($q) use ($search) {
-                    $q->whereTranslationLike('name', "%$search%")
-                        ->orWhereLike('code', "%$search%");
+                ->orWhereHas('tenant', function ($q) use ($safe) {
+                    $q->whereTranslationLike('name', "%{$safe}%")
+                        ->orWhereLike('code', "%{$safe}%");
                 });
         });
     }
 
-    public function tenantId($id)
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }
 
-    public function userId($id)
+    public function userId($id): static
     {
         return $this->where('user_id', $id);
     }
 
-    public function couponId($id)
+    public function couponId($id): static
     {
         return $this->where('coupon_id', $id);
     }
 
-    public function currencyId($id)
+    public function currencyId($id): static
     {
         return $this->where('currency_id', $id);
     }
