@@ -92,6 +92,9 @@
         <testsuite name="ShippingProvider">
             <directory>Modules/ShippingProvider/tests</directory>
         </testsuite>
+        <testsuite name="Inventory">
+            <directory>Modules/Inventory/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

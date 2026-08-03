@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Inventory\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -75,11 +78,16 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * All vendor-facing inventory endpoints are dual-scoped: vendor_id + tenant_id.
+     * ResolveVendorTenantMiddleware validates the X-Tenant-ID header against an approved
+     * tenant_vendors record and merges tenant_id into the request. A missing, invalid, or
+     * unapproved header returns 404 (anti-enumeration, Principle IV).
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

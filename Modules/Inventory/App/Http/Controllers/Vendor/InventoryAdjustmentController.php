@@ -31,8 +31,13 @@ class InventoryAdjustmentController extends Controller
 
     public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
     {
-        // tenant_id from resolved auth context, never the request body (Principle I, IV).
-        $tenantId = $this->resolvedTenantId() ?? Auth::guard('vendor-api')->user()->tenant_id;
+        // tenant_id from resolved auth context (X-Tenant-ID header, validated by middleware), never the request body (Principle I, IV).
+        $tenantId = $this->resolvedTenantId();
+
+        if ($tenantId === null) {
+            return $this->errorResponse(__('inventory::app.not-found'), 404);
+        }
+
         $vendor = Auth::guard('vendor-api')->user();
         $location = $this->inventoryService->getDefaultLocation($tenantId);
 
@@ -48,7 +53,7 @@ class InventoryAdjustmentController extends Controller
             ->count();
 
         if ($ownedCount !== $variantIds->count()) {
-            return $this->errorResponse('One or more variants do not belong to this vendor.', 403);
+            return $this->errorResponse(__('inventory::app.not-found'), 404);
         }
 
         $adjustment = DB::transaction(function () use ($request, $tenantId, $vendor, $location) {

@@ -25,14 +25,36 @@ class InventoryBalanceController extends Controller
     public function index(Request $request): JsonResponse
     {
         $vendor = Auth::guard('vendor-api')->user();
+        $tenantId = $this->tenantId();
+
+        if ($tenantId === null) {
+            return $this->errorResponse(__('inventory::app.not-found'), 404);
+        }
+
         $filters = array_merge(
             $request->only(['variantId', 'locationId', 'lowStock']),
-            ['vendorId' => $vendor->vendor_id]
+            [
+                'vendorId' => $vendor->vendor_id,
+                'tenantId' => $tenantId,
+            ]
         );
 
         $balances = InventoryBalance::filter($filters)
             ->paginate($request->input('perPage', 15));
 
         return $this->successResponse(new InventoryBalanceCollection($balances));
+    }
+
+    /**
+     * Resolve the tenant ID from the merged request context (set by ResolveVendorTenantMiddleware).
+     *
+     * Never read from the constructor or session — X-Tenant-ID is validated at the middleware
+     * boundary, and this lazy resolution ensures the request context is current.
+     */
+    private function tenantId(): ?int
+    {
+        $value = request()->input('tenant_id');
+
+        return $value ? (int) $value : null;
     }
 }
