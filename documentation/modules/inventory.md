@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — atomic reservation engine, Admin/Tenant/Vendor surfaces, scheduled expiry sweep, and domain events/listeners are all in place. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Inventory`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
@@ -20,7 +20,7 @@ notifications when available stock drops below a configured threshold.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `InventoryLocation` | `inventory_locations` | `tenant_id`, `name`, `type` (warehouse\|store\|virtual), `branch_id`, `is_active` |
+| `InventoryLocation` | `inventory_locations` | `tenant_id`, `name`, `type` (warehouse\|store\|virtual), `tenant_branch_id` (nullable FK → `tenant_branches`), `is_active` |
 | `InventoryBalance` | `inventory_balances` | `tenant_id`, `variant_id`, `location_id`, `on_hand`, `reserved`, `low_stock_threshold` |
 | `InventoryReservation` | `inventory_reservations` | `tenant_id`, `variant_id`, `location_id`, `referenceable_type`, `referenceable_id`, `quantity`, `expires_at`, `status` (active\|released\|confirmed) |
 | `InventoryMovement` | `inventory_movements` | `tenant_id`, `variant_id`, `location_id`, `type` (in\|out\|transfer\|adjustment), `quantity`, `reason`, `reference_type`, `reference_id`, `created_by_id`, `created_by_type` |
@@ -34,6 +34,7 @@ notifications when available stock drops below a configured threshold.
 | Interface | Implementation |
 |---|---|
 | `InventoryServiceInterface` | `InventoryService` |
+| `InventoryLocationServiceInterface` | `InventoryLocationService` |
 
 ### Key Service Methods
 - `initBalance(ProductVariant $variant, ?int $locationId = null): InventoryBalance` — called on variant creation
@@ -61,15 +62,19 @@ This prevents oversell without application-level locks.
 
 ## Stock Movement Types
 
-| Type | Trigger | on_hand change |
-|---|---|---|
-| `in` | Stock received (purchase order / import) | +qty |
-| `out` | Order fulfilled (reservation confirmed) | -qty |
-| `adjustment_in` | Manual adjustment positive | +qty |
-| `adjustment_out` | Manual adjustment negative | -qty |
-| `return` | Refund processed, item returned | +qty |
-| `transfer_in` | Stock transferred from another location | +qty |
-| `transfer_out` | Stock transferred to another location | -qty |
+Movement types are the `InventoryMovementType` backed enum (`unsignedTinyInteger`):
+
+| Case | Value | Trigger | on_hand change |
+|---|---|---|---|
+| `IN` | 1 | Stock received (purchase order / import) | +qty |
+| `OUT` | 2 | Order fulfilled (reservation confirmed) | -qty |
+| `TRANSFER` | 3 | Generic transfer movement | ± |
+| `ADJUSTMENT` | 4 | Generic manual adjustment | ± |
+| `RETURN` | 5 | Refund processed, item returned | +qty |
+| `TRANSFER_IN` | 6 | Stock transferred from another location | +qty |
+| `TRANSFER_OUT` | 7 | Stock transferred to another location | -qty |
+| `ADJUSTMENT_IN` | 8 | Manual adjustment positive | +qty |
+| `ADJUSTMENT_OUT` | 9 | Manual adjustment negative | -qty |
 
 Every movement creates an `inventory_movements` record for the immutable audit log.
 
@@ -151,8 +156,9 @@ Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, is_active)`
 | `location_id` | bigint unsigned | FK → inventory_locations, cascade |
 | `on_hand` | integer | default `0` |
 | `reserved` | integer | default `0` |
-| `available` | integer | default `0` |
 | `low_stock_threshold` | integer | nullable |
+
+> `available` is a **derived accessor** (`getAvailableAttribute()` = `on_hand - reserved`) — it is **not** a stored column. There is no `available` column in the migration.
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -254,14 +260,14 @@ Overselling destroys marketplace trust; spreadsheets don't survive concurrency. 
 | Actor | Guard | Capabilities | Data scope |
 |-------|-------|--------------|------------|
 | Tenant Admin | `auth:tenant-api` | Stock levels, adjustments, transfers, thresholds | Own tenant |
-| Vendor Admin | `auth:vendor-api` | Stock on own products; only branches granted `can_stock` | Own vendor + current tenant |
+| Vendor Admin | `auth:vendor-api` | Stock on own products (dual-scoped) | Own vendor + current tenant |
 | Platform Admin | `auth:admin-api` | Cross-tenant oversight | All tenants |
 | User | — | Sees derived availability only | — |
 
 ### Vendor-admin user stories (MVP)
 
-- As a **vendor admin**, I want to set stock per variant per allowed branch, so that my availability is accurate.
-  - Acceptance: writes dual-scoped + branch-grant checked; movement row written for every change (no silent set).
+- As a **vendor admin**, I want to set stock per variant in my active tenant workspace, so that my availability is accurate.
+  - Acceptance: writes dual-scoped (`vendor_id` + active `tenant_id`); movement row written for every change (no silent set). Branch-grant (`can_stock`) is Phase 2, not MVP.
 - As a **tenant admin**, I want low-stock alerts at per-variant thresholds, so that replenishment is proactive.
 - As the **system**, I want reservation capture/release tied to order lifecycle, so that failed payments free stock automatically.
   - Acceptance: reservation at checkout initiation with TTL; capture on payment confirmation; release on TTL expiry/cancel — all atomic, race-tested.
@@ -285,6 +291,16 @@ Negative-stock manual adjustments (allow with reason code + audit, or block — 
 
 ### Open decisions
 
-1. Is branch-level stock MVP or Phase 2 (start tenant-level)?
+1. ~~Is branch-level stock MVP or Phase 2 (start tenant-level)?~~ **Resolved (Clarifications 2026-07-10):** tenant-level MVP; branch-level stock (`can_stock` grant) is Phase 2.
 2. Backorder support in MVP?
 3. Reservation TTL default (15 min?) and extension rules.
+
+### Vendor surface enforcement (post-049 audit)
+
+The vendor-api inventory routes mount `ResolveVendorTenantMiddleware`, which:
+
+1. Reads the active tenant workspace from the `X-Tenant-ID` header (never the body).
+2. Validates an `approved` `tenant_vendors` link for `(vendor_id, tenant_id)`.
+3. Returns **404** (anti-enumeration) on missing / invalid / non-approved header, and merges `tenant_id` into the request on success.
+
+The balance listing is dual-scoped by `vendorId` + `tenantId`. **Before this audit, Vendor balance listing spanned every tenant the vendor sold on** (Principle I leak — REQ-049-001). The vendor adjustment endpoint's ownership check now returns **404** (not 403) for variants the vendor does not own in the active tenant. Feature tests for the vendor tenant-scoping and the reservation engine were written this session but not executed.
