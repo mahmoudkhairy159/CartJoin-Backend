@@ -35,10 +35,24 @@ interface InventoryServiceInterface
      */
     public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation;
 
+    /**
+     * Release an active reservation back to available stock.
+     *
+     * Idempotent on RELEASED (re-releasing an already-released row is a safe
+     * no-op). Throws ReservationNotActiveException if the reservation is
+     * CONFIRMED — its stock was already consumed by a fulfilled order and
+     * cannot be released.
+     */
     public function releaseReservation(InventoryReservation|int $reservation): void;
 
     /**
      * Convert an active reservation into an `out` movement (order fulfilled).
+     *
+     * Idempotent on CONFIRMED (re-confirming an already-confirmed row is a safe
+     * no-op). Throws ReservationNotActiveException if the reservation is no
+     * longer ACTIVE — e.g. the expiry job released it between payment success
+     * and this call. The Order/Payment layer must handle the race rather than
+     * silently treating a non-confirm as success.
      */
     public function confirmReservation(InventoryReservation $reservation): void;
 

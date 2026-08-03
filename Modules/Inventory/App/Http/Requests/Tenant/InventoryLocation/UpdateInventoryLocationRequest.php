@@ -12,8 +12,6 @@ use Modules\Inventory\App\Enums\InventoryLocationType;
 
 class UpdateInventoryLocationRequest extends BaseFormRequest
 {
-
-
     public function rules(): array
     {
         $locationId = $this->route('location')?->id ?? $this->route('location') ?? $this->route('id');
@@ -42,7 +40,25 @@ class UpdateInventoryLocationRequest extends BaseFormRequest
             'name.en' => ['sometimes', 'string', 'max:255'],
             'name.ar' => ['nullable', 'string', 'max:255'],
             'type' => ['sometimes', 'integer', 'in:'.implode(',', InventoryLocationType::values())],
-            'tenant_branch_id' => ['nullable', 'integer', 'exists:tenant_branches,id'],
+            'tenant_branch_id' => [
+                'nullable', 'integer',
+                // Per-tenant scoping (constitution Principle I): a location may
+                // only be linked to a branch owned by the same tenant, never a
+                // cross-tenant branch id.
+                function (string $attribute, mixed $value, Closure $fail) use ($tenantId) {
+                    if ($value === null) {
+                        return;
+                    }
+                    $exists = DB::table('tenant_branches')
+                        ->where('id', $value)
+                        ->where('tenant_id', $tenantId)
+                        ->exists();
+
+                    if (! $exists) {
+                        $fail('The selected branch does not belong to this tenant.');
+                    }
+                },
+            ],
             'is_active' => ['sometimes', 'boolean'],
         ];
     }

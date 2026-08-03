@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -57,7 +58,50 @@ class InventoryLocationController extends BaseController
         return array_merge($request->validated(), ['tenant_id' => $tenantId]);
     }
 
-    public function store(StoreInventoryLocationRequest $request)
+    /**
+     * Resolve the authenticated tenant's ID from the active guard.
+     * Called within action methods — after auth middleware has run.
+     */
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    /**
+     * Verify the location belongs to the authenticated tenant (Principle I).
+     * Throws a "not found" message so a cross-tenant miss maps to 404,
+     * never 403 (anti-enumeration).
+     */
+    protected function requireTenantOwnership(int $id): void
+    {
+        $location = $this->inventoryLocationService->findOneById($id);
+
+        if ((int) $location->tenant_id !== $this->resolvedTenantId()) {
+            throw new \Exception(__('basemodule::app.not-found'));
+        }
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
+    public function show(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleShow($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function store(StoreInventoryLocationRequest $request): JsonResponse
     {
         $location = $this->getService()->createOne($this->storeData($request));
 
@@ -67,10 +111,27 @@ class InventoryLocationController extends BaseController
         );
     }
 
-    public function update(UpdateInventoryLocationRequest $request, int $id)
+    public function update(UpdateInventoryLocationRequest $request, int $id): JsonResponse
     {
-        $location = $this->getService()->updateOneById($id, $request->validated());
+        try {
+            $this->requireTenantOwnership($id);
 
-        return $this->successResponse(new ($this->resourceClass())($location));
+            $this->getService()->updateOne($request->validated(), $id);
+
+            return $this->handleShow($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            $this->requireTenantOwnership($id);
+
+            return $this->handleDestroy($id);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 }

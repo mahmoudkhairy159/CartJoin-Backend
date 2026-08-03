@@ -4,6 +4,34 @@
 **Stack**: Laravel 12, PHP 8.1+, MySQL (single shared DB), PHPUnit/SQLite in-memory test env.
 **Note on prior audit**: spec `049-inventory-audit` fixed the Vendor balance tenant-leak and dead fallback. It did **not** examine the Location CRUD, the reservation idempotency model, the movement sign convention, or the silent no-ops in confirm/release. Those are the substance of this review.
 
+---
+
+## Resolution log (applied this session)
+
+All findings below were verified against the live source, fixed, and Pint-cleaned. Findings #1–#7 are **resolved in code**. #8 (test execution) remains pending the user's go-ahead to run the suite; #9–#13 are deferred (survivable at MVP scale).
+
+| # | Status | Fix applied |
+|---|--------|-------------|
+| 1 + 2 | ✅ Fixed | `Tenant/InventoryLocationController.php` — added `index/show/destroy` delegating methods + `requireTenantOwnership()` (mirrors `Brand`); swapped non-existent `updateOneById()` → `updateOne()` + `handleShow()`; added `JsonResponse` return types. IDOR + 500s both closed. |
+| 3 | ✅ Fixed | `InventoryService::reserve()` — added `lockForUpdate()` existence check for an ACTIVE reservation on the same `(referenceable_type, referenceable_id, variant_id)`, returns it if found. New migration `2026_08_03_200000_add_reservations_idempotency_index.php` drops the old `(referenceable_type, referenceable_id)` index in favor of composite `(referenceable_type, referenceable_id, status, variant_id)`. |
+| 4 | ✅ Fixed | New `App/Exceptions/ReservationNotActiveException.php`. `confirmReservation()` now no-ops only on CONFIRMED (genuine idempotent revisit) and **throws** on RELEASED. `releaseReservation()` symmetric: no-op on RELEASED, throws on CONFIRMED. Interface docblocks updated. |
+| 5 | ✅ Fixed | All movement writes now route through `InventoryMovementType::sign()`: `confirmReservation` OUT → negative; `transfer` OUT/IN → signed; `applyAdjustment` → `sign(abs(realDelta))`. Signed ledger convention is uniform; `SUM(quantity)` reconciles. |
+| 6 | ✅ Fixed | `StoreInventoryLocationRequest` + `UpdateInventoryLocationRequest` — `tenant_branch_id` now validated with a tenant-scoped closure (`->where('tenant_id', $tenantId)`), matching the adjustment requests' variant-scoping pattern. |
+| 7 | ✅ Fixed | `Tenant/InventoryAdjustmentController.php` — cross-tenant variant injection now returns **404** + `__('inventory::app.not-found')`, matching the Vendor equivalent and the constitution's anti-enumeration rule. |
+| 8 | ⏳ Pending | Tests not run (requires user confirmation per AGENTS.md). When run, expect setup bugs (see #8 detail): `InventoryLocation` creation passes `name`/`type` as if direct columns (they're translatable / enum-cast), and `ReservationEngineTest` asserts `status === 'active'` against an enum-cast attribute. |
+| 9–13 | 🕒 Deferred | Scalability/perf/doc-drift items; survivable at MVP scale. See findings table. |
+
+### Contract change for downstream consumers (spec 050 — Order/checkout)
+
+The reservation engine's public contract changed in this session. Any future consumer (`Modules/Order`, `Modules/Payment`) MUST account for:
+
+1. **`reserve()` is now idempotent** on the referenceable. Calling it twice with the same `$referenceable` returns the same ACTIVE `InventoryReservation` instead of creating a second one. Order/checkout can safely retry on transient failure without double-reserving.
+2. **`confirmReservation()` throws `ReservationNotActiveException`** if the reservation was released (e.g. by the expiry sweep) between payment success and the confirm call. The Order layer MUST catch this and either re-reserve + re-confirm, or fail the order explicitly — **do not** treat confirm as fire-and-forget.
+3. **`releaseReservation()` throws `ReservationNotActiveException`** if called on a CONFIRMED reservation (its stock was already consumed). Cancel/refund flows MUST catch this.
+4. **Movement `quantity` is now signed** (negative for OUT/TRANSFER_OUT/ADJUSTMENT_OUT). Ledger reconciliation `on_hand_delta == SUM(quantity)` now holds across all movement types.
+
+---
+
 ## Findings summary (sorted by severity)
 
 | # | Severity | Area | File:line | One-line finding |

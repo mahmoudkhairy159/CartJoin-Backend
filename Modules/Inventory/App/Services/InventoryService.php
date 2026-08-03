@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Inventory\App\Services;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -18,6 +19,7 @@ use Modules\Inventory\App\Events\StockConfirmed;
 use Modules\Inventory\App\Events\StockReleased;
 use Modules\Inventory\App\Events\StockReserved;
 use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Inventory\App\Exceptions\ReservationNotActiveException;
 use Modules\Inventory\App\Models\InventoryAdjustment;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\Models\InventoryLocation;
@@ -55,7 +57,7 @@ class InventoryService implements InventoryServiceInterface
                 $location->translateOrNew('en')->name = 'Default Warehouse';
                 $location->translateOrNew('ar')->name = 'المستودع الافتراضي';
                 $location->save();
-            } catch (\Illuminate\Database\QueryException $e) {
+            } catch (QueryException $e) {
                 // Concurrent request created the default location first; fetch it.
                 if ($e->getCode() !== '23000') {
                     throw $e;
@@ -126,6 +128,21 @@ class InventoryService implements InventoryServiceInterface
             $location = $this->getDefaultLocation($tenantId, $locationId);
             $balance = $this->getOrCreateBalance($variantId, $location->id, $tenantId);
 
+            // Idempotency: a retried checkout/webhook (or double-clicked "Place
+            // Order") must not create a second ACTIVE reservation for the same
+            // referenceable — that would double-count reserved stock. Return the
+            // existing ACTIVE reservation under a row lock. The composite index
+            // (referenceable_type, referenceable_id, status) keeps this cheap.
+            $existing = InventoryReservation::where('referenceable_type', $referenceable->getMorphClass())
+                ->where('referenceable_id', $referenceable->getKey())
+                ->where('variant_id', $variantId)
+                ->where('status', InventoryReservationStatus::ACTIVE)
+                ->lockForUpdate()
+                ->first();
+            if ($existing) {
+                return $existing;
+            }
+
             $updated = DB::table('inventory_balances')
                 ->where('id', $balance->id)
                 ->where('tenant_id', $tenantId)
@@ -163,8 +180,18 @@ class InventoryService implements InventoryServiceInterface
             $id = $reservation instanceof InventoryReservation ? $reservation->id : $reservation;
             $locked = InventoryReservation::lockForUpdate()->findOrFail($id);
 
-            if (! $locked->status->isActive()) {
+            // Idempotent revisit: re-releasing an already-released row is a safe
+            // no-op (e.g. a retried cancel callback or the expiry sweep catching
+            // a row that a concurrent request already released). Do nothing.
+            if ($locked->status->isReleased()) {
                 return;
+            }
+
+            // A CONFIRMED reservation cannot be released — its stock was already
+            // consumed by a fulfilled order. Releasing it would under-count
+            // reserved and silently corrupt the ledger. Throw so the caller learns.
+            if (! $locked->status->isActive()) {
+                throw new ReservationNotActiveException($locked, InventoryReservationStatus::RELEASED);
             }
 
             DB::table('inventory_balances')
@@ -186,8 +213,19 @@ class InventoryService implements InventoryServiceInterface
         DB::transaction(function () use ($reservation) {
             $locked = InventoryReservation::lockForUpdate()->findOrFail($reservation->id);
 
-            if (! $locked->status->isActive()) {
+            // Idempotent revisit: re-confirming an already-confirmed row is a
+            // safe no-op (e.g. a retried payment-success callback). Do nothing.
+            if ($locked->status->isConfirmed()) {
                 return;
+            }
+
+            // Any other non-active status (RELEASED by expiry job, etc.) is the
+            // dangerous race: the caller believes the sale is being fulfilled
+            // but the reservation was already released. Throwing forces the
+            // Order/Payment layer to handle it instead of silently treating a
+            // non-confirm as success (which previously caused ledger drift).
+            if (! $locked->status->isActive()) {
+                throw new ReservationNotActiveException($locked, InventoryReservationStatus::CONFIRMED);
             }
 
             // Decrement on_hand AND reserved together. available (= on_hand - reserved)
@@ -206,7 +244,9 @@ class InventoryService implements InventoryServiceInterface
                 'variant_id' => $locked->variant_id,
                 'location_id' => $locked->location_id,
                 'type' => InventoryMovementType::OUT,
-                'quantity' => $locked->quantity,
+                // Signed ledger convention: OUT movements store a negative
+                // quantity so SUM(quantity) reconciles against on_hand deltas.
+                'quantity' => InventoryMovementType::OUT->sign($locked->quantity),
                 'reason' => 'reservation_confirmed',
                 'reference_type' => InventoryReservation::class,
                 'reference_id' => $locked->id,
@@ -261,14 +301,17 @@ class InventoryService implements InventoryServiceInterface
 
                 // Only write a movement when something actually changed.
                 if ($realDelta !== 0) {
+                    $type = $realDelta > 0
+                        ? InventoryMovementType::ADJUSTMENT_IN
+                        : InventoryMovementType::ADJUSTMENT_OUT;
                     InventoryMovement::create([
                         'tenant_id' => $locked->tenant_id,
                         'variant_id' => $item->variant_id,
                         'location_id' => $locked->location_id,
-                        'type' => $realDelta > 0
-                            ? InventoryMovementType::ADJUSTMENT_IN
-                            : InventoryMovementType::ADJUSTMENT_OUT,
-                        'quantity' => $realDelta,
+                        // Signed ledger convention (matches confirmReservation):
+                        // sign() yields +realDelta for IN types, -realDelta for OUT.
+                        'type' => $type,
+                        'quantity' => $type->sign(abs($realDelta)),
                         'reason' => $locked->reason,
                         'reference_type' => InventoryAdjustment::class,
                         'reference_id' => $locked->id,
@@ -336,7 +379,8 @@ class InventoryService implements InventoryServiceInterface
                 'variant_id' => $variantId,
                 'location_id' => $from->id,
                 'type' => InventoryMovementType::TRANSFER_OUT,
-                'quantity' => $qty,
+                // Signed ledger convention: TRANSFER_OUT stores a negative qty.
+                'quantity' => InventoryMovementType::TRANSFER_OUT->sign($qty),
                 'reason' => 'transfer_out',
             ]);
 
@@ -345,7 +389,7 @@ class InventoryService implements InventoryServiceInterface
                 'variant_id' => $variantId,
                 'location_id' => $to->id,
                 'type' => InventoryMovementType::TRANSFER_IN,
-                'quantity' => $qty,
+                'quantity' => InventoryMovementType::TRANSFER_IN->sign($qty),
                 'reason' => 'transfer_in',
             ]);
         });
