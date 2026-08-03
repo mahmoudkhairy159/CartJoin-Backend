@@ -36,6 +36,8 @@ return [
 
     'payment-status' => [
         'pending' => 'معلق',
+        'awaiting-confirmation' => 'بانتظار التأكيد',
+        'pending-approval' => 'بانتظار الموافقة',
         'paid' => 'مدفوع',
         'failed' => 'فشل',
         'refunded' => 'مسترد',

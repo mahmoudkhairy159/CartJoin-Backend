@@ -1,56 +1,64 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Payment\App\Http\Controllers\User;
 
-use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
+use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Services\PaymentService;
 
 class PaymentController extends Controller
 {
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected PaymentService $paymentService,
+    ) {}
+
     /**
-     * Display a listing of the resource.
+     * Display a listing of the user's payments.
      */
-    public function index()
+    public function index(Request $request): JsonResponse
     {
-        return view('payment::index');
+        $tenantId = (int) $request->header('X-Tenant-ID');
+
+        return $this->successResponse(
+            $this->paymentService->listPayments($tenantId)
+        );
     }
 
     /**
-     * Show the form for creating a new resource.
+     * Display the specified payment.
      */
-    public function create()
+    public function show(Request $request, int $payment): JsonResponse
     {
-        return view('payment::create');
+        $tenantId = (int) $request->header('X-Tenant-ID');
+
+        return $this->successResponse(
+            $this->paymentService->getPayment($payment, $tenantId)
+        );
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Upload proof of payment (bank transfer only).
+     *
+     * POST /api/user/v1/payments/{payment}/proof
      */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function proof(UploadPaymentProofRequest $request, Payment $payment): JsonResponse
     {
-        return view('payment::show');
+        $userId = (int) $request->user()->id;
+
+        $result = $this->paymentService->uploadProof(
+            $payment->id,
+            $userId,
+            $request->proofFile(),
+        );
+
+        return $this->successResponse($result, __('payment::app.payment-proof.upload-success'));
     }
-
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
-    {
-        return view('payment::edit');
-    }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
 }

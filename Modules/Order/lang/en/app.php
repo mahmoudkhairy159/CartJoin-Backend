@@ -36,6 +36,8 @@ return [
 
     'payment-status' => [
         'pending' => 'Pending',
+        'awaiting-confirmation' => 'Awaiting Confirmation',
+        'pending-approval' => 'Pending Approval',
         'paid' => 'Paid',
         'failed' => 'Failed',
         'refunded' => 'Refunded',

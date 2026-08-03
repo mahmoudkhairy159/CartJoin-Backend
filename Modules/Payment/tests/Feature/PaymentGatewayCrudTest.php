@@ -1,0 +1,104 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\Tests\Feature;
+
+use Illuminate\Database\QueryException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Tenant\App\Models\Tenant;
+use Tests\TestCase;
+
+class PaymentGatewayCrudTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected Tenant $tenant;
+
+    protected int $tenantId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->tenant = Tenant::factory()->create();
+        $this->tenantId = (int) $this->tenant->id;
+    }
+
+    public function test_gateway_config_is_encrypted_on_write(): void
+    {
+        $gateway = PaymentGateway::factory()->paymob([
+            'api_key' => 'secret-key-123',
+            'hmac_secret' => 'secret-hmac-456',
+        ])->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+
+        // The raw DB value must NOT contain the plaintext secret.
+        $rawConfig = $gateway->getRawOriginal('config');
+        $this->assertStringNotContainsString('secret-key-123', $rawConfig);
+        $this->assertStringNotContainsString('secret-hmac-456', $rawConfig);
+
+        // But decryptConfig() returns the original plaintext.
+        $decrypted = $gateway->decryptConfig();
+        $this->assertEquals('secret-key-123', $decrypted['api_key']);
+        $this->assertEquals('secret-hmac-456', $decrypted['hmac_secret']);
+    }
+
+    public function test_gateway_config_is_hidden_from_array_serialization(): void
+    {
+        $gateway = PaymentGateway::factory()->paymob([
+            'api_key' => 'leaked-if-visible',
+        ])->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+
+        $array = $gateway->toArray();
+
+        $this->assertArrayNotHasKey('config', $array);
+        $this->assertStringNotContainsString('leaked-if-visible', json_encode($array));
+    }
+
+    public function test_gateway_has_config_accessor_returns_bool(): void
+    {
+        $withConfig = PaymentGateway::factory()->paymob()->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+        $withoutConfig = PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+            'config' => null,
+        ]);
+
+        $this->assertTrue((bool) $withConfig->has_config);
+        $this->assertFalse((bool) $withoutConfig->has_config);
+    }
+
+    public function test_provider_is_unique_per_tenant(): void
+    {
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+
+        $this->expectException(QueryException::class);
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+    }
+
+    public function test_same_provider_allowed_across_different_tenants(): void
+    {
+        $otherTenant = Tenant::factory()->create();
+
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $this->tenantId,
+        ]);
+
+        // Should not throw — different tenant.
+        PaymentGateway::factory()->cod()->create([
+            'tenant_id' => $otherTenant->id,
+        ]);
+
+        $this->assertEquals(2, PaymentGateway::where('provider', 'cod')->count());
+    }
+}

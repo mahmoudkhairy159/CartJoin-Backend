@@ -1,0 +1,91 @@
+<?php
+
+return [
+
+    'payment-status' => [
+        'pending' => 'Pending',
+        'awaiting-confirmation' => 'Awaiting Confirmation',
+        'pending-approval' => 'Pending Approval',
+        'paid' => 'Paid',
+        'failed' => 'Failed',
+        'refunded' => 'Refunded',
+        'partial-refund' => 'Partial Refund',
+    ],
+
+    'payment-intent-status' => [
+        'pending' => 'Pending',
+        'processing' => 'Processing',
+        'requires-action' => 'Requires Action',
+        'succeeded' => 'Succeeded',
+        'failed' => 'Failed',
+        'cancelled' => 'Cancelled',
+    ],
+
+    'gateway-kind' => [
+        'online' => 'Online',
+        'manual' => 'Manual',
+    ],
+
+    'gateway-provider' => [
+        'cod' => 'Cash on Delivery',
+        'bank-transfer' => 'Bank Transfer',
+        'paymob' => 'Paymob',
+        'stripe' => 'Stripe',
+        'tap' => 'Tap',
+        'system-credit' => 'System Credit',
+    ],
+
+    'payment-gateways' => [
+        'created-successfully' => 'Payment gateway created successfully.',
+        'updated-successfully' => 'Payment gateway updated successfully.',
+        'deleted-successfully' => 'Payment gateway deleted successfully.',
+        'not-found' => 'Payment gateway not found.',
+        'provider-already-configured' => 'This provider is already configured for your tenant.',
+        'provider-immutable' => 'The provider field cannot be changed after creation.',
+    ],
+
+    'payment-proof' => [
+        'upload-success' => 'Payment proof uploaded successfully.',
+        'proof-required' => 'A proof file is required.',
+        'proof-must-be-image' => 'The proof must be an image or PDF file.',
+        'proof-invalid-format' => 'The proof must be a file of type: jpg, jpeg, png, webp, pdf.',
+        'proof-too-large' => 'The proof may not be larger than 5 MB.',
+    ],
+
+    'manual-capture' => [
+        'approved' => 'Manual capture approved.',
+        'rejected' => 'Manual capture rejected.',
+        'reason-required' => 'A rejection reason is required.',
+        'reason-too-long' => 'The rejection reason may not be longer than 1000 characters.',
+    ],
+
+    'webhook' => [
+        'received' => 'Webhook received.',
+        'empty-payload' => 'Webhook payload is empty.',
+    ],
+
+    'tenant-acl' => [
+        'payment-gateways' => [
+            'payment-gateways' => 'Payment Gateways',
+            'show' => 'View Payment Gateways',
+            'create' => 'Create Payment Gateways',
+            'update' => 'Update Payment Gateways',
+            'destroy' => 'Delete Payment Gateways',
+        ],
+        'payments' => [
+            'payments' => 'Payments',
+            'show' => 'View Payments',
+            'capture-confirm' => 'Confirm Manual Capture',
+        ],
+    ],
+
+    'acl' => [
+        'payments' => [
+            'payments' => 'Payments',
+            'transactions-show' => 'View Payment Transactions',
+            'gateways-manage' => 'Manage Payment Gateways',
+            'export' => 'Export Payments',
+        ],
+    ],
+
+];

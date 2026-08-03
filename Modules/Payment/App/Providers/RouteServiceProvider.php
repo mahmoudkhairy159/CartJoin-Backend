@@ -36,6 +36,7 @@ class RouteServiceProvider extends ServiceProvider
     public function map(): void
     {
         $this->mapWebRoutes();
+        $this->mapWebhookRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
@@ -51,6 +52,18 @@ class RouteServiceProvider extends ServiceProvider
     {
         Route::middleware('web')
             ->group(module_path($this->name, '/routes/web.php'));
+    }
+
+    /**
+     * Unauthenticated gateway webhook surface — prefix "api", served without
+     * a JWT guard. The gateway HMAC signature verified by the resolved driver
+     * is the trust boundary. Mirrors ShippingProvider's webhook route loading.
+     */
+    protected function mapWebhookRoutes(): void
+    {
+        Route::prefix('api')
+            ->middleware('api')
+            ->group(module_path($this->name, '/routes/webhook.php'));
     }
 
     /**

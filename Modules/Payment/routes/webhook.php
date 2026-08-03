@@ -1,0 +1,26 @@
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Modules\Payment\App\Http\Controllers\Webhook\PaymentWebhookController;
+
+/*
+|--------------------------------------------------------------------------
+| Gateway webhook ingestion
+|--------------------------------------------------------------------------
+| Unauthenticated surface — the gateway HMAC signature (verified by the
+| resolved driver via PaymentGatewayInterface::verifyWebhookSignature) is
+| the trust boundary, not a JWT. Mirrors ShippingProvider's webhook routes.
+|
+| Only online gateways receive webhooks (Paymob). Manual gateways (COD,
+| bank transfer) get no webhook — their capture is confirmed by the
+| authenticated tenant-admin approve/reject endpoints.
+|
+| The {provider} segment is the provider code used to resolve the driver
+| through its named container binding ("payment-gateway.{code}").
+*/
+
+Route::prefix('webhooks/payments')->group(function () {
+    Route::post('/{provider}', [PaymentWebhookController::class, 'store'])
+        ->where('provider', '[a-z0-9_]+')
+        ->name('webhooks.payments.store');
+});

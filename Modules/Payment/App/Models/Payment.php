@@ -8,6 +8,10 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
+use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Filters\PaymentFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -29,12 +33,29 @@ class Payment extends Model
         'status',
         'paid_at',
         'metadata',
+        'refunded_amount',
+        'refunded_at',
+        'proof_path',
+        'confirmed_by_id',
+        'confirmed_by_type',
     ];
 
     protected $casts = [
+        'provider' => PaymentGatewayProvider::class,
+        'status' => PaymentStatus::class,
         'amount' => 'decimal:2',
+        'refunded_amount' => 'decimal:2',
         'paid_at' => 'datetime',
+        'refunded_at' => 'datetime',
         'metadata' => 'array',
+    ];
+
+    /**
+     * Proof is stored on private disk and must never appear as a resolvable
+     * public URL in any Resource serialization.
+     */
+    protected $hidden = [
+        'proof_path',
     ];
 
     public function modelFilter(): string
@@ -45,5 +66,20 @@ class Payment extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
+    }
+
+    public function paymentIntent(): BelongsTo
+    {
+        return $this->belongsTo(PaymentIntent::class);
+    }
+
+    public function confirmedBy(): MorphTo
+    {
+        return $this->morphTo();
     }
 }

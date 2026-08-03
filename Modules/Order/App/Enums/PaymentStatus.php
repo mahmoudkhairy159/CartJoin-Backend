@@ -7,6 +7,8 @@ namespace Modules\Order\App\Enums;
 enum PaymentStatus: string
 {
     case PENDING = 'pending';
+    case AWAITING_CONFIRMATION = 'awaiting_confirmation';
+    case PENDING_APPROVAL = 'pending_approval';
     case PAID = 'paid';
     case FAILED = 'failed';
     case REFUNDED = 'refunded';
@@ -16,6 +18,8 @@ enum PaymentStatus: string
     {
         return match ($this) {
             self::PENDING => __('order::app.payment-status.pending'),
+            self::AWAITING_CONFIRMATION => __('order::app.payment-status.awaiting-confirmation'),
+            self::PENDING_APPROVAL => __('order::app.payment-status.pending-approval'),
             self::PAID => __('order::app.payment-status.paid'),
             self::FAILED => __('order::app.payment-status.failed'),
             self::REFUNDED => __('order::app.payment-status.refunded'),

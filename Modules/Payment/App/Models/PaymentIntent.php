@@ -8,6 +8,8 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Enums\PaymentIntentStatus;
 use Modules\Payment\App\Filters\PaymentIntentFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -33,6 +35,7 @@ class PaymentIntent extends Model
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'status' => PaymentIntentStatus::class,
         'metadata' => 'array',
         'expires_at' => 'datetime',
     ];
@@ -45,5 +48,10 @@ class PaymentIntent extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class);
     }
 }

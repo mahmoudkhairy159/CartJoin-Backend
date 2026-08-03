@@ -2,11 +2,11 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — gateway configuration (COD, bank transfer, Paymob), webhook-driven state transitions, idempotent event processing, manual capture (approve/reject/proof upload), zero-total settlement via `system_credit`, and the four-surface API (admin/tenant/user/webhook) are built. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Payment`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, public (webhooks only)
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` (webhooks)
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`, `webhook.php` (`POST /api/webhooks/payments/{provider}` — public, HMAC signature is the trust boundary)
 **Priority**: P1 — required for order confirmation flow
 
 ## Responsibility

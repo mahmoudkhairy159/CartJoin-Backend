@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Payment\App\Contracts;
+
+use Illuminate\Http\Request;
+use Modules\Payment\App\DTOs\GatewayCapabilities;
+use Modules\Payment\App\DTOs\RefundResult;
+use Modules\Payment\App\Models\PaymentGateway;
+
+/**
+ * Per-provider gateway driver contract.
+ *
+ * One implementation per provider (Cod, BankTransfer, Paymob, …).
+ * Resolved by the service layer through a named container binding.
+ */
+interface PaymentGatewayInterface
+{
+    /**
+     * Declare what this driver supports.
+     */
+    public function capabilities(): GatewayCapabilities;
+
+    /**
+     * ISO 4217 currency codes this driver accepts.
+     *
+     * An empty array means "accepts any currency" (manual gateways).
+     * Online gateways return a constrained whitelist (e.g. Paymob: ['EGP']).
+     *
+     * @return string[]
+     */
+    public function supportedCurrencies(): array;
+
+    /**
+     * Create a provider-side payment intent.
+     *
+     * @return array{redirect_url: ?string, provider_intent_id: ?string, client_secret_reference: ?string}
+     */
+    public function createIntent(PaymentGateway $gateway, array $payload): array;
+
+    /**
+     * Confirm / capture a payment on the provider side.
+     */
+    public function confirmPayment(PaymentGateway $gateway, string $providerIntentId): void;
+
+    /**
+     * Attempt a refund on the provider side.
+     */
+    public function refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult;
+
+    /**
+     * Verify the webhook request signature.
+     */
+    public function verifyWebhookSignature(Request $request, string $rawBody): bool;
+
+    /**
+     * Normalize a webhook payload into the platform shape.
+     *
+     * @return array{event_type: string, provider_event_id: string, provider_transaction_id: ?string, provider_intent_id: ?string, status: string}
+     */
+    public function handleWebhook(array $payload): array;
+}
