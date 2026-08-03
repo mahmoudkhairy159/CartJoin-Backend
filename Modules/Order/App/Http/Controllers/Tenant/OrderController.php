@@ -13,7 +13,6 @@ use Modules\Order\App\Http\Requests\Tenant\Order\AddNoteRequest;
 use Modules\Order\App\Http\Requests\Tenant\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Tenant\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Tenant\Order\OrderResource;
-use Modules\Order\App\Models\OrderNote;
 
 class OrderController
 {

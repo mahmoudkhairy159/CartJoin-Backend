@@ -4,21 +4,27 @@ declare(strict_types=1);
 
 namespace Modules\Order\Tests\Feature;
 
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\DB;
-use Modules\Cart\App\Contracts\CartServiceInterface;
+use Illuminate\Support\Collection;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Enums\InventoryReservationStatus;
+use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Inventory\App\Models\InventoryAdjustment;
+use Modules\Inventory\App\Models\InventoryBalance;
+use Modules\Inventory\App\Models\InventoryLocation;
+use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
+use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Models\Order;
-use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
-use Modules\Order\App\Services\CheckoutService;
+use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
@@ -30,8 +36,11 @@ class CheckoutServiceTest extends TestCase
     use RefreshDatabase;
 
     protected int $tenantId;
+
     protected int $userId;
+
     protected Tenant $tenant;
+
     protected User $user;
 
     protected function setUp(): void
@@ -139,7 +148,7 @@ class CheckoutServiceTest extends TestCase
         // Bind mock inventory service that throws InsufficientStockException
         $mockInventory = $this->createMock(InventoryServiceInterface::class);
         $mockInventory->method('reserve')
-            ->willThrowException(new \Modules\Inventory\App\Exceptions\InsufficientStockException(
+            ->willThrowException(new InsufficientStockException(
                 (int) $variant->id,
                 100,
                 5,
@@ -149,7 +158,7 @@ class CheckoutServiceTest extends TestCase
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
         // Act + Assert: should throw
-        $this->expectException(\Modules\Inventory\App\Exceptions\InsufficientStockException::class);
+        $this->expectException(InsufficientStockException::class);
 
         try {
             $checkoutService->checkout($this->userId, $this->tenantId, 'idem-stock-fail', $checkoutData);
@@ -197,7 +206,7 @@ class CheckoutServiceTest extends TestCase
     }
 
     // -----------------------------------------------------------------
-    // Payment degrade: order stays pending when payment is unbound
+    // Payment degrade: order persists in pending status when payment unbound
     // -----------------------------------------------------------------
 
     public function test_payment_unbound_creates_order_in_pending_status(): void
@@ -211,31 +220,38 @@ class CheckoutServiceTest extends TestCase
         $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
 
         // Ensure PaymentInitiatorInterface is NOT bound (default in tests)
-        $this->app->forgetInstance(\Modules\Order\App\Contracts\PaymentInitiatorInterface::class);
+        $this->app->forgetInstance(PaymentInitiatorInterface::class);
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // Act: the FeatureUnavailableException is thrown AFTER order creation,
-        // but inside the transaction. Since it propagates, the transaction
-        // would roll back. Per spec: "keep the order pending" — the initiatePayment
-        // method catches the BindingResolutionException and wraps it in
-        // FeatureUnavailableException, which propagates out of the transaction.
-        //
-        // Per spec requirement: order stays pending — but the exception propagates.
-        // This is intentional: the caller (controller) catches FeatureUnavailableException
-        // and returns the pending order to the user.
-        try {
-            $checkoutService->checkout($this->userId, $this->tenantId, 'idem-pay-degrade', $checkoutData);
-            $this->fail('Expected FeatureUnavailableException');
-        } catch (\Modules\Cart\App\Exceptions\FeatureUnavailableException $e) {
-            $this->assertEquals('payment', $e->feature);
+        // Act: initiatePayment() catches BindingResolutionException internally,
+        // logs the degradation, and returns normally — the order persists.
+        $order = $checkoutService->checkout(
+            $this->userId,
+            $this->tenantId,
+            'idem-pay-degrade',
+            $checkoutData,
+        );
 
-            // Order should have been created in pending status before the exception
-            // But since it's in a transaction that throws, it would be rolled back.
-            // The spec says "keep the order pending" — so we need to handle this
-            // at the service level by catching the FeatureUnavailableException
-            // AFTER the order is committed. This is handled in the controller.
-        }
+        // Assert: order was created successfully
+        $this->assertInstanceOf(Order::class, $order);
+        $this->assertEquals(OrderStatus::PENDING, $order->status);
+        $this->assertEquals(PaymentStatus::PENDING, $order->payment_status);
+
+        // Assert: order is persisted in the database (not rolled back)
+        $this->assertDatabaseHas('orders', [
+            'tenant_id' => $this->tenantId,
+            'user_id' => $this->userId,
+            'idempotency_key' => 'idem-pay-degrade',
+            'status' => OrderStatus::PENDING->value,
+            'payment_status' => PaymentStatus::PENDING->value,
+        ]);
+
+        // Assert: order items persisted
+        $this->assertCount(1, $order->items);
+
+        // Assert: addresses persisted
+        $this->assertCount(2, $order->addresses);
     }
 
     // -----------------------------------------------------------------
@@ -274,7 +290,7 @@ class CheckoutServiceTest extends TestCase
     {
         $product = Product::factory()->create([
             'tenant_id' => $tenantId,
-            'status' => \Modules\Product\App\Enums\ProductStatus::ACTIVE,
+            'status' => ProductStatus::ACTIVE,
         ]);
 
         return ProductVariant::factory()->create([
@@ -340,30 +356,53 @@ class CheckoutServiceTest extends TestCase
 
     protected function mockInventoryService(): object
     {
-        return new class implements InventoryServiceInterface {
-            public function reserve(int $variantId, int $qty, \Illuminate\Database\Eloquent\Model $referenceable, int $tenantId, ?int $locationId = null): \Modules\Inventory\App\Models\InventoryReservation
+        return new class implements InventoryServiceInterface
+        {
+            public function reserve(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null): InventoryReservation
             {
-                return \Modules\Inventory\App\Models\InventoryReservation::create([
+                return InventoryReservation::create([
                     'tenant_id' => $tenantId,
                     'variant_id' => $variantId,
                     'quantity' => $qty,
                     'referenceable_type' => $referenceable->getMorphClass(),
                     'referenceable_id' => $referenceable->id,
-                    'status' => \Modules\Inventory\App\Enums\InventoryReservationStatus::ACTIVE,
+                    'status' => InventoryReservationStatus::ACTIVE,
                 ]);
             }
 
-            public function releaseReservation(\Modules\Inventory\App\Models\InventoryReservation|int $reservation): void {}
+            public function releaseReservation(InventoryReservation|int $reservation): void {}
 
-            public function confirmReservation(\Modules\Inventory\App\Models\InventoryReservation $reservation): void {}
+            public function confirmReservation(InventoryReservation $reservation): void {}
 
-            public function getDefaultLocation(int $tenantId, ?int $locationId = null): \Modules\Inventory\App\Models\InventoryLocation { return new \Modules\Inventory\App\Models\InventoryLocation; }
-            public function getOrCreateBalance(int $variantId, int $locationId, int $tenantId): \Modules\Inventory\App\Models\InventoryBalance { return new \Modules\Inventory\App\Models\InventoryBalance; }
-            public function initBalance(\Illuminate\Database\Eloquent\Model $variant, ?int $locationId = null, ?int $tenantId = null): \Modules\Inventory\App\Models\InventoryBalance { return new \Modules\Inventory\App\Models\InventoryBalance; }
-            public function getBalance(int $variantId, int $tenantId, ?int $locationId = null): ?\Modules\Inventory\App\Models\InventoryBalance { return null; }
-            public function getLowStockItems(int $tenantId): \Illuminate\Support\Collection { return collect(); }
-            public function applyAdjustment(\Modules\Inventory\App\Models\InventoryAdjustment $adjustment): void {}
+            public function getDefaultLocation(int $tenantId, ?int $locationId = null): InventoryLocation
+            {
+                return new InventoryLocation;
+            }
+
+            public function getOrCreateBalance(int $variantId, int $locationId, int $tenantId): InventoryBalance
+            {
+                return new InventoryBalance;
+            }
+
+            public function initBalance(Model $variant, ?int $locationId = null, ?int $tenantId = null): InventoryBalance
+            {
+                return new InventoryBalance;
+            }
+
+            public function getBalance(int $variantId, int $tenantId, ?int $locationId = null): ?InventoryBalance
+            {
+                return null;
+            }
+
+            public function getLowStockItems(int $tenantId): Collection
+            {
+                return collect();
+            }
+
+            public function applyAdjustment(InventoryAdjustment $adjustment): void {}
+
             public function transfer(int $variantId, int $fromLocationId, int $toLocationId, int $qty, int $tenantId): void {}
+
             public function releaseExpiredReservations(): void {}
         };
     }

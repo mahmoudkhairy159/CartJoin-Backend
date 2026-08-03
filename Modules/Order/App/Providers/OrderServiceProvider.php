@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
 use Illuminate\Support\ServiceProvider;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Models\Order;
 use Modules\Order\App\Services\CheckoutService;
 use Modules\Order\App\Services\OrderService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -20,6 +21,7 @@ class OrderServiceProvider extends ServiceProvider
     use PathNamespace;
 
     protected string $name = 'Order';
+
     protected string $nameLower = 'order';
 
     protected array $providers = [
@@ -57,7 +59,7 @@ class OrderServiceProvider extends ServiceProvider
     protected function registerMorphMap(): void
     {
         Relation::morphMap([
-            'order' => \Modules\Order\App\Models\Order::class,
+            'order' => Order::class,
         ]);
     }
 
@@ -143,6 +145,7 @@ class OrderServiceProvider extends ServiceProvider
                 $paths[] = $path.'/modules/'.$this->nameLower;
             }
         }
+
         return $paths;
     }
 }

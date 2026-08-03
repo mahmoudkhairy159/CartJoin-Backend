@@ -8,17 +8,19 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Enums\OrderStatus;
-use Modules\Order\App\Http\Controllers\Vendor\OrderController;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Http\Resources\Vendor\Order\OrderItemResource;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
-use Modules\Order\App\Services\OrderService;
 use Modules\Product\App\Enums\ProductStatus;
 use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Models\User;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
@@ -29,10 +31,15 @@ class VendorOrderScopingTest extends TestCase
     use RefreshDatabase;
 
     protected Tenant $tenant;
+
     protected Vendor $vendorA;
+
     protected Vendor $vendorB;
+
     protected VendorAdmin $vendorAdminA;
+
     protected VendorAdmin $vendorAdminB;
+
     protected Order $multiVendorOrder;
 
     protected function setUp(): void
@@ -77,7 +84,7 @@ class VendorOrderScopingTest extends TestCase
         ]);
 
         // Create a multi-vendor order
-        $user = \Modules\User\App\Models\User::factory()->create();
+        $user = User::factory()->create();
 
         $this->multiVendorOrder = Order::create([
             'tenant_id' => $this->tenant->id,
@@ -91,8 +98,8 @@ class VendorOrderScopingTest extends TestCase
             'tax_total' => '20.00',
             'shipping_total' => '10.00',
             'grand_total' => '230.00',
-            'payment_status' => \Modules\Order\App\Enums\PaymentStatus::PAID,
-            'shipping_status' => \Modules\Order\App\Enums\ShippingStatus::PENDING,
+            'payment_status' => PaymentStatus::PAID,
+            'shipping_status' => ShippingStatus::PENDING,
             'placed_at' => now(),
         ]);
 
@@ -162,7 +169,7 @@ class VendorOrderScopingTest extends TestCase
         // but we'll create an order that ONLY has Vendor A's items
         $orderOnlyA = Order::create([
             'tenant_id' => $this->tenant->id,
-            'user_id' => \Modules\User\App\Models\User::factory()->create()->id,
+            'user_id' => User::factory()->create()->id,
             'order_number' => '001-202601-00020',
             'status' => OrderStatus::PROCESSING,
             'currency_id' => 1,
@@ -172,8 +179,8 @@ class VendorOrderScopingTest extends TestCase
             'tax_total' => '10.00',
             'shipping_total' => '5.00',
             'grand_total' => '115.00',
-            'payment_status' => \Modules\Order\App\Enums\PaymentStatus::PAID,
-            'shipping_status' => \Modules\Order\App\Enums\ShippingStatus::PENDING,
+            'payment_status' => PaymentStatus::PAID,
+            'shipping_status' => ShippingStatus::PENDING,
             'placed_at' => now(),
         ]);
 
@@ -278,7 +285,7 @@ class VendorOrderScopingTest extends TestCase
     public function test_vendor_order_item_resource_has_no_pii_fields(): void
     {
         $item = $this->multiVendorOrder->items->first();
-        $resource = new \Modules\Order\App\Http\Resources\Vendor\Order\OrderItemResource($item);
+        $resource = new OrderItemResource($item);
         $data = $resource->toArray(request());
 
         // Order items shouldn't have any PII fields

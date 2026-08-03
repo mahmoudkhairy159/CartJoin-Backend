@@ -7,7 +7,9 @@ namespace Modules\Order\App\Contracts;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderNote;
 
 interface OrderServiceInterface extends BaseServiceInterface
 {
@@ -18,7 +20,7 @@ interface OrderServiceInterface extends BaseServiceInterface
      * @param  mixed  $actor  The authenticated actor performing the transition (polymorphic).
      * @param  string|null  $comment  Optional comment for the status history row.
      *
-     * @throws \Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException
+     * @throws InvalidOrderStatusTransitionException
      */
     public function updateStatus(Order $order, OrderStatus $to, mixed $actor, ?string $comment = null): Order;
 
@@ -35,7 +37,7 @@ interface OrderServiceInterface extends BaseServiceInterface
     public function findOneForUser(int $userId, int $tenantId, int $id): Order;
 
     /** Add an internal/external note to an order. */
-    public function addNote(Order $order, string $body, bool $isInternal, mixed $actor): \Modules\Order\App\Models\OrderNote;
+    public function addNote(Order $order, string $body, bool $isInternal, mixed $actor): OrderNote;
 
     /**
      * Webhook-driven stub: confirm an order after successful payment.
@@ -50,4 +52,13 @@ interface OrderServiceInterface extends BaseServiceInterface
      * Implemented as a stub for 051-payment to call later.
      */
     public function failOrder(Order $order, string $reason = ''): Order;
+
+    /**
+     * Export orders matching the given filters.
+     * Dispatches a queued job on the 'exports' queue and returns the job ID.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return string The dispatched job's ID (for polling/tracking).
+     */
+    public function export(array $filters = []): string;
 }

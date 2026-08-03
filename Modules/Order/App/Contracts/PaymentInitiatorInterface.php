@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
+use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Models\Order;
 
 /**
@@ -18,9 +19,8 @@ interface PaymentInitiatorInterface
     /**
      * Initiate payment for the given order.
      *
-     * @return \Modules\Order\App\DTOs\PaymentInitiationResult
      *
      * @throws \RuntimeException
      */
-    public function initiate(Order $order): \Modules\Order\App\DTOs\PaymentInitiationResult;
+    public function initiate(Order $order): PaymentInitiationResult;
 }

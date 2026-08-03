@@ -6,19 +6,15 @@ namespace Modules\Order\App\Services;
 
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
-use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
-use Modules\Inventory\App\Exceptions\InsufficientStockException;
-use Modules\Inventory\App\Models\InventoryReservation;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
-use Modules\Order\App\DTOs\PaymentInitiationResult;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
@@ -148,7 +144,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         foreach ($required as $field) {
             if (empty($checkoutData['shipping_address'][$field])) {
                 throw new CheckoutValidationException(
-                    ["shipping_address.{$field}" => 'Shipping address ' . str_replace('_', ' ', $field) . ' is required.'],
+                    ["shipping_address.{$field}" => 'Shipping address '.str_replace('_', ' ', $field).' is required.'],
                     'Shipping address validation failed.',
                 );
             }
@@ -159,7 +155,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             foreach ($required as $field) {
                 if (empty($checkoutData['billing_address'][$field])) {
                     throw new CheckoutValidationException(
-                        ["billing_address.{$field}" => 'Billing address ' . str_replace('_', ' ', $field) . ' is required.'],
+                        ["billing_address.{$field}" => 'Billing address '.str_replace('_', ' ', $field).' is required.'],
                         'Billing address validation failed.',
                     );
                 }
@@ -330,8 +326,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     /**
      * Step 7: Initiate payment lazily.
      * When PaymentInitiatorInterface is not bound (051 not implemented),
-     * catch the BindingResolutionException, wrap in FeatureUnavailableException,
-     * and keep the order pending/payment_status=pending (do not roll back).
+     * catch the BindingResolutionException and degrade gracefully — the
+     * order stays pending with payment_status = pending (per REQ-050-001).
+     *
+     * IMPORTANT: This method must NOT throw inside the DB::transaction(),
+     * because any exception propagating out of the transaction closure
+     * triggers a rollback that would destroy the already-created order.
+     * Instead, payment unavailability is logged and the order persists.
      */
     protected function initiatePayment(Order $order): void
     {
@@ -341,13 +342,11 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         } catch (BindingResolutionException $e) {
             // Payment module not implemented yet — degrade gracefully.
             // The order stays pending with payment_status = pending.
-            // Reuse Cart's FeatureUnavailableException pattern.
-            throw new FeatureUnavailableException(
-                'payment',
-                'Payment is not available. Order created in pending status.',
-                0,
-                $e,
-            );
+            Log::info('Payment module not available. Order created in pending status.', [
+                'order_id' => $order->id,
+                'order_number' => $order->order_number,
+                'exception' => $e->getMessage(),
+            ]);
         }
     }
 
@@ -373,19 +372,44 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         ]);
     }
 
+    /**
+     * Generate a unique order number.
+     *
+     * Format: {TENANT_CODE(3)}-{YYYYMM}-{SEQUENCE(5)}
+     *
+     * The sequence is per-tenant per-month. Uses lockForUpdate on the most
+     * recent order row for this tenant/month to serialize concurrent order
+     * creation (two different users placing orders for the same tenant at
+     * the same millisecond). The existing DB::transaction() ensures the
+     * lock is released on commit/rollback.
+     *
+     * Note: the idempotency-key lockForUpdate (in checkout()) serialises
+     * *per-user*, but this lock serialises *per-tenant-month* to prevent
+     * duplicate sequence numbers across different users.
+     */
     protected function generateOrderNumber(int $tenantId): string
     {
-        // Format: {TENANT_CODE}-{YYYYMM}-{SEQUENCE_5_DIGITS}
-        // For now, generate a timestamp-based unique identifier.
-        // A tenant-code lookup can be added later.
         $tenantCode = str_pad((string) $tenantId, 3, '0', STR_PAD_LEFT);
         $datePart = now()->format('Ym');
-        $sequence = str_pad((string) Order::where('tenant_id', $tenantId)
+
+        // Serialize concurrent order-number generation for this tenant/month.
+        // Lock the most recent order row (if any) so the second transaction
+        // waits until the first one commits — by then the count includes
+        // the newly inserted order.
+        Order::where('tenant_id', $tenantId)
             ->whereYear('created_at', now()->year)
             ->whereMonth('created_at', now()->month)
-            ->count(), 5, '0', STR_PAD_LEFT);
+            ->orderByDesc('id')
+            ->limit(1)
+            ->lockForUpdate()
+            ->first();
 
-        return "{$tenantCode}-{$datePart}-" . str_pad(((int) $sequence + 1), 5, '0', STR_PAD_LEFT);
+        $sequence = Order::where('tenant_id', $tenantId)
+            ->whereYear('created_at', now()->year)
+            ->whereMonth('created_at', now()->month)
+            ->count();
+
+        return "{$tenantCode}-{$datePart}-".str_pad((string) ($sequence + 1), 5, '0', STR_PAD_LEFT);
     }
 
     protected function clampNegative(string $amount): string

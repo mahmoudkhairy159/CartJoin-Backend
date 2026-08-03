@@ -772,21 +772,42 @@ Local, Dev, Staging, and Production.
 
 ## Planned API surface (not yet implemented)
 
-The following module groups are scaffolded (`Modules/<Name>/`) but ship **empty**
-route files for all four guards. They will be implemented per the roadmap in
+The following module groups are scaffolded (`Modules/<Name>/`) but expose **no
+usable API surface**. They will be implemented per the roadmap in
 `ecommerce-roadmap.md`. Listed here so consumers know the intended contract.
 
-- **Catalog & discovery:** Product (incl. variants), Pricing,
-  PriceList, Search, RecommendationEngine, Seo, Storefront
-- **Shopping & merchandising:** Wishlist, Cart, Coupon, Promotion, FlashSale,
-  GiftCard
+Two scaffold shapes appear: some modules ship genuinely empty route files for
+all four guards, while others register a single placeholder `apiResource` on
+`user-api.php` pointing at a stub controller. Neither is callable — treat every
+module in this section as having no live endpoints, and check the module's own
+doc before assuming any route exists.
+
+- **Catalog & discovery:** Pricing, PriceList, Seo, Storefront,
+  RecommendationEngine *(deferred — P3)*
+- **Shopping & merchandising:** Coupon, Promotion
 - **Transaction & fulfillment:** OrderReturn, Payment, Refund
-  *(Order, Inventory, Shipping and ShippingProvider are implemented — see their
-  module docs for the live route lists.)*
-- **Finance & marketplace:** Tax, Commission, SettlementPayout, Wallet,
-  Loyalty, Invoice *(planned module, spec `076-invoice`)*
-- **Content, trust & support:** Cms, Banner, Faqs, Review
-- **Operations
+- **Finance & marketplace:** Commission, SettlementPayout, Wallet,
+  Loyalty, GiftCard, Invoice *(planned module, spec `076-invoice`)*
+- **Content, trust & support:** Cms, Review
+- **Operations & platform services:** Dashboard, Reports, AuditLog,
+  MediaUpload, MarketplaceOperations, Webhook
+
+Deliberately **not** in this section:
+
+- **Already implemented** — `Order`, `Inventory`, `Shipping`,
+  `ShippingProvider`, `Cart`, `Wishlist`, `Product`, `Search`, `Tax`,
+  `FlashSale`, `Banner`, `Faqs`. These were previously (and wrongly) listed
+  above as planned; each has live routes documented in its own module doc,
+  which is the authoritative source for them.
+- **Settings** — implemented (shipped 2026-07-30, spec `032-settings`); see
+  [modules/settings.md](modules/settings.md) for its live routes.
+- **ImportExport** — the standalone `Modules/ImportExport` scaffold was
+  **removed on 2026-07-25**. Import/export is being built inside `Core`, which
+  already owns the `import_jobs` / `import_row_errors` / `export_jobs` /
+  `upload_sessions` tables. There is no ImportExport API surface, planned or
+  otherwise.
+- **BaseModule** — shared base classes, not an API surface at all. See
+  [modules/base-module.md](modules/base-module.md).
 
 ---
 
@@ -830,7 +851,3 @@ and [modules/return.md](modules/return.md).
 | POST | `/api/user/v1/orders/{order}/returns/preview` | `user-api` | `{ items[] }` → eligibility + refund preview, no mutation |
 | POST | `/api/user/v1/orders/{order}/returns` | `user-api` | Create the request |
 | POST | `/api/tenant/v1/returns/{return}/{approve\|reject\|mark-received\|restock\|refund}` | `tenant-api` | Guarded transitions; refund amount derives from **inspected** quantities |
-
-> **Note:** this file's "Planned API surface" list above ends mid-sentence at
-> "**Operations" in the source — a pre-existing truncation, unrelated to these
-> additions.

@@ -7,7 +7,6 @@ namespace Modules\Order\App\Http\Controllers\User;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -63,12 +62,6 @@ class OrderController
                 $e->errors,
                 $e->getMessage(),
                 $e->getCode(),
-            );
-        } catch (FeatureUnavailableException $e) {
-            return $this->errorResponse(
-                ['feature' => $e->feature],
-                $e->getMessage(),
-                503,
             );
         }
     }

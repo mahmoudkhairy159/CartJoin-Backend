@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Vendor\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Order\App\Http\Resources\Vendor\Order\OrderItemResource;
-use Modules\Order\App\Http\Resources\Vendor\Order\OrderAddressResource;
 
 class OrderResource extends JsonResource
 {

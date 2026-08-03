@@ -4,27 +4,35 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Services;
 
-use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\ReservationNotActiveException;
+use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Events\OrderCancelled;
 use Modules\Order\App\Events\OrderConfirmed;
 use Modules\Order\App\Events\OrderDelivered;
-use Modules\Order\App\Events\OrderPlaced;
 use Modules\Order\App\Events\OrderStatusChanged;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 
-class OrderService extends BaseService implements \Modules\Order\App\Contracts\OrderServiceInterface
+class OrderService extends BaseService implements OrderServiceInterface
 {
     /**
      * Single declarative transition table.
@@ -39,11 +47,11 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
      *   refund_requested → {refunded, confirmed}
      */
     private const TRANSITION_MAP = [
-        OrderStatus::PENDING->value          => [OrderStatus::CONFIRMED, OrderStatus::CANCELLED],
-        OrderStatus::CONFIRMED->value        => [OrderStatus::PROCESSING, OrderStatus::CANCELLED],
-        OrderStatus::PROCESSING->value       => [OrderStatus::SHIPPED, OrderStatus::CANCELLED],
-        OrderStatus::SHIPPED->value          => [OrderStatus::DELIVERED],
-        OrderStatus::DELIVERED->value         => [OrderStatus::REFUND_REQUESTED],
+        OrderStatus::PENDING->value => [OrderStatus::CONFIRMED, OrderStatus::CANCELLED],
+        OrderStatus::CONFIRMED->value => [OrderStatus::PROCESSING, OrderStatus::CANCELLED],
+        OrderStatus::PROCESSING->value => [OrderStatus::SHIPPED, OrderStatus::CANCELLED],
+        OrderStatus::SHIPPED->value => [OrderStatus::DELIVERED],
+        OrderStatus::DELIVERED->value => [OrderStatus::REFUND_REQUESTED],
         OrderStatus::REFUND_REQUESTED->value => [OrderStatus::REFUNDED, OrderStatus::CONFIRMED],
     ];
 
@@ -139,8 +147,8 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
 
             // Only TenantAdmin and Admin are allowed
             $isAdmin = in_array($actorClass, [
-                \Modules\TenantAdmin\App\Models\TenantAdmin::class,
-                \Modules\Admin\App\Models\Admin::class,
+                TenantAdmin::class,
+                Admin::class,
             ], true);
 
             if (! $isAdmin) {
@@ -161,7 +169,7 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
         // Release inventory reservations for this order
         try {
             $inventoryService = $this->resolveInventoryService();
-            $reservations = \Modules\Inventory\App\Models\InventoryReservation::where('referenceable_type', $order->getMorphClass())
+            $reservations = InventoryReservation::where('referenceable_type', $order->getMorphClass())
                 ->where('referenceable_id', $order->id)
                 ->get();
 
@@ -180,10 +188,10 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
         // CouponRedemptionServiceInterface::release() would be called here.
         // For now, degrade gracefully like Cart's pattern.
         try {
-            $this->container->make(\Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface::class);
+            $this->container->make(CouponRedemptionServiceInterface::class);
             // If we get here, Coupon is bound — but we don't have the
             // redemption record to release yet in this MVP flow.
-        } catch (\Illuminate\Contracts\Container\BindingResolutionException) {
+        } catch (BindingResolutionException) {
             // Coupon not implemented — degrade.
         }
 
@@ -197,6 +205,7 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
     public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId]);
+
         return $this->orderRepository
             ->getAll(filters: $filters, with: ['user', 'items', 'statusHistory'])
             ->paginate($perPage);
@@ -208,12 +217,14 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
         if (! $order) {
             throw new ModelNotFoundException(__('order::app.errors.not-found'));
         }
+
         return $order->load(['user', 'items', 'addresses', 'statusHistory', 'notes']);
     }
 
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         $filters = array_merge($filters, ['tenantId' => $tenantId, 'userId' => $userId]);
+
         return $this->orderRepository
             ->getAll(filters: $filters, with: ['items', 'addresses', 'statusHistory'])
             ->paginate($perPage);
@@ -260,7 +271,7 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
         return DB::transaction(function () use ($order): Order {
             try {
                 $inventoryService = $this->resolveInventoryService();
-                $reservations = \Modules\Inventory\App\Models\InventoryReservation::where('referenceable_type', $order->getMorphClass())
+                $reservations = InventoryReservation::where('referenceable_type', $order->getMorphClass())
                     ->where('referenceable_id', $order->id)
                     ->get();
 
@@ -279,7 +290,7 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
             if ($order->status === OrderStatus::PENDING) {
                 $order->forceFill([
                     'status' => OrderStatus::CONFIRMED,
-                    'payment_status' => \Modules\Order\App\Enums\PaymentStatus::PAID,
+                    'payment_status' => PaymentStatus::PAID,
                 ])->save();
 
                 $order->statusHistory()->create([
@@ -309,7 +320,7 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
             $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
 
             $order->forceFill([
-                'payment_status' => \Modules\Order\App\Enums\PaymentStatus::FAILED,
+                'payment_status' => PaymentStatus::FAILED,
             ])->save();
 
             return $order->fresh(['items', 'addresses', 'statusHistory']);
@@ -323,5 +334,37 @@ class OrderService extends BaseService implements \Modules\Order\App\Contracts\O
     protected function resolveInventoryService(): InventoryServiceInterface
     {
         return $this->container->make(InventoryServiceInterface::class);
+    }
+
+    // ---------------------------------------------------------------------
+    // Export (stub — queued job will be wired when export infrastructure is built)
+    // ---------------------------------------------------------------------
+
+    /**
+     * Export orders matching the given filters.
+     * Dispatches a queued job on the 'exports' queue and returns the job ID.
+     *
+     * For MVP this is a stub — it generates a UUID as a placeholder job ID
+     * and logs the requested filters. Once the export-jobs infrastructure
+     * (Core's export_jobs table + ExportJob model + queued ExportOrdersJob)
+     * is built, this method will dispatch a real queued job.
+     *
+     * @param  array<string, mixed>  $filters
+     * @return string The dispatched job's ID (for polling/tracking).
+     */
+    public function export(array $filters = []): string
+    {
+        $jobId = (string) Str::uuid();
+
+        Log::info('Order export requested (stub).', [
+            'job_id' => $jobId,
+            'filters' => $filters,
+        ]);
+
+        // TODO: Wire to a real queued ExportOrdersJob when export infrastructure is ready.
+        // $job = \Modules\Order\App\Jobs\ExportOrdersJob::dispatch($filters);
+        // return $job->uuid();
+
+        return $jobId;
     }
 }

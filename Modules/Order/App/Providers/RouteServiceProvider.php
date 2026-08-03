@@ -11,6 +11,7 @@ use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 class RouteServiceProvider extends ServiceProvider
 {
     protected string $name = 'Order';
+
     protected string $moduleNamespace = 'Modules\Order\App\Http\Controllers';
 
     public function boot(): void

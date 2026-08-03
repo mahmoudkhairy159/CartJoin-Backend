@@ -7,6 +7,7 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -17,7 +18,9 @@ class OrderControllerTest extends TestCase
     use RefreshDatabase;
 
     protected Tenant $tenant;
+
     protected User $user;
+
     protected Order $order;
 
     protected function setUp(): void
@@ -40,7 +43,7 @@ class OrderControllerTest extends TestCase
             'shipping_total' => '5.00',
             'grand_total' => '115.00',
             'payment_status' => PaymentStatus::PENDING,
-            'shipping_status' => \Modules\Order\App\Enums\ShippingStatus::PENDING,
+            'shipping_status' => ShippingStatus::PENDING,
             'placed_at' => now(),
         ]);
     }
@@ -51,7 +54,7 @@ class OrderControllerTest extends TestCase
 
     public function test_user_list_orders_requires_authentication(): void
     {
-        $response = $this->getJson("/api/user/v1/orders", [
+        $response = $this->getJson('/api/user/v1/orders', [
             'X-Tenant-ID' => $this->tenant->id,
         ]);
 
@@ -60,7 +63,7 @@ class OrderControllerTest extends TestCase
 
     public function test_tenant_list_orders_requires_authentication(): void
     {
-        $response = $this->getJson("/api/tenant/v1/orders", [
+        $response = $this->getJson('/api/tenant/v1/orders', [
             'X-Tenant-ID' => $this->tenant->id,
         ]);
 
@@ -69,14 +72,14 @@ class OrderControllerTest extends TestCase
 
     public function test_admin_list_orders_requires_authentication(): void
     {
-        $response = $this->getJson("/api/admin/v1/orders");
+        $response = $this->getJson('/api/admin/v1/orders');
 
         $response->assertUnauthorized();
     }
 
     public function test_vendor_list_orders_requires_authentication(): void
     {
-        $response = $this->getJson("/api/vendor/v1/orders", [
+        $response = $this->getJson('/api/vendor/v1/orders', [
             'X-Tenant-ID' => $this->tenant->id,
         ]);
 
@@ -108,7 +111,7 @@ class OrderControllerTest extends TestCase
     {
         $this->actingAs($this->user, 'user-api');
 
-        $response = $this->postJson("/api/user/v1/checkout", [
+        $response = $this->postJson('/api/user/v1/checkout', [
             'shipping_method_id' => 1,
             'shipping_address' => [
                 'first_name' => 'John',

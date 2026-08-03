@@ -5,13 +5,14 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Controllers\Vendor;
 
 use App\Traits\ApiResponseTrait;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Support\Facades\DB;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Http\Requests\Vendor\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderCollection;
-use Modules\Order\App\Http\Resources\Vendor\Order\OrderItemResource;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Repositories\OrderItemRepository;
@@ -38,11 +39,11 @@ class OrderController
         $orderIds = Order::whereHas('items', function ($query) use ($vendorId, $tenantId): void {
             $query->whereHas('variant.product', function ($q) use ($vendorId, $tenantId): void {
                 $q->where('vendor_id', $vendorId)
-                  ->where('tenant_id', $tenantId);
+                    ->where('tenant_id', $tenantId);
             });
         })
-        ->where('tenant_id', $tenantId)
-        ->pluck('id');
+            ->where('tenant_id', $tenantId)
+            ->pluck('id');
 
         $filters = array_merge($request->query(), ['id' => $orderIds->toArray()]);
 
@@ -78,7 +79,7 @@ class OrderController
      * Advance fulfillment status forward only.
      * Vendor may NOT cancel past processing.
      */
-    public function updateStatus(Request $request, int $id): JsonResponse
+    public function updateStatus(UpdateOrderStatusRequest $request, int $id): JsonResponse
     {
         $tenantId = (int) $request->header('X-Tenant-ID');
         $vendorId = (int) auth('vendor-api')->id();
@@ -90,7 +91,7 @@ class OrderController
         $to = OrderStatus::from($request->input('status'));
         $actor = auth('vendor-api')->user();
 
-        $updated = $this->orderService->updateStatus($order, $to, $actor);
+        $updated = $this->orderService->updateStatus($order, $to, $actor, $request->input('comment'));
 
         return $this->successResponse(
             new OrderResource($updated),
@@ -104,7 +105,7 @@ class OrderController
      */
     protected function ensureVendorOwnsOrderItems(int $tenantId, int $vendorId, int $orderId): void
     {
-        $owns = \Illuminate\Support\Facades\DB::table('order_items')
+        $owns = DB::table('order_items')
             ->join('products', 'products.id', '=', 'order_items.product_id')
             ->where('order_items.order_id', $orderId)
             ->where('order_items.tenant_id', $tenantId)
@@ -113,7 +114,7 @@ class OrderController
             ->exists();
 
         if (! $owns) {
-            throw new \Illuminate\Database\Eloquent\ModelNotFoundException(
+            throw new ModelNotFoundException(
                 __('order::app.errors.not-found'),
             );
         }

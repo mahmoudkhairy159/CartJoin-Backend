@@ -6,11 +6,13 @@ namespace Modules\Order\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
+use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderStatusHistory;
-use Modules\Order\App\Services\OrderService;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
@@ -22,9 +24,13 @@ class OrderStatusTransitionTest extends TestCase
     use RefreshDatabase;
 
     protected Order $order;
+
     protected Tenant $tenant;
+
     protected User $user;
+
     protected TenantAdmin $tenantAdmin;
+
     protected Admin $admin;
 
     protected function setUp(): void
@@ -48,8 +54,8 @@ class OrderStatusTransitionTest extends TestCase
             'tax_total' => '10.00',
             'shipping_total' => '5.00',
             'grand_total' => '115.00',
-            'payment_status' => \Modules\Order\App\Enums\PaymentStatus::PENDING,
-            'shipping_status' => \Modules\Order\App\Enums\ShippingStatus::PENDING,
+            'payment_status' => PaymentStatus::PENDING,
+            'shipping_status' => ShippingStatus::PENDING,
             'placed_at' => now(),
         ]);
     }
@@ -60,7 +66,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_pending_to_confirmed(): void
     {
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CONFIRMED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::CONFIRMED, $result->status);
@@ -69,7 +75,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_pending_to_cancelled(): void
     {
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->user, 'Changed mind');
 
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
@@ -79,7 +85,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_confirmed_to_processing(): void
     {
         $this->order->update(['status' => OrderStatus::CONFIRMED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::PROCESSING, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::PROCESSING, $result->status);
@@ -88,7 +94,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_confirmed_to_cancelled(): void
     {
         $this->order->update(['status' => OrderStatus::CONFIRMED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
@@ -97,7 +103,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_processing_to_shipped(): void
     {
         $this->order->update(['status' => OrderStatus::PROCESSING]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::SHIPPED, $result->status);
@@ -106,7 +112,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_processing_to_cancelled_by_tenant_admin(): void
     {
         $this->order->update(['status' => OrderStatus::PROCESSING]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
@@ -115,7 +121,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_shipped_to_delivered(): void
     {
         $this->order->update(['status' => OrderStatus::SHIPPED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::DELIVERED, $result->status);
@@ -124,7 +130,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_delivered_to_refund_requested(): void
     {
         $this->order->update(['status' => OrderStatus::DELIVERED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::REFUND_REQUESTED, $this->user);
 
         $this->assertEquals(OrderStatus::REFUND_REQUESTED, $result->status);
@@ -133,7 +139,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_refund_requested_to_refunded(): void
     {
         $this->order->update(['status' => OrderStatus::REFUND_REQUESTED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::REFUNDED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::REFUNDED, $result->status);
@@ -142,7 +148,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_refund_requested_to_confirmed(): void
     {
         $this->order->update(['status' => OrderStatus::REFUND_REQUESTED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $result = $service->updateStatus($this->order, OrderStatus::CONFIRMED, $this->tenantAdmin);
 
         $this->assertEquals(OrderStatus::CONFIRMED, $result->status);
@@ -154,7 +160,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_pending_to_shipped_is_rejected(): void
     {
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::SHIPPED, $this->tenantAdmin);
@@ -163,7 +169,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_processing_to_delivered_is_rejected(): void
     {
         $this->order->update(['status' => OrderStatus::PROCESSING]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::DELIVERED, $this->tenantAdmin);
@@ -172,7 +178,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_cancelled_to_confirmed_is_rejected(): void
     {
         $this->order->update(['status' => OrderStatus::CANCELLED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::CONFIRMED, $this->tenantAdmin);
@@ -181,7 +187,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_delivered_to_cancelled_is_rejected(): void
     {
         $this->order->update(['status' => OrderStatus::DELIVERED]);
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $service->updateStatus($this->order, OrderStatus::CANCELLED, $this->tenantAdmin);
@@ -196,7 +202,7 @@ class OrderStatusTransitionTest extends TestCase
         $this->order->update(['status' => OrderStatus::PROCESSING]);
 
         $vendorAdmin = VendorAdmin::factory()->create();
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->expectException(InvalidOrderStatusTransitionException::class);
         $this->expectExceptionMessage('Only a Tenant Admin may cancel an order in this status.');
@@ -207,7 +213,7 @@ class OrderStatusTransitionTest extends TestCase
     public function test_vendor_admin_can_cancel_at_pending(): void
     {
         $vendorAdmin = VendorAdmin::factory()->create();
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         // Vendor Admin can cancel at pending (no admin restriction)
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $vendorAdmin);
@@ -219,7 +225,7 @@ class OrderStatusTransitionTest extends TestCase
         $this->order->update(['status' => OrderStatus::CONFIRMED]);
 
         $vendorAdmin = VendorAdmin::factory()->create();
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $result = $service->updateStatus($this->order, OrderStatus::CANCELLED, $vendorAdmin);
         $this->assertEquals(OrderStatus::CANCELLED, $result->status);
@@ -231,7 +237,7 @@ class OrderStatusTransitionTest extends TestCase
 
     public function test_status_history_written_on_every_transition(): void
     {
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
 
         $this->assertEquals(0, $this->order->statusHistory()->count());
 
@@ -257,7 +263,7 @@ class OrderStatusTransitionTest extends TestCase
         $originalGrandTotal = (string) $this->order->grand_total;
         $originalSubtotal = (string) $this->order->subtotal;
 
-        $service = $this->app->make(\Modules\Order\App\Contracts\OrderServiceInterface::class);
+        $service = $this->app->make(OrderServiceInterface::class);
         $service->updateStatus($this->order, OrderStatus::CONFIRMED, $this->tenantAdmin);
 
         $this->order->refresh();

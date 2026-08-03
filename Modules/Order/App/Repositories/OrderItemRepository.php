@@ -29,7 +29,7 @@ class OrderItemRepository extends CustomBaseRepository
     {
         return $query->whereHas('variant.product', function (Builder $q) use ($vendorId, $tenantId): void {
             $q->where('vendor_id', $vendorId)
-              ->where('tenant_id', $tenantId);
+                ->where('tenant_id', $tenantId);
         });
     }
 }

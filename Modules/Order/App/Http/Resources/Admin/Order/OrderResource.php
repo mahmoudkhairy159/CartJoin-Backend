@@ -5,8 +5,6 @@ declare(strict_types=1);
 namespace Modules\Order\App\Http\Resources\Admin\Order;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\Order\App\Http\Resources\Admin\Order\OrderItemResource;
-use Modules\Order\App\Http\Resources\Admin\Order\OrderAddressResource;
 
 class OrderResource extends JsonResource
 {
@@ -31,7 +29,6 @@ class OrderResource extends JsonResource
             'shipping_total' => $this->shipping_total,
             'grand_total' => $this->grand_total,
             'currency_id' => $this->currency_id,
-            'notes' => $this->notes,
             'placed_at' => $this->placed_at,
             'user' => $this->whenLoaded('user', fn () => [
                 'id' => $this->user?->id,
@@ -42,7 +39,7 @@ class OrderResource extends JsonResource
             'items' => $this->whenLoaded('items', fn () => OrderItemResource::collection($this->items)),
             'addresses' => $this->whenLoaded('addresses', fn () => OrderAddressResource::collection($this->addresses)),
             'status_history' => $this->whenLoaded('statusHistory'),
-            'notes_relation' => $this->whenLoaded('notes'),
+            'notes' => $this->whenLoaded('notes'),
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
         ];

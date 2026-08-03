@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Contracts;
 
+use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Models\Order;
 
 interface CheckoutServiceInterface
@@ -16,7 +17,7 @@ interface CheckoutServiceInterface
      * @param  string  $idempotencyKey  Caller-supplied idempotency key (from Idempotency-Key header).
      * @param  array  $checkoutData  Checkout payload (shipping_method_id, billing_address, shipping_address).
      *
-     * @throws \Modules\Order\App\Exceptions\CheckoutValidationException
+     * @throws CheckoutValidationException
      */
     public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): Order;
 }
