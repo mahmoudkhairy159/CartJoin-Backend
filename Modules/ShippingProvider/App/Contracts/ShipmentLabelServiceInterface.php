@@ -15,4 +15,15 @@ interface ShipmentLabelServiceInterface extends BaseServiceInterface
     public function createForShipment(int $tenantId, int $shipmentId, array $data): ShipmentLabel;
 
     public function findOneForTenant(int $tenantId, int $id): ShipmentLabel;
+
+    /**
+     * Vendor-portal label creation (REQ-048-001). Dual-scoped:
+     * tenant_id + vendor_id, with the tenant↔vendor link approved and the
+     * per-provider vendor_label_purchase_enabled policy flag on. The carrier
+     * adapter is attempted first (REQ-048-002), falling back to a manual
+     * upload when no adapter is available.
+     */
+    public function listForVendor(int $tenantId, int $vendorId, int $shipmentId): Collection;
+
+    public function createForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): ShipmentLabel;
 }
