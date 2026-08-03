@@ -17,7 +17,9 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
-            $table->string('status');
+            // 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit,
+            // 6=delivered, 7=returned (see App/Enums/ShipmentStatus).
+            $table->unsignedTinyInteger('status');
             $table->text('description')->nullable();
             $table->string('location')->nullable();
             $table->timestamp('occurred_at')->nullable();

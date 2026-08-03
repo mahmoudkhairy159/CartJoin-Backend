@@ -7,6 +7,7 @@ namespace Modules\Shipping\App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Tenant\App\Models\Tenant;
 
 class ShipmentEvent extends Model
@@ -28,6 +29,7 @@ class ShipmentEvent extends Model
     ];
 
     protected $casts = [
+        'status' => ShipmentStatus::class,
         'occurred_at' => 'datetime',
         'created_at' => 'datetime',
     ];
