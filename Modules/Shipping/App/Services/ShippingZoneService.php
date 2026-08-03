@@ -35,11 +35,7 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
 
     public function findOneForTenant(int $tenantId, int $id): ShippingZone
     {
-        $zone = ShippingZone::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->with(['regions.regionable', 'methods'])
-            ->first();
+        $zone = $this->zoneRepository->findOneForTenant($tenantId, $id);
 
         if (! $zone) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));

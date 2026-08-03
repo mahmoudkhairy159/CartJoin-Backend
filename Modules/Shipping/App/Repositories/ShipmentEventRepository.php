@@ -18,4 +18,16 @@ class ShipmentEventRepository extends CustomBaseRepository
     {
         return [];
     }
+
+    /**
+     * Append-only tracking-event insert. Wrapped in the parent's transactional
+     * createOne (no file fields).
+     */
+    public function create(array $data): ShipmentEvent
+    {
+        /** @var ShipmentEvent $event */
+        $event = $this->createOne($data);
+
+        return $event;
+    }
 }

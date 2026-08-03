@@ -10,14 +10,15 @@ use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\ShippingRateServiceInterface;
-use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingRate;
+use Modules\Shipping\App\Repositories\ShippingMethodRepository;
 use Modules\Shipping\App\Repositories\ShippingRateRepository;
 
 class ShippingRateService extends BaseService implements ShippingRateServiceInterface
 {
     public function __construct(
         private readonly ShippingRateRepository $rateRepository,
+        private readonly ShippingMethodRepository $methodRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -38,20 +39,12 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
     {
         $this->ensureMethodOwnedByTenant($tenantId, $methodId);
 
-        return ShippingRate::query()
-            ->where('tenant_id', $tenantId)
-            ->where('shipping_method_id', $methodId)
-            ->orderBy('min_order_amount')
-            ->get();
+        return $this->rateRepository->listForMethod($tenantId, $methodId);
     }
 
     public function findOneForTenant(int $tenantId, int $id): ShippingRate
     {
-        $rate = ShippingRate::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->with(['shippingMethod'])
-            ->first();
+        $rate = $this->rateRepository->findOneForTenant($tenantId, $id);
 
         if (! $rate) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
@@ -89,12 +82,7 @@ class ShippingRateService extends BaseService implements ShippingRateServiceInte
      */
     protected function ensureMethodOwnedByTenant(int $tenantId, int $methodId): void
     {
-        $exists = ShippingMethod::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $methodId)
-            ->exists();
-
-        if (! $exists) {
+        if (! $this->methodRepository->existsForTenant($tenantId, $methodId)) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
     }

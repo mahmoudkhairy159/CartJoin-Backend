@@ -11,13 +11,14 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\ShippingMethodServiceInterface;
 use Modules\Shipping\App\Models\ShippingMethod;
-use Modules\Shipping\App\Models\ShippingZone;
 use Modules\Shipping\App\Repositories\ShippingMethodRepository;
+use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 
 class ShippingMethodService extends BaseService implements ShippingMethodServiceInterface
 {
     public function __construct(
         private readonly ShippingMethodRepository $methodRepository,
+        private readonly ShippingZoneRepository $zoneRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -39,20 +40,12 @@ class ShippingMethodService extends BaseService implements ShippingMethodService
         // Verify the zone belongs to the tenant (Principle I — 404 path).
         $this->ensureZoneOwnedByTenant($tenantId, $zoneId);
 
-        return ShippingMethod::query()
-            ->where('tenant_id', $tenantId)
-            ->where('shipping_zone_id', $zoneId)
-            ->orderBy('sort_order')
-            ->get();
+        return $this->methodRepository->listForZone($tenantId, $zoneId);
     }
 
     public function findOneForTenant(int $tenantId, int $id): ShippingMethod
     {
-        $method = ShippingMethod::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->with(['shippingZone', 'rates'])
-            ->first();
+        $method = $this->methodRepository->findOneForTenant($tenantId, $id);
 
         if (! $method) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
@@ -90,12 +83,7 @@ class ShippingMethodService extends BaseService implements ShippingMethodService
      */
     protected function ensureZoneOwnedByTenant(int $tenantId, int $zoneId): void
     {
-        $exists = ShippingZone::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $zoneId)
-            ->exists();
-
-        if (! $exists) {
+        if (! $this->zoneRepository->existsForTenant($tenantId, $zoneId)) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
     }

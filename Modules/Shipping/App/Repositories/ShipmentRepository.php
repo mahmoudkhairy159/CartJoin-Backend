@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Shipping\App\Models\Shipment;
 
@@ -17,5 +19,75 @@ class ShipmentRepository extends CustomBaseRepository
     protected function fileFields(): array
     {
         return [];
+    }
+
+    /**
+     * Tenant-scoped single lookup with the standard detail relations eager-loaded.
+     */
+    public function findOneForTenant(int $tenantId, int $id): ?Shipment
+    {
+        return $this->scopeForTenant($tenantId)
+            ->where('id', $id)
+            ->with(['order', 'shippingMethod', 'vendor', 'events'])
+            ->first();
+    }
+
+    /**
+     * Vendor dual-scoped (tenant_id + vendor_id) single lookup with the vendor
+     * detail relations eager-loaded.
+     */
+    public function findOneForVendor(int $tenantId, int $vendorId, int $id): ?Shipment
+    {
+        return $this->scopeForTenant($tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('id', $id)
+            ->with(['order', 'shippingMethod', 'events'])
+            ->first();
+    }
+
+    /**
+     * All shipments for an order (no tenant filter — the caller has already
+     * verified the user owns the order via the order_items check).
+     */
+    public function listForOrder(int $orderId): Collection
+    {
+        return $this->model
+            ->where('order_id', $orderId)
+            ->with(['events'])
+            ->get();
+    }
+
+    /**
+     * A shipment owned by a user (resolved through the order relation).
+     */
+    public function findForUser(int $userId, int $shipmentId): ?Shipment
+    {
+        return $this->model
+            ->where('id', $shipmentId)
+            ->whereHas('order', function (Builder $q) use ($userId): void {
+                $q->where('user_id', $userId);
+            })
+            ->with(['events'])
+            ->first();
+    }
+
+    /**
+     * Create a shipment row. Wrapped in the parent's transactional createOne
+     * (no file fields on this model).
+     */
+    public function create(array $data): Shipment
+    {
+        /** @var Shipment $shipment */
+        $shipment = $this->createOne($data);
+
+        return $shipment;
+    }
+
+    /**
+     * Base tenant scope shared by the tenant/vendor finders.
+     */
+    protected function scopeForTenant(int $tenantId): Builder
+    {
+        return $this->model->where('tenant_id', $tenantId);
     }
 }

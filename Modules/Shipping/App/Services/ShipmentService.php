@@ -14,6 +14,7 @@ use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
+use Modules\Shipping\App\Repositories\ShipmentEventRepository;
 use Modules\Shipping\App\Repositories\ShipmentRepository;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
 
@@ -21,6 +22,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 {
     public function __construct(
         private readonly ShipmentRepository $shipmentRepository,
+        private readonly ShipmentEventRepository $eventRepository,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -43,11 +45,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function findOneForTenant(int $tenantId, int $id): Shipment
     {
-        $shipment = Shipment::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'vendor', 'events'])
-            ->first();
+        $shipment = $this->shipmentRepository->findOneForTenant($tenantId, $id);
 
         if (! $shipment) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
@@ -124,12 +122,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
     {
         $this->ensureVendorApproved($tenantId, $vendorId);
 
-        $shipment = Shipment::query()
-            ->where('tenant_id', $tenantId)
-            ->where('vendor_id', $vendorId)
-            ->where('id', $id)
-            ->with(['order', 'shippingMethod', 'events'])
-            ->first();
+        $shipment = $this->shipmentRepository->findOneForVendor($tenantId, $vendorId, $id);
 
         if (! $shipment) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
@@ -147,7 +140,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, (int) $data['order_id']);
 
         return DB::transaction(function () use ($tenantId, $vendorId, $data): Shipment {
-            $shipment = Shipment::create([
+            $shipment = $this->shipmentRepository->create([
                 'tenant_id' => $tenantId,
                 'order_id' => (int) $data['order_id'],
                 'vendor_id' => $vendorId,
@@ -221,21 +214,12 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
 
-        return Shipment::query()
-            ->where('order_id', $orderId)
-            ->with(['events'])
-            ->get();
+        return $this->shipmentRepository->listForOrder($orderId);
     }
 
     public function findForUser(int $userId, int $shipmentId): Shipment
     {
-        $shipment = Shipment::query()
-            ->where('id', $shipmentId)
-            ->whereHas('order', function ($q) use ($userId): void {
-                $q->where('user_id', $userId);
-            })
-            ->with(['events'])
-            ->first();
+        $shipment = $this->shipmentRepository->findForUser($userId, $shipmentId);
 
         if (! $shipment) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
@@ -283,7 +267,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     protected function persistEvent(Shipment $shipment, array $data): ShipmentEvent
     {
-        return ShipmentEvent::create([
+        return $this->eventRepository->create([
             'shipment_id' => $shipment->id,
             'tenant_id' => $shipment->tenant_id,
             'status' => $data['status'],

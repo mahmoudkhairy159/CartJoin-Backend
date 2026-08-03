@@ -15,6 +15,7 @@ use Modules\Shipping\App\DTOs\ShippingOption;
 use Modules\Shipping\App\Enums\ShippingMethodType;
 use Modules\Shipping\App\Models\ShippingMethod;
 use Modules\Shipping\App\Models\ShippingZone;
+use Modules\Shipping\App\Repositories\ShippingZoneRepository;
 
 /**
  * Resolves shipping zones for a destination address and computes per-method
@@ -30,6 +31,10 @@ use Modules\Shipping\App\Models\ShippingZone;
  */
 class ShippingCalculatorService implements ShippingCalculatorServiceInterface, ShippingEstimatorInterface
 {
+    public function __construct(
+        private readonly ShippingZoneRepository $zoneRepository,
+    ) {}
+
     /**
      * Map of address-key → [morph-alias, model-class] probed in order during
      * zone resolution.
@@ -55,15 +60,7 @@ class ShippingCalculatorService implements ShippingCalculatorServiceInterface, S
                 continue;
             }
 
-            $zone = ShippingZone::query()
-                ->where('is_active', 1)
-                ->where('tenant_id', $tenantId)
-                ->whereHas('regions', function ($q) use ($alias, $regionId): void {
-                    $q->where('regionable_type', $alias)
-                        ->where('regionable_id', $regionId);
-                })
-                ->orderBy('sort_order')
-                ->first();
+            $zone = $this->zoneRepository->resolveZoneForRegion($tenantId, $alias, $regionId);
 
             if ($zone) {
                 return $zone;
