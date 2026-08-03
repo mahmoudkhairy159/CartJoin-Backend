@@ -86,6 +86,9 @@
         <testsuite name="Promotion">
             <directory>Modules/Promotion/tests</directory>
         </testsuite>
+        <testsuite name="Shipping">
+            <directory>Modules/Shipping/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
