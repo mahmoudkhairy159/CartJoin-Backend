@@ -7,6 +7,7 @@ namespace Modules\Order\Tests\Feature;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Collection;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -224,21 +225,24 @@ class CheckoutServiceTest extends TestCase
 
         $checkoutService = $this->app->make(CheckoutServiceInterface::class);
 
-        // Act: initiatePayment() catches BindingResolutionException internally,
-        // logs the degradation, and returns normally — the order persists.
-        $order = $checkoutService->checkout(
-            $this->userId,
-            $this->tenantId,
-            'idem-pay-degrade',
-            $checkoutData,
-        );
+        // Act: the order is committed, then FeatureUnavailableException is
+        // raised AFTER the transaction so the caller is never told the
+        // checkout succeeded when no payment was initiated (module doc §8
+        // step 8). The exception must not roll the order back.
+        try {
+            $checkoutService->checkout(
+                $this->userId,
+                $this->tenantId,
+                'idem-pay-degrade',
+                $checkoutData,
+            );
 
-        // Assert: order was created successfully
-        $this->assertInstanceOf(Order::class, $order);
-        $this->assertEquals(OrderStatus::PENDING, $order->status);
-        $this->assertEquals(PaymentStatus::PENDING, $order->payment_status);
+            $this->fail('Expected FeatureUnavailableException when PaymentInitiatorInterface is unbound.');
+        } catch (FeatureUnavailableException $e) {
+            $this->assertSame('payment', $e->feature);
+        }
 
-        // Assert: order is persisted in the database (not rolled back)
+        // Assert: order survived the exception (NOT rolled back)
         $this->assertDatabaseHas('orders', [
             'tenant_id' => $this->tenantId,
             'user_id' => $this->userId,
@@ -247,11 +251,41 @@ class CheckoutServiceTest extends TestCase
             'payment_status' => PaymentStatus::PENDING->value,
         ]);
 
-        // Assert: order items persisted
-        $this->assertCount(1, $order->items);
+        $order = Order::where('idempotency_key', 'idem-pay-degrade')->firstOrFail();
 
-        // Assert: addresses persisted
+        // Assert: items and addresses persisted too
+        $this->assertCount(1, $order->items);
         $this->assertCount(2, $order->addresses);
+    }
+
+    public function test_payment_unbound_replay_returns_original_order_without_throwing(): void
+    {
+        $variant = $this->createActiveVariant($this->tenantId);
+        $cart = $this->createCartWithItem($this->userId, $this->tenantId, $variant, 1, '50.00');
+
+        $checkoutData = $this->validCheckoutData();
+
+        $this->app->bind(InventoryServiceInterface::class, $this->mockInventoryService());
+        $this->app->forgetInstance(PaymentInitiatorInterface::class);
+
+        $checkoutService = $this->app->make(CheckoutServiceInterface::class);
+
+        // First call: creates the order, then signals payment unavailability.
+        try {
+            $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $checkoutData);
+        } catch (FeatureUnavailableException) {
+            // expected
+        }
+
+        // Replay: returns the existing order without re-attempting payment,
+        // so it must NOT raise — otherwise a client could never retrieve the
+        // order its first request created.
+        $replay = $checkoutService->checkout($this->userId, $this->tenantId, 'idem-replay', $checkoutData);
+
+        $this->assertInstanceOf(Order::class, $replay);
+        $this->assertSame('idem-replay', $replay->idempotency_key);
+        $this->assertEquals(OrderStatus::PENDING, $replay->status);
+        $this->assertSame(1, Order::where('idempotency_key', 'idem-replay')->count());
     }
 
     // -----------------------------------------------------------------

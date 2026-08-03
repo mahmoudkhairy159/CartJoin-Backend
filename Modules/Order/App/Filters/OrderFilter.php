@@ -60,6 +60,24 @@ class OrderFilter extends ModelFilter
         return $this->where('coupon_id', $id);
     }
 
+    /**
+     * Restrict to orders containing at least one item owned by this vendor.
+     *
+     * Orders carry no `vendor_id` column — ownership is derived through
+     * `order_items.product_id → products.vendor_id` (module doc §4). This
+     * filter exists because the vendor surface has no other way to scope its
+     * listing: a filter key with no matching method here is silently ignored
+     * by EloquentFilter, which would return the tenant's entire order book.
+     */
+    public function vendorId($vendorId)
+    {
+        return $this->whereHas('items', function ($q) use ($vendorId) {
+            $q->whereHas('product', function ($p) use ($vendorId) {
+                $p->where('vendor_id', $vendorId);
+            });
+        });
+    }
+
     public function amountRange($range): static
     {
         if (is_array($range) && count($range) === 2) {

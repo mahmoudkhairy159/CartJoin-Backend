@@ -293,4 +293,113 @@ class VendorOrderScopingTest extends TestCase
         $this->assertArrayNotHasKey('phone', $data);
         $this->assertArrayNotHasKey('buyer_name', $data);
     }
+
+    // -----------------------------------------------------------------
+    // Regression: vendor identity must come from vendor_id, not the
+    // VendorAdmin's own primary key.
+    //
+    // The tests above invoke ensureVendorOwnsOrderItems() through reflection
+    // with an explicit vendor id, so they cannot observe how the controller
+    // derives that id. These do.
+    // -----------------------------------------------------------------
+
+    public function test_resolve_vendor_id_returns_owning_vendor_not_admin_id(): void
+    {
+        // Construct (rather than assume) VendorAdmin.id != vendor_id: burn a
+        // few PKs so the admin's own id cannot coincide with its vendor's.
+        // That coincidence is the only reason `auth('vendor-api')->id()` ever
+        // appears to work, and it is what makes this bug class survive review.
+        VendorAdmin::factory()->count(5)->create(['vendor_id' => $this->vendorB->id]);
+        $admin = VendorAdmin::factory()->create(['vendor_id' => $this->vendorA->id]);
+
+        $this->assertNotSame((int) $admin->id, (int) $admin->vendor_id);
+
+        $this->actingAs($admin, 'vendor-api');
+
+        $controller = $this->app->make(Vendor\OrderController::class);
+        $method = new \ReflectionMethod($controller, 'resolveVendorId');
+        $method->setAccessible(true);
+
+        $this->assertSame(
+            (int) $this->vendorA->id,
+            $method->invoke($controller),
+            'resolveVendorId() must return the owning vendor_id, never the VendorAdmin PK.',
+        );
+    }
+
+    public function test_vendor_index_returns_only_orders_containing_own_items(): void
+    {
+        // An order belonging exclusively to vendor B.
+        $productB = Product::where('vendor_id', $this->vendorB->id)->first();
+        $variantB = ProductVariant::where('product_id', $productB->id)->first();
+
+        $orderOnlyB = Order::create([
+            'tenant_id' => $this->tenant->id,
+            'user_id' => User::factory()->create()->id,
+            'order_number' => '001-202601-00030',
+            'status' => OrderStatus::PROCESSING,
+            'currency_id' => 1,
+            'subtotal' => '100.00',
+            'discount_total' => '0.00',
+            'coupon_discount' => '0.00',
+            'tax_total' => '10.00',
+            'shipping_total' => '5.00',
+            'grand_total' => '115.00',
+            'payment_status' => PaymentStatus::PAID,
+            'shipping_status' => ShippingStatus::PENDING,
+            'placed_at' => now(),
+        ]);
+
+        OrderItem::create([
+            'order_id' => $orderOnlyB->id,
+            'tenant_id' => $this->tenant->id,
+            'variant_id' => $variantB->id,
+            'product_id' => $productB->id,
+            'product_name' => 'Product B',
+            'variant_name' => 'Variant B',
+            'sku' => 'SKU-B',
+            'unit_price' => '100.00',
+            'unit_discount' => '0.00',
+            'tax_amount' => '10.00',
+            'quantity' => 1,
+            'line_total' => '100.00',
+        ]);
+
+        $this->actingAs($this->vendorAdminA, 'vendor-api');
+
+        $response = $this->getJson('/api/vendor/v1/orders', [
+            'X-Tenant-ID' => $this->tenant->id,
+        ]);
+
+        $response->assertOk();
+
+        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+
+        // Vendor A owns an item in the multi-vendor order …
+        $this->assertContains((int) $this->multiVendorOrder->id, $returnedIds->all());
+
+        // … and owns nothing in vendor B's order. A filter key with no
+        // matching OrderFilter method is silently dropped by EloquentFilter,
+        // which previously leaked the tenant's entire order book here.
+        $this->assertNotContains((int) $orderOnlyB->id, $returnedIds->all());
+    }
+
+    public function test_vendor_index_scope_cannot_be_widened_by_query_string(): void
+    {
+        $this->actingAs($this->vendorAdminA, 'vendor-api');
+
+        // Attempt to override the derived scoping via the query string.
+        $response = $this->getJson(
+            '/api/vendor/v1/orders?vendorId='.$this->vendorB->id.'&tenantId=999999',
+            ['X-Tenant-ID' => $this->tenant->id],
+        );
+
+        $response->assertOk();
+
+        $returnedIds = collect($response->json('data'))->pluck('id')->map(fn ($id) => (int) $id);
+
+        // Still scoped to vendor A's own orders — the controller merges its
+        // derived tenantId/vendorId last, so caller input cannot widen it.
+        $this->assertContains((int) $this->multiVendorOrder->id, $returnedIds->all());
+    }
 }

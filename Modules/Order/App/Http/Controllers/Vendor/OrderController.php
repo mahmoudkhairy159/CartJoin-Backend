@@ -14,8 +14,9 @@ use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Http\Requests\Vendor\Order\UpdateOrderStatusRequest;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderCollection;
 use Modules\Order\App\Http\Resources\Vendor\Order\OrderResource;
-use Modules\Order\App\Models\Order;
 use Modules\Order\App\Repositories\OrderItemRepository;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 
 class OrderController
 {
@@ -32,20 +33,17 @@ class OrderController
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
-        $vendorId = (int) auth('vendor-api')->id();
+        $tenantId = $this->resolveTenantId($request);
+        $vendorId = $this->resolveVendorId();
 
-        // Get order IDs that contain this vendor's items
-        $orderIds = Order::whereHas('items', function ($query) use ($vendorId, $tenantId): void {
-            $query->whereHas('variant.product', function ($q) use ($vendorId, $tenantId): void {
-                $q->where('vendor_id', $vendorId)
-                    ->where('tenant_id', $tenantId);
-            });
-        })
-            ->where('tenant_id', $tenantId)
-            ->pluck('id');
-
-        $filters = array_merge($request->query(), ['id' => $orderIds->toArray()]);
+        // Vendor scoping is applied through the `vendorId` filter, which
+        // derives ownership via order_items.product_id → products.vendor_id.
+        // The caller's own query string must never be able to widen this, so
+        // the scoping keys are merged LAST.
+        $filters = array_merge($request->query(), [
+            'tenantId' => $tenantId,
+            'vendorId' => $vendorId,
+        ]);
 
         $paginator = $this->orderService->listForTenant($tenantId, $filters);
 
@@ -61,8 +59,8 @@ class OrderController
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
-        $vendorId = (int) auth('vendor-api')->id();
+        $tenantId = $this->resolveTenantId($request);
+        $vendorId = $this->resolveVendorId();
 
         // Verify vendor owns at least one item in this order
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, $id);
@@ -81,8 +79,8 @@ class OrderController
      */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
-        $vendorId = (int) auth('vendor-api')->id();
+        $tenantId = $this->resolveTenantId($request);
+        $vendorId = $this->resolveVendorId();
 
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, $id);
 
@@ -97,6 +95,35 @@ class OrderController
             new OrderResource($updated),
             __('order::app.orders.status-updated'),
         );
+    }
+
+    /**
+     * The authenticated vendor admin's OWNING VENDOR id.
+     *
+     * `auth('vendor-api')` resolves a {@see VendorAdmin},
+     * so `->id()` is that admin's own primary key — NOT the vendor it belongs
+     * to. Using `->id()` here silently scopes every query to an unrelated
+     * vendor whose id happens to match the admin's, which both leaks another
+     * vendor's orders and 404s the caller's own. Always hop through
+     * `->user()->vendor_id`, mirroring `ResolveVendorTenantMiddleware` and the
+     * Settings vendor surface.
+     */
+    protected function resolveVendorId(): int
+    {
+        return (int) auth('vendor-api')->user()?->vendor_id;
+    }
+
+    /**
+     * The active tenant workspace, as validated and merged by
+     * {@see ResolveVendorTenantMiddleware}
+     * (which also enforces the `approved` `tenant_vendors` link and 404s
+     * otherwise). Falls back to the raw header only so the method stays
+     * usable if the middleware is ever absent — the middleware, not this
+     * fallback, is the trust boundary.
+     */
+    protected function resolveTenantId(Request $request): int
+    {
+        return (int) ($request->input('tenant_id') ?: $request->header('X-Tenant-ID'));
     }
 
     /**

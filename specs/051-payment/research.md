@@ -4,24 +4,74 @@ No `NEEDS CLARIFICATION` markers remain — the one open decision (gateway
 scope) was resolved in `/speckit.clarify`. This file documents the remaining
 implementation-pattern decisions.
 
-## Decision: `CodGateway` as the sole MVP driver
+> **2026-08-03 amendment note**: The original "CodGateway as the sole MVP
+> driver" decision below was superseded by the Edge comparative review. The
+> current scope is three drivers across two gateway kinds. The original
+> decision text is preserved (struck-through) for audit trail; the replacement
+> decision follows immediately after.
 
-**Decision**: `CodGateway implements PaymentGatewayInterface` — `createIntent()`
+~~## Decision: `CodGateway` as the sole MVP driver~~
+
+~~**Decision**: `CodGateway implements PaymentGatewayInterface` — `createIntent()`
 immediately returns a `succeeded`-equivalent result with no external call
 (COD has no capture step; the "payment" is settled physically on delivery),
 `confirmPayment()`/`refund()` are no-ops returning success,
 `verifyWebhookSignature()` always returns `true` (COD has no webhook
 source — no external provider sends events for it), `handleWebhook()` is
-unreachable in practice since COD never receives webhooks.
+unreachable in practice since COD never receives webhooks.~~
 
-**Rationale**: Per Clarifications, COD is the only real driver for this MVP.
+~~**Rationale**: Per Clarifications, COD is the only real driver for this MVP.
 Implementing it fully (not stubbing it out) lets every other requirement
 (REQ-051-002 through 005) be exercised end-to-end in tests without external
-sandbox credentials.
+sandbox credentials.~~
 
-**Alternatives considered**: A `NullGateway`/stub that always fails —
+~~**Alternatives considered**: A `NullGateway`/stub that always fails —
 rejected: COD is the doc's own explicitly-named MVP option and is a real,
-usable payment method for a marketplace, not a placeholder.
+usable payment method for a marketplace, not a placeholder.~~
+
+## Decision: Three drivers across two gateway kinds
+
+**Decision**: `PaymentGatewayInterface` is implemented by three concrete
+drivers, each declaring a `GatewayCapabilities` DTO:
+
+| Driver | Kind | `requiresProof` | `supportsWebhook` | `supportsPartialRefund` |
+|---|---|---|---|---|
+| `CodGateway` | `manual` | `false` | `false` | `false` |
+| `BankTransferGateway` | `manual` | `true` | `false` | `false` |
+| `PaymobGateway` | `online` | `false` | `true` | `true` |
+
+`PaymentService` branches on `capabilities()->kind` (or the capability
+booleans), never on a provider-name string comparison (enforced by T044's
+grep audit).
+
+- **Manual gateways** (`CodGateway`, `BankTransferGateway`): `createIntent()`
+returns no redirect URL; payment enters `awaiting_confirmation`. Bank transfer
+accepts proof upload via `PaymentService::uploadProof()`, moving to
+`pending_approval`. Capture is confirmed by an authenticated tenant-admin via
+`approveManualCapture()`/`rejectManualCapture()` — never via a webhook.
+- **Online gateways** (`PaymobGateway`): `createIntent()` returns a hosted
+payment page URL. State transitions happen exclusively via HMAC-verified
+webhooks (`POST /api/webhooks/payments/paymob`). `refund()` forwards to
+Paymob's API with an idempotency key.
+- **`system_credit`**: Not a driver class. `PaymentService::ensureZeroTotalSettlement()`
+creates a `0.00` `paid` payment directly when `grand_total = 0.00`. Excluded
+from `PaymentGatewayProvider::selectableValues()` and never persisted as a
+`payment_gateways` row.
+
+The original `POST /webhooks/cod` route is removed — its "always-true"
+signature check was an unauthenticated path to marking an order paid.
+
+**Rationale**: The Edge comparative review (2026-08-03) identified that COD
+and bank transfer share the same tenant-admin-confirmed capture workflow,
+while Paymob's webhook-driven model is fundamentally different. Splitting on
+`GatewayKind` rather than provider name lets `052-refund` and future
+gateway additions branch on the capability contract rather than scattered
+`if ($provider === 'cod')` checks.
+
+**Alternatives considered**: Single-driver MVP (COD only, deferring bank
+transfer and Paymob) — rejected: the amendment requires all three to ship
+together so that `052-refund` can exercise both manual and online refund
+paths from day one.
 
 ## Decision: Webhook tenant resolution
 
@@ -92,16 +142,21 @@ schema change.
 
 **Decision**: `PaymentServiceTest.php` (gateway CRUD, credential
 never-exposed assertion, `PaymentInitiatorInterface::initiate()` binding
-proof), `WebhookProcessingTest.php` (signature rejection, idempotent replay
+proof, currency validation, zero-total settlement, manual capture lifecycle),
+`WebhookProcessingTest.php` (signature rejection, idempotent replay
 no-op, `payment.succeeded`→`OrderConfirmed`, `payment.failed`→inventory
-release + `OrderPaymentFailed`, orphan-event quarantine),
+release + `OrderPaymentFailed`, orphan-event quarantine, Paymob HMAC
+tampering, null-tolerant unique collision guard),
+`PaymentControllerTest.php` (guard + permission matrix across Admin/Tenant/User
+surfaces, manual-capture approve/reject endpoint authorization),
 `GatewayCredentialSecurityTest.php` (encrypted storage round-trip, never
-serialized in any Resource).
+serialized in any Resource, `proof_path` never a resolvable public URL).
 
 **Rationale**: This is a from-scratch module handling money and external
 trust boundaries — full coverage from day one per Principle VII, with the
 webhook path weighted most heavily since it's the sole source of truth for
-order confirmation.
+order confirmation. The amendment's manual capture path and zero-total
+settlement each get dedicated test scenarios (T061–T066).
 
 **Alternatives considered**: None — this is the baseline expected for a
 module of this criticality, matching Order's (050) own test-scope decision.

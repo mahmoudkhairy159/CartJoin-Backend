@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Order\App\Filters\OrderItemFilter;
+use Modules\Product\App\Models\Product;
 use Modules\Product\App\Models\ProductVariant;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -61,5 +62,20 @@ class OrderItem extends Model
     public function variant(): BelongsTo
     {
         return $this->belongsTo(ProductVariant::class, 'variant_id');
+    }
+
+    /**
+     * Soft reference to the purchased product (no FK constraint — the snapshot
+     * must survive product deletion).
+     *
+     * This is the canonical hop for vendor-ownership derivation
+     * (`order_items.product_id → products.vendor_id`, per the module doc §4).
+     * Prefer it over `variant.product`: `variant_id` is nullable, so an item
+     * whose variant row was removed would silently drop out of a
+     * variant-based ownership check while still belonging to the vendor.
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
     }
 }

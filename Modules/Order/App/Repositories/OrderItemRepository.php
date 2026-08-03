@@ -22,12 +22,15 @@ class OrderItemRepository extends CustomBaseRepository
 
     /**
      * Scope order items to those owned by a specific vendor within a tenant.
-     * Joins through order_items -> product_variants -> products -> vendor_id.
+     * Derives ownership through `order_items.product_id → products.vendor_id`
+     * (module doc §4), NOT through `variant.product`: `variant_id` is a
+     * nullable soft ref, so a variant-based hop silently drops items whose
+     * variant row was deleted even though the vendor still owns them.
      * Mirrors the pattern established in Shipping/Inventory.
      */
     public function whereOwnedByVendor(Builder $query, int $vendorId, int $tenantId): Builder
     {
-        return $query->whereHas('variant.product', function (Builder $q) use ($vendorId, $tenantId): void {
+        return $query->whereHas('product', function (Builder $q) use ($vendorId, $tenantId): void {
             $q->where('vendor_id', $vendorId)
                 ->where('tenant_id', $tenantId);
         });

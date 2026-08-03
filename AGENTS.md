@@ -433,8 +433,9 @@ live implementation against `Modules/` — the matrix can lag reality.
 
 ## Active feature
 
-Currently: `specs/074-price-list` (PriceList IMPLEMENT — final Tier 10 module;
-rollout complete through issued specs).
+Currently: `specs/051-payment` (Payment IMPLEMENT — Tier 5 commerce module;
+plan regenerated 2026-08-03 for two-gateway-kind amendment; T001–T035 issued
+as #706–#740, T036–T068 pending issuance).
 
 See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout tracker —
 every module's bucket (audit/implement), dependency tier, spec slug, and pipeline
@@ -443,6 +444,6 @@ stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/074-price-list/plan.md` (with `research.md`, `data-model.md`,
+`specs/051-payment/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`, and `tasks.md` once generated).
 <!-- SPECKIT END -->

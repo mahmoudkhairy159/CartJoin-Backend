@@ -7,6 +7,7 @@ namespace Modules\Order\App\Http\Controllers\User;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -62,6 +63,16 @@ class OrderController
                 $e->errors,
                 $e->getMessage(),
                 $e->getCode(),
+            );
+        } catch (FeatureUnavailableException $e) {
+            // The order WAS created and persists (module doc §8 step 8) — only
+            // payment initiation was unavailable. 503 rather than 201 so the
+            // client never reads "checkout-success" for a checkout that never
+            // started a payment.
+            return $this->errorResponse(
+                ['payment' => $e->getMessage()],
+                $e->getMessage(),
+                503,
             );
         }
     }

@@ -10,6 +10,8 @@ return [
         'failed' => 'Order failed.',
         'cancelled' => 'Order cancelled.',
         'export-started' => 'Order export started.',
+        'checkout-success' => 'Order placed successfully.',
+        'payment-unavailable' => 'Your order was created, but payment could not be started because no payment method is available right now. Please contact support.',
     ],
 
     'checkout' => [

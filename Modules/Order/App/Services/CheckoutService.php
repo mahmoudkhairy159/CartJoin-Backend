@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Log;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
@@ -59,7 +60,9 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
         // Pre-flight: validate that cart exists and has items
         $cart = $this->getActiveCart($userId, $tenantId);
 
-        return DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $cart): Order {
+        $paymentUnavailable = false;
+
+        $order = DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $cart, &$paymentUnavailable): Order {
             // Idempotency check: lock-for-update lookup (mirrors Cart's getOrCreate pattern)
             $existing = Order::where('tenant_id', $tenantId)
                 ->where('user_id', $userId)
@@ -107,11 +110,27 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 $checkoutData,
             );
 
-            // Step 7: Initiate payment (lazy resolve — degrade gracefully)
-            $this->initiatePayment($order);
+            // Step 7: Initiate payment (lazy resolve — degrade gracefully).
+            // Signals unavailability by reference rather than throwing: an
+            // exception here would roll the transaction back and destroy the
+            // order we are required to keep.
+            $paymentUnavailable = ! $this->initiatePayment($order);
 
             return $order->load(['items', 'addresses']);
         });
+
+        // Step 8: surface payment unavailability AFTER the commit, so the
+        // order survives (module doc §8 step 8) but the caller is not told
+        // the checkout succeeded when no payment was ever initiated. The
+        // controller maps this to 503.
+        if ($paymentUnavailable) {
+            throw new FeatureUnavailableException(
+                'payment',
+                __('order::app.orders.payment-unavailable'),
+            );
+        }
+
+        return $order;
     }
 
     // ---------------------------------------------------------------------
@@ -332,13 +351,18 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      * IMPORTANT: This method must NOT throw inside the DB::transaction(),
      * because any exception propagating out of the transaction closure
      * triggers a rollback that would destroy the already-created order.
-     * Instead, payment unavailability is logged and the order persists.
+     * It reports unavailability via its return value instead; checkout()
+     * raises FeatureUnavailableException once the transaction has committed.
+     *
+     * @return bool True if payment was initiated; false if the port is unbound.
      */
-    protected function initiatePayment(Order $order): void
+    protected function initiatePayment(Order $order): bool
     {
         try {
             $paymentService = $this->container->make(PaymentInitiatorInterface::class);
             $paymentService->initiate($order);
+
+            return true;
         } catch (BindingResolutionException $e) {
             // Payment module not implemented yet — degrade gracefully.
             // The order stays pending with payment_status = pending.
@@ -347,6 +371,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 'order_number' => $order->order_number,
                 'exception' => $e->getMessage(),
             ]);
+
+            return false;
         }
     }
 
@@ -377,30 +403,32 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      *
      * Format: {TENANT_CODE(3)}-{YYYYMM}-{SEQUENCE(5)}
      *
-     * The sequence is per-tenant per-month. Uses lockForUpdate on the most
-     * recent order row for this tenant/month to serialize concurrent order
-     * creation (two different users placing orders for the same tenant at
-     * the same millisecond). The existing DB::transaction() ensures the
-     * lock is released on commit/rollback.
+     * The sequence is per-tenant per-month, derived from a COUNT, so the read
+     * and the subsequent insert must be serialized per tenant or two
+     * concurrent checkouts both observe the same count and generate the same
+     * number — which the `unique(tenant_id, order_number)` constraint then
+     * rejects, failing one customer's checkout outright.
+     *
+     * The lock is taken on the **tenant row**, not on the most recent order:
+     * a lock on "the newest order this tenant/month" is a no-op for the first
+     * order of a month, because `lockForUpdate()` on a query matching zero
+     * rows locks nothing. That is precisely the moment two concurrent
+     * checkouts would collide on `-00001`. The tenant row always exists, so
+     * locking it gives a real serialization point in every case. The
+     * surrounding DB::transaction() releases it on commit/rollback.
      *
      * Note: the idempotency-key lockForUpdate (in checkout()) serialises
-     * *per-user*, but this lock serialises *per-tenant-month* to prevent
-     * duplicate sequence numbers across different users.
+     * *per-user*; this lock serialises *per-tenant* to prevent duplicate
+     * sequence numbers across different users.
      */
     protected function generateOrderNumber(int $tenantId): string
     {
         $tenantCode = str_pad((string) $tenantId, 3, '0', STR_PAD_LEFT);
         $datePart = now()->format('Ym');
 
-        // Serialize concurrent order-number generation for this tenant/month.
-        // Lock the most recent order row (if any) so the second transaction
-        // waits until the first one commits — by then the count includes
-        // the newly inserted order.
-        Order::where('tenant_id', $tenantId)
-            ->whereYear('created_at', now()->year)
-            ->whereMonth('created_at', now()->month)
-            ->orderByDesc('id')
-            ->limit(1)
+        // Serialize concurrent order-number generation for this tenant.
+        DB::table('tenants')
+            ->where('id', $tenantId)
             ->lockForUpdate()
             ->first();
 

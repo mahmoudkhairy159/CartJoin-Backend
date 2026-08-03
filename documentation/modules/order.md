@@ -68,9 +68,16 @@ There is **no guest/public** surface — every Order route sits behind `auth:*`.
   `ensureVendorOwnsOrderItems()` runs a join
   (`order_items ⋈ products on product_id`) filtered by `tenant_id` + `vendor_id`; if the
   vendor owns **no** item in the order it throws `ModelNotFoundException` → **404**. Listing
-  filters to order ids whose items belong to the vendor.
+  applies the same derivation through `OrderFilter::vendorId()`.
+- **`vendor_id` comes from `auth('vendor-api')->user()->vendor_id`** — the guard resolves a
+  `VendorAdmin`, so `->id()` is the admin's own PK and using it would scope to an unrelated
+  vendor. Centralized in the Vendor controller's `resolveVendorId()`.
 - **`tenant_vendors` link must be `approved`** for the vendor surface — enforced by
-  `ResolveVendorTenantMiddleware` (Vendor module), not re-checked here.
+  `ResolveVendorTenantMiddleware` (Vendor module), not re-checked here. It is mounted on the
+  `api/vendor` prefix group in `Modules/Order/App/Providers/RouteServiceProvider::mapVendorApiRoutes()`
+  (not in `routes/vendor-api.php`), and merges the validated `tenant_id` into the request —
+  which is why the controller reads `request()->input('tenant_id')` in preference to the raw
+  header.
 - Per-tenant uniqueness: `orders.unique(tenant_id, order_number)` and
   `orders.unique(tenant_id, idempotency_key)`.
 
@@ -278,6 +285,15 @@ Runs the **8-step placement** atomically inside `DB::transaction`:
    `FeatureUnavailableException` (HTTP 503 from the controller); **the order is kept**
    (`pending` / `payment_status = pending`) — it is **not** rolled back.
 
+   > **How the "keep the order but signal failure" pair is achieved:**
+   > `initiatePayment()` must not throw *inside* `DB::transaction()`, because any
+   > exception escaping the closure rolls back the order it is supposed to preserve.
+   > It therefore returns `false` on an unbound port, and `checkout()` raises
+   > `FeatureUnavailableException` **after** the transaction commits. An
+   > **idempotency replay never raises** — the closure returns the existing order
+   > before step 7 runs — so a client that got a 503 can still retrieve its order by
+   > replaying the same `Idempotency-Key`.
+
 Throws: `CheckoutValidationException` (422), `FeatureUnavailableException` (503),
 `InsufficientStockException` (from Inventory — aborts transaction).
 
@@ -293,11 +309,16 @@ Throws: `CheckoutValidationException` (422), `FeatureUnavailableException` (503)
 | `confirmOrder(Order): Order` | **Webhook stub for 051-payment** — confirms inventory reservations, sets `status=confirmed` + `payment_status=paid`, writes history, dispatches `OrderConfirmed`. Degrades if Inventory unbound. |
 | `failOrder(Order, reason): Order` | **Webhook stub for 051-payment** — releases inventory (via `handleCancellation`), sets `payment_status=failed`. |
 
-> **Known gap (flag, not fixed):** the Tenant controller calls
-> `$this->orderService->export($filters)` and returns a `job_id`, but **`export()` is not
-> defined on `OrderService`** (nor on `OrderServiceInterface`). Calling
-> `GET /api/tenant/v1/orders/export` will fatal at runtime today. The queued-export wiring
-> is deferred. See §14.
+| `export(array $filters): string` | Returns a job id for the tenant export. **Stub** — generates a UUID and logs the requested filters; no queued job is dispatched and no file is produced yet. Declared on `OrderServiceInterface`. |
+
+> **`export()` status (corrected 2026-08-03):** an earlier revision of this doc
+> claimed `export()` was undefined and that `GET /api/tenant/v1/orders/export`
+> would fatal at runtime. That is **not** the case — the method exists on both
+> `OrderService` and `OrderServiceInterface`, and the endpoint returns
+> `200 {job_id}` today. What is still missing is the *work*: it dispatches no
+> queued job and produces no file, pending Core's export-jobs infrastructure
+> (`export_jobs` table + `ExportOrdersJob`). Treat the endpoint as reachable
+> but inert, not broken. See §14.
 
 ## 9. ACL Permissions
 
@@ -362,7 +383,15 @@ No cancel/notes/export on the vendor surface.
 
 `Order` list endpoints accept (via `OrderFilter`): `search`, `status`, `paymentStatus`,
 `shippingStatus`, `tenantId`, `userId`, `currencyId`, `couponId`, `amountRange[]`,
-`dateRange[]`. The vendor `index` additionally filters to the vendor's own order ids.
+`dateRange[]`, `vendorId`. The vendor `index` additionally applies `vendorId` (derived
+from the JWT, never the query string) so the listing is restricted to orders containing
+at least one item owned by that vendor; `tenantId` and `vendorId` are merged **last** so a
+caller-supplied query string can never widen the scope.
+
+> `vendorId` exists because a filter key with no matching method on `OrderFilter` is
+> silently ignored by EloquentFilter. An earlier implementation passed an `id` key that
+> the filter did not implement, so the vendor `index` returned the tenant's entire order
+> book. Any new scoping filter must have a corresponding method here.
 
 ## 11. Business Rules
 
@@ -454,20 +483,31 @@ Also reads: `Tenant`, `User`, `Product` (`ProductVariant` for snapshots + vendor
 - [x] ACL configs (`acl.php`, `tenant_acl.php`, `vendor_acl.php`)
 - [~] Events declared and dispatched; **listeners/notifications not yet wired** (auto-discovery on, no listener classes)
 - [~] Tests: 4 feature files (see §15) — `Modules/Order/tests` **is registered in `phpunit.xml`**
-- [ ] `OrderService::export()` — **not implemented**; `GET /orders/export` will fatal today (gap)
+- [~] `OrderService::export()` — implemented as a **stub** (returns a UUID job id, logs filters); the real queued job awaits Core's export-jobs infrastructure
 - [ ] Model factories / `OrderDatabaseSeeder` is an empty stub
 - [ ] Postman regeneration pending (do **not** regenerate unless requested)
 
 **Implementation notes / deviations**
 
 - **No `vendor_id` denormalization.** Vendor ownership is derived via
-  `order_items.product_id → products.vendor_id`. Parent-order status derivation for
+  `order_items.product_id → products.vendor_id` — through the `OrderItem::product()`
+  relation, **not** `variant.product`. `variant_id` is a nullable soft ref, so a
+  variant-based hop silently drops items whose variant row was deleted even though the
+  vendor still owns them. All three derivation sites (the Vendor controller's
+  `ensureVendorOwnsOrderItems()`, `OrderItemRepository::whereOwnedByVendor()`, and
+  `OrderFilter::vendorId()`) use the `product_id` hop. Parent-order status derivation for
   multi-vendor carts (e.g. `partially_shipped`) is **deferred** — the single-seller case
   treats parent == child status today.
+- **Vendor identity is `auth('vendor-api')->user()->vendor_id`, never `->id()`.** The
+  guard resolves a `VendorAdmin`, so `->id()` is the *admin's* PK, not the vendor it
+  belongs to. Using it scopes queries to an unrelated vendor whose id coincides. The
+  Vendor controller centralizes this in `resolveVendorId()`.
 - **Payment is a degrade path**, not a hard dependency (see §8). This is intentional so
   Order can ship before 051-payment.
-- **`export()` gap** is the one known runtime-fatal drift; flagged for follow-up rather
-  than silently documented as working.
+- **Order-number sequencing locks the tenant row**, not the newest order row: a lock on a
+  query matching zero rows is a no-op, which is exactly the first-order-of-the-month case
+  where two concurrent checkouts would otherwise both compute `-00001` and one would hit
+  the `unique(tenant_id, order_number)` constraint.
 
 ## 15. Acceptance Criteria
 
@@ -484,10 +524,15 @@ Tested behavior (covered by `Modules/Order/tests/Feature/`):
   email/phone keys.
 - `CheckoutServiceTest` — happy path creates an order with immutable snapshot; idempotency
   replay returns the same order; insufficient stock aborts with no partial state; totals are
-  immutable after creation; payment-unbound leaves the order `pending`; empty cart rejects
-  checkout.
+  immutable after creation; payment-unbound raises `FeatureUnavailableException` **and the
+  order survives** (`pending`); a payment-unbound replay returns the original order without
+  raising; empty cart rejects checkout.
 - `OrderControllerTest` — all four surfaces require authentication; a user cannot see another
   user's orders; `POST /checkout` requires the `Idempotency-Key` header.
+- `VendorOrderScopingTest` (regression additions) — `resolveVendorId()` returns the owning
+  `vendor_id`, not the `VendorAdmin` PK, under a fixture that deliberately makes the two
+  differ; the vendor `index` excludes orders containing none of the vendor's items; a
+  caller-supplied `vendorId`/`tenantId` query string cannot widen the vendor's scope.
 
 Additional invariants enforced in code (not yet given a dedicated test):
 
