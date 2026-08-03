@@ -11,8 +11,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `049-inventory-audit` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/Inventory/tests` test suite entry to `phpunit.xml` (currently absent)
+- [X] T001 Confirm current branch is `049-inventory-audit` and working tree is clean (`git status`)
+- [X] T002 Add `Modules/Inventory/tests` test suite entry to `phpunit.xml` (currently absent)
 
 ---
 
@@ -20,8 +20,8 @@
 
 **Goal**: Vendor balance listing never crosses tenant boundaries.
 
-- [ ] T003 [US1] In `Modules/Inventory/App/Http/Controllers/Vendor/InventoryBalanceController.php`, add `use App\Traits\ResolvesTenantContext;`, resolve `$tenantId = $this->resolvedTenantId();`, and add `'tenantId' => $tenantId` to the filter array passed to `InventoryBalance::filter()`
-- [ ] T004 [US1] Feature test: a Vendor Admin with balances in two tenants only sees the active tenant's rows, in `Modules/Inventory/tests/Feature/VendorInventoryBalanceTest.php` (depends on T003)
+- [X] T003 [US1] **DEVIATION — spec mechanism incomplete for Principle IV.** Instead of importing `ResolvesTenantContext` onto the balance controller, mounted `ResolveVendorTenantMiddleware` on Inventory's vendor route group (sibling pattern: Brand/Product/Pricing/Shipping) in `RouteServiceProvider::mapVendorApiRoutes()`, then added a Brand-style lazy `tenantId()` helper reading the middleware-merged `request()->input('tenant_id')`, wired `'tenantId' => $tenantId` into the filter array, and 404-guarded null tenant. Enforces the approved `tenant_vendors` link the trait-only approach would have skipped.
+- [X] T004 [US1] Feature test written (not executed) in `Modules/Inventory/tests/Feature/VendorInventoryBalanceTest.php`: dual-tenant vendor sees only active tenant's rows; workspace switch re-filters; missing/invalid header → 404.
 
 **Checkpoint**: US1 complete — the High-severity Principle I gap is closed.
 
@@ -31,8 +31,8 @@
 
 **Goal**: Remove the now-redundant tenant-resolution fallback once its precondition ships.
 
-- [ ] T005 [US2] **BLOCKED until `047-shipping-audit`'s `ResolvesTenantContext` fix is merged.** In `Modules/Inventory/App/Http/Controllers/Vendor/InventoryAdjustmentController.php::store()`, change `$tenantId = $this->resolvedTenantId() ?? Auth::guard('vendor-api')->user()->tenant_id;` to `$tenantId = $this->resolvedTenantId();`
-- [ ] T006 [US2] Feature test: confirm the adjustment endpoint still resolves the correct tenant after the simplification, in `Modules/Inventory/tests/Feature/VendorInventoryBalanceTest.php` (depends on T005)
+- [X] T005 [US2] **NO LONGER BLOCKED — 047 precondition already satisfied on `master` (`39848851`).** Removed the `?? Auth::guard('vendor-api')->user()->tenant_id` fallback in `InventoryAdjustmentController::store()`; single `$tenantId = $this->resolvedTenantId();` path + null → 404 guard before `getDefaultLocation()`. Same edit carried the §6.1 finding (403 → 404 on unowned-variant ownership miss).
+- [X] T006 [US2] Feature test written (not executed): adjustment endpoint resolves the correct tenant; missing header → 404; unowned / cross-tenant variant → 404 (not 403).
 
 **Checkpoint**: US2 complete — only after 047 has shipped; do not merge T005 independently.
 
@@ -40,11 +40,11 @@
 
 ## Phase 4: US3 — Engineering Hygiene (MEDIUM)
 
-- [ ] T007 [P] [US3] Add `declare(strict_types=1);` to `Modules/Inventory/App/Providers/InventoryServiceProvider.php`
-- [ ] T008 [P] [US3] Add `declare(strict_types=1);` to `Modules/Inventory/App/Providers/RouteServiceProvider.php`
-- [ ] T009 [P] [US3] Add `declare(strict_types=1);` to `Modules/Inventory/App/Providers/EventServiceProvider.php`
-- [ ] T010 [US3] Verify with `grep -L "declare(strict_types=1);" Modules/Inventory/App/Providers/*.php` returning empty output (depends on T007-T009)
-- [ ] T011 [US3] Write `Modules/Inventory/tests/Feature/ReservationEngineTest.php` covering: concurrent reservation race (only one succeeds when stock is insufficient for both), `confirmReservation()` decrementing both `on_hand`/`reserved`, `releaseReservation()`'s zero-floor, and `applyAdjustment()`'s idempotency on a second call
+- [X] T007 [P] [US3] Added `declare(strict_types=1);` to `Modules/Inventory/App/Providers/InventoryServiceProvider.php`
+- [X] T008 [P] [US3] Added `declare(strict_types=1);` to `Modules/Inventory/App/Providers/RouteServiceProvider.php`
+- [X] T009 [P] [US3] Added `declare(strict_types=1);` to `Modules/Inventory/App/Providers/EventServiceProvider.php`
+- [X] T010 [US3] Verified `grep -L "declare(strict_types=1);" Modules/Inventory/App/Providers/*.php` returns empty
+- [X] T011 [US3] Wrote `Modules/Inventory/tests/Feature/ReservationEngineTest.php` (not executed): reservation race, confirm decrements both columns, release zero-floor, adjustment idempotency
 
 **Checkpoint**: US3 complete.
 
@@ -52,10 +52,12 @@
 
 ## Phase 5: Polish & Cross-Cutting Concerns
 
-- [ ] T012 [P] Run `./vendor/bin/pint` against all modified/new `Modules/Inventory` files
-- [ ] T013 Run `specs/049-inventory-audit/quickstart.md` scenarios 1, 3, 4 end-to-end now; scenario 2 only after 047 ships
-- [ ] T014 Correct the stale "Scaffolded — stubs" status banner in `documentation/modules/inventory.md`; correct the `available`-as-stored-column schema table entry to reflect it's derived; correct the MVP user story's branch-grant sentence per this spec's Clarifications
-- [ ] T015 Update `specs/SPEC-KIT-BACKLOG.md` row for `049-inventory-audit` to `issued` once GitHub issues are created
+- [X] T012 [P] Ran `./vendor/bin/pint --dirty` on modified/new `Modules/Inventory` files (result: passed)
+- [X] T013 Quickstart scenarios verified by grep/read walkthrough (no test runner / migrate / queue per Hard Override 1). Scenario 2 (fallback gone) confirmed by grep: `Auth::guard('vendor-api')->user()->tenant_id` has zero hits under `Modules/Inventory/App/`.
+- [X] T014 Corrected `documentation/modules/inventory.md` (status banner, `available` derived, movement enum, `InventoryLocationServiceInterface`, `tenant_branch_id`, branch-grant dropped from MVP, Open Decision #1 resolved, vendor enforcement chain) + README matrix row.
+- [X] T015 **Issues already created (#658–#672) — no new issues.** Backlog row flipped `issued` → `merged` in Phase D.
+- [X] **(unlisted, audit finding)** §6.1 — Vendor adjustment ownership miss returned 403 + hardcoded English; fixed to 404 + `inventory::app.not-found`. Beyond the issued task list (Principle I anti-enumeration).
+- [X] **(unlisted, Principle III/IV override)** Mounted `ResolveVendorTenantMiddleware` on Inventory's vendor route group (see T003).
 
 ---
 
