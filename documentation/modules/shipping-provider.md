@@ -2,12 +2,22 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — full Controller→Service→Repository→Contract layering across Admin (provider registry CRUD), Tenant (enable/credentials/rate-quotes/labels), Vendor (label purchase, gated by an opt-in policy flag — REQ-048-001), User (tracking), and a signed carrier-webhook surface. Encrypted write-only credentials, textbook-correct signature trust boundary with idempotency-key dedupe. See the [Module Status Matrix](../README.md#module-status-matrix).
 
-**Namespace**: `Modules\Shipping\App\Provider`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
+**Namespace**: `Modules\ShippingProvider`
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, plus a public (signature-verified) webhook surface
+**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`, `webhook.php`
 **Priority**: P2 - carrier integrations and tracking automation
+
+> **Conventions** (project-wide rules, apply to this module):
+> - Every enum and boolean column is `unsignedTinyInteger`. Enums backed by a
+>   PHP native enum; flags (`is_active`, `supports_labels`, `supports_tracking`,
+>   `vendor_label_purchase_enabled`) read as plain ints 0/1 with **no**
+>   `boolean` cast. The 048 audit removed the forbidden `'boolean'` casts from
+>   `TenantShippingProvider.is_active` and `ShippingProvider.supports_*`.
+> - Encrypted credentials (`TenantShippingProvider.credentials`) are write-only:
+>   `setCredentialsAttribute()` encrypts on write, `$hidden` blocks serialization,
+>   `decryptCredentials()` is the only read path (reserved for carrier drivers).
 
 ## Responsibility
 
@@ -17,8 +27,8 @@ Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `ShippingProvider` | `shipping_providers` | `code`, `name`, `status`, `supports_labels`, `supports_tracking` |
-| `TenantShippingProvider` | `tenant_shipping_providers` | `tenant_id`, `provider_id`, encrypted credentials, `status` |
+| `ShippingProvider` | `shipping_providers` | `code`, `name`, `status` (tinyint), `supports_labels`, `supports_tracking` (tinyint flags). Global platform catalog. |
+| `TenantShippingProvider` | `tenant_shipping_providers` | `tenant_id`, `provider_id`, encrypted `credentials`, `is_active`, `vendor_label_purchase_enabled` (tinyint flag, REQ-048-001) |
 | `ProviderRateQuote` | `provider_rate_quotes` | `tenant_id`, `provider_id`, `shipment_id`, `amount`, `currency_id` (FK→currencies), `expires_at` |
 | `ShipmentLabel` | `shipment_labels` | `tenant_id`, `shipment_id`, `provider_id`, `label_path`, `tracking_number` |
 
@@ -31,7 +41,7 @@ Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers
 | `id` | bigint unsigned | PK |
 | `code` | varchar | unique |
 | `name` | varchar | — |
-| `status` | enum(active, inactive) | default `active` |
+| `status` | tinyint unsigned | default `1` (manual filtering — this table deliberately does NOT use HasActiveScope, which hard-codes `is_active`) |
 | `supports_labels` | tinyint unsigned | default `0` |
 | `supports_tracking` | tinyint unsigned | default `0` |
 | `created_at` | timestamp | — |
@@ -46,9 +56,9 @@ Manages carrier/provider integrations such as Aramex, DHL, FedEx, local couriers
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `provider_id` | bigint unsigned | FK → shipping_providers, cascade |
-| `credentials` | text | nullable |
+| `credentials` | text | nullable, encrypted write-only |
 | `is_active` | tinyint unsigned | default `1` |
-| `status` | enum(active, inactive) | default `active` |
+| `vendor_label_purchase_enabled` | tinyint unsigned | default `0` — REQ-048-001 opt-in gate for the Vendor label-purchase surface |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -92,41 +102,102 @@ Indexes: `INDEX(tenant_id, shipment_id)`, `INDEX(tracking_number)`
 
 ---
 
+## Contracts & Carrier Drivers
+
+`Modules\ShippingProvider\App\Contracts\CarrierInterface` is the carrier-adapter
+contract (one implementation per carrier + the default `ManualCarrier`):
+
+- `getRates(int $tenantId, int $providerId, array $address): array` — live/manual rate quotes.
+- `purchaseLabel(int $tenantId, int $shipmentId, int $providerId, array $payload): ShipmentLabel` — purchase (or, for the manual driver, store) a shipping label.
+- `verifyWebhookSignature(Request $request, string $rawBody): bool` — the webhook trust boundary (ManualCarrier always returns true; real drivers enforce HMAC).
+- `normalizeTrackingEvent(array $payload): array{status: int, description: ?string, occurred_at: string}` — map a carrier payload to a `ShipmentStatus` int value (the `ShipmentEvent.status` / `Shipment.status` columns are tinyInt-backed enum casts — a string slug would TypeError).
+
+Drivers are resolved by the named container binding `"carrier.{code}"`
+(`carrier.dhl`, `carrier.aramex`, …), falling back to the default
+`CarrierInterface` binding (`ManualCarrier`). `ShippingWebhookService::resolveCarrier()`
+and `ShipmentLabelService::resolveCarrierForProvider()` both use this pattern.
+
 ## Key Workflows
 
 1. **Rate quote** — at checkout/cart estimation, `ShippingCalculatorService`
-   asks each active `TenantShippingProvider` (via a shared `CarrierInterface`)
+   asks each active `TenantShippingProvider` (via `CarrierInterface::getRates()`)
    for a rate; results are cached as `ProviderRateQuote` rows with a short
-   `expires_at`.
-2. **Label creation** — on shipment creation, `ShippingProviderService::createLabel()`
-   calls the provider adapter, stores the returned PDF/ZPL at `label_path`,
-   and records `tracking_number`.
-3. **Tracking sync** — either polled (`PollProviderTrackingJob`, scheduled)
-   or pushed (carrier webhook with signature verification) — both paths
-   converge on the same `Shipping` module status-update service so tracking
-   state is consistent regardless of source.
-4. **Provider outage fallback** — if a provider adapter call fails or times
-   out, the tenant admin can still create a shipment manually (no label,
-   manual tracking number entry) — Shipping module continues to function
-   without ShippingProvider.
+   `expires_at`. (`ManualCarrier::getRates()` reads the tenant's stored manual quotes.)
+2. **Label creation** (REQ-048-002) — `ShipmentLabelService::createForShipment()` /
+   `createForVendor()` resolve the tenant's **named** carrier driver for the
+   request's provider and call `CarrierInterface::purchaseLabel()`, adopting the
+   returned `label_path`/`tracking_number`. When no named driver is bound (the
+   MVP `ManualCarrier`-only setup) or the adapter call fails/times out, the
+   request-supplied manual upload (a `label` file → `label_path` via
+   `UploadFileTrait`, plus an optional `tracking_number`) is used as-is — the
+   doc's "provider outage fallback" rule. No behavior change from pre-048 when
+   only `ManualCarrier` is configured.
+3. **Tracking sync** — pushed via the signed carrier webhook
+   (`ShippingWebhookController` → `ShippingWebhookService::ingest()`), which
+   verifies the carrier signature, dedupes by `X-Webhook-Id`, scopes the
+   shipment lookup by `(id, tenant_id)` with a 404 on mismatch (Principle I),
+   normalizes the event to a `ShipmentStatus` int, and appends a
+   `ShipmentEvent` + syncs `Shipment.status`. A polled tracker
+   (`PollProviderTrackingJob`) is an explicit future TODO.
+4. **Provider outage fallback** — if a provider adapter call fails or times out,
+   manual label upload still works (provider outage fallback rule). Shipping
+   module continues to function without a live ShippingProvider binding.
 
-## API Endpoints (planned)
+## Vendor label-purchase surface (REQ-048-001)
+
+The Vendor surface is the documented self-service capability that was entirely
+absent before this audit (`routes/vendor-api.php` was empty). It is now:
+
+- **HTTP edge** — `ResolveVendorTenantMiddleware` (from `Modules/Vendor`, 030)
+  mounted on the `api/vendor` route group: reads `X-Tenant-ID`, validates an
+  `approved` `tenant_vendors` row, 404s (anti-enumeration) on missing/invalid/
+  non-approved, merges the resolved `tenant_id` into the request.
+- **Service layer** — `ShipmentLabelService::createForVendor()` runs three
+  checks in order: `ensureVendorApproved()` (Principle IV —
+  `TenantVendorStatus::APPROVED->value`), `ensureVendorOwnsShipment()`
+  (Principle I — the shipment belongs to this vendor's sub-order in this
+  tenant), then `ensureVendorLabelPurchaseEnabled()` (the REQ-048-001 policy
+  gate — `tenant_shipping_providers.vendor_label_purchase_enabled` must be 1).
+  Ownership/approval failures throw `ModelNotFoundException` → 404; a disabled
+  policy flag throws `VendorLabelPurchaseDisabledException` → 403 (a deliberate
+  Tenant-Admin decision the vendor may know about, distinct from a missing
+  resource). The controller reads the middleware-merged `tenant_id` lazily per
+  action, never in the constructor.
+
+## API Endpoints
 
 ```
-GET|POST  /api/tenant/v1/shipping-providers                tenantPermission:shipping.providers.manage
-PUT       /api/tenant/v1/shipping-providers/{id}/credentials
-POST      /api/tenant/v1/shipments/{id}/label                generates via active provider
-GET       /api/user/v1/shipments/{id}/track
-POST      /api/webhooks/shipping-providers/{provider}        signed carrier webhook, tenant resolved from payload
+// Admin surface — auth:admin-api (provider registry CRUD)
+GET|POST         /api/admin/v1/shipping-providers
+GET|PUT|DELETE   /api/admin/v1/shipping-providers/{provider}
+
+// Tenant surface — auth:tenant-api
+GET              /api/tenant/v1/shipping-providers
+POST             /api/tenant/v1/shipping-providers/{providerId}/enable
+PUT              /api/tenant/v1/shipping-providers/{providerId}/credentials
+POST|DELETE      /api/tenant/v1/shipping-providers/{providerId}/{activate,deactivate,destroy}
+GET|POST         /api/tenant/v1/shipping-rate-quotes
+GET|DELETE       /api/tenant/v1/shipping-rate-quotes/{id}
+GET|POST         /api/tenant/v1/shipments/{shipmentId}/labels
+DELETE           /api/tenant/v1/shipments/{shipmentId}/labels/{id}
+
+// Vendor surface — auth:vendor-api + ResolveVendorTenantMiddleware + X-Tenant-ID
+GET|POST         /api/vendor/v1/shipments/{shipmentId}/labels
+
+// User surface — auth:user-api (read-only tracking)
+GET              /api/user/v1/shipments/{shipmentId}/track
+
+// Carrier webhook surface — public, signature-verified (no JWT)
+POST             /api/webhooks/shipping-providers/{provider}
 ```
 
 ## Rules
 
-- Credentials are encrypted and tenant-scoped.
-- Provider webhooks validate signatures and idempotency keys.
-- Vendor admins create labels only for shipments containing their order items and assigned tenant context.
-- Provider downtime falls back to manual shipment workflows.
-- Rate quotes are advisory until a label is purchased — the quoted amount is not charged to the customer if it expires before checkout completes (re-quote required).
+- Credentials are encrypted, tenant-scoped, and write-only.
+- Provider webhooks validate signatures and idempotency keys (`X-Webhook-Id`); the carrier signature — not a JWT — is the trust boundary.
+- A Vendor Admin may purchase labels only for shipments containing their own order items, in an approved tenant workspace, AND only when the Tenant Admin has explicitly enabled `vendor_label_purchase_enabled` for that provider (REQ-048-001; default off — no silent capability grant on deploy).
+- Provider downtime falls back to manual label upload / manual tracking entry.
+- Rate quotes are advisory until a label is purchased — the quoted amount is not charged if it expires before checkout completes (re-quote required).
 
 ## Dependencies
 
@@ -134,9 +205,11 @@ POST      /api/webhooks/shipping-providers/{provider}        signed carrier webh
 
 ## TODOs
 
-- [ ] Define provider adapter contract.
-- [ ] Add label generation queue and retry strategy.
-- [ ] Add tracking poller and webhook ingestion.
+- [x] ~~Define provider adapter contract.~~ — `CarrierInterface` exists (`getRates` / `purchaseLabel` / `verifyWebhookSignature` / `normalizeTrackingEvent`) with `ManualCarrier` as the default.
+- [x] ~~Add tracking webhook ingestion.~~ — `ShippingWebhookController` / `ShippingWebhookService` (signed, deduped, 048-fixed to emit `ShipmentStatus` int values).
+- [ ] Add label generation queue and retry strategy (REQ-048-002 wires creation through the adapter synchronously with manual fallback; a queued retry pipeline is the natural follow-up).
+- [ ] Add tracking poller (`PollProviderTrackingJob`) — currently push-only via webhook.
+- [ ] Real carrier drivers (Aramex/DHL/FedEx/Bosta/J&T) — Phase 2.
 
 ---
 
