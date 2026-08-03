@@ -136,7 +136,7 @@ should always agree with it.
 | Inventory | Scaffolded — P1 | [modules/inventory.md](modules/inventory.md) |
 | Payment | Scaffolded — P1 | [modules/payment.md](modules/payment.md) |
 | Refund | Scaffolded — P1 | [modules/refund.md](modules/refund.md) |
-| Shipping | Scaffolded — P1 | [modules/shipping.md](modules/shipping.md) |
+| Shipping | **Active** — P1 | [modules/shipping.md](modules/shipping.md) |
 | Shipping Provider | Scaffolded — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
 
 ### Content, Support, and Trust

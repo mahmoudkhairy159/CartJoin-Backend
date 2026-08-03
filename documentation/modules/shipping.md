@@ -19,10 +19,15 @@ User address and cart contents.
 
 ## Models
 
-> **Conventions** (apply to this module):
-> - Enum columns are stored as `tinyInt` and backed by a PHP native enum
->   (`Modules\Shipping\App\Enums\*`). See `ShippingMethodType` and
->   `ShipmentStatus`.
+> **Conventions** (apply to this module — project-wide rules):
+> - **Every enum and boolean column is `unsignedTinyInteger`.** Enums are
+>   backed by a PHP native enum in `Modules\Shipping/App/Enums/*` and cast on
+>   the model via `protected $casts` (`type` → `ShippingMethodType`,
+>   `status` → `ShipmentStatus` on both `Shipment` and `ShipmentEvent`).
+>   Boolean flags are `0`/`1` with **no** `boolean` cast — `is_active` and
+>   `is_free` are read as plain ints (`0`/`1`). Never a MySQL `enum`, never a
+>   `string`, never a `'boolean'` cast. Validation for enum fields is
+>   `['integer', Rule::in(SomeEnum::values())]`; for flags it is `['integer', 'in:0,1']`.
 > - Translatable text (zone/method names + descriptions) is stored in a
 >   companion `*_translations` table per locale and managed via
 >   `astrotomic/laravel-translatable`. See `ShippingZoneTranslation` /
@@ -40,27 +45,44 @@ User address and cart contents.
 | `ShippingMethodTranslation` | `shipping_method_translations` | `shipping_method_id`, `locale`, `name`, `description` |
 | `ShippingRate` | `shipping_rates` | `shipping_method_id`, `tenant_id`, `min_order_amount`, `max_order_amount`, `min_weight`, `max_weight`, `rate`, `is_free` |
 | `Shipment` | `shipments` | `tenant_id`, `order_id`, `vendor_id` (nullable, vendor sub-orders), `status` (tinyInt → `ShipmentStatus` enum: 1=pending, 2=picked, 3=packed, 4=dispatched, 5=in_transit, 6=delivered, 7=returned), `carrier`, `tracking_number`, `tracking_url`, `shipping_method_id`, `shipped_at`, `delivered_at` |
-| `ShipmentEvent` | `shipment_events` | `shipment_id`, `tenant_id`, `status`, `description`, `location`, `occurred_at` |
+| `ShipmentEvent` | `shipment_events` | `shipment_id`, `tenant_id`, `status` (tinyInt → `ShipmentStatus` enum, same set as `Shipment.status`), `description`, `location`, `occurred_at` |
 
 ## Services & Contracts
 
+> **Phase note:** `CarrierInterface` and the carrier drivers (`ManualCarrier`,
+> `AramexCarrier`, `BostaCarrier`, …) documented in earlier drafts **do not
+> exist yet** — carrier API integration is explicitly Phase 2 (see
+> `Modules/ShippingProvider/` for the carrier-credential / webhook surface).
+> Their absence is by design, not a gap.
+
 | Interface | Implementation |
 |---|---|
-| `ShippingServiceInterface` | `ShippingService` |
+| `ShipmentServiceInterface` | `ShipmentService` (ships lifecycle + tracking + events; vendor-scoped + tenant-scoped + user-scoped methods) |
 | `ShippingCalculatorServiceInterface` | `ShippingCalculatorService` |
-| `CarrierInterface` | `ManualCarrier`, `AramexCarrier`, `BostaCarrier` (future) |
+| `ShippingMethodServiceInterface` | `ShippingMethodService` |
+| `ShippingRateServiceInterface` | `ShippingRateService` |
+| `ShippingZoneServiceInterface` | `ShippingZoneService` |
+
+`ShippingCalculatorService` **also** implements Cart's
+`ShippingEstimatorInterface`, bound behind
+`config('shipping.bind_cart_estimator')` (default `true`) in
+`ShippingServiceProvider::registerServices()` — the same DI-bound lazy-port
+pattern validated in `045-cart-audit`. `ShipmentService` injects the concrete
+`ShipmentRepository` (no repository interface, by design).
 
 ### Key Service Methods — ShippingCalculatorService
-- `resolveZone(array $address, int $tenantId): ?ShippingZone` — city → state → country fallback
-- `getAvailableMethods(Cart $cart, array $address): Collection` — returns `ShippingOptionCollection`
-- `calculateRate(ShippingMethod $method, Cart $cart): float`
 
-### Key Service Methods — ShippingService
-- `createShipment(Order $order, int $methodId): Shipment`
-- `updateStatus(Shipment $shipment, string $status, array $meta = []): Shipment`
-- `addTracking(Shipment $shipment, string $carrier, string $trackingNumber, ?string $trackingUrl): Shipment`
-- `addEvent(Shipment $shipment, array $eventData): ShipmentEvent`
-- `handleCarrierWebhook(Request $request, string $carrier): void`
+- `resolveZone(int $tenantId, array $address): ?ShippingZone` — tenant-id-first; city → state → country fallback per `config('shipping.resolution_order')`
+- `getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array` — primitive args; returns `ShippingOption[]`
+- `calculateRate(ShippingMethod $method, float $cartSubtotal, float $cartWeight = 0): ?ShippingOption`
+- `estimate(Cart $cart, array $address): array` — Cart's `ShippingEstimatorInterface` port (the cart-time rate quote entry point)
+
+### Key Service Methods — ShipmentService
+
+- Tenant surface: `listForTenant`, `findOneForTenant`, `updateForTenant`, `addTracking`, `addEvent`
+- Vendor surface (dual-scoped tenant_id + vendor_id): `listForVendor`, `findOneForVendor`, `createForVendor`, `addTrackingForVendor`, `addEventForVendor`
+- User surface: `listForUserOrder`, `findForUser`
+- Protected helpers: `ensureVendorOwnsOrderItems()` (vendor ownership via the `order_items` ⋈ `products` join), `ensureVendorApproved()` (Principle IV — the tenant↔vendor link must be `approved`), `stampDispatched()` / `stampDelivered()` (lifecycle timestamps)
 
 ## Zone Resolution Algorithm
 
@@ -107,30 +129,86 @@ shipping.export
 
 ## API Endpoints
 
+All four surfaces are `v1`-prefixed. The Vendor surface additionally
+**requires** the `X-Tenant-ID` header (validated against an approved
+`tenant_vendors` row by the shared `ResolveVendorTenantMiddleware`) — see the
+Vendor surface section below.
+
 ```
-// Admin surface
-GET              /api/admin/shipments           (cross-tenant)
+// Admin surface — auth:admin-api (read-only, cross-tenant oversight)
+GET              /api/admin/v1/shipments
 
-// Tenant admin surface
-GET|POST         /api/tenant/shipping/zones
-GET|PUT|DELETE   /api/tenant/shipping/zones/{zone}
-GET|POST         /api/tenant/shipping/zones/{zone}/methods
-GET|PUT|DELETE   /api/tenant/shipping/methods/{method}
-GET|POST         /api/tenant/shipping/methods/{method}/rates
-PUT|DELETE       /api/tenant/shipping/rates/{rate}
+// Tenant admin surface — auth:tenant-api
+GET|POST         /api/tenant/v1/shipping/zones
+GET|PUT|DELETE   /api/tenant/v1/shipping/zones/{zone}
+GET|POST         /api/tenant/v1/shipping/zones/{zone}/methods
+GET|PUT|DELETE   /api/tenant/v1/shipping/methods/{method}
+GET|POST         /api/tenant/v1/shipping/methods/{method}/rates
+PUT|DELETE       /api/tenant/v1/shipping/rates/{rate}
 
-GET              /api/tenant/shipments
-GET|PUT          /api/tenant/shipments/{shipment}
-POST             /api/tenant/shipments/{shipment}/tracking  { carrier, tracking_number, url }
-POST             /api/tenant/shipments/{shipment}/events    { status, description, location }
+GET              /api/tenant/v1/shipments
+GET|PUT          /api/tenant/v1/shipments/{shipment}
+POST             /api/tenant/v1/shipments/{shipment}/tracking  { carrier, tracking_number, url }
+POST             /api/tenant/v1/shipments/{shipment}/events    { status (int), description, location }
 
-// user surface
-GET              /api/user/orders/{order}/shipments
-GET              /api/user/shipments/{shipment}/tracking
+// Vendor surface — auth:vendor-api + ResolveVendorTenantMiddleware + X-Tenant-ID
+GET              /api/vendor/v1/shipments
+POST             /api/vendor/v1/shipments
+GET              /api/vendor/v1/shipments/{shipment}
+POST             /api/vendor/v1/shipments/{shipment}/tracking
+POST             /api/vendor/v1/shipments/{shipment}/events    { status (int), description, location }
 
-// Carrier webhook surface (public, signature-verified)
-POST             /webhooks/shipping/{carrier}
+// user surface — auth:user-api
+GET              /api/user/v1/orders/{order}/shipments
+GET              /api/user/v1/shipments/{shipment}/tracking
 ```
+
+> **Carrier webhook surface** (`POST /webhooks/shipping/{carrier}`) is part of
+> the Phase 2 carrier integration documented in the Carrier Integration
+> section below and is not yet implemented in this module.
+
+## Vendor surface enforcement (Principle I + IV)
+
+The Vendor surface is the only multi-scoped surface in this module. It is
+enforced in **two** layers (deliberate defense-in-depth, not duplication):
+
+1. **HTTP edge** — `ResolveVendorTenantMiddleware` (from `Modules/Vendor`,
+   built in `030-vendor-audit`) is mounted on the whole `api/vendor` route
+   group in `RouteServiceProvider::mapVendorApiRoutes()`. It reads
+   `X-Tenant-ID`, coerces it to a positive int, and rejects the request with
+   **404** (anti-enumeration — "no relationship", "pending", "rejected", and
+   "missing/invalid header" are all indistinguishable) when the header is
+   missing/non-numeric OR no `approved` `tenant_vendors` row exists for the
+   `(vendor_id, tenant_id)` pair. On success it merges the resolved
+   `tenant_id` into the request once.
+2. **Service layer** — `ShipmentService::ensureVendorApproved(int $tenantId,
+   int $vendorId)` runs as the **first** statement of `listForVendor`,
+   `findOneForVendor`, `createForVendor`, `addTrackingForVendor`, and
+   `addEventForVendor`, comparing `tenant_vendors.status` against
+   `TenantVendorStatus::APPROVED->value` (a tinyint enum — **never** the
+   string `'approved'`) and throwing `ModelNotFoundException` (→ 404) when
+   absent. The controller maps that to `shipping::app.errors.not-found` /
+   404 on every action.
+
+The Vendor controller reads the middleware-merged `tenant_id` lazily per
+action (`(int) request()->input('tenant_id') ?: null`) and guards `null`
+anyway — never in the constructor (Laravel instantiates controllers once for
+middleware gathering before the pipeline runs, so a constructor-captured
+value would always be null).
+
+> **Before the 047 audit** the Vendor surface resolved `tenant_id` from a
+> nonexistent `VendorAdmin.tenant_id` column via the shared
+> `App\Traits\ResolvesTenantContext` trait. `(int) null === 0`, so every
+> Vendor Shipping request scoped to tenant `0`: `index` returned an empty
+> page, `show`/`addTracking`/`addEvent` 404'd on rows the vendor genuinely
+> owned, and `store` 404'd inside `ensureVendorOwnsOrderItems()`. The entire
+> Vendor surface was non-functional. The 047 audit mounted the middleware,
+> switched the controller to the merged read, fixed the trait's `vendor-api`
+> branch to resolve from the request, and added the approval gate.
+
+Revocation semantics: blocking a vendor's approval blocks **new** actions
+only — existing shipments remain visible to the Tenant Admin oversight
+surface (no approval check on Tenant/Admin/User paths).
 
 ## Carrier Integration
 
@@ -287,7 +365,7 @@ Append-only audit log.
 | `id` | bigint unsigned | PK |
 | `shipment_id` | bigint unsigned | FK → shipments, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `status` | varchar | — |
+| `status` | tinyint unsigned | → `ShipmentStatus` enum (same 1=pending … 7=returned set as `shipments.status`). *(Before the 047 audit this was a `varchar` with a free-form `string` validation rule; assigning a slug onto `Shipment::$status` — an int-backed enum cast — raised an uncaught TypeError (raw 500) and `stampDelivered()` never fired. Now `tinyInt` + cast + `integer`/`Rule::in(...)` validation + `status_label`.)* |
 | `description` | text | nullable |
 | `location` | varchar | nullable |
 | `occurred_at` | timestamp | nullable |
@@ -322,6 +400,8 @@ Buyers need accurate rates and tracking; a marketplace needs per-vendor shipment
 
 - As a **vendor admin**, I want to mark my sub-order shipped with carrier + tracking number, so that buyers get live status.
   - Acceptance: shipment rows dual-scoped; creating a shipment transitions the sub-order to `shipped` and notifies the buyer; other vendors' sub-orders → **404**.
+- As a **vendor admin whose approval for a tenant has been revoked**, I want to be blocked from creating or updating shipments for that tenant, so that a suspended relationship can't keep touching that tenant's orders.
+  - Acceptance: a Vendor Admin MUST have an `approved` `tenant_vendors` link (`TenantVendorStatus::APPROVED`) for the active workspace before any shipment action (`index`/`show`/`store`/`addTracking`/`addEvent`); otherwise the action returns **404** (anti-enumeration). Revocation blocks **new** actions only — existing shipments stay visible to Tenant Admin oversight. (047 audit.)
 - As a **buyer**, I want per-vendor shipping costs visible before payment, so that split-order totals are transparent.
   - Acceptance: checkout quotes one rate per vendor group using that vendor's origin and the tenant's zone/rate tables; totals recompute if address changes.
 - As a **tenant admin**, I want zone-based flat/weight/price-tier rates, so that common models work without carrier APIs (carrier-live rates → ShippingProvider, Phase 2).
