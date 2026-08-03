@@ -62,4 +62,14 @@ return [
     'carrier' => [
         'unavailable' => 'No carrier driver is bound for this provider.',
     ],
+    'vendor' => [
+        'labels' => [
+            'labels' => 'Shipment Labels',
+            'show' => 'View Shipment Labels',
+            'create' => 'Purchase Shipment Labels',
+            'created-successfully' => 'Shipment label created successfully.',
+            'not-found' => 'Shipment label not found.',
+            'purchase-disabled' => 'Vendor label purchase is not enabled for this shipping provider.',
+        ],
+    ],
 ];
