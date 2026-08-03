@@ -15,6 +15,7 @@ use Modules\Shipping\App\Enums\ShipmentStatus;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Repositories\ShipmentRepository;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class ShipmentService extends BaseService implements ShipmentServiceInterface
 {
@@ -107,6 +108,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function listForVendor(int $tenantId, int $vendorId, array $filters = []): LengthAwarePaginator
     {
+        $this->ensureVendorApproved($tenantId, $vendorId);
+
         $filters = array_merge($filters, [
             'tenantId' => $tenantId,
             'vendorId' => $vendorId,
@@ -119,6 +122,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function findOneForVendor(int $tenantId, int $vendorId, int $id): Shipment
     {
+        $this->ensureVendorApproved($tenantId, $vendorId);
+
         $shipment = Shipment::query()
             ->where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
@@ -135,8 +140,10 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function createForVendor(int $tenantId, int $vendorId, array $data): Shipment
     {
-        // Verify the vendor owns at least one order item in the order
-        // (Principle I — wrong-scope looks like not-found, returns 404 path).
+        // Approve the vendor↔tenant link first (Principle IV), then verify the
+        // vendor owns at least one order item in the order (Principle I —
+        // wrong-scope looks like not-found, returns 404 path).
+        $this->ensureVendorApproved($tenantId, $vendorId);
         $this->ensureVendorOwnsOrderItems($tenantId, $vendorId, (int) $data['order_id']);
 
         return DB::transaction(function () use ($tenantId, $vendorId, $data): Shipment {
@@ -161,6 +168,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function addTrackingForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): Shipment
     {
+        $this->ensureVendorApproved($tenantId, $vendorId);
+
         // Reuse the tenant path after verifying vendor ownership.
         $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
 
@@ -179,6 +188,8 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
     public function addEventForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): ShipmentEvent
     {
+        $this->ensureVendorApproved($tenantId, $vendorId);
+
         $shipment = $this->findOneForVendor($tenantId, $vendorId, $shipmentId);
 
         return DB::transaction(function () use ($shipment, $data): ShipmentEvent {
@@ -300,6 +311,41 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             ->exists();
 
         if (! $owns) {
+            throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
+        }
+    }
+
+    /**
+     * Verify the (tenant_id, vendor_id) pair has an `approved` tenant_vendors
+     * link before allowing any Vendor shipment action.
+     *
+     * Constitution Principle IV: every vendor-facing request MUST be dual-scoped
+     * AND the tenant↔vendor link MUST be `approved`. The
+     * ResolveVendorTenantMiddleware already enforces this at the HTTP edge; this
+     * service-layer check is defense-in-depth (the business rule lives here, not
+     * in the controller — see research.md's layering rationale). A revoked or
+     * non-approved relationship looks like not-found → 404, never 403
+     * (anti-enumeration — "no relationship", "pending", and "rejected" are
+     * indistinguishable). `tenant_vendors.status` is a tinyint column backed by
+     * the TenantVendorStatus enum, so the comparison uses the enum case value,
+     * never a string literal.
+     *
+     * Note: this blocks NEW actions only. Existing shipments remain visible to
+     * the Tenant Admin oversight surface (no approval check on Tenant/Admin/User
+     * paths).
+     *
+     * @throws ModelNotFoundException when the vendor's link for the tenant is
+     *                                not approved (Principle IV → 404, not 403).
+     */
+    protected function ensureVendorApproved(int $tenantId, int $vendorId): void
+    {
+        $approved = DB::table('tenant_vendors')
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('status', TenantVendorStatus::APPROVED->value)
+            ->exists();
+
+        if (! $approved) {
             throw new ModelNotFoundException(__('shipping::app.errors.not-found'));
         }
     }
