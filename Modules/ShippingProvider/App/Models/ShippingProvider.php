@@ -27,10 +27,14 @@ class ShippingProvider extends Model
         'supports_tracking',
     ];
 
+    /**
+     * status is an integer (tinyint, manual filtering — see class note).
+     * supports_labels / supports_tracking are unsignedTinyInteger 0/1 flags
+     * with NO boolean cast — the project's standing rule (flags read as plain
+     * ints; resources already emit (int), filters coerce with (bool)).
+     */
     protected $casts = [
         'status' => 'integer',
-        'supports_labels' => 'boolean',
-        'supports_tracking' => 'boolean',
     ];
 
     public function modelFilter(): string

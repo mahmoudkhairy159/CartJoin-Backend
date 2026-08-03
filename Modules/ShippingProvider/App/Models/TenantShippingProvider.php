@@ -26,11 +26,15 @@ class TenantShippingProvider extends Model
         'provider_id',
         'credentials',
         'is_active',
+        'vendor_label_purchase_enabled',
     ];
 
-    protected $casts = [
-        'is_active' => 'boolean',
-    ];
+    /**
+     * No casts: is_active and vendor_label_purchase_enabled are
+     * unsignedTinyInteger (0/1) flags read as plain ints — the project's
+     * standing rule (never a 'boolean' cast on a tinyint flag column).
+     */
+    protected $casts = [];
 
     /**
      * Encrypted credentials accessor list — the raw value is never surfaced.
