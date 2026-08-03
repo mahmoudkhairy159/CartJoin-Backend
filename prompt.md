@@ -1,8 +1,8 @@
-# Implement `045-cart-audit` (Cart Module — Compliance Audit)
+# Implement `047-shipping-audit` (Shipping Module — Compliance Audit)
 
 ## Goal
 
-Implement the already-issued Cart **AUDIT** spec at `specs/045-cart-audit/`
+Implement the already-issued Shipping **AUDIT** spec at `specs/047-shipping-audit/`
 using GitHub Spec Kit, merge the work into `master`, then sync
 `documentation/` and `specs/SPEC-KIT-BACKLOG.md` so the rollout tracker
 reflects the merge.
@@ -10,118 +10,162 @@ reflects the merge.
 This is a **human-authorized `/speckit.implement` run** for one module. Do
 **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
 `/speckit.tasks`, or `/speckit.taskstoissues` — those stages are complete
-(status: `issued`, GitHub issues #553–#578, backlog row ~line 69).
+(status: `issued`, GitHub issues #619–#634, backlog row ~line 71).
 
-Like `038`–`041`, `043`, and the just-merged `044`, this is an **AUDIT**, not
-a from-scratch IMPLEMENT. `Modules/Cart/` is fully implemented and is the most
-mature module in this tier (User-guard 7-action controller, server-authoritative
-pricing on every mutation, `bcmath` money, a `lockForUpdate()` cart-creation
-race guard, lazy `CouponEligibilityInterface`/`ShippingEstimatorInterface`
-ports, lazy expiry-reset on read, soft stock clamping).
-`documentation/modules/cart.md` still says "Scaffolded — module folder exists;
-routes/controllers are stubs" and is wrong on many further points — do **not**
-rebuild the module. Close the documented gaps with **zero behavior regression**
-to pricing recalculation, the coupon/shipping ports, expiry handling, or the
-positive-stock quantity clamp.
+Like `038`–`041`, `043`, `044`, and the merged `045`, this is an **AUDIT**, not
+a from-scratch IMPLEMENT. `Modules/Shipping/` is fully implemented (Feature
+021) and is the most mature module in Tier 6: zones/methods/rates CRUD,
+translatable names, tinyint-backed enums, polymorphic Area linkage, a clean
+`Controller → ServiceInterface → Service → Repository → Model` layering across
+all four guards, and a `ShippingCalculatorService` that correctly implements
+Cart's `ShippingEstimatorInterface` as a DI-bound lazy port. Do **not** rebuild
+the module. Close the documented gaps with **zero behavior regression** to zone
+resolution, rate matching, the Cart estimator port, or the Tenant/Admin/User
+shipment flows.
 
-**Read §3, §4 and §7.1 before writing any code.** All five headline
-requirements are real and deliverable this session, but the spec pack states
-facts about the codebase that are **wrong in three places** (the tenant column
-available on the catalog side; T015's claim that `validate()` needs no change;
-and — most importantly — the spec never noticed that `CartItem`'s availability
-logic reads a **column that does not exist**, so it is broken for every cart
-line today). What actually ships, and how, is spelled out there. Record every
-deviation in the backlog note.
+**Read §3, §4, §5 and §7.1 before writing any code.** All three headline
+requirements are real, but the spec pack is **wrong in three places** — the
+mechanism prescribed for REQ-047-001 (the shared-trait-only fix) ignores the
+`ResolveVendorTenantMiddleware` that seven sibling modules already mount and
+that solves both REQ-047-001 *and* REQ-047-002 at the edge; REQ-047-002's
+`approved` value is a **tinyint enum (`TenantVendorStatus::APPROVED = 2`), not
+the string `'approved'`** the spec/research/T006 all assume; and the spec's
+claimed blast radius for the trait (Brand, Product, Pricing, Banner) is false —
+only **three** application files import that trait today. On top of that, the
+spec never noticed that `shipment_events.status` is a **`string` column feeding
+an enum-cast attribute**, so every `POST /shipments/{id}/events` carrying a
+non-numeric status raises a raw `TypeError`. What actually ships, and how, is
+spelled out below. Record every deviation in the backlog note.
 
 ## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
 
 1. **NEVER run tests.** Do not execute `php artisan test`,
    `vendor/bin/phpunit`, `composer test`, or any filtered/single-file test
    command. Do not treat a failing or missing test run as a merge blocker.
-   You may still **write** the test files in `tasks.md` (T007, T012, T013,
-   T016, T018) — but **do not execute them**. Quickstart's "Regression check"
-   (`php artisan test Modules/Cart/...`) and every "STOP and VALIDATE with
-   quickstart" checkpoint become code walkthroughs, not test runs. Compensate
-   by re-reading every assertion you write against the code it exercises.
+   You may still **write** the test files in `tasks.md` (T004, T008) — but
+   **do not execute them**. T005's cross-module regression run
+   (`php artisan test Modules/Brand/tests …`), quickstart's "Regression check",
+   and every "STOP and VALIDATE with quickstart" checkpoint become code
+   walkthroughs, not test runs. Compensate by re-reading every assertion you
+   write against the code it exercises.
 2. **NEVER run migrations, queue workers, the scheduler, or any DB command.**
    No `php artisan migrate`, `module:migrate*`, `migrate:fresh`, `queue:work`,
-   `schedule:run`, or seeders.
-3. **No schema change at all.** `data-model.md` is right that none is needed:
-   every column the fixes read (`carts.tenant_id`, `cart_items.tenant_id`,
-   `product_variants.tenant_id`, `products.tenant_id`, `products.status`)
-   already exists. Do **not** add an FK to `cart_items.variant_id` — the
-   FK-less soft reference is deliberate and documented in the model's own
-   docblock.
-4. **Do not touch `Modules/Product`, `Modules/Inventory`, `Modules/Pricing`,
-   or `Modules/Wishlist`.** Cart owns its side of every integration only.
-   `git diff master -- Modules/Product Modules/Inventory Modules/Pricing
-   Modules/Wishlist` must be empty.
-5. **NEVER implement repository interfaces.** `CartService` injects the
-   concrete `CartRepository` / `CartItemRepository` — keep it that way. The
-   three existing contracts (`CartServiceInterface`, `CouponEligibilityInterface`,
-   `ShippingEstimatorInterface`) stay exactly as they are; do not invent
+   `schedule:run`, or seeders. This holds even though §7.1 edits a migration
+   **file** — editing the file is in scope, running it is not.
+3. **Enums and booleans are always `unsignedTinyInteger` — no exceptions.**
+   This is a standing project rule and it applies to every column this session
+   touches or inspects:
+   - A column that models a closed set of states → `unsignedTinyInteger`,
+     backed by a PHP 8.1 native **int**-backed enum in `App/Enums/`, cast on
+     the model via `protected $casts`. Never a MySQL `enum`, never a `string`,
+     never a `varchar` holding a slug.
+   - A column that models a yes/no flag → `unsignedTinyInteger` with a `0`/`1`
+     default (`is_active`, `is_free`, `is_owner`, …). Never `boolean()`, never a
+     `'boolean'` cast on the model — Shipping's existing `is_active` / `is_free`
+     columns are already correct in both respects; **leave them alone and do
+     not "improve" them into boolean casts**.
+   - Validation for such fields is `['integer', Rule::in(SomeEnum::values())]`
+     for enums and `['integer', 'in:0,1']` for flags — never `boolean` and
+     never a free-form `string`.
+   - Comparisons against another module's status column use the owning
+     module's enum case value (e.g. `TenantVendorStatus::APPROVED->value`),
+     never a hardcoded literal and never a string.
+   - This rule is why §7.1 is in scope, and why REQ-047-002 must **not** be
+     written as `where('status', 'approved')`.
+4. **No new migration file.** `shipment_events.status`'s type change (§7.1) is
+   made **in place** in the existing
+   `Modules/Shipping/Database/migrations/2026_06_20_230500_create_shipment_events_table.php`,
+   matching how this repo's unreleased module migrations are maintained
+   (`php artisan module:migrate-fresh-ordered` is the reset path). Do not add
+   an `alter`/`change` migration, do not install `doctrine/dbal`, and do not
+   run anything. If the human says the table is already live in an environment
+   that cannot be reset, **stop and ask** (§Stop conditions) rather than
+   guessing.
+5. **Do not touch `Modules/Vendor`, `Modules/Inventory`, `Modules/Pricing`,
+   `Modules/Brand`, `Modules/Product`, `Modules/Banner`, `Modules/Cart`, or
+   `Modules/Order`.** Shipping owns its side of every integration only.
+   `ResolveVendorTenantMiddleware` and `TenantVendorStatus` are **consumed**
+   (imported, mounted, read) — never edited, never reimplemented.
+   `git diff master -- Modules/Vendor Modules/Inventory Modules/Pricing Modules/Brand Modules/Product Modules/Banner Modules/Cart Modules/Order`
+   must be empty. The only file outside `Modules/Shipping/` you may modify is
+   `app/Traits/ResolvesTenantContext.php` (§3.4) and `phpunit.xml`.
+6. **NEVER implement repository interfaces.** `ShipmentService` injects the
+   concrete `ShipmentRepository` — keep it that way. The five existing
+   contracts (`ShipmentServiceInterface`, `ShippingCalculatorServiceInterface`,
+   `ShippingMethodServiceInterface`, `ShippingRateServiceInterface`,
+   `ShippingZoneServiceInterface`) stay exactly as they are; do not invent
    repository contracts and do not change any interface signature.
-6. **Install no packages.** `composer.json` / `composer.lock` untouched.
-7. **Do not commit `prompt.md`.** It is the instruction file for this session
+7. **Install no packages.** `composer.json` / `composer.lock` untouched.
+8. **Do not commit `prompt.md`.** It is the instruction file for this session
    — leave it out of every commit.
-8. **Do not expand scope into IMPLEMENT features.** No Admin/Tenant/Vendor
-   surface (the `.gitkeep`-only `Http/Controllers/{Admin,Tenant,Vendor}` and
-   `Http/Requests/{Admin,Tenant,Vendor}` directories and the empty
-   `admin-api.php`/`tenant-api.php`/`vendor-api.php` route stubs stay exactly
-   as they are — the abandoned-cart report is Phase 2 per the docs, **not** a
-   gap), no `acl.php`/`tenant_acl.php`/`vendor_acl.php`, **no guest/session
-   cart**, no guest-cart merge-on-login, no vendor grouping of cart lines, no
-   cart etag/versioning, and no change to the `cart.max_items` (50),
-   `cart.expiry_days` (7), or `cart.default_currency` values.
+9. **Do not expand scope into IMPLEMENT features.** No `CarrierInterface`, no
+   carrier drivers (Aramex/DHL/FedEx/Bosta/J&T), no carrier webhook routes, no
+   dimensional weight, no free-shipping-threshold allocation across vendor
+   groups, no per-vendor-vs-blended shipping decision, no new ACL keys, no new
+   routes, no change to `config/config.php`'s `resolution_order`,
+   `weight_unit`, or `bind_cart_estimator` values.
 
 ## Precedence & memory (read first)
 
 1. `.specify/memory/constitution.md` — non-negotiable; supersedes every other
-   doc. Principle I (tenant isolation, 404-not-403 — §4 is a live breach),
-   Principle II (Module-First: Cart reaches Coupon/Shipping/Inventory/Pricing
-   only through their contracts), Principle III (reuse the sibling pattern,
-   don't invent), Principle VII (observability + tests written, not run this
-   session).
+   doc. Principle I (tenant isolation, 404-not-403 — §3 is a live breach),
+   Principle II (Module-First: Shipping reaches Vendor/Order/Product through
+   contracts, middleware, or lightweight `DB::table` joins — never a
+   cross-module Eloquent write), Principle III (reuse the sibling pattern,
+   don't invent — this is the crux of §3.2), Principle IV (dual-scoped vendor
+   requests **with** an approved `tenant_vendors` link), Principle VII
+   (observability + tests written, not run this session).
 2. `.specify/memory/{tech-stack,project,product}.md`
 3. `AGENTS.md` + `CLAUDE.md`
 4. Spec pack (in order):
-   - `specs/045-cart-audit/spec.md`
-   - `specs/045-cart-audit/plan.md`
-   - `specs/045-cart-audit/research.md`
-   - `specs/045-cart-audit/data-model.md`
-   - `specs/045-cart-audit/contracts/`
-   - `specs/045-cart-audit/tasks.md`
-   - `specs/045-cart-audit/quickstart.md`
-   - `specs/045-cart-audit/checklists/`
-5. Module docs: `documentation/modules/cart.md` (stale and internally
-   inconsistent — T025's deliverable, see §8), plus
-   `documentation/multitenancy.md`, `documentation/business-rules.md` (Cart
-   section), `documentation/api-reference.md` — the last two only if stale
-   afterwards.
+   - `specs/047-shipping-audit/spec.md`
+   - `specs/047-shipping-audit/plan.md`
+   - `specs/047-shipping-audit/research.md`
+   - `specs/047-shipping-audit/data-model.md`
+   - `specs/047-shipping-audit/contracts/api-contracts.md`
+   - `specs/047-shipping-audit/tasks.md`
+   - `specs/047-shipping-audit/quickstart.md`
+   - `specs/047-shipping-audit/checklists/requirements.md`
+5. Module docs: `documentation/modules/shipping.md` (partly stale — T-doc
+   deliverable, see §8), plus `documentation/multitenancy.md`,
+   `documentation/business-rules.md` (Shipping section),
+   `documentation/api-reference.md` — the last two only if stale afterwards.
 6. Live precedents in `master` (reuse — do not reinvent):
-   - **`Modules/Cart/App/Http/Controllers/User/CartController::index()`** —
-     the module's *own* null-tenant guard, using the dedicated
-     `cart::app.cart.tenant-missing` key. This is the pattern to copy into the
-     other four unguarded actions, verbatim (§3.2). `update()` and `destroy()`
-     carry the identical guard.
-   - **`Modules/Wishlist/App/Services/WishlistService::addItem()`** (merged in
-     `044`, commit `d7a16f1d`) — the exact shape of the cross-tenant variant
-     check *and* the transaction-wrapped cap check this audit must mirror. Read
-     it before writing §4.3 and §6.
-   - **`Modules/Wishlist/App/Models/WishlistItem::isAvailable()`** — the
-     already-merged read-time tenant match, and the **correct** way to test a
-     product's active state (`product->status === ProductStatus::ACTIVE`).
-     Cart gets this wrong today — see §7.1.
-   - **`Modules/Wishlist/tests/Feature/WishlistControllerTest.php`** and
-     **`WishlistTenantIsolationTest.php`** — the fixture style and matrix shape
-     to follow for a `user-api` module (`Tenant::create()`, `User::create()`,
+   - **`Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware`** —
+     the canonical vendor-guard tenant resolver. Reads `X-Tenant-ID`, validates
+     an `approved` `tenant_vendors` row via
+     `TenantVendorStatus::APPROVED->value`, returns **404** (never 403) on
+     miss/invalid/non-approved, and merges the resolved `tenant_id` into the
+     request once. Read it in full before writing §3.2 and §4.
+   - **`Modules/Brand/App/Providers/RouteServiceProvider::mapVendorApiRoutes()`**
+     — the exact mount shape to copy (`->middleware(['api',
+     ResolveVendorTenantMiddleware::class])`), plus its explanatory docblock.
+     `Product`, `Pricing`, `Faqs`, `Settings`, `VendorAdmin`, and `Vendor`
+     mount it identically.
+   - **`Modules/Brand/App/Http/Controllers/Vendor/BrandController::tenantId()`**
+     — the lazy `(int) request()->input('tenant_id') ?: null` read, with the
+     docblock explaining **why it must not be captured in the constructor**
+     (Laravel instantiates controllers once for middleware gathering before the
+     pipeline runs). Copy this shape into Shipping's Vendor controller.
+   - **`Modules/Pricing/App/Services/ProductPriceService::resolvedScopeTenantId()`**
+     — the already-merged precedent for "stop relying on the shared trait's
+     vendor branch, read the middleware-merged value instead", including the
+     docblock that names this exact bug. Shipping is the second module to adopt
+     it.
+   - **`Modules/Vendor/App/Enums/TenantVendorStatus`** — `PENDING=1`,
+     `APPROVED=2`, `SUSPENDED=3`, `REJECTED=4`, mirroring the
+     `tenant_vendors.status` **tinyint** column. This is the value REQ-047-002
+     must compare against.
+   - **`Modules/Shipping/App/Enums/{ShipmentStatus,ShippingMethodType}`** and
+     `Modules/Shipping/Database/migrations/*_create_shipments_table.php` — the
+     module's own already-correct tinyint-enum pattern, including the
+     `// 1=pending, 2=picked, …` comment above the column. §7.1 replicates it
+     for `shipment_events`.
+   - **`Modules/Wishlist/tests/Feature/*`** and
+     `Modules/Cart/tests/Feature/*` — fixture style (`Tenant::create()`,
      model `::create()` — **not** raw `DB::table()`, **not** factories).
-   - **`Modules/Cart/App/Http/Controllers/User/CartController::update()`** —
-     the typed `CartItemNotFoundException` catch placed **above** the generic
-     `catch (Exception $e)`. `store()` must be brought into line with this
-     (§4.5).
    - Completed AUDIT rows in `specs/SPEC-KIT-BACKLOG.md` (`030`, `033`–`036`,
-     `038`–`041`, `043`, `044`) for backlog-note shape.
+     `038`–`041`, `043`–`045`) for backlog-note shape.
 
 Confirm pinned PHP / Laravel / package versions from `composer.json` /
 `composer.lock` before relying on framework behavior. Use Context7 with those
@@ -130,7 +174,7 @@ not guess.
 
 ---
 
-## Ground truth: verified against the code on 2026-08-02
+## Ground truth: verified against the code on 2026-08-03
 
 Re-verify before editing; **the code is authoritative if it has moved**.
 Where this section contradicts `spec.md` / `plan.md` / `research.md` /
@@ -141,447 +185,395 @@ record the deviation.
 
 | Area | Reality |
 |---|---|
-| Models | `Cart` (`Filterable` + `HasFactory`; `scopeActive`/`scopeExpired`/`isExpired()`; relations to tenant/user/items/coupon/currency) and `CartItem` (`Filterable` + `HasFactory`, soft `variant()` `belongsTo(ProductVariant::class,'variant_id')`, `isAvailable()`, `issues()`) |
-| Contracts | `CartServiceInterface extends BaseServiceInterface` (bound in `CartServiceProvider::registerServices()`), plus the two outbound ports `CouponEligibilityInterface` and `ShippingEstimatorInterface` — **resolved lazily via the container**, never imported as models. **No repository interfaces** (keep it that way) |
-| Service | `CartService extends BaseService implements CartServiceInterface`; injects `CartRepository`, `CartItemRepository`, `PriceResolverInterface`, `InventoryServiceInterface`, and `Container` |
-| Repositories | `CartRepository`, `CartItemRepository` — both extend `CustomBaseRepository` |
-| Controller | `User/CartController` only — `index`, `store`, `update`, `destroy`, `applyCoupon`, `removeCoupon`, `shippingEstimate` (**7 actions**). **No** Admin/Tenant/Vendor controllers (only `.gitkeep`) |
-| Requests | `User/Cart/{StoreCartItemRequest,UpdateCartItemRequest,ApplyCouponRequest,ShippingEstimateRequest}`, all extending `BaseFormRequest` |
-| Resources | `App/resources/User/Cart/{CartResource,CartItemResource}` — note the **lowercase `resources/`** directory and the matching lowercase namespace segment `Modules\Cart\App\resources\...`. Do not "fix" the casing. There is **no** `CartCollection` |
-| DTO | `CartValidationResult` (`readonly`, `fromIssues()`, `toArray()`) |
-| Exceptions | `CartItemNotFoundException extends RuntimeException` (so it **is** an `Exception` — catch-order matters, §4.5) and `FeatureUnavailableException` |
-| Jobs | `ExpireCartsJob`, scheduled from `CartServiceProvider::boot()` |
-| Routes | `user-api.php` only, under a `v1` prefix, `auth:user-api` on the group; `admin-api.php` / `tenant-api.php` / `vendor-api.php` / `web.php` exist as inert stubs — leave them |
-| Config / ACL | `config/config.php` with `expiry_days` (7), `max_items` (50, **dead — read nowhere**), `default_currency` (USD). **No** `acl.php` / `tenant_acl.php` / `vendor_acl.php` — correct, there is no admin surface |
-| Migrations | `carts`, `cart_items` — `cart_items` has `UNIQUE(cart_id, variant_id)`, `INDEX(tenant_id, variant_id)`, and **no FK on `variant_id`** (deliberate soft reference) |
-| Tests | `tests/Feature/.gitkeep` + `tests/Unit/.gitkeep` only; **no** `Cart` suite in `phpunit.xml` (suites currently end at `Wishlist`, ~line 80). `Database/factories/` holds only a `.gitkeep` — build fixtures with `::create()` |
-| Strict types | Present in every `App/` file **except** the three Providers (§7 / §6) — `grep -L` confirms exactly those three |
+| Models | `ShippingZone`, `ShippingMethod` (both `Translatable` + `HasActiveScope` + `Filterable`), `ShippingZoneTranslation`, `ShippingMethodTranslation`, `ShippingZoneRegion` (polymorphic to Area), `ShippingRate`, `Shipment` (`status` cast to `ShipmentStatus`, `nullableMorphs('created_by')`), `ShipmentEvent` (append-only, `UPDATED_AT = null`) |
+| Contracts | `ShipmentServiceInterface`, `ShippingCalculatorServiceInterface`, `ShippingMethodServiceInterface`, `ShippingRateServiceInterface`, `ShippingZoneServiceInterface` — all bound in `ShippingServiceProvider`. **No repository interfaces** (keep it that way). `ShippingCalculatorService` **also** implements Cart's `ShippingEstimatorInterface`, bound behind `config('shipping.bind_cart_estimator')` |
+| Services | `ShipmentService`, `ShippingCalculatorService`, `ShippingMethodService`, `ShippingRateService`, `ShippingZoneService` — all extend `BaseService` |
+| Repositories | `ShipmentRepository`, `ShipmentEventRepository`, `ShippingMethodRepository`, `ShippingRateRepository`, `ShippingZoneRepository` — all extend `CustomBaseRepository` |
+| Controllers | `Admin/ShipmentController` (read-only), `Tenant/{Shipment,ShippingMethod,ShippingRate,ShippingZone}Controller`, `Vendor/ShipmentController` (5 actions: `index`, `store`, `show`, `addTracking`, `addEvent`), `User/ShipmentController` (`listForOrder`, `track`) |
+| Requests | `Tenant/Shipment/{UpdateShipmentRequest,AddTrackingRequest,AddShipmentEventRequest}`, `Tenant/{ShippingMethod,ShippingRate,ShippingZone}/{Store,Update}*Request`, `Vendor/Shipment/StoreVendorShipmentRequest` — all extend `BaseFormRequest`. The Vendor controller **reuses** the Tenant `AddTrackingRequest` / `AddShipmentEventRequest` (deliberate; do not fork them) |
+| Resources | Under the **lowercase `App/resources/`** directory (namespace segment `Modules\Shipping\App\resources\…`) — `{Admin,Tenant,User,Vendor}/Shipment/*`, `Tenant/ShipmentEvent/*`, `Tenant/{ShippingMethod,ShippingRate,ShippingZone}/*`. Do not "fix" the casing |
+| DTO | `ShippingOption` |
+| Filters | `ShipmentFilter`, `ShippingMethodFilter`, `ShippingRateFilter`, `ShippingZoneFilter` |
+| Routes | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` (all `v1`-prefixed, guard middleware on the group) + an inert `web.php` |
+| Config / ACL | `config/config.php`, `acl.php`, `tenant_acl.php`, `vendor_acl.php` (`vendor.shipments.{show,create,tracking,events}`) — all present and correct |
+| Migrations | 6 files: zones (+translations), zone_regions, methods (+translations), rates, shipments, shipment_events. Enum and flag columns are `unsignedTinyInteger` **except `shipment_events.status`** (§7.1) |
+| Tests | `tests/Feature/` + `tests/Unit/` exist but are empty; **no** `Shipping` suite in `phpunit.xml` (suites currently end at `Promotion`, ~line 86). No factories — build fixtures with `::create()` |
+| Strict types | Present in every `App/` file **except** the three Providers. Also absent from `routes/`, `config/`, `lang/`, and all 6 migrations — matches every sibling module and is outside REQ-047-003's stated scope (`App/Providers/*.php`) |
 
-Business rules already correct — **do not touch them**: server-authoritative
-pricing via `PriceResolverInterface::forCart()` on every mutation (client
-totals ignored), `bcadd`/`bcsub`/`bcdiv` money at scale 2, the
-`DB::transaction` + `lockForUpdate()` in `getOrCreateForUser()`, lazy
-expiry-reset in `list()`, the 201-vs-200 split via
-`consumeWasCreated()`, the clamp-adjustment metadata via `consumeAdjustment()`,
-and the eager load of `currency` + `items.variant.product` +
-`items.variant.image` + `loadCount(['items'])`.
+Business logic already correct — **do not touch it**: zone resolution
+(city → state → country per `config('shipping.resolution_order')`), rate band
+matching (subtotal/weight, `is_free`/pickup gating), `ShippingOption` shaping,
+the Cart estimator binding, `stampDispatched()`/`stampDelivered()` lifecycle
+timestamps, `ensureVendorOwnsOrderItems()`'s `order_items → products` join, and
+the consistent `ModelNotFoundException → 404` mapping on every surface.
 
 ### 2. What the spec got right (implement as written)
 
-REQ-045-001 (§3), REQ-045-004 (§6), and REQ-045-005 (§7 hygiene) are accurate
-as specced. REQ-045-002 and REQ-045-003 are real but reach the wrong code path
-as written — see §4.2 and §5.
+REQ-047-003 (§6) is accurate as specced. REQ-047-001 and REQ-047-002 describe
+**real, confirmed, High-severity defects** — but the mechanism prescribed for
+each is wrong (§3.2 and §4.2 respectively).
 
-### 3. REQ-045-001 — missing tenant header currently raises a raw 500
+### 3. REQ-047-001 — the Vendor shipment surface resolves tenant `0`
 
 #### 3.1 The bug, precisely
 
-`CartController::resolveTenantId()` returns `?int` — `null` when neither the
-`X-Tenant-Id` header nor the `tenant_id` query fallback is present.
-`resolveCart()` passes that straight into
-`CartServiceInterface::getOrCreateForUser(int $userId, int $tenantId)`, whose
-second parameter is a non-nullable `int`.
+`Vendor/ShipmentController` uses `App\Traits\ResolvesTenantContext` and calls
+`$this->resolvedTenantId()` in all five actions. The trait iterates
+`['tenant-api', 'vendor-api', 'user-api']` and returns
+`(int) Auth::guard($guard)->user()->tenant_id`. `VendorAdmin` has **no
+`tenant_id` column** — confirmed against its migration and `$fillable`
+(`vendor_id`, `role_id`, `name`, `email`, `password`, `is_active`, `is_owner`,
+`blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`,
+`deleted_by_user_at`). The undefined attribute is `null`, and `(int) null` is
+**`0`** — not `null`. So every Vendor Shipping request queries
+`where('tenant_id', 0)`: `index` returns an empty page, `show`/`addTracking`/
+`addEvent` 404 on rows the vendor genuinely owns, and `store` would stamp
+`tenant_id = 0` (it 404s first, because `ensureVendorOwnsOrderItems()` also
+filters on tenant `0`). **The entire Vendor shipment surface is dead today.**
+Confirmed, not theoretical.
 
-`index()`, `update()`, and `destroy()` guard
-(`if ($tenantId === null) { return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422); }`).
-`store()`, `applyCoupon()`, `removeCoupon()`, and `shippingEstimate()` do
-**not**. With `declare(strict_types=1);` in force, passing `null` throws a
-**`TypeError`**, which extends `Error`, **not** `Exception` — so none of the
-controller's `catch (Exception $e)` / `catch (FeatureUnavailableException $e)`
-blocks catch it, and the client gets a raw framework 500 instead of the
-project's standard envelope. This is confirmed, not theoretical, and matches
-the correction `044`'s backlog note already recorded.
+Note that `(int) null === 0`, never `null` — this also means Inventory's
+defensive `?? Auth::guard('vendor-api')->user()->tenant_id` fallback can never
+fire. Record that observation; do not fix it (Hard Override 5 — it is `049`'s).
 
-#### 3.2 The fix (do exactly this)
+#### 3.2 The fix — the spec's mechanism is incomplete; do this instead
 
-In each of `store()`, `applyCoupon()`, `removeCoupon()`, and
-`shippingEstimate()`, immediately inside the `try` and **before**
-`resolveCart()`:
+`spec.md`, `plan.md`, `research.md`, `data-model.md`, and T003 all prescribe a
+**single** fix: change the shared trait's `vendor-api` branch to read the
+header. That is not how this repo solves this problem, and it would leave
+REQ-047-002 unsolved.
 
-```php
-$tenantId = $this->resolveTenantId($request);
-if ($tenantId === null) {
-    return $this->errorResponse([], __('cart::app.cart.tenant-missing'), 422);
-}
-```
+**Ground truth:** `Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware`
+already exists (built in `030-vendor-audit`) and does **both** jobs — reads
+`X-Tenant-ID`, rejects a missing/invalid header with 404, validates an
+`approved` `tenant_vendors` row with 404 on miss, and merges the resolved
+`tenant_id` into the request. **Seven** modules already mount it on their
+vendor route group: `Vendor`, `VendorAdmin`, `Settings`, `Brand`, `Product`,
+`Pricing`, `Faqs`. **Shipping does not.** That omission — not the trait — is
+the proximate cause of this module's breakage, and Principle III (reuse the
+sibling pattern) makes the middleware the required fix.
 
-Copy `index()`'s call **verbatim**, including the message key. Cart already
-has the dedicated `cart::app.cart.tenant-missing` key (unlike Wishlist, which
-reuses a generic one) — do **not** introduce a new key and do **not** change
-`index()`/`update()`/`destroy()`'s message.
+**Required work, in this order:**
 
-Do **not** loosen `getOrCreateForUser()`'s signature to `?int` (research.md
-rejected this and is right — it pushes an HTTP concern into the service, and
-Hard Override 5 forbids interface changes anyway). Do **not** extract a shared
-trait across Cart and Wishlist (also rejected — premature abstraction, and
-Hard Override 4 forbids touching Wishlist).
+1. **Mount the middleware.** In
+   `Modules/Shipping/App/Providers/RouteServiceProvider::mapVendorApiRoutes()`,
+   change the group to `->middleware(['api', ResolveVendorTenantMiddleware::class])`
+   and import `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware`.
+   Copy Brand's explanatory docblock, adapted to Shipping. Do **not** touch
+   `mapWebRoutes()`, `mapAdminApiRoutes()`, `mapTenantApiRoutes()`, or
+   `mapUserApiRoutes()`, and do **not** change `routes/vendor-api.php` (its
+   `auth:vendor-api` group middleware, route URIs, and route names stay
+   byte-identical).
+2. **Read the merged value in the controller.** In
+   `Vendor/ShipmentController`, add a `tenantId(): ?int` method that returns
+   `(int) request()->input('tenant_id') ?: null`, copied from Brand's shape
+   **including its "never in the constructor" docblock**, and replace all five
+   `$this->resolvedTenantId()` call sites with it. Drop the
+   `use App\Traits\ResolvesTenantContext;` import and the `use
+   ResolvesTenantContext;` trait statement from this controller — with the
+   middleware mounted it is dead weight, and leaving it invites the same bug
+   back. **Keep `resolvedVendorId()`'s behavior** by reading
+   `(int) Auth::guard('vendor-api')->user()->vendor_id` directly in a small
+   `vendorId(): ?int` helper (the `vendor_id` column genuinely exists — only
+   `tenant_id` does not).
+3. **Guard `null` anyway.** The middleware already 404s a missing header
+   before the controller runs, but each action must still handle
+   `$tenantId === null` / `$vendorId === null` by returning the module's
+   standard 404 envelope (`__('shipping::app.errors.not-found')`, status 404) —
+   defense-in-depth, matching Brand's controller, and it keeps the methods
+   honest under `declare(strict_types=1);` (the service signatures take
+   non-nullable `int`, so an unguarded `null` would be a `TypeError`, i.e. a
+   raw 500 — the exact failure mode `045` fixed in Cart).
 
-`resolveCart()` itself stays unchanged: it re-resolves the tenant internally,
-which is redundant with the guard but harmless, and rewriting it to take
-`int $tenantId` would churn all seven call sites for no behavioral gain.
+#### 3.3 Do **not** do these
 
-### 4. REQ-045-002 — cross-tenant catalog integrity (Principle I)
+- Do not add a `tenant_id` column to `vendor_admins` (contradicts the
+  multi-tenant vendor model; and no migration, per Hard Override 4).
+- Do not change any `ShipmentServiceInterface` signature to accept `?int`
+  (Hard Override 6).
+- Do not write a Shipping-local re-implementation of the middleware or of the
+  approval query at the controller layer.
+- Do not touch the Tenant/Admin/User controllers' tenant resolution — they read
+  `Auth::guard('tenant-api')->user()?->tenant_id` / the authenticated user id,
+  which is correct for guards whose model genuinely carries the column.
+
+#### 3.4 The shared trait — still fix it, but understand the real blast radius
+
+The spec's Clarification (2026-07-10) explicitly chose to fix
+`App\Traits\ResolvesTenantContext::resolvedTenantId()` itself. Honor it, with
+one correction recorded as a deviation: **the spec's claimed blast radius is
+wrong.** `spec.md`/`plan.md`/`contracts/api-contracts.md` say the trait is used
+by "Brand, Product, Pricing, Banner, Shipping". Verified: exactly **three**
+application files import `App\Traits\ResolvesTenantContext` —
+`Modules/Pricing/App/Services/ProductPriceService.php`,
+`Modules/Inventory/App/Http/Controllers/Vendor/InventoryAdjustmentController.php`,
+and `Modules/Shipping/App/Http/Controllers/Vendor/ShipmentController.php`.
+Brand, Product, and Banner define their **own** local `resolvedTenantId()`
+methods (Banner's even has a Unit test,
+`Modules/Banner/tests/Unit/BannerTenantResolutionTest.php`, asserting the
+vendor-api guard is **not** in its loop) — they are entirely unaffected by any
+change to the shared trait.
+
+**The change:** in `resolvedTenantId()`, stop iterating `vendor-api` through
+the `user()->tenant_id` path. For the `vendor-api` guard, resolve from the
+request instead — `X-Tenant-ID` header first, `tenant_id` query/merged input as
+fallback — returning `null` (not `0`) when unresolvable. Cast through `(int)`
+and reject non-positive/non-numeric values, mirroring
+`ResolveVendorTenantMiddleware::resolveTenantId()`'s `ctype_digit` +
+`> 0` handling. Leave `tenant-api` and `user-api` untouched (those models do
+carry a real `tenant_id`), leave `resolvedVendorId()`, `currentGuardIsAdmin()`,
+and `currentGuardIsVendor()` untouched, and do **not** change the method
+signature (zero-argument by design — reach the request via the `request()`
+helper / `Request` facade inside the trait).
+
+Effective blast radius after this change: **one** live consumer —
+`Modules/Inventory`'s Vendor adjustment controller, which improves from a
+guaranteed tenant `0` to the real header value. Pricing's service already
+bypasses the vendor branch via its own `resolvedScopeTenantId()`. Shipping's
+controller no longer calls it at all after §3.2. State plainly in the backlog
+note that the trait change **does not** add an approval check anywhere — that
+remains the middleware's job (and REQ-047-002's) — and that `049-inventory-audit`'s
+sequenced cleanup of its dead `??` fallback is now unblocked.
+
+If the human would rather leave the shared trait alone this session (a
+defensible reading, since the middleware makes it unnecessary for Shipping),
+that is a **stop-and-ask**, not a silent decision.
+
+### 4. REQ-047-002 — the `approved` half of dual-scoping is unchecked
 
 #### 4.1 The gap
 
-`StoreCartItemRequest` validates `Rule::exists(ProductVariant::class, 'id')` —
-the variant exists *anywhere on the platform*. `CartService::addItem()` then
-calls `ProductVariant::find($variantId)` and checks only `is_active`. Nothing
-verifies the variant belongs to the cart's tenant.
+Constitution Principle IV requires every vendor-facing request to be
+dual-scoped **and** carry an `approved` `tenant_vendors` link.
+`ShipmentService::ensureVendorOwnsOrderItems()` checks item ownership
+(`order_items` ⋈ `products` on `vendor_id` + `tenant_id`) but **nothing in
+`Modules/Shipping` queries `tenant_vendors` at all** — confirmed by grep. A
+vendor whose approval was revoked, but who still has historical order items in
+that tenant, can create shipments, add tracking, and post events there.
 
-Worse, `clampQuantity()` **fails open**: when
-`InventoryService::getBalance($variantId, $tenantId)` throws or returns no row
-— exactly the case for a foreign-tenant variant with no balance in this tenant
-— it returns `[$requested, null, false]`, applying the full requested quantity
-unclamped. So a tenant-A buyer can add a tenant-B variant, have it priced by
-the full Pricing pipeline, and carry it toward checkout with zero
-tenant-ownership validation anywhere. Cart has **no** incidental protection.
+#### 4.2 The value is a tinyint enum — spec, research, and T006 are wrong
 
-#### 4.2 The tenant column — spec/data-model/tasks are wrong here
+`research.md` and T006 prescribe
+`DB::table('tenant_vendors')->…->where('status', 'approved')->exists()`.
+**`tenant_vendors.status` is an `unsignedTinyInteger`**, documented in its own
+migration (`// Status: 1=pending, 2=approved, 3=suspended, 4=rejected`) and
+backed by `Modules\Vendor\App\Enums\TenantVendorStatus`. A string comparison
+would silently match nothing in MySQL's loose comparison (or worse, match row
+0-ish garbage), making the check a no-op that *looks* implemented.
 
-`spec.md`, `data-model.md`, and `tasks.md` T008/T009 all route the check
-through `variant->product->tenant_id`, implying that is the only available
-tenant fact. **It is not.** `product_variants` carries its **own** `tenant_id`
-column — `unsignedBigInteger`, FK to `tenants`, indexed, and part of the
-per-tenant SKU uniqueness constraint (`unique(['tenant_id','sku'])`) —
-confirmed in
-`Modules/Product/Database/migrations/2026_06_20_050700_create_product_variants_table.php`
-and `fillable` on `Modules\Product\App\Models\ProductVariant`. This is the same
-correction `044` already made and merged.
+**Required: compare against `TenantVendorStatus::APPROVED->value`**, importing
+`Modules\Vendor\App\Enums\TenantVendorStatus`. Never a literal `2`, never
+`'approved'`. This is Hard Override 3 applied to a cross-module read.
 
-**Required check: both.** Compare the variant's own `tenant_id` to the cart's
-tenant (direct, index-backed, no join), **and** — when the product relation is
-present — also require `variant->product->tenant_id` to match. Requiring both
-is what catches `spec.md`'s "variant reassigned to another tenant's product"
-edge case, where the denormalized `product_variants.tenant_id` could be stale.
-A missing variant **or** a missing product fails the check.
+#### 4.3 Where the check goes
 
-Cast both sides through `(int)` before comparing (`===` on a mixed int/string
-attribute pair silently returns false).
+The middleware mounted in §3.2 already performs this check at the edge and 404s
+before any Shipping controller runs — that alone satisfies REQ-047-002's
+acceptance criterion for the HTTP surface. **Also add the service-layer check**
+as defense-in-depth, per `research.md`'s (correct) layering rationale that
+tenant/vendor business rules live in the Service, not the Controller:
 
-Record as a deviation: the spec pack asserted a product-only path; the
-implementation uses the direct variant column plus the product column,
-matching the merged `044` fix exactly.
+- Add `ensureVendorApproved(int $tenantId, int $vendorId): void` to
+  `ShipmentService`, immediately beside `ensureVendorOwnsOrderItems()` and in
+  the same style — a single `DB::table('tenant_vendors')` existence check on
+  `(tenant_id, vendor_id, status = TenantVendorStatus::APPROVED->value)`,
+  throwing `ModelNotFoundException(__('shipping::app.errors.not-found'))` when
+  absent. Give it a docblock naming Principle IV and the 404-not-403 rule.
+- Call it as the **first statement** of `listForVendor()`,
+  `findOneForVendor()`, `createForVendor()`, `addTrackingForVendor()`, and
+  `addEventForVendor()` — before `ensureVendorOwnsOrderItems()`, before any
+  query, before any transaction.
+- `addTrackingForVendor()` and `addEventForVendor()` reach
+  `findOneForVendor()` internally; calling the guard in both is harmless and
+  keeps each public entry point self-defending. Do not try to be clever about
+  deduplicating it.
+- Every one of those five methods already throws `ModelNotFoundException` on
+  wrong-scope, and the controller already maps it to 404 in every action — so
+  **no controller change is needed for this requirement** and no new lang key
+  is introduced. Reuse `shipping::app.errors.not-found` exactly.
+- Per the spec's own edge case: this blocks *new* actions only. Do **not**
+  retroactively hide existing shipments from the Tenant Admin oversight view,
+  and do **not** add an approval check to any Tenant/Admin/User path.
 
-#### 4.3 Write-time enforcement — `CartService::addItem()`
+### 5. REQ-047-003 — strict types on the three Providers
 
-Replace the existing `ProductVariant::find($variantId)` lookup with
-`ProductVariant::with('product')->find($variantId)` and extend the guard block
-that already sits at the top of the method, **before** `clampQuantity()` and
-before the `DB::transaction` closure:
+`ShippingServiceProvider.php`, `RouteServiceProvider.php`, and
+`EventServiceProvider.php` lack `declare(strict_types=1);`. Add it as the line
+after `<?php` in each, blank-line separated, matching every other `App/` file
+in the module. One line per file — nothing else in `EventServiceProvider` or
+`ShippingServiceProvider` changes (`RouteServiceProvider` also gets §3.2's
+middleware mount).
 
-- Throw `CartItemNotFoundException` when the variant is missing, its product
-  is missing, or either `tenant_id` differs from `$cart->tenant_id`.
-- Leave the existing `is_active` check, the `clampQuantity()` call and its
-  return-shape, the transaction, the `lastItemCreated` capture, the
-  `recalculate()` call, the `lastAdjustment`/`lastInventoryChecked`
-  assignment, and the `fresh(['variant.product','variant.image'])` return
-  **untouched**.
-- Keep the existing `\RuntimeException(__('cart::app.cart-item.variant-not-found'))`
-  for the genuinely-missing-variant case only if you prefer; simpler and
-  preferred is to fold "missing variant" into the `CartItemNotFoundException`
-  branch so a nonexistent id and a foreign-tenant id are indistinguishable to
-  the caller (which is the whole point of 404-not-403). If you fold it, the
-  now-unused lang key stays in place — do not delete it.
+Do **not** extend this to `routes/`, `config/`, `lang/`, or the migrations —
+those match every sibling module's style and are outside the requirement's
+stated scope. Record the observation.
 
-Keep the import cross-module-read-only: `ProductVariant` is read via Eloquent
-here exactly as it already is today and as `CartItem::variant()` does. Do
-**not** import a Product *service*, and do **not** write to anything Product
-owns.
+### 6. Findings NOT in the spec
 
-#### 4.4 Read-time enforcement — `CartItem::isAvailable()` / `issues()`
+#### 6.1 `shipment_events.status` is a string feeding an int-backed enum — this is a live 500
 
-Extend `isAvailable()`'s boolean chain with the same tenant match (variant's
-own `tenant_id` **and** its product's `tenant_id`, both `(int)`-cast, both
-compared to `$this->tenant_id`), and add a matching
-`product-cross-tenant` code to `issues()` alongside the existing
-`variant-deleted` / `variant-inactive` / `product-inactive` codes. Update both
-docblocks and the `CartValidationResult` docblock's code list.
+**This is the most important thing in this document that the spec pack misses,
+and it is exactly what Hard Override 3 exists to prevent.**
 
-Per the resolved clarification (inherited verbatim from `044`), a legacy
-cross-tenant line is **still listed** in `GET /cart` with `is_available: false`
-and the new issue code — it is never hidden, and it is never silently
-accepted.
+- `shipment_events.status` is declared `$table->string('status')` in
+  `2026_06_20_230500_create_shipment_events_table.php`.
+- `ShipmentEvent` has **no cast** for it — it is a raw string on the model.
+- `AddShipmentEventRequest` validates `'status' => ['required', 'string', 'max:255']`
+  — free-form text, no enum constraint at all. (Contrast
+  `UpdateShipmentRequest` and `StoreVendorShipmentRequest`, which both correctly
+  use `['integer', Rule::in(ShipmentStatus::values())]`.)
+- `ShipmentService::addEvent()` and `addEventForVendor()` then do
+  `$shipment->status = $data['status'];` — assigning that free-form string onto
+  `Shipment::$status`, which **is** cast to `ShipmentStatus` (an `int`-backed
+  enum). Laravel resolves the cast via `ShipmentStatus::from($value)`: a
+  numeric string coerces, but any real status slug (`"delivered"`,
+  `"in_transit"`) throws a `TypeError`/`ValueError` — an uncaught `Error`, not
+  an `Exception`, so neither controller's `catch (ModelNotFoundException)` nor
+  any generic handler catches it. The client gets a raw framework 500.
+- `stampDelivered()`/`stampDispatched()` compare `$shipment->status ===
+  ShipmentStatus::DELIVERED`, so they silently never fire for a string-shaped
+  event status.
+- `ShipmentEventResource` emits the raw `status` with no `status_label`, unlike
+  `ShipmentResource`'s correct `value` + `label()` pair.
 
-**Read §7.1 before touching these two methods** — they are broken today for a
-reason the spec never noticed, and fixing that is a prerequisite for this
-requirement to be observable at all.
+**Fix it, in one coherent edit, per Hard Override 3:**
 
-#### 4.5 Controller mapping — `store()`
+1. **Migration (in place, never run):** change `$table->string('status');` to
+   `$table->unsignedTinyInteger('status');` in
+   `2026_06_20_230500_create_shipment_events_table.php`, and add the same
+   `// 1=pending, 2=picked, … (see App/Enums/ShipmentStatus)` comment block the
+   `shipments` migration already carries. Keep every other column, index, the
+   `created_at` default, and the working `down()` unchanged. No new migration
+   file (Hard Override 4).
+2. **Model:** add `'status' => ShipmentStatus::class` to `ShipmentEvent::$casts`
+   (importing the enum), leaving `occurred_at`/`created_at` casts,
+   `UPDATED_AT = null`, `$fillable`, and both relations untouched.
+3. **Request:** change `AddShipmentEventRequest`'s rule to
+   `['required', 'integer', Rule::in(ShipmentStatus::values())]`, importing
+   `Illuminate\Validation\Rule` and the enum — mirroring `UpdateShipmentRequest`
+   line for line. This request is shared by the Tenant and Vendor controllers;
+   both benefit, and neither response shape changes for a valid payload.
+4. **Resource:** in `ShipmentEventResource`, emit
+   `'status' => $this->status?->value` and add
+   `'status_label' => $this->status?->label()`, matching `ShipmentResource`'s
+   established shape. `status` keeps its key and position; it changes from a
+   free-form string to the enum's int value, which is the whole point.
+5. **Service:** no logic change needed once the cast lands — `$shipment->status
+   = $data['status']` now receives a validated int and `stampDelivered()`
+   starts firing correctly. Verify by reading; do not restructure `addEvent()`.
 
-`store()` currently has a single `catch (Exception $e)` → 422. Because
-`CartItemNotFoundException extends RuntimeException extends Exception`, you
-**must** add the typed catch **above** the generic one:
+Rationale for including this in scope: the module's own documented convention
+("Enum columns are stored as `tinyInt` and backed by a PHP native enum" —
+`documentation/modules/shipping.md`, Models §) is violated by exactly one
+column; the human's standing rule (Hard Override 3) mandates it; and
+REQ-047-001/002's Vendor `addEvent` acceptance criteria are **unverifiable**
+while that endpoint 500s on any realistic payload. Record it as a new finding
+in the backlog note, and flag a follow-up sweep for other modules with
+string-typed status columns (do **not** grep-and-fix them here — Hard
+Override 5).
 
-```php
-} catch (CartItemNotFoundException $e) {
-    return $this->errorResponse([], __('cart::app.cart-item.not-found'), 404);
-} catch (Exception $e) {
-    return $this->errorResponse([$e->getMessage()], $e->getMessage(), 422);
-}
-```
+#### 6.2 Smaller observations — record, do not fix
 
-Getting the order wrong silently produces 422 and quietly fails REQ-045-002's
-acceptance criterion — this is exactly the trap `044` hit. `update()` and
-`destroy()` already have the typed catch first with this same lang key —
-mirror them exactly. The class is already imported in the controller.
-
-Do **not** add a tenant scope to `StoreCartItemRequest`'s `Rule::exists(...)`.
-The clarified answer is **404, not 422**, and a FormRequest rule can only
-produce 422. The service is the enforcement point.
-
-### 5. REQ-045-003 — stock integrity at checkout
-
-#### 5.1 The gap
-
-`documentation/modules/cart.md`'s Business Rules section states "A cart cannot
-be checked out if any item has quantity > available stock." Nothing enforces
-it: `validate()` reads only `isAvailable()`/`issues()`, neither of which
-considers stock. `clampQuantity()` is a best-effort *add-time* soft clamp that
-(a) fails open when Inventory can't resolve, and (b) does not clamp at all
-when `$available <= 0` (the `$available > 0 &&` guard) — so a zero-stock
-variant enters the cart at the full requested quantity. Stock can also drift
-below the line quantity between add-time and checkout with no re-check.
-
-#### 5.2 `tasks.md` T015 is wrong — `validate()` **does** need a change
-
-T015 says `CartService::validate()` "requires no change beyond T014 — it
-already iterates `issues()` per item." Verified false. It reads:
-
-```php
-foreach ($cart->items as $item) {
-    if (! $item->isAvailable()) {
-        foreach ($item->issues() as $code) { ... }
-    }
-}
-```
-
-`issues()` is gated behind `isAvailable()`. Since an insufficient-stock line is
-still an *available product*, `isAvailable()` stays true and the new
-`insufficient-stock` code would **never** reach `CartValidationResult`.
-
-**Required fix: drop the gate.** Iterate `$item->issues()` unconditionally —
-`issues()` already returns `[]` for a clean line, so the `ready` flag is
-unchanged for every currently-passing case. Do **not** instead make
-`isAvailable()` return false on low stock: `is_available` is a
-product-availability flag surfaced per line in `CartItemResource`, and
-overloading it with a quantity concern would change that field's meaning for
-every client. Record this as a deviation from T015.
-
-#### 5.3 The check itself — `CartItem::issues()`
-
-Append an `insufficient-stock` code when the item's quantity exceeds the
-variant's currently-available balance:
-
-- Resolve `InventoryServiceInterface` **lazily from the container** inside the
-  method (`app(InventoryServiceInterface::class)` or
-  `Container::getInstance()->make(...)`), wrapped in `try`/`catch (\Throwable)`.
-- Call `getBalance((int) $this->variant_id, (int) $this->tenant_id)` and read
-  the `available` accessor (`on_hand - reserved`, **not** a persisted column —
-  same as `clampQuantity()` does).
-- **Fail open, exactly like `clampQuantity()`**: if the port is unbound, the
-  call throws, or the balance row is null, emit **no** issue. An unresolvable
-  Inventory must never turn every cart line into a checkout blocker.
-- Compare `(int) $this->quantity > $available` and append
-  `'insufficient-stock'` when true. This must also fire when `$available <= 0`
-  — that is the hole `clampQuantity()` leaves open.
-- **No mutation.** Per the clarified answer, `issues()` is report-only; it must
-  never write `quantity`, and it must not call `save()`/`forceFill()`.
-
-Layering note (accept, then record): a Model reaching the container for a
-service is not this project's usual direction of dependency, and because
-`CartItemResource` calls `issues()` per line, `GET /cart` now issues one
-inventory lookup per cart line (an N+1 bounded by `cart.max_items`).
-`research.md` chose this location deliberately so the badge and the
-checkout gate share one code path — keep it, but note both costs in the
-backlog as open items.
-
-### 6. REQ-045-004 — `cart.max_items` is declared but dead
-
-`config('cart.max_items')` (default 50, env `CART_MAX_ITEMS`) is read
-**nowhere** in the module — `grep -rn "max_items" Modules/Cart/` returns only
-the config file itself. Carts can grow unbounded.
-
-Enforce in `CartService::addItem()`, mirroring `WishlistService::addItem()`'s
-merged pattern:
-
-- Put the count-then-throw **inside the existing `DB::transaction` closure**,
-  in the branch where `$existing` is null (i.e. a genuinely new distinct
-  line). This is what closes the concurrent-overshoot race, and it is exactly
-  where Wishlist puts it. Do **not** put it before the transaction.
-- A quantity bump on an already-present variant is **exempt** — the spec's own
-  edge case says so, and the `$existing` branch already returns before the cap
-  check would run.
-- Throw a plain `\RuntimeException` with a new localized message; `store()`'s
-  generic `catch (Exception $e)` already maps it to 422, which is the
-  convention the spec's Assumptions section asks for. Do **not** invent a new
-  exception class and do **not** add a new status code.
-- Add the message key to **both** `Modules/Cart/lang/en/app.php` and
-  `Modules/Cart/lang/ar/app.php` under the existing `cart-item` group (e.g.
-  `'limit-reached'`), matching the file's existing shape. Arabic must be a real
-  translation, consistent in tone with the neighbouring strings — not an
-  English string copied across.
-
-### 7. Findings NOT in the spec
-
-#### 7.1 `products.is_active` does not exist — `isAvailable()` is broken for every line
-
-**This is the most important thing in this document and the spec pack misses
-it entirely.**
-
-`CartItem::isAvailable()` and `CartItem::issues()` both read
-`$this->variant->product->is_active`. The `products` table has **no
-`is_active` column** and `Product` defines no such accessor — it has
-`status`, an `unsignedTinyInteger` cast to
-`Modules\Product\App\Enums\ProductStatus` (`DRAFT=1`, `ACTIVE=2`,
-`INACTIVE=3`, `ARCHIVED=4`, `UNDER_REVIEW=5`). Confirmed in
-`Modules/Product/Database/migrations/*create_products_table*.php` and
-`Modules/Product/App/Models/Product.php`.
-
-Consequences today, on every cart line, for every buyer:
-
-- `$product->is_active` resolves to `null` → `(bool) null` is `false`.
-- `isAvailable()` therefore returns **false for every cart item, always**.
-- `issues()` therefore emits **`product-inactive` for every cart item,
-  always** — and `CartItemResource` exposes both `is_available` and `issues`
-  directly in `GET /cart`.
-- `validate()` therefore reports **every** cart as not-ready.
-- `CartItemResource`'s nested `variant.product.is_active` is likewise always
-  `false`.
-
-`WishlistItem::isAvailable()` — merged in `044` — already does this correctly:
-`$this->variant->product->status === ProductStatus::ACTIVE`.
-
-**Fix it, in the same edit as §4.4 and §5.3.** Replace both
-`is_active` reads on the *product* with a `ProductStatus::ACTIVE` comparison,
-importing `Modules\Product\App\Enums\ProductStatus`. Do the same for
-`CartItemResource`'s nested product entry — **keep the `is_active` key name**
-(renaming it would be a response-contract change this audit does not
-authorize) and compute its value from `status === ProductStatus::ACTIVE`.
-
-Leave the *variant*'s `is_active` reads alone — `product_variants.is_active`
-is a real `unsignedTinyInteger` column.
-
-Rationale for including this in scope: REQ-045-002's `is_available: false`
-acceptance criterion and REQ-045-003's `insufficient-stock` code are both
-**unobservable** until this is fixed, because every line is already flagged
-unavailable and already carries `product-inactive`. Shipping the audit without
-it would mean writing tests that pass for the wrong reason. Record it as a
-new finding in the backlog note, and flag it as a candidate follow-up spec if
-other modules read `products.is_active` the same way (do **not** grep-and-fix
-them here — Hard Override 4).
-
-#### 7.2 Smaller observations — record, do not fix
-
-- The module is internally inconsistent about generic-failure status codes:
-  `index()` → 500, `destroy()` → 500, `store()`/`update()`/`applyCoupon()`/
-  `removeCoupon()`/`shippingEstimate()` → 422; and `store()`/`update()` leak
-  `$e->getMessage()` into the user-facing `message` field while `index()` and
-  `destroy()` use the generic `basemodule::app.something-went-wrong`. Real,
-  but out of scope; note it.
-- `recalculate()`'s `expires_at` ternary has identical branches
-  (`$cart->isExpired() ? now()->addDays(...) : now()->addDays(...)`) — dead
-  conditional, harmless. Note it.
-- `removeCoupon()` never consults `CouponEligibilityInterface` (its own
-  comment says so) so it can never raise `FeatureUnavailableException`, making
-  that catch block in the controller unreachable for this action. Note it.
-- `Cart::coupon()` imports `Modules\Coupon\App\Models\Coupon` directly — a
-  Module-First violation already recorded as left-open in `042`'s backlog
-  note. Not this audit's job; note it.
-- `updateItem()` calls `$item->cart()->first()` and passes the result to
-  `recalculate()` without a null check; `removeItem()` does check. Latent, not
-  reachable through the controller (the item is resolved from an owned cart).
-  Note it.
-- `CartService::validate()` is on the interface but **no route calls it** —
-  Order will. Tests must observe the new issue codes through `GET /cart`'s
-  `items.data[].issues`, not through a `validate()` endpoint (§9).
-- `Cart` and `CartItem` use `HasFactory` but `Database/factories/` holds only a
-  `.gitkeep` — build test fixtures with `::create()`, not factories.
-- `CartServiceProvider::boot()` uses the lowercase `database/migrations` path
-  while the directory is `Database/` — works on Windows/macOS, would break on
-  a case-sensitive filesystem. Repo-wide pattern (same as Wishlist's); backlog
+- `ShipmentStatus` and `ShippingMethodType` expose only `label()`, `values()`,
+  and `labels()` — not the project-standard helper set (`getValues`, `getNames`,
+  `toArray`, `isValidValue`, `isValidName`) described in `CLAUDE.md`. Existing
+  call sites (`Rule::in(...::values())`, resources) depend on the current
+  names. Note it; do not rename or extend this session.
+- `ShipmentFilter::status()` filters on the raw column value, so a caller must
+  pass the tinyint. Correct under Hard Override 3, but undocumented — note it.
+- `ShippingRate::$casts` has no entry for `is_free` (reads as int `0`/`1`) and
+  `ShippingZone`/`ShippingMethod` have none for `is_active`. **This is correct**
+  under Hard Override 3 — do **not** add `'boolean'` casts. Note only.
+- `documentation/modules/shipping.md` documents a `ShippingServiceInterface` /
+  `ShippingService` pair and a `CarrierInterface` that do not exist; the real
+  contracts are the five listed in §1 (§8 fixes the doc).
+- The doc's `ShippingCalculatorService` signatures are wrong: actual is
+  `resolveZone(int $tenantId, array $address)`,
+  `getAvailableMethods(int $tenantId, array $address, float $cartSubtotal, float $cartWeight = 0): array`,
+  `calculateRate(ShippingMethod $method, float $cartSubtotal, float $cartWeight = 0): ?ShippingOption`,
+  plus `estimate(Cart $cart, array $address): array` for the Cart port (§8).
+- `Modules/Inventory`'s `?? Auth::guard('vendor-api')->user()->tenant_id`
+  fallback is unreachable dead code because `(int) null === 0` (§3.1). `049`'s
+  job, not this one.
+- `ShippingServiceProvider::boot()` registers migrations from a lowercase
+  `database/migrations` path while the directory is `Database/` — repo-wide
+  pattern (same as Cart's and Wishlist's); backlog note only.
+- Strict types absent from `routes/*.php`, `config/*.php`, `lang/*/app.php`,
+  and all 6 migrations — matches every sibling module; observation only.
+- `Vendor/ShipmentController` extends `Illuminate\Routing\Controller` while
+  Brand's extends `App\Http\Controllers\Controller`; harmless inconsistency,
   note only.
-- `routes/*.php`, `config/config.php`, and both migration files lack
-  `declare(strict_types=1);` — matches every sibling module's style and is
-  outside REQ-045-005's stated scope (`App/Providers/*.php`). Observation only.
 
-### 8. Documentation corrections (T025 + Phase D)
+### 7. Documentation corrections (Phase D)
 
-`documentation/modules/cart.md` claims vs. code:
+`documentation/modules/shipping.md` claims vs. code:
 
 | Topic | Doc today | Code |
 |---|---|---|
-| Status banner | "Scaffolded — module folder exists; routes/controllers are stubs" | Fully implemented (User guard, 7 actions) |
-| `getOrCreate` | `getOrCreate(int $userId, int $tenantId): Cart` | `getOrCreateForUser(int $userId, int $tenantId): Cart` |
-| `addItem` | `addItem(Cart, int $variantId, int $qty): CartItem` | returns `mixed` (kept for the Wishlist port's source-compat); 201-vs-200 is driven by `consumeWasCreated()`, clamp metadata by `consumeAdjustment()` |
-| `updateItem` | returns `CartItem` | returns `?CartItem` — `null` when qty ≤ 0 removed the line |
-| `estimateShipping` | returns `Collection` | returns `array<int, array{method,rate,eta}>` |
-| `expire(Cart): void` | listed as a service method | **does not exist** — `ExpireCartsJob` handles expiry, plus `list()`'s lazy expiry-reset |
-| Endpoints | `/api/user/cart...` | `/api/user/v1/cart...` — the `v1` prefix is missing throughout |
-| Layer inventory | Interface + Service only | also `CartRepository`/`CartItemRepository` (both `CustomBaseRepository`), `CartFilter`/`CartItemFilter`, `CartValidationResult` DTO, `CartItemNotFoundException`, `FeatureUnavailableException`, `ExpireCartsJob`, 4 FormRequests, 2 User resources, and the two outbound ports `CouponEligibilityInterface`/`ShippingEstimatorInterface` |
-| Dependencies | `Core, Tenant, User, Product, Coupon, Shipping` | add `Pricing` (`PriceResolverInterface`, hard), `Inventory` (`InventoryServiceInterface`, hard), `Currency`; Coupon and Shipping are **optional lazy ports** — a missing binding yields a clean 422, not a crash |
-| Business Feature Brief | describes a guest cart via signed token, a guest→login merge user story, and a `Guest` actor row | **Never built, and correctly so** — the doc's own Business Rules section says "no guest/session carts", `carts.user_id` is NOT NULL, there is no `session_id` column. Reconcile the Brief to the Business Rules; mark guest cart explicitly out of scope, not a gap |
-| Open decision #1 (TTL/cleanup cadence) | open | **resolved** — `config('cart.expiry_days')` default 7 (env `CART_EXPIRY_DAYS`), `ExpireCartsJob` scheduled from the provider, plus lazy expiry-reset on read |
-| Open decision #2 (reserve at add vs. checkout) | open | still open — leave it open (Inventory owns it) |
-| Item cap | not mentioned | add: `config('cart.max_items')`, default 50, env `CART_MAX_ITEMS`, enforced transactionally on new distinct lines in `addItem()` (this audit) |
-| Business rules | no tenant-match rule; the stock rule has no enforcement note | add: an added variant's `tenant_id` (and its product's) must equal the cart's tenant at add-time (404 otherwise) and at read-time (`is_available: false` + `product-cross-tenant`, still listed); and the "quantity > available stock" rule is now enforced via the `insufficient-stock` issue code, report-only — the buyer adjusts quantity via `PUT /cart/items/{id}` |
-| Tenant/Vendor surfaces | actor table lists a Tenant Admin abandoned-cart report | correct as **Phase 2** — state explicitly that no Admin/Tenant/Vendor surface exists today and that this is by design, not a gap |
+| Services & Contracts table | `ShippingServiceInterface` → `ShippingService`; `CarrierInterface` → `ManualCarrier`/`AramexCarrier`/`BostaCarrier` | Real contracts are `ShipmentServiceInterface`, `ShippingCalculatorServiceInterface`, `ShippingMethodServiceInterface`, `ShippingRateServiceInterface`, `ShippingZoneServiceInterface`. `CarrierInterface` and the carrier drivers **do not exist** — mark them explicitly Phase 2, not a gap |
+| `ShippingService` methods (`createShipment`, `updateStatus(…string $status…)`) | listed | do not exist — replace with `ShipmentService`'s real surface: `listForTenant`, `findOneForTenant`, `updateForTenant`, `addTracking`, `addEvent`, `listForVendor`, `findOneForVendor`, `createForVendor`, `addTrackingForVendor`, `addEventForVendor`, `listForUserOrder`, `findForUser` |
+| Calculator signatures | `resolveZone(array $address, int $tenantId)`, `getAvailableMethods(Cart $cart, array $address): Collection`, `calculateRate(…): float` | see §6.2 — tenant-id-first, primitive args, `array` / `?ShippingOption` returns, plus `estimate(Cart $cart, array $address): array` implementing Cart's `ShippingEstimatorInterface` behind `config('shipping.bind_cart_estimator')` |
+| `ShipmentEvent` key fields | `status` (untyped) | `status` is now `tinyInt → ShipmentStatus` (this audit, §6.1) — document it exactly like `shipments.status` is documented |
+| Vendor surface | described as dual-scoped | add: dual-scoping is enforced by mounting the shared `ResolveVendorTenantMiddleware` (`X-Tenant-ID` → approved `tenant_vendors` row → 404 otherwise), **plus** a service-layer `ensureVendorApproved()` check — and state that before this audit the surface resolved tenant `0` and was non-functional |
+| Business rules | no approval rule | add: a Vendor Admin must have an `approved` `tenant_vendors` link (`TenantVendorStatus::APPROVED`) for the active workspace before any shipment action; revocation blocks new actions but does not hide existing records from Tenant Admin oversight |
+| Conventions block | "Enum columns are stored as `tinyInt`…" | keep, and extend it to state that **boolean flags are `unsignedTinyInteger` 0/1 with no boolean cast** (`is_active`, `is_free`) — the project-wide rule |
+| Endpoints | verify | all four surfaces are `v1`-prefixed (`/api/{admin,tenant,vendor,user}/v1/...`); the Vendor surface additionally **requires** `X-Tenant-ID` |
+| Open decisions | per-vendor vs. blended charges; per-vendor vs. aggregated buyer-visible lines | leave both open (out of scope per the spec) |
 
-Also update `documentation/README.md`'s module status matrix (~line 132):
-`| Cart | Scaffolded — P1 |` → implemented.
+Also update `documentation/README.md`'s module status matrix (~line 139):
+`| Shipping | Scaffolded — P1 |` → implemented (the module doc's own banner
+already says "Implemented (Feature 021)" — the matrix is the stale one).
 
-Keep the schema tables, the total-calculation formula, and the KPI/risks
-sections — they otherwise match the code.
+Keep the schema tables, zone-resolution algorithm, KPI, and risks sections —
+they otherwise match the code.
 
-### 9. Tests (write only — never execute)
+### 8. Tests (write only — never execute)
 
-Register `<testsuite name="Cart">` in `phpunit.xml` pointing at
-`Modules/Cart/tests`, adjacent to the existing `Wishlist` entry (~line 80)
+Register `<testsuite name="Shipping">` in `phpunit.xml` pointing at
+`Modules/Shipping/tests`, adjacent to the existing `Promotion` entry (~line 86)
 (T002).
 
 Test env is **SQLite in-memory with a sync queue** (`phpunit.xml`). Namespace
-every file `Modules\Cart\Tests\Feature` with `declare(strict_types=1);`.
-Follow `Modules/Wishlist/tests/Feature/*`'s fixture style.
+every file `Modules\Shipping\Tests\Feature` with `declare(strict_types=1);`.
+Follow `Modules/Cart/tests/Feature/*`'s and `Modules/Brand/tests/Feature/BrandVendorDualScopingTest.php`'s
+fixture style (`Tenant::create()`, model `::create()`, raw `DB::table()` only
+for the `tenant_vendors` pivot, exactly as Brand's helper does).
 
-- `tests/Feature/CartControllerTest.php` (T007) — the User-guard matrix: 401
-  unauthenticated on all seven routes; **422 (not 500)** on `store`,
-  `applyCoupon`, `removeCoupon`, and `shipping-estimate` with no `X-Tenant-Id`
-  and no `tenant_id` query param (the REQ-045-001 regression test — assert the
-  standard envelope keys, not just the status); 422 validation on a
-  missing/non-existent `variant_id` and on `quantity < 1`; 404 on
-  `update`/`destroy` for an item id that is not in the buyer's cart; 200 on
-  `index` with a valid header.
-- `tests/Feature/CartTenantIsolationTest.php` (T012, T013) — seed two tenants
-  and a variant+product owned by tenant B: adding it to the tenant-A cart
-  returns **404** (not 422, not 201); a directly-seeded legacy cross-tenant
-  `CartItem` still **appears** in `GET /cart` with `is_available: false` and
-  `product-cross-tenant` in its `issues`.
-- `tests/Feature/CartStockIntegrityTest.php` (T016, T018) — a line whose
-  quantity exceeds the seeded available balance surfaces `insufficient-stock`
-  in `GET /cart`'s `issues` **and** its `quantity` is unchanged after the read
-  (the report-only assertion); adding a `max_items + 1`th distinct variant is
-  rejected with 422 and the cart's line count is unchanged (drive this with a
-  small `config(['cart.max_items' => 2])` override rather than seeding 51
-  variants).
+- `tests/Feature/VendorShipmentControllerTest.php` (T004) — the Vendor-guard
+  matrix: 401 unauthenticated on all five routes; **404** with no `X-Tenant-ID`
+  header (the middleware's anti-enumeration response — assert the envelope, not
+  just the status); with a valid header **and** an approved link, `index`
+  returns only that tenant's shipments for that vendor and a shipment belonging
+  to another tenant 404s on `show`; 422 validation on `store` with a missing
+  `order_id` and on `addEvent` with a **non-integer / out-of-enum** `status`
+  (the §6.1 regression test).
+- `tests/Feature/VendorApprovalTest.php` (T008) — seed genuine order-item
+  ownership, then a `tenant_vendors` row in each of
+  `PENDING`/`SUSPENDED`/`REJECTED`: all five Vendor actions return **404**;
+  flip the same row to `APPROVED` and assert the action is reachable (or, where
+  reaching it needs Order/Product fixtures you cannot build without touching
+  those modules, assert only that the response is no longer the approval 404 —
+  and say so in a comment).
+- Optionally `tests/Unit/ShipmentEventStatusTest.php` — assert
+  `AddShipmentEventRequest`'s rules reject a slug status and accept a valid
+  `ShipmentStatus` value, and that `ShipmentEvent::$casts['status']` is the
+  enum. Cheap, no DB.
 
-**Caution on every write path.** `addItem()`, `updateItem()`, `removeItem()`,
-and `applyCoupon()` all call `recalculate()`, which runs the **real Pricing
-pipeline** (`PriceResolverInterface::forCart()`) for every line and requires a
-seeded `currencies` row (`getOrCreateForUser()` throws `RuntimeException('No
-currency is configured...')` otherwise). Prefer assertions on paths that never
-reach Pricing — the 401s, the 422 tenant-missing guards, the validation
-failures, the cross-tenant **404** (which throws before `clampQuantity()` and
-before the transaction), and read-time assertions on directly-seeded
-`Cart`/`CartItem` rows. If a happy-path add cannot be constructed without
-touching `Modules/Pricing`, `Modules/Inventory`, or `Modules/Product`, **skip
-that assertion and say so** — do not weaken any of those modules to make a
-test pass.
+**Caution on every write path.** `createForVendor()` needs a real `orders` row
+plus `order_items` ⋈ `products` with matching `vendor_id`/`tenant_id`, all owned
+by `Modules/Order` and `Modules/Product`. Prefer assertions on paths that never
+need them — the 401s, the middleware 404s, the approval 404s (which throw
+before `ensureVendorOwnsOrderItems()`), validation 422s, and read-time
+assertions on directly-seeded `Shipment`/`ShipmentEvent` rows. If a happy-path
+`store` cannot be constructed without modifying `Modules/Order`,
+`Modules/Product`, or `Modules/Inventory`, **skip that assertion and say so** —
+do not weaken any of those modules to make a test pass.
 
 Re-read every assertion against the implementation before committing.
 
 **Working tree caution:** `master` may carry unrelated dirty files. Preserve
-them — do **not** commit them onto `045-cart-audit`. Stash, leave unstaged, or
-stop for guidance if they cannot be isolated safely. `prompt.md` stays
+them — do **not** commit them onto `047-shipping-audit`. Stash, leave unstaged,
+or stop for guidance if they cannot be isolated safely. `prompt.md` stays
 uncommitted always.
 
 ---
@@ -590,68 +582,72 @@ uncommitted always.
 
 | REQ | Priority | Work |
 |-----|---|------|
-| **REQ-045-001** | P1 (High) | Null-tenant guard in `store()`, `applyCoupon()`, `removeCoupon()`, `shippingEstimate()`, copied verbatim from `index()` (§3.2) |
-| **REQ-045-002** | P1 (High, Principle I) | Tenant-match check in `addItem()` (throws `CartItemNotFoundException`), in `isAvailable()`/`issues()` (`product-cross-tenant`), and the typed 404 catch in `store()` (§4) |
-| **REQ-045-003** | P1 (High) | `insufficient-stock` issue code in `issues()` (fail-open, report-only) **and** removing `validate()`'s `isAvailable()` gate (§5) |
-| **REQ-045-004** | P2 (Medium) | Enforce `config('cart.max_items', 50)` on new distinct lines inside `addItem()`'s transaction + en/ar lang keys (§6) |
-| **REQ-045-005** | P2 (Medium) | `declare(strict_types=1);` on the three Provider files |
-| **(deviation)** | P1 (High) | Fix `products.is_active` → `ProductStatus::ACTIVE` in `isAvailable()`, `issues()`, and `CartItemResource` (§7.1) |
-| **(follow-up)** | P3 (Low) | Correct `documentation/modules/cart.md` + the README matrix row (§8) |
-| **(tests)** | P2 (Medium) | Write Feature tests + register the `Cart` suite in `phpunit.xml` (§9) — write only, never run |
+| **REQ-047-001** | P1 (High, Principle I) | Mount `ResolveVendorTenantMiddleware` on Shipping's vendor route group; replace `resolvedTenantId()` with the middleware-merged `tenantId()` read in `Vendor/ShipmentController` (+ null guards); fix the shared trait's `vendor-api` branch to resolve from the header (§3) |
+| **REQ-047-002** | P1 (High, Principle IV) | `ensureVendorApproved()` in `ShipmentService`, compared against `TenantVendorStatus::APPROVED->value`, called first in all five `*ForVendor` methods (§4) |
+| **REQ-047-003** | P2 (Medium) | `declare(strict_types=1);` on the three Provider files (§5) |
+| **(deviation)** | P1 (High) | `shipment_events.status` → `unsignedTinyInteger` + `ShipmentStatus` cast + enum-constrained request rule + `status_label` in the resource (§6.1) |
+| **(follow-up)** | P3 (Low) | Correct `documentation/modules/shipping.md` + the README matrix row (§7) |
+| **(tests)** | P2 (Medium) | Write Feature tests + register the `Shipping` suite in `phpunit.xml` (§8) — write only, never run |
 
 ### Clarifications already resolved (do not reopen)
 
-- `validate()` on an over-quantity line is **report-only** — flag
-  `insufficient-stock`, never auto-clamp (spec.md Clarifications, 2026-07-09).
-- Cross-tenant add → **404** ("cart item not found"), never 422.
-- A legacy cross-tenant line → **shown** in `GET /cart`, badged
-  `is_available: false` with an issue code. Never hidden.
-- No vendor-approval check in Cart (Vendor/Product surface concern).
-- No new migration; all fixes are controller/service/model/resource logic.
-- The cap-reached error is a thrown exception mapped to 422 by the existing
-  catch — not a new status code.
+- The shared `ResolvesTenantContext` trait **is** fixed here (spec.md
+  Clarifications, 2026-07-10) — but the middleware mount is the primary fix for
+  Shipping, and the trait's real blast radius is one module, not four (§3.4).
+- Cross-scope vendor access → **404**, never 403, on every Vendor action.
+- Revoked approval blocks **new** actions only; existing shipments stay visible
+  to Tenant Admin oversight.
+- `tenant_vendors.status` semantics are owned by `Vendor` (030) — consumed
+  here, never redefined.
+- No carrier integration, no dimensional weight, no shipping-charge-allocation
+  decision.
 
 ### Hard constraints (do not violate)
 
-- `tenant_id` never from the request body; it comes from the `X-Tenant-Id`
-  header (with the pre-existing `tenant_id` query fallback, which this audit
-  does **not** change) and is compared, never trusted, against catalog data.
-- Cross-tenant variant access → **404, never 403**; unresolvable tenant →
-  **422** with the standard envelope (this module's established behavior).
-- Layering unchanged: `Controller → CartServiceInterface → CartService →
-  *Repository → Model`. The service may read `ProductVariant` (read-only, as
-  it already does) but must not write to Product or import a Product service.
-  Coupon, Shipping, Inventory, and Pricing are reached **only** through their
-  contracts.
-- **Zero behavior change** to server-side price recalculation, the
-  `lockForUpdate()` cart-creation guard, lazy expiry-reset, the 201/200 split,
-  clamp-adjustment metadata, the positive-stock clamp itself, coupon
-  apply/remove, shipping estimation, route URIs/names, or response shapes —
-  except the intentional fixes above. `is_available` and `issues` keep their
-  names and positions; only the conditions that populate them change.
-- No schema change, no new migration, no new packages, no repository
-  interfaces, no interface-signature changes, no Admin/Tenant/Vendor surface,
-  no ACL files, no guest cart.
+- `tenant_id` never from the request body. For `vendor-api` it comes from the
+  `X-Tenant-ID` header, validated by `ResolveVendorTenantMiddleware` against an
+  approved `tenant_vendors` row, and read back from the merged request value.
+- Cross-scope or unapproved vendor access → **404, never 403**; missing/invalid
+  header → **404** (the middleware's shape), never 422 — Shipping has no
+  established 422 tenant-missing precedent and must not invent one.
+- Every enum or boolean column is `unsignedTinyInteger` backed by an int enum
+  or a 0/1 flag; validated with `integer` + `Rule::in(...)` or `in:0,1`; never
+  `boolean()`, never a string, never a MySQL `enum` (Hard Override 3).
+- Layering unchanged: `Controller → *ServiceInterface → *Service →
+  *Repository → Model`. Cross-module reads stay as lightweight `DB::table`
+  existence checks or DI-bound contracts — no cross-module Eloquent writes, no
+  new model imports from Order/Product/Vendor.
+- **Zero behavior change** to zone resolution, rate band matching, the
+  `ShippingOption` shape, the Cart estimator port and its config flag,
+  lifecycle timestamp stamping, `ensureVendorOwnsOrderItems()`, route
+  URIs/names, ACL keys, or the Admin/Tenant/User response shapes — except the
+  intentional fixes above. `ShipmentEventResource.status` keeps its key and
+  position; only its type changes (string → enum int), plus the additive
+  `status_label`.
+- No new migration file, no new packages, no repository interfaces, no
+  interface-signature changes, no new routes, no new ACL keys, no new lang
+  keys.
 - `declare(strict_types=1);` on every new PHP file.
 - Do not overwrite unrelated WIP, do not commit secrets or `prompt.md`, do not
   force-push `master`.
 
 ### Out of scope
 
-- Any change to `Modules/Product`, `Modules/Inventory`, `Modules/Pricing`, or
-  `Modules/Wishlist` — including a repo-wide sweep for other readers of the
-  nonexistent `products.is_active` (§7.1), which belongs in its own spec.
-- Adding an FK to `cart_items.variant_id`.
-- A shared tenant-resolution trait across Cart and Wishlist (§3.2).
-- Changing `clampQuantity()`'s fail-open behavior or its `$available > 0`
-  guard (§5.1) — REQ-045-003 closes the hole at read time instead.
-- Normalizing the module's inconsistent generic-exception status codes or its
-  leaked `$e->getMessage()` (§7.2).
-- `Cart::coupon()`'s direct Coupon model import (§7.2).
-- Fixing the lowercase `database/migrations` path repo-wide (§7.2).
-- Phase 2 features: guest cart + merge-on-login, abandoned-cart report and
-  nudges, vendor-grouped cart lines, cart etag/versioning, stock reservation
-  at add-to-cart.
+- Any change to `Modules/Vendor`, `Modules/Inventory`, `Modules/Pricing`,
+  `Modules/Brand`, `Modules/Product`, `Modules/Banner`, `Modules/Cart`, or
+  `Modules/Order` — including Inventory's dead `??` fallback (`049`'s) and a
+  repo-wide sweep for other string-typed status columns (§6.1), which belongs
+  in its own spec.
+- Adding the project-standard enum helper set to Shipping's two enums (§6.2).
+- Boolean casts on `is_active` / `is_free` (§6.2) — forbidden by Hard
+  Override 3.
+- Carrier API integration, carrier webhooks, dimensional weight, free-shipping
+  threshold allocation across vendor groups, per-vendor vs. blended charge
+  decisions.
+- Normalizing the lowercase `database/migrations` provider path or adding
+  strict types to `routes/`/`config/`/`lang/`/migrations (§6.2).
+- Retroactively editing `030`/`034`/`035`/`036`/`038`'s specs beyond T015's
+  cross-reference note.
 
 ---
 
@@ -660,23 +656,22 @@ uncommitted always.
 1. `git status`. Preserve any unrelated WIP (stash with a clear message, or
    leave unstaged on `master` and never add it). Stop for guidance if it
    cannot be isolated safely.
-2. Branch from up-to-date `master` (`045-cart-audit` does **not** exist yet,
-   locally or on `origin` — expect to create it):
+2. Branch from up-to-date `master`:
 
    ```bash
    git fetch origin
    git checkout master
    git pull origin master
-   git checkout 045-cart-audit 2>/dev/null || git checkout -b 045-cart-audit
+   git checkout 047-shipping-audit 2>/dev/null || git checkout -b 047-shipping-audit
    # if the branch exists but is behind master:
    git merge master
    ```
 
-3. Point the active feature at this spec (it currently points at `044`):
+3. Point the active feature at this spec:
 
    ```json
    // .specify/feature.json
-   { "feature_directory": "specs/045-cart-audit" }
+   { "feature_directory": "specs/047-shipping-audit" }
    ```
 
 4. Confirm prerequisites:
@@ -686,58 +681,61 @@ uncommitted always.
    ```
 
    (If unavailable, manually confirm `tasks.md` exists and FEATURE_DIR =
-   `specs/045-cart-audit`.)
+   `specs/047-shipping-audit`.)
 
 ---
 
 ## Phase B — `/speckit.implement`
 
-Execute `/speckit.implement` against `specs/045-cart-audit/tasks.md`, marking
-each task `[X]` as you finish. Order: Setup (T001–T002) → US1 (T003–T007) →
-US2 (T008–T013) → US3 (T014–T016) → US4 (T017–T018) → US5 (T019–T022) →
-Polish (T023–T026).
+Execute `/speckit.implement` against `specs/047-shipping-audit/tasks.md`,
+marking each task `[X]` as you finish. Order: Setup (T001–T002) → US1
+(T003–T005) → US2 (T006–T008) → US3 (T009–T012) → Polish (T013–T016).
 
 Task-level overrides (beyond the Hard overrides):
 
-- **T001** — branch clean of *Cart* work; unrelated WIP must not travel with
-  you.
-- **T002** — add `<testsuite name="Cart">` after the `Wishlist` entry in
+- **T001** — branch clean of *Shipping* work; unrelated WIP must not travel
+  with you.
+- **T002** — add `<testsuite name="Shipping">` after the `Promotion` entry in
   `phpunit.xml`.
-- **T003–T006** — §3.2's guard, copied verbatim from `index()` including the
-  existing `cart::app.cart.tenant-missing` key. Do **not** introduce a new key.
-- **T007, T012, T013, T016, T018** — write per §9; never execute.
-- **T008** — §4.3: load the variant `with('product')`, compare **both**
-  `variant->tenant_id` and `variant->product->tenant_id` (§4.2 — the spec's
-  product-only path is incomplete), `(int)`-cast on both sides, throw
-  `CartItemNotFoundException`, all **before** `clampQuantity()` and the
-  transaction.
-- **T009 + T010** — §4.4 *and* §7.1 in one edit: add the both-column tenant
-  match plus the `product-cross-tenant` code, **and** replace the broken
-  `product->is_active` reads with `ProductStatus::ACTIVE`. Do the same to
-  `CartItemResource`'s nested product entry, keeping the `is_active` key name.
-- **T011** — §4.5: the typed `CartItemNotFoundException` catch must come
-  **above** the generic `catch (Exception $e)` in `store()`, or the 404 never
-  fires.
-- **T014** — §5.3: lazy container resolution, `try`/`catch (\Throwable)`,
-  **fail open**, no mutation, fires even when `available <= 0`.
-- **T015** — **the task is wrong.** §5.2: `validate()` **must** change —
-  remove the `if (! $item->isAvailable())` gate and iterate `issues()`
-  unconditionally. Mark T015 `[X]` with a note recording the correction.
-- **T017** — §6: cap check **inside** the existing `DB::transaction` closure,
-  in the new-line branch only; plus the en/ar lang keys.
-- **T019–T021** — one line each, nothing else in those files changes.
-- **T022** — run the grep verification (read-only, allowed).
-- **T023** — `./vendor/bin/pint --dirty` (Cart-touched files only if possible;
-  do not "fix" unrelated dirty files).
-- **T024** — quickstart scenarios are grep/read walkthroughs plus a diff
-  review arguing the pricing, expiry, coupon/shipping-port, 201/200-split, and
-  clamp paths are untouched. **No test runner, no migrate, no queue, no curl
-  against a live app.**
-- **T025** — §8's full correction table (including the guest-cart Brief
-  reconciliation and the README matrix row), not just the status banner.
-- **T026** — backlog is **already** `issued` (#553–#578). Do **not** create
-  new GitHub issues. Phase D flips the row to `merged`. Mark T026 `[X]` with a
-  note that issue creation was previously completed.
+- **T003** — **the task is incomplete.** §3.2 first: mount
+  `ResolveVendorTenantMiddleware` in `RouteServiceProvider::mapVendorApiRoutes()`
+  and switch `Vendor/ShipmentController` to the middleware-merged `tenantId()`
+  read (dropping the trait from that controller). *Then* §3.4's trait change,
+  recording the corrected blast radius (three consumers, not five; Brand /
+  Product / Banner use their own local methods).
+- **T004** — write per §8; never execute.
+- **T005** — **skipped by Hard Override 1.** Do not run any module's suite.
+  Compensate with a read-through of the three real trait consumers (Pricing's
+  `resolvedScopeTenantId()` bypass, Inventory's controller, Shipping's own —
+  now decoupled) and argue in the commit/backlog note why no consumer
+  regresses. Mark `[X]` with that note.
+- **T006** — §4.2/§4.3: `ensureVendorApproved()` compares
+  `TenantVendorStatus::APPROVED->value`, **not** the string `'approved'` the
+  task specifies. Mark `[X]` with a note recording the correction.
+- **T007** — call it as the first statement of all five `*ForVendor` methods.
+- **T008** — write per §8; never execute.
+- **T009–T011** — one line each; `RouteServiceProvider` also carries T003's
+  mount, nothing else changes in those files.
+- **T012** — run the grep verification (read-only, allowed).
+- **T013** — `./vendor/bin/pint --dirty` (touched files only; do not "fix"
+  unrelated dirty files).
+- **T014** — quickstart scenarios are grep/read walkthroughs plus a diff review
+  arguing zone resolution, rate matching, the Cart estimator port, and the
+  Admin/Tenant/User paths are untouched. **No test runner, no migrate, no
+  queue, no curl against a live app.**
+- **T015** — add the cross-reference note to `030`/`034`/`035`/`036`/`038`'s
+  `tasks.md`, and **correct it**: the trait bug is fixed here, but Brand (034),
+  Product (035), and Banner (038) were never trait consumers — their local
+  `resolvedTenantId()` methods are unaffected, and Brand/Product already mount
+  the middleware. Only Pricing (036, already self-bypassing) and Inventory
+  (049) are downstream of the trait change.
+- **T016** — backlog is **already** `issued` (#619–#634). Do **not** create new
+  GitHub issues. Phase D flips the row to `merged`. Mark `[X]` with a note that
+  issue creation was previously completed.
+- **(unlisted, required)** — §6.1's `shipment_events.status` fix and §7's
+  documentation corrections have no task ids. Do them anyway, in their own
+  commits, and add them to `tasks.md` as appended `[X]` entries with a note
+  that they are audit findings beyond the issued task list.
 
 ### Validation gates (must pass before merge — tests, migrations, queues excluded)
 
@@ -745,40 +743,43 @@ Task-level overrides (beyond the Hard overrides):
 ./vendor/bin/pint --dirty
 ```
 
-- `rg -n "tenantId === null" Modules/Cart/App/Http/Controllers/User/CartController.php`
-  → **7 hits** (index, store, update, destroy, applyCoupon, removeCoupon,
-  shippingEstimate).
-- `rg -n "CartItemNotFoundException" Modules/Cart/App/Http/Controllers/User/CartController.php`
-  → present in `store()`, and its catch block appears **before** that method's
-  `catch (Exception`.
-- `rg -n "tenant_id" Modules/Cart/App/Services/CartService.php Modules/Cart/App/Models/CartItem.php`
-  → the new both-column tenant match present in `addItem()` and
-  `isAvailable()`/`issues()`.
-- `rg -n "is_active" Modules/Cart/` → **no hits on a `product->is_active`
-  read** anywhere (variant `is_active` reads are expected and correct);
-  `rg -n "ProductStatus" Modules/Cart/` → present in `CartItem` and
-  `CartItemResource`.
-- `rg -n "max_items" Modules/Cart/App/Services/CartService.php` → present.
-- `rg -n "insufficient-stock" Modules/Cart/App/Models/CartItem.php` → present;
-  `rg -n "isAvailable" Modules/Cart/App/Services/CartService.php` → **no hit
-  inside `validate()`** (the gate is gone).
-- `grep -L "declare(strict_types=1);" Modules/Cart/App/Providers/*.php` →
-  empty output.
-- `git diff master -- Modules/Product Modules/Inventory Modules/Pricing Modules/Wishlist`
+- `rg -n "ResolveVendorTenantMiddleware" Modules/Shipping/App/Providers/RouteServiceProvider.php`
+  → present in the import **and** in `mapVendorApiRoutes()`'s middleware array.
+- `rg -n "ResolvesTenantContext|resolvedTenantId" Modules/Shipping/`
+  → **no hits** (the Vendor controller no longer uses the trait).
+- `rg -n "tenant_id" Modules/Shipping/App/Http/Controllers/Vendor/ShipmentController.php`
+  → the lazy `request()->input('tenant_id')` read present, never in the
+  constructor; all five actions guard `null`.
+- `rg -n "TenantVendorStatus" Modules/Shipping/App/Services/ShipmentService.php`
+  → present; `rg -n "'approved'" Modules/Shipping/` → **no hits**.
+- `rg -n "ensureVendorApproved" Modules/Shipping/App/Services/ShipmentService.php`
+  → 6 hits (1 definition + 5 call sites).
+- `rg -n "string\('status'\)|boolean\(" Modules/Shipping/Database/migrations/`
+  → **no hits**; `rg -n "unsignedTinyInteger\('status'\)" Modules/Shipping/Database/migrations/`
+  → 2 hits (`shipments`, `shipment_events`).
+- `rg -n "ShipmentStatus" Modules/Shipping/App/Models/ShipmentEvent.php Modules/Shipping/App/Http/Requests/Tenant/Shipment/AddShipmentEventRequest.php Modules/Shipping/App/resources/Tenant/ShipmentEvent/ShipmentEventResource.php`
+  → present in all three.
+- `rg -n "'boolean'" Modules/Shipping/` → **no hits** (Hard Override 3).
+- `grep -L "declare(strict_types=1);" Modules/Shipping/App/Providers/*.php`
+  → empty output.
+- `git diff master -- Modules/Vendor Modules/Inventory Modules/Pricing Modules/Brand Modules/Product Modules/Banner Modules/Cart Modules/Order`
   → **empty**.
-- `git diff master -- Modules/Cart/routes Modules/Cart/Database Modules/Cart/config`
-  → **empty** (no route, migration, or config-default churn).
-- `git diff master -- Modules/Cart/` shows **only**: the four controller
-  guards + typed catch, `addItem()`'s tenant check and cap check,
-  `CartItem::isAvailable()`/`issues()` (tenant match + `insufficient-stock` +
-  the `ProductStatus` fix), `validate()`'s gate removal, `CartItemResource`'s
-  `ProductStatus` fix, two lang keys in en+ar, the three
-  `declare(strict_types=1);` lines, and new tests.
-- `phpunit.xml` has the `Cart` suite; `composer.json`/`composer.lock`
+- `git diff master -- Modules/Shipping/routes Modules/Shipping/config`
+  → **empty** (no route or config churn).
+- `git diff master -- Modules/Shipping/` shows **only**: the
+  `RouteServiceProvider` middleware mount + 3 strict-types lines, the Vendor
+  controller's tenant/vendor resolution swap, `ShipmentService`'s
+  `ensureVendorApproved()` + 5 call sites, the `shipment_events` migration
+  column type, `ShipmentEvent`'s cast, `AddShipmentEventRequest`'s rule,
+  `ShipmentEventResource`'s status/status_label, and new tests.
+- `git diff master -- app/Traits/ResolvesTenantContext.php` → only the
+  `vendor-api` branch changed; `resolvedVendorId()`, `currentGuardIsAdmin()`,
+  `currentGuardIsVendor()`, and the `tenant-api`/`user-api` behavior identical;
+  no signature change.
+- `phpunit.xml` has the `Shipping` suite; `composer.json`/`composer.lock`
   untouched.
-- No repository interfaces introduced; no interface signature changed; no
-  `acl.php`/`tenant_acl.php`/`vendor_acl.php` created; every new PHP file has
-  `declare(strict_types=1);`.
+- No repository interfaces introduced; no interface signature changed; no new
+  ACL/lang keys; every new PHP file has `declare(strict_types=1);`.
 - Quickstart scenarios verified by read/grep; every written test assertion
   re-read against the implementation.
 - **No test runner, no migration, no queue worker, no scheduler invoked. No
@@ -788,17 +789,17 @@ Task-level overrides (beyond the Hard overrides):
 
 Conventional commits, small and focused, no `Co-Authored-By` trailer:
 
-- `fix(cart): reject cross-tenant variants on add and surface them in-cart`
-- `fix(cart): return 422 instead of a raw 500 when tenant context is missing`
-- `fix(cart): read product status via ProductStatus instead of a missing column`
-- `feat(cart): block checkout on insufficient stock via validate()`
-- `feat(cart): enforce the cart.max_items line cap`
-- `refactor(cart): declare strict types in the module providers`
-- `docs(cart): correct module status, service signatures, and rules`
-- `test(cart): cover tenant-context errors, isolation, and stock integrity`
-- `chore(test): register the Cart suite in phpunit.xml`
+- `fix(shipping): resolve vendor tenant context via ResolveVendorTenantMiddleware`
+- `fix(shipping): require an approved tenant-vendor link for vendor shipment actions`
+- `fix(shipping): store shipment_events.status as a tinyint-backed enum`
+- `fix(core): resolve vendor-api tenant context from the X-Tenant-ID header`
+- `refactor(shipping): declare strict types in the module providers`
+- `docs(shipping): correct contracts, service signatures, and vendor scoping`
+- `test(shipping): cover vendor tenant scoping, approval gating, and event status`
+- `chore(test): register the Shipping suite in phpunit.xml`
 
-(Do not combine the Principle I tenant fix with unrelated work.)
+(Do not combine the Principle I/IV vendor fixes with unrelated work; keep the
+shared-trait change in its own commit so it can be reverted independently.)
 
 ---
 
@@ -808,207 +809,220 @@ After Pint is clean and all requirement tasks are done (tests written, not
 run):
 
 ```bash
-git push -u origin 045-cart-audit
+git push -u origin 047-shipping-audit
 git checkout master
 git pull origin master
-git merge --ff-only 045-cart-audit
+git merge --ff-only 047-shipping-audit
 # If FF-only fails: merge/rebase the feature onto updated master carefully,
 # re-run Pint only (still no tests), then merge. Do NOT force-push master.
 git push origin master
 ```
 
-If a PR workflow is preferred, `gh pr create` targeting `master` and return
-the URL. Restore any stashed unrelated WIP onto `master` afterwards without
+If a PR workflow is preferred, `gh pr create` targeting `master` and return the
+URL. Restore any stashed unrelated WIP onto `master` afterwards without
 committing it unless the human asks.
 
 ---
 
 ## Phase D — Update `documentation/` and backlog (on `master`)
 
-### 1. `documentation/modules/cart.md`
+### 1. `documentation/modules/shipping.md`
 
-Apply §8's full correction table on the feature branch, then verify on
-`master` after merge. Additionally:
+Apply §7's full correction table on the feature branch, then verify on `master`
+after merge. Additionally:
 
-- Document the new tenant-match rule in the Business Rules section (add-time
-  404; read-time `is_available: false` + `product-cross-tenant`, still listed).
-- Document that the "quantity > available stock" rule now has a real
-  enforcement point (`insufficient-stock`, report-only, buyer adjusts via the
-  update endpoint), and that the check fails open when Inventory is
-  unresolvable.
-- State that the `max_items` cap (default 50) is now enforced, and that
-  `expiry_days` (default 7) + `ExpireCartsJob` resolve the file's own Open
-  decision #1; leave Open decision #2 (reserve at add vs. checkout) open.
-- Reconcile the Business Feature Brief's guest-cart flow against the Business
-  Rules section — guest cart is explicitly not built and not a gap.
-- State that no Admin/Tenant/Vendor surface exists and that this is correct
-  for MVP (Phase 2 per this same doc), not a gap.
+- Document the Vendor surface's real enforcement chain (middleware →
+  `X-Tenant-ID` → approved `tenant_vendors` → 404; plus the service-layer
+  `ensureVendorApproved()` defense-in-depth), and state that before this audit
+  it resolved tenant `0` and was non-functional.
+- Document `shipment_events.status` as `tinyInt → ShipmentStatus`, exactly as
+  `shipments.status` is documented, and note that the endpoint previously
+  accepted free-form strings and 500'd.
+- Extend the Conventions block to state the project-wide rule: **every enum and
+  boolean column is `unsignedTinyInteger`** — enums backed by an int enum,
+  flags as 0/1 with no boolean cast.
+- State that `CarrierInterface` and the carrier drivers are Phase 2 and their
+  absence is by design, not a gap.
 - Note tests written but not executed this session.
 
 ### 2. Other `documentation/` touchpoints (only if stale)
 
-- `documentation/README.md` module status matrix (~line 132) — Cart row:
+- `documentation/README.md` module status matrix (~line 139) — Shipping row:
   scaffolded → implemented.
-- `documentation/api-reference.md` — Cart User endpoints: confirm the seven
-  routes under `/api/user/v1/`, and add the `X-Tenant-Id` requirement plus the
-  404-on-cross-tenant behavior. Do not invent endpoints.
-- `documentation/business-rules.md` — Cart section: add the tenant-match and
-  stock-integrity rules only if it is otherwise stale.
+- `documentation/api-reference.md` — Shipping endpoints: confirm the four
+  `v1`-prefixed surfaces and add the Vendor `X-Tenant-ID` requirement plus the
+  404-on-unapproved behavior. Do not invent endpoints.
+- `documentation/business-rules.md` — Shipping section: add the vendor-approval
+  rule only if it is otherwise stale.
+- `documentation/multitenancy.md` — only if its vendor-scoping section still
+  describes `resolvedTenantId()`'s old behavior.
 - Do not churn planning docs.
 
 ### 3. `specs/SPEC-KIT-BACKLOG.md`
 
-Row ~line 69 (`| Cart | AUDIT | 5 — Shopping | 045-cart-audit | issued | ...`):
-change `issued` → `merged`, preserve issues #553–#578, and write a note
+Row ~line 71 (`| Shipping | AUDIT | 6 — Fulfillment core | 047-shipping-audit | issued | ...`):
+change `issued` → `merged`, preserve issues #619–#634, and write a note
 covering:
 
 - merge commit SHA and method;
 - what shipped (one line per REQ);
 - **deviations / confirmations**:
-  (a) **new finding the spec missed entirely** — `products` has no
-  `is_active` column (it has `status`, a `ProductStatus` enum), so
-  `CartItem::isAvailable()` returned **false for every cart line** and
-  `issues()` emitted `product-inactive` for every line, making `validate()`
-  report every cart as not-ready; fixed to `ProductStatus::ACTIVE` in
-  `isAvailable()`, `issues()`, and `CartItemResource`, without which
-  REQ-045-002/003 would have been unobservable;
-  (b) **`tasks.md` T015 is wrong** — `validate()` gates `issues()` behind
-  `isAvailable()`, so `insufficient-stock` could never surface; the gate was
-  removed rather than overloading `is_available` with a quantity concern;
-  (c) `product_variants` has its **own** `tenant_id` column, so the check
-  compares both `variant.tenant_id` and `variant.product.tenant_id`, not the
-  product alone as spec/data-model/T008–T009 assumed (same correction `044`
-  merged);
-  (d) the 404 is enforced in the service, not in `StoreCartItemRequest` — a
-  FormRequest rule can only yield 422, contradicting the clarified answer;
-  (e) the typed `CartItemNotFoundException` catch had to be ordered above
-  `store()`'s generic `catch (Exception)`, since it extends `RuntimeException`;
-  (f) the `insufficient-stock` check **fails open** when Inventory is unbound
-  or has no balance row, mirroring `clampQuantity()` — an unresolvable
-  Inventory must not block every cart;
-  (g) the tenant-missing 422 reuses Cart's existing dedicated
-  `cart::app.cart.tenant-missing` key (Cart already had one; Wishlist did not);
-- explicit: tests written but not executed (human direction); no schema
-  change; no Product/Inventory/Pricing/Wishlist edits; no repository
-  interfaces; no interface-signature changes; no packages; no
-  Admin/Tenant/Vendor surface added; no guest cart;
-- anything left open (a possible repo-wide sweep for other readers of the
-  nonexistent `products.is_active`; the Model→container Inventory lookup and
-  its per-line N+1 on `GET /cart`; `clampQuantity()`'s fail-open and its
-  `$available > 0` guard; inconsistent generic-exception status codes and
-  leaked `$e->getMessage()`; `recalculate()`'s dead `expires_at` ternary;
-  `removeCoupon()`'s unreachable `FeatureUnavailableException` catch;
-  `Cart::coupon()`'s direct Coupon model import (carried over from `042`);
-  `updateItem()`'s unchecked `$item->cart()->first()`; the lowercase
-  `database/migrations` path; strict types absent from
-  `routes/`/`config/`/migrations; reserve-at-add-vs-checkout still undecided);
-- branch `045-cart-audit`.
+  (a) **the spec's mechanism for REQ-047-001 was incomplete** — the repo
+  already has `ResolveVendorTenantMiddleware` (built in `030`) mounted by seven
+  modules; Shipping simply never mounted it. The fix is the mount plus the
+  middleware-merged `tenant_id` read (matching Brand/Product/Pricing), which
+  also satisfies REQ-047-002 at the edge; the shared-trait change was still
+  made per the Clarification, but as the secondary fix;
+  (b) **the spec's trait blast radius is wrong** — only three application files
+  import `App\Traits\ResolvesTenantContext` (Pricing's `ProductPriceService`,
+  Inventory's Vendor adjustment controller, Shipping's Vendor controller).
+  Brand, Product, and Banner have their own local `resolvedTenantId()` methods
+  (Banner even has a Unit test asserting vendor-api is excluded) and are
+  unaffected; after this change the only live beneficiary is Inventory, which
+  unblocks `049`'s sequenced cleanup;
+  (c) **`tenant_vendors.status` is a tinyint enum, not the string `'approved'`**
+  that `research.md` and T006 specify — the check compares
+  `TenantVendorStatus::APPROVED->value`;
+  (d) **new finding the spec missed entirely** — `shipment_events.status` was a
+  `string` column with a free-form `string` validation rule, assigned onto
+  `Shipment::$status` (an int-backed enum cast), so any realistic status slug
+  raised an uncaught `TypeError` (raw 500) and `stampDelivered()` never fired;
+  fixed to `unsignedTinyInteger` + `ShipmentStatus` cast + enum-constrained
+  validation + `status_label`, per the project's standing "enums and booleans
+  are tinyint" rule;
+  (e) `(int) null === 0`, so the vendor tenant id resolved to `0`, never
+  `null` — which is why Inventory's `??` fallback is unreachable dead code;
+  (f) the approval check lives in `ShipmentService` (per `research.md`'s
+  layering rationale) **and** at the middleware edge — deliberate
+  defense-in-depth, not duplication;
+  (g) no new lang key was needed — every Vendor action already maps
+  `ModelNotFoundException` to `shipping::app.errors.not-found` / 404;
+- explicit: tests written but not executed (human direction); T005's
+  cross-module regression run skipped for the same reason; no new migration
+  file (the existing `shipment_events` migration was edited in place and never
+  run); no Vendor/Inventory/Pricing/Brand/Product/Banner/Cart/Order edits; no
+  repository interfaces; no interface-signature changes; no packages; no new
+  routes or ACL keys; no carrier integration;
+- anything left open (a repo-wide sweep for other string-typed status columns;
+  Shipping's two enums missing the project-standard helper set; Inventory's
+  dead `??` fallback and `049`'s now-unblocked cleanup; the lowercase
+  `database/migrations` provider path; strict types absent from
+  `routes/`/`config/`/`lang/`/migrations; `ShipmentFilter::status()` requiring
+  a raw tinyint; per-vendor-vs-blended shipping charges still undecided);
+- branch `047-shipping-audit`.
 
 Append an **Implementation milestone** entry to the Tier checkpoint log
-matching the shape of the `030`/`034`–`044` entries. Then mark the remaining
-tasks `[X]` in `specs/045-cart-audit/tasks.md`.
+matching the shape of the `030`/`034`–`045` entries. Then mark the remaining
+tasks `[X]` in `specs/047-shipping-audit/tasks.md`.
 
 ---
 
 ## Definition of done
 
-- [ ] REQ-045-001 … REQ-045-005 implemented per §3–§7 (tests written, not run)
-- [ ] All seven controller actions guard `$tenantId === null` and return the
-      same 422 envelope; no action can reach `getOrCreateForUser()` with `null`
-- [ ] A cross-tenant variant cannot be added (404 from the service, mapped by
-      `store()`'s typed catch placed above the generic one)
-- [ ] A legacy cross-tenant line is still listed with `is_available: false`
-      and a `product-cross-tenant` issue — never hidden
-- [ ] `issues()` emits `insufficient-stock` when quantity exceeds available
-      stock, fails open when Inventory is unresolvable, and mutates nothing;
-      `validate()` no longer gates `issues()` behind `isAvailable()`
-- [ ] `cart.max_items` is enforced inside `addItem()`'s transaction for new
-      distinct lines only, with en + ar lang keys
-- [ ] `products.is_active` is no longer read anywhere in Cart;
-      `ProductStatus::ACTIVE` is used in `isAvailable()`, `issues()`, and
-      `CartItemResource` (key name `is_active` preserved)
+- [ ] REQ-047-001 … REQ-047-003 implemented per §3–§5 (tests written, not run)
+- [ ] `ResolveVendorTenantMiddleware` mounted on Shipping's vendor route group;
+      `Vendor/ShipmentController` reads the middleware-merged `tenant_id`
+      lazily (never in the constructor) and no longer uses the shared trait
+- [ ] All five Vendor actions guard a null tenant/vendor and return the
+      module's 404 envelope; none can reach the service with `null`
+- [ ] `ensureVendorApproved()` runs first in all five `*ForVendor` methods and
+      compares `TenantVendorStatus::APPROVED->value` — no string literal
+      anywhere in the module
+- [ ] `app/Traits/ResolvesTenantContext::resolvedTenantId()`'s `vendor-api`
+      branch resolves from `X-Tenant-ID` (query fallback) and returns `null`
+      when unresolvable; every other branch and `resolvedVendorId()` unchanged;
+      signature unchanged
+- [ ] `shipment_events.status` is `unsignedTinyInteger`, cast to
+      `ShipmentStatus`, validated with `integer` + `Rule::in(...)`, and exposed
+      as `status` (int value) + `status_label`
+- [ ] No `boolean()` column, no `'boolean'` cast, and no string-typed enum
+      column anywhere in `Modules/Shipping`
 - [ ] All three Provider files declare strict types; grep returns empty
-- [ ] Pricing recalculation, the `lockForUpdate()` guard, lazy expiry-reset,
-      the 201/200 split, clamp metadata, and the coupon/shipping ports are
-      byte-for-byte unchanged in behavior
-- [ ] No file under `Modules/Product`, `Modules/Inventory`, `Modules/Pricing`,
-      or `Modules/Wishlist` modified
-- [ ] `documentation/modules/cart.md` matches reality per §8; README matrix row
-      updated
-- [ ] `Cart` testsuite registered in `phpunit.xml`; test files written per §9
-      with assertions re-read against the code
-- [ ] No schema change, no packages, no repository interfaces, no interface
-      signature changes, no ACL files, no test runner / migration / queue
-      executed
+- [ ] Zone resolution, rate matching, the `ShippingOption` shape, the Cart
+      estimator port, lifecycle timestamps, and the Admin/Tenant/User surfaces
+      are unchanged in behavior
+- [ ] No file under `Modules/Vendor`, `Modules/Inventory`, `Modules/Pricing`,
+      `Modules/Brand`, `Modules/Product`, `Modules/Banner`, `Modules/Cart`, or
+      `Modules/Order` modified
+- [ ] `documentation/modules/shipping.md` matches reality per §7; README matrix
+      row updated
+- [ ] `Shipping` testsuite registered in `phpunit.xml`; test files written per
+      §8 with assertions re-read against the code
+- [ ] No new migration file, no packages, no repository interfaces, no
+      interface signature changes, no new routes/ACL/lang keys, no test runner
+      / migration / queue executed
 - [ ] Pint clean on touched files; `prompt.md` uncommitted; unrelated WIP not
-      mixed into Cart commits
-- [ ] `045-cart-audit` merged and pushed to `master`
+      mixed into Shipping commits
+- [ ] `047-shipping-audit` merged and pushed to `master`
 - [ ] `SPEC-KIT-BACKLOG.md` row `merged` with real SHA + deviations noted
 
 ## Stop conditions
 
 Stop and ask the human if:
 
-- they consider the `products.is_active` fix (§7.1) out of scope — default is
-  to fix it inside Cart, because REQ-045-002 and REQ-045-003 are unobservable
-  without it and every cart is currently reported as not-ready; if they
-  decline, stop rather than shipping tests that pass for the wrong reason;
-- they want the `products.is_active` bug swept repo-wide rather than fixed
-  only inside Cart — default is Cart-only, with a follow-up noted;
-- they want the tenant check to use `variant.product.tenant_id` **only**, as
-  the spec pack literally says, rather than both columns (§4.2) — default is
-  both, matching the merged `044` fix;
-- they disagree with removing `validate()`'s `isAvailable()` gate (§5.2) and
-  would rather have `isAvailable()` return false on low stock — default is to
-  remove the gate and keep `is_available` product-scoped;
-- they want the `insufficient-stock` check to **fail closed** when Inventory
-  is unresolvable (§5.3) — default is fail-open, mirroring `clampQuantity()`;
-- they want `clampQuantity()`'s fail-open or `$available > 0` guard changed —
-  default is document-only, since it changes shipping behavior;
-- they consider the cross-tenant fix (§4) out of scope — default is to fix it,
-  because merging a known Principle I breach is not acceptable; if they
-  decline, stop rather than merging silently;
-- `Modules/Product`'s `ProductVariant`/`Product` shape, `Modules/Inventory`'s
-  `getBalance()` contract, or `Modules/Pricing`'s `PriceResolverInterface` has
-  changed in `master`;
-- a write-path test cannot be written without touching Pricing, Inventory, or
-  Product, or without seeding a currency (§9) — skip the assertion and report
-  it;
+- they want REQ-047-001 done **only** as the shared-trait change the spec
+  literally prescribes, without mounting `ResolveVendorTenantMiddleware` —
+  default is mount the middleware (Principle III; seven sibling modules) **and**
+  fix the trait;
+- they would rather leave `app/Traits/ResolvesTenantContext.php` untouched this
+  session now that the middleware makes it unnecessary for Shipping — default
+  is to change it, per the spec's Clarification, and to record the corrected
+  one-module blast radius;
+- they consider the `shipment_events.status` fix (§6.1) out of scope — default
+  is to fix it, because the standing tinyint rule mandates it and Vendor
+  `addEvent` currently 500s on any realistic payload, making REQ-047-001/002's
+  own acceptance criteria unverifiable; if they decline, stop rather than
+  shipping tests that pass for the wrong reason;
+- `shipment_events` is already deployed somewhere that cannot be reset by
+  `module:migrate-fresh-ordered`, so the in-place migration edit (Hard Override
+  4) would not apply to that environment — default is in-place, but this needs
+  their call;
+- they want the string-typed-status sweep run repo-wide rather than fixed only
+  inside Shipping — default is Shipping-only, with a follow-up noted;
+- they want the approval check **only** at the middleware or **only** in the
+  service — default is both;
+- `Modules/Vendor`'s `ResolveVendorTenantMiddleware` / `TenantVendorStatus`,
+  `Modules/Order`'s `order_items` shape, or `Modules/Product`'s
+  `products.vendor_id`/`tenant_id` columns have changed in `master`;
+- a Vendor write-path test cannot be written without touching Order, Product,
+  or Inventory (§8) — skip the assertion and report it;
 - unrelated dirty work cannot be isolated safely;
-- any task appears to require a schema change, a new package, a
-  Product/Inventory/Pricing/Wishlist edit, a repository interface, an
-  interface-signature change, an ACL file, or running tests/migrations/queues
-  (skip + confirm);
+- any task appears to require a new migration file, a new package, an edit to a
+  forbidden module, a repository interface, an interface-signature change, a
+  new route/ACL key, or running tests/migrations/queues (skip + confirm);
 - GitHub auth/push is unavailable, or the merge would require destructive Git
   operations;
-- a change would violate Constitution Principles I, II, or VII.
+- a change would violate Constitution Principles I, II, III, IV, or VII.
 
 ## Final report
 
 Return:
 
 1. merge commit SHA and merge method;
-2. concise files/behavior summary — the Principle I cross-tenant fix first,
-   then the `products.is_active` correction, then the stock-integrity gate,
-   then the tenant-context 422 guards, then the `max_items` cap, then strict
-   types, then docs and tests/phpunit;
-3. Pint result only — state explicitly that tests were written but **not**
-   run, and how each written assertion was verified by reading;
+2. concise files/behavior summary — the Principle I vendor tenant-context fix
+   (middleware mount + controller read) first, then the Principle IV approval
+   gate, then the `shipment_events.status` tinyint correction, then the shared
+   trait change and its real blast radius, then strict types, then docs and
+   tests/phpunit;
+3. Pint result only — state explicitly that tests were written but **not** run
+   (including T005's cross-module regression run), and how each written
+   assertion was verified by reading;
 4. documentation files updated;
 5. final `SPEC-KIT-BACKLOG.md` note;
-6. skipped/overridden items (every test/migration/queue execution step; T015's
-   incorrect "no change expected"; T026 issue creation;
-   Product/Inventory/Pricing/Wishlist non-edits; schema non-changes; packages;
-   the FormRequest-scoping approach rejected in favor of the service);
-7. decisions taken on flagged ambiguities (both-column tenant check;
-   `ProductStatus` fix in scope; `validate()` gate removal; fail-open
-   inventory lookup; dedicated 422 key reuse; catch ordering);
-8. remaining risks / observed-but-unfixed items (other possible readers of the
-   nonexistent `products.is_active`; the Model→container Inventory lookup and
-   its per-line N+1; `clampQuantity()`'s fail-open and `$available > 0` guard;
-   inconsistent generic-exception status codes and leaked exception messages;
-   the dead `expires_at` ternary; `removeCoupon()`'s unreachable catch;
-   `Cart::coupon()`'s direct model import; `updateItem()`'s unchecked cart
-   lookup; lowercase `database/migrations`; strict types absent from
-   routes/config/migrations; reserve-at-add-vs-checkout undecided; anything
+6. skipped/overridden items (every test/migration/queue execution step; T003's
+   incomplete mechanism; T005's regression run; T006's `'approved'` string;
+   T015's incorrect four-module attribution; T016 issue creation; the
+   forbidden-module non-edits; the no-new-migration-file constraint; packages);
+7. decisions taken on flagged ambiguities (middleware mount as the primary
+   REQ-047-001 fix; trait still changed per the Clarification;
+   `TenantVendorStatus::APPROVED->value` instead of a string; approval check in
+   both middleware and service; `shipment_events.status` in scope; in-place
+   migration edit);
+8. remaining risks / observed-but-unfixed items (other modules with
+   string-typed status columns; Shipping's enums missing the project-standard
+   helper set; Inventory's unreachable `??` fallback and `049`'s unblocked
+   cleanup; `ShipmentFilter::status()` requiring a raw tinyint; the lowercase
+   `database/migrations` path; strict types absent from
+   routes/config/lang/migrations; `Vendor/ShipmentController`'s base-class
+   inconsistency; per-vendor-vs-blended shipping charges undecided; anything
    new you find).
