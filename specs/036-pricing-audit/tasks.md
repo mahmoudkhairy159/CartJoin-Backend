@@ -102,3 +102,16 @@
 1. Setup → US1 + US2 (the two Critical/NON-NEGOTIABLE fixes).
 2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
 3. US3/US4/US5/US6 — High/Medium, can proceed in any order once US1/US2 are verified.
+
+## Cross-reference (047-shipping-audit)
+
+`specs/047-shipping-audit` (Shipping module audit, merged to `master`) closed
+the rollout-wide `App\Traits\ResolvesTenantContext::resolvedTenantId()`
+`vendor-api` branch bug. Pricing **is** one of the three actual trait
+consumers, but `ProductPriceService::resolvedScopeTenantId()` already
+self-bypasses the trait's vendor branch (it reads
+`request()->input('tenant_id')` directly for the vendor guard), so Pricing's
+behavior is unchanged by the trait fix — the only effect on Pricing is that
+the trait's `tenant-api`/`user-api` paths it still falls through to are
+untouched (confirmed in the 047 diff).
+

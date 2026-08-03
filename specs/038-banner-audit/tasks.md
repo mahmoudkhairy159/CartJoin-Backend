@@ -91,3 +91,15 @@
 1. Setup → US1 (vendor tenant resolution cleanup) — closes the latent Critical-class gap.
 2. **STOP and VALIDATE** with quickstart.md scenarios 1.
 3. US2/US3/US4/US5 — can proceed in any order once US1 is verified.
+
+## Cross-reference (047-shipping-audit)
+
+`specs/047-shipping-audit` (Shipping module audit, merged to `master`) closed
+the rollout-wide `App\Traits\ResolvesTenantContext::resolvedTenantId()`
+`vendor-api` branch bug. **Correction to 038's earlier framing:** Banner was
+**never** a consumer of that shared trait — `BannerService`,
+`Tenant\BannerController`, and `User\BannerController` each have their own
+local `resolvedTenantId()` (the Unit test `BannerTenantResolutionTest` even
+asserts the `vendor-api` guard is excluded from Banner's loop). So the
+shared-trait change in 047 did not affect Banner.
+

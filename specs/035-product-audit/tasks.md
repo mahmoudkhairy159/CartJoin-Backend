@@ -109,3 +109,14 @@
 2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
 3. US3/US4 — High severity, next priority.
 4. US5/US6/US7 — Medium/Low, can proceed in any order once US1-US4 are verified.
+
+## Cross-reference (047-shipping-audit)
+
+`specs/047-shipping-audit` (Shipping module audit, merged to `master`) closed
+the rollout-wide `App\Traits\ResolvesTenantContext::resolvedTenantId()`
+`vendor-api` branch bug. **Correction to 035's earlier framing:** Product was
+**never** a consumer of that shared trait — `ProductController` /
+`ProductService` resolve vendor tenant scope through the mounted
+`ResolveVendorTenantMiddleware` + their own local read, not the shared trait.
+So the shared-trait change in 047 did not affect Product.
+

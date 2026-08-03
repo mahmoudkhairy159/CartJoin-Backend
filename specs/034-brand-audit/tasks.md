@@ -96,3 +96,16 @@
 1. Setup → US1 (vendor tenant resolution) — the Critical/NON-NEGOTIABLE fix, alone restores vendor brand-browsing functionality.
 2. **STOP and VALIDATE** with quickstart.md scenario 1.
 3. US2/US3/US4/US5 — High/Low, can proceed in any order once US1 is verified.
+
+## Cross-reference (047-shipping-audit)
+
+`specs/047-shipping-audit` (Shipping module audit, merged to `master`) closed
+the rollout-wide `App\Traits\ResolvesTenantContext::resolvedTenantId()`
+`vendor-api` branch bug. **Correction to 034's earlier framing:** Brand was
+**never** a consumer of that shared trait — `BrandController::tenantId()`
+(both Tenant and Vendor surfaces) is a local method that reads the
+middleware-merged `request()->input('tenant_id')`, and `BrandService` has its
+own local `resolvedTenantId()`. So the shared-trait change in 047 did not
+affect Brand; Brand's already-correct middleware mount + local lazy read is
+the exact pattern 047 copied into Shipping's Vendor controller.
+

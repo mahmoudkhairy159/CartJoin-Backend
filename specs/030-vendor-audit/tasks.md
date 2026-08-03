@@ -92,3 +92,18 @@
 1. Setup → US1 (dual-scoping) — the tier's second Critical/NON-NEGOTIABLE fix, alone brings the module into Principle IV compliance.
 2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
 3. US2/US3/US4 — High/Medium, can proceed in any order once US1 is verified.
+
+## Cross-reference (047-shipping-audit)
+
+`specs/047-shipping-audit` (Shipping module audit, merged to `master`) closed
+the rollout-wide `App\Traits\ResolvesTenantContext::resolvedTenantId()`
+`vendor-api` branch bug first flagged here in 030. **The middleware and enum
+030 built — `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware`
+and `Modules\Vendor\App\Enums\TenantVendorStatus` — were consumed unchanged by
+047**: 047 mounted the middleware on Shipping's vendor route group and
+compared `tenant_vendors.status` against `TenantVendorStatus::APPROVED->value`
+(never the string `'approved'`). No edits to `Modules/Vendor` were made by
+047. The shared-trait fix's only live downstream beneficiary is Inventory
+(`049-inventory-audit`), whose sequenced cleanup of its `??` dead fallback is
+now unblocked.
+
