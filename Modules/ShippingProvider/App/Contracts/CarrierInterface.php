@@ -38,9 +38,13 @@ interface CarrierInterface
 
     /**
      * Normalize a carrier webhook payload into the platform's tracking-event
-     * shape. The Manual driver passes the payload through with sane defaults.
+     * shape. `status` MUST be a ShipmentStatus int value (the
+     * ShipmentEvent.status / Shipment.status columns are tinyInt-backed enum
+     * casts — a string slug would raise a TypeError on assignment). The Manual
+     * driver maps numeric values and common slugs; real drivers map their
+     * carrier-specific status codes.
      *
-     * @return array{status: string, description: ?string, occurred_at: ?string}
+     * @return array{status: int, description: ?string, occurred_at: string}
      */
     public function normalizeTrackingEvent(array $payload): array;
 }
