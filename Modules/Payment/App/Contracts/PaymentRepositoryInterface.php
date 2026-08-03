@@ -28,6 +28,11 @@ interface PaymentRepositoryInterface
     public function findByIdGlobal(int $id): Payment;
 
     /**
+     * List payments across all tenants (platform-admin surface only).
+     */
+    public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /**
      * Create a payment.
      */
     public function create(array $data): Payment;
@@ -46,4 +51,9 @@ interface PaymentRepositoryInterface
      * Find by provider + provider transaction ID (for webhook resolution).
      */
     public function findByProviderTransactionId(string $provider, string $providerTransactionId): ?Payment;
+
+    /**
+     * List payments belonging to one customer within a tenant.
+     */
+    public function listForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
 }

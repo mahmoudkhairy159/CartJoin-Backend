@@ -59,9 +59,17 @@ return [
         'reason-too-long' => 'لا يجب أن يتجاوز سبب الرفض 1000 حرف.',
     ],
 
+    'payment' => [
+        'initiated' => 'تم بدء عملية الدفع.',
+        'invalid-gateway' => 'طريقة الدفع المحددة غير مدعومة.',
+        'gateway-unavailable' => 'طريقة الدفع المحددة غير متاحة لهذا المتجر.',
+        'no-gateway-configured' => 'لا توجد طريقة دفع متاحة لهذا المتجر.',
+    ],
+
     'webhook' => [
         'received' => 'تم استلام الويب هوك.',
         'empty-payload' => 'حمولة الويب هوك فارغة.',
+        'rejected' => 'تم رفض الويب هوك.',
     ],
 
     'tenant-acl' => [

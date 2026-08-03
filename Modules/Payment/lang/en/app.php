@@ -59,9 +59,17 @@ return [
         'reason-too-long' => 'The rejection reason may not be longer than 1000 characters.',
     ],
 
+    'payment' => [
+        'initiated' => 'Payment initiated.',
+        'invalid-gateway' => 'The selected payment method is not supported.',
+        'gateway-unavailable' => 'The selected payment method is not available for this store.',
+        'no-gateway-configured' => 'No payment method is available for this store.',
+    ],
+
     'webhook' => [
         'received' => 'Webhook received.',
         'empty-payload' => 'Webhook payload is empty.',
+        'rejected' => 'Webhook rejected.',
     ],
 
     'tenant-acl' => [

@@ -9,14 +9,16 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Payment\App\Services\PaymentService;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentCollection;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource;
 
 class PaymentController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        protected PaymentService $paymentService,
+        protected readonly PaymentServiceInterface $paymentService,
     ) {
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
@@ -25,29 +27,29 @@ class PaymentController extends Controller
 
     /**
      * Display a cross-tenant listing of payments.
+     *
+     * Platform admin is genuinely global here: previously this scoped to
+     * `X-Tenant-ID` defaulting to 0, which matched no tenant and so always
+     * returned an empty page. Narrowing to one tenant is done with the
+     * `tenantId` filter, not a header.
      */
     public function index(Request $request): JsonResponse
     {
-        // Admin sees all tenants — tenantId 0 is a sentinel meaning "no scope".
-        // The service's listPayments scopes by tenant_id; for a true global
-        // view, a dedicated admin repository method would be needed. For now,
-        // admin queries per-tenant via the X-Tenant-ID header.
-        $tenantId = (int) $request->header('X-Tenant-ID', 0);
-
-        return $this->successResponse(
-            $this->paymentService->listPayments($tenantId)
+        $paginator = $this->paymentService->listPaymentsGlobal(
+            $request->query(),
+            (int) $request->get('per_page', 15),
         );
+
+        return $this->successResponse(new PaymentCollection($paginator));
     }
 
     /**
      * Display the specified payment (cross-tenant read).
      */
-    public function show(Request $request, int $payment): JsonResponse
+    public function show(int $payment): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID', 0);
-
         return $this->successResponse(
-            $this->paymentService->getPayment($payment, $tenantId)
+            new PaymentResource($this->paymentService->getPaymentGlobal($payment))
         );
     }
 }

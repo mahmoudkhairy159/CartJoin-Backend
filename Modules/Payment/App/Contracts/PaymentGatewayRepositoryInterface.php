@@ -6,6 +6,7 @@ namespace Modules\Payment\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\PaymentGateway;
 
 /**
@@ -49,4 +50,12 @@ interface PaymentGatewayRepositoryInterface
      * @return Collection<int, PaymentGateway>
      */
     public function getActive(int $tenantId): Collection;
+
+    /**
+     * Find a tenant's active gateway row for a given provider.
+     *
+     * Used by webhook ingestion to load the per-tenant credentials the
+     * signature must be verified against.
+     */
+    public function findActiveByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway;
 }

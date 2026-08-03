@@ -30,6 +30,11 @@ use Modules\Payment\App\Exceptions\CurrencyMismatchException;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
+use Modules\Payment\App\Models\PaymentIntent;
+use Modules\Payment\App\Repositories\PaymentEventRepository;
+use Modules\Payment\App\Repositories\PaymentGatewayRepository;
+use Modules\Payment\App\Repositories\PaymentIntentRepository;
+use Modules\Payment\App\Repositories\PaymentRepository;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
@@ -50,7 +55,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     // PaymentServiceInterface
     // ------------------------------------------------------------------
 
-    public function initiate(Order $order): PaymentInitiationResult
+    public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult
     {
         // Zero-total shortcut — settle immediately via system_credit.
         if (bccomp((string) $order->grand_total, '0.00', 2) === 0) {
@@ -64,9 +69,22 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new \RuntimeException('No active payment gateway configured for this tenant.');
         }
 
-        // For now, use the first active gateway. In a future iteration,
-        // the checkout payload may specify the desired gateway.
-        $gateway = $gateways->first();
+        // The customer's chosen method wins; falling back to the lowest
+        // sort_order only when no choice was expressed. An unknown or
+        // inactive choice is an error, never a silent fallback to a
+        // different payment method than the one the customer picked.
+        if ($provider !== null) {
+            $gateway = $gateways->firstWhere('provider.value', $provider);
+
+            if (! $gateway) {
+                throw new \InvalidArgumentException(
+                    "Payment method [{$provider}] is not available for this tenant."
+                );
+            }
+        } else {
+            $gateway = $gateways->first();
+        }
+
         $driver = $this->resolveDriver($gateway->provider);
         $capabilities = $driver->capabilities();
 
@@ -108,26 +126,25 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return $this->gatewayRepository->getActive($tenantId);
     }
 
-    public function handleWebhook(string $provider, array $payload, string $rawBody): void
+    public function handleWebhook(string $provider, Request $request): bool
     {
-        // Reconstruct a Request-like object for signature verification.
-        $request = Request::create('/', 'POST', [], [], [], [], json_encode($payload));
-        $request->headers->set('Content-Type', 'application/json');
+        $providerEnum = PaymentGatewayProvider::tryFrom($provider);
 
-        // Resolve the driver by provider name.
-        $providerEnum = PaymentGatewayProvider::from($provider);
-        $driver = $this->resolveDriver($providerEnum);
+        if (! $providerEnum) {
+            Log::warning('Payment webhook for unknown provider.', ['provider' => $provider]);
 
-        // Verify HMAC signature (only for online gateways).
-        if (! $driver->verifyWebhookSignature($request, $rawBody)) {
-            Log::warning('Payment webhook signature verification failed.', [
-                'provider' => $provider,
-            ]);
-
-            return;
+            return false;
         }
 
-        // Normalize the webhook payload.
+        $rawBody = $request->getContent() ?: '';
+        $payload = $request->json()->all();
+        $driver = $this->resolveDriver($providerEnum);
+
+        // Normalize first. This is a pure transformation of the payload — it
+        // writes nothing — and it is the only way to learn WHICH payment the
+        // event refers to, which in turn tells us which tenant's credentials
+        // the signature must be checked against. Gateway accounts are per
+        // tenant, so there is no single secret we could verify against first.
         $normalized = $driver->handleWebhook($payload);
 
         if (empty($normalized['event_type']) || empty($normalized['provider_event_id'])) {
@@ -135,52 +152,38 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'provider' => $provider,
             ]);
 
-            return;
+            return false;
         }
 
-        // Build the idempotency key: "{provider}:{provider_event_id}"
+        // Idempotency key: "{provider}:{provider_event_id}"
         $idempotencyKey = "{$provider}:{$normalized['provider_event_id']}";
 
-        // Idempotency: skip if already processed.
-        $existing = $this->eventRepository->findByIdempotencyKey($idempotencyKey);
-        if ($existing) {
+        if ($this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
             Log::info('Payment webhook already processed (idempotent).', [
                 'idempotency_key' => $idempotencyKey,
             ]);
 
-            return;
+            // A replay is a successful no-op, not a rejection — returning an
+            // error would make the provider retry a already-handled event.
+            return true;
         }
 
-        // Resolve the payment or intent from the provider-side reference.
-        // Tenant resolution comes from the matched row, never from the payload.
-        $payment = null;
-
-        if (! empty($normalized['provider_transaction_id'])) {
-            $payment = $this->paymentRepository->findByProviderTransactionId(
-                $provider,
-                $normalized['provider_transaction_id'],
-            );
-        }
-
-        if (! $payment && ! empty($normalized['provider_intent_id'])) {
-            $intent = $this->intentRepository->findByProviderIntentId(
-                $provider,
-                $normalized['provider_intent_id'],
-            );
-
-            if ($intent) {
-                $payment = Payment::where('payment_intent_id', $intent->id)->first();
-            }
-        }
+        // Resolve the payment from the provider-side reference. Tenant
+        // resolution comes from the matched row, never from the payload.
+        $payment = $this->resolvePaymentFromWebhook($provider, $normalized);
 
         if (! $payment) {
             Log::warning('Payment webhook: no matching payment/intent found.', [
+                'provider' => $provider,
                 'provider_event_id' => $normalized['provider_event_id'],
             ]);
 
-            // Still record the event for audit.
+            // Quarantine for audit. The signature is deliberately NOT verified
+            // here: with no matched payment there is no tenant, and therefore
+            // no secret to verify against. The row is inert — it carries no
+            // tenant and drives no state transition.
             $this->eventRepository->create([
-                'tenant_id' => 0,
+                'tenant_id' => null,
                 'provider' => $provider,
                 'event_type' => $normalized['event_type'],
                 'provider_event_id' => $normalized['provider_event_id'],
@@ -189,7 +192,25 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'idempotency_key' => $idempotencyKey,
             ]);
 
-            return;
+            return true;
+        }
+
+        // Now that the tenant is known, verify the signature against THAT
+        // tenant's credentials. Everything below this line is state-changing.
+        $gateway = $this->gatewayRepository->findActiveByProvider(
+            (int) $payment->tenant_id,
+            $providerEnum,
+        );
+
+        if (! $gateway || ! $driver->verifyWebhookSignature($gateway, $request, $rawBody)) {
+            Log::warning('Payment webhook signature verification failed.', [
+                'provider' => $provider,
+                'payment_id' => $payment->id,
+                'tenant_id' => $payment->tenant_id,
+                'gateway_configured' => (bool) $gateway,
+            ]);
+
+            return false;
         }
 
         // Record the event (before processing — on failure it stays processed=false).
@@ -204,9 +225,42 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ]);
 
         // Dispatch the async state transition on the critical queue.
-        // The controller returns 200 immediately; the job marks the event
-        // processed on success and fires PaymentSucceeded/Failed domain events.
+        // The controller acks immediately; the job marks the event processed
+        // on success and fires PaymentSucceeded/Failed domain events.
         ProcessPaymentWebhookJob::dispatch($event->id, $payment->id, $normalized);
+
+        return true;
+    }
+
+    /**
+     * Locate the Payment a normalized webhook event refers to, by provider
+     * transaction reference first and payment intent reference second.
+     */
+    protected function resolvePaymentFromWebhook(string $provider, array $normalized): ?Payment
+    {
+        if (! empty($normalized['provider_transaction_id'])) {
+            $payment = $this->paymentRepository->findByProviderTransactionId(
+                $provider,
+                $normalized['provider_transaction_id'],
+            );
+
+            if ($payment) {
+                return $payment;
+            }
+        }
+
+        if (! empty($normalized['provider_intent_id'])) {
+            $intent = $this->intentRepository->findByProviderIntentId(
+                $provider,
+                $normalized['provider_intent_id'],
+            );
+
+            if ($intent) {
+                return Payment::where('payment_intent_id', $intent->id)->first();
+            }
+        }
+
+        return null;
     }
 
     public function uploadProof(int $paymentId, int $userId, UploadedFile $file): Payment
@@ -221,7 +275,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new \InvalidArgumentException('Proof upload is only allowed for payments awaiting confirmation.');
         }
 
-        $path = $file->store('payment-proofs', 'private');
+        $path = $file->store('payment-proofs', config('payment.proof_disk'));
 
         $this->paymentRepository->update([
             'proof_path' => $path,
@@ -237,8 +291,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $payment = $this->paymentRepository->findByIdGlobal($paymentId);
 
             // Reject online gateways — manual capture only applies to manual gateways.
-            $providerEnum = PaymentGatewayProvider::from($payment->provider);
-            $driver = $this->resolveDriver($providerEnum);
+            $driver = $this->resolveDriver($payment->provider);
             if ($driver->capabilities()->kind === GatewayKind::ONLINE) {
                 throw new \InvalidArgumentException('Manual capture is not supported for online gateway payments.');
             }
@@ -283,12 +336,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function rejectManualCapture(int $paymentId, string $reason, string $actorType, int $actorId): Payment
     {
-        return DB::transaction(function () use ($paymentId, $reason): Payment {
+        return DB::transaction(function () use ($paymentId, $reason, $actorType, $actorId): Payment {
             $payment = $this->paymentRepository->findByIdGlobal($paymentId);
 
             // Reject online gateways — manual rejection only applies to manual gateways.
-            $providerEnum = PaymentGatewayProvider::from($payment->provider);
-            $driver = $this->resolveDriver($providerEnum);
+            $driver = $this->resolveDriver($payment->provider);
             if ($driver->capabilities()->kind === GatewayKind::ONLINE) {
                 throw new \InvalidArgumentException('Manual rejection is not supported for online gateway payments.');
             }
@@ -301,12 +353,20 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             }
 
             // Return to awaiting_confirmation, clear proof and confirmed_by.
+            // The reason is merged into the metadata array rather than written
+            // through a `metadata->key` path — that JSON-path syntax only works
+            // on the query builder, and would be dropped by Eloquent's fill().
             $this->paymentRepository->update([
                 'status' => PaymentStatus::AWAITING_CONFIRMATION,
                 'proof_path' => null,
                 'confirmed_by_id' => null,
                 'confirmed_by_type' => null,
-                'metadata->rejection_reason' => $reason,
+                'metadata' => array_merge($payment->metadata ?? [], [
+                    'rejection_reason' => $reason,
+                    'rejected_by_type' => $actorType,
+                    'rejected_by_id' => $actorId,
+                    'rejected_at' => now()->toIso8601String(),
+                ]),
             ], $paymentId);
 
             // Revert the order's payment status to awaiting_confirmation.
@@ -366,6 +426,26 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function getPayment(int $paymentId, int $tenantId): Payment
     {
         return $this->paymentRepository->findById($paymentId, $tenantId);
+    }
+
+    public function listPaymentsGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->paymentRepository->listGlobal($filters, $perPage);
+    }
+
+    public function getPaymentGlobal(int $paymentId): Payment
+    {
+        return $this->paymentRepository->findByIdGlobal($paymentId);
+    }
+
+    public function listPaymentsForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->paymentRepository->listForUser($tenantId, $userId, $filters, $perPage);
+    }
+
+    public function getPaymentForUser(int $paymentId, int $userId): Payment
+    {
+        return $this->paymentRepository->findByIdForUser($paymentId, $userId);
     }
 
     /**
@@ -456,13 +536,13 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     ): PaymentInitiationResult {
         $capabilities = $driver->capabilities();
 
-        $paymentStatus = $capabilities->requiresProof
-            ? PaymentStatus::AWAITING_CONFIRMATION
-            : PaymentStatus::AWAITING_CONFIRMATION;
-
-        $orderPaymentStatus = $capabilities->requiresProof
-            ? OrderPaymentStatus::AWAITING_CONFIRMATION
-            : OrderPaymentStatus::PENDING;
+        // Both manual kinds land on awaiting_confirmation — COD waits on
+        // collection, bank transfer on proof — and the order mirrors it, which
+        // is what orders.payment_status gained the value for. Nothing is
+        // captured until an admin approves (payment.md § Manual (Offline)
+        // Capture Lifecycle).
+        $paymentStatus = PaymentStatus::AWAITING_CONFIRMATION;
+        $orderPaymentStatus = OrderPaymentStatus::AWAITING_CONFIRMATION;
 
         // Mark intent as succeeded for manual gateways — the provider has
         // nothing to process, the intent is immediately "complete" from
@@ -487,9 +567,11 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         ]);
 
         return new PaymentInitiationResult(
-            status: $capabilities->requiresProof ? 'awaiting_confirmation' : 'pending',
+            status: 'awaiting_confirmation',
             redirectUrl: null,
-            gatewayReference: null,
+            // A proof-requiring gateway tells the client to collect a receipt;
+            // COD has nothing further for the customer to do.
+            gatewayReference: $capabilities->requiresProof ? 'proof_required' : null,
         );
     }
 
@@ -512,13 +594,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     protected function processWebhookStatus(Payment $payment, string $status, array $normalized): void
     {
-        $tenantId = (int) $payment->tenant_id;
-        $provider = (string) $payment->provider;
-
-        // Resolve the driver for capabilities check.
-        $providerEnum = PaymentGatewayProvider::from($provider);
-        $driver = $this->resolveDriver($providerEnum);
-        $capabilities = $driver->capabilities();
+        // `provider` is cast to PaymentGatewayProvider on the model, so it is
+        // already an enum instance — re-parsing it with from() would TypeError.
+        $capabilities = $this->resolveDriver($payment->provider)->capabilities();
 
         $order = $payment->order;
 
@@ -529,6 +607,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 $payment,
                 $order,
                 $capabilities->supportsPartialRefund,
+                isset($normalized['refunded_amount']) ? (string) $normalized['refunded_amount'] : null,
             ),
             'cancelled' => $this->transitionToCancelled($payment, $order),
             default => Log::info('Unknown webhook status received.', [
@@ -585,19 +664,34 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.');
     }
 
-    protected function transitionToRefunded(Payment $payment, ?Order $order, bool $supportsPartial): void
-    {
-        // For a full refund from webhook, mark as REFUNDED.
-        // Partial refunds are handled explicitly through the refund() method.
-        $payment->update([
-            'status' => PaymentStatus::REFUNDED,
-            'refunded_amount' => $payment->amount,
+    protected function transitionToRefunded(
+        Payment $payment,
+        ?Order $order,
+        bool $supportsPartial,
+        ?string $refundedAmount,
+    ): void {
+        // A gateway that can refund partially may report an amount below the
+        // captured total; treating every refund webhook as full would mark a
+        // payment fully refunded while it still holds funds. Fall back to the
+        // full amount only when the driver cannot do partials or the payload
+        // omits the amount.
+        $refunded = ($supportsPartial && $refundedAmount !== null)
+            ? $refundedAmount
+            : (string) $payment->amount;
+
+        $isFull = bccomp($refunded, (string) $payment->amount, 2) >= 0;
+
+        $this->paymentRepository->update([
+            'status' => $isFull ? PaymentStatus::REFUNDED : PaymentStatus::PARTIAL_REFUND,
+            'refunded_amount' => $refunded,
             'refunded_at' => now(),
-        ]);
+        ], $payment->id);
 
         if ($order) {
             $order->update([
-                'payment_status' => OrderPaymentStatus::REFUNDED,
+                'payment_status' => $isFull
+                    ? OrderPaymentStatus::REFUNDED
+                    : OrderPaymentStatus::PARTIAL_REFUND,
             ]);
         }
     }

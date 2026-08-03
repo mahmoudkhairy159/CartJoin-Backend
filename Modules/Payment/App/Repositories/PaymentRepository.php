@@ -41,6 +41,15 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
         return Payment::where('id', $id)->firstOrFail();
     }
 
+    public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        // Platform-admin surface only — deliberately unscoped by tenant.
+        // Narrow with the `tenantId` filter when a single tenant is wanted.
+        return Payment::filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
     public function create(array $data): Payment
     {
         return parent::createOne($data);
@@ -65,5 +74,16 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
         return Payment::where('provider', $provider)
             ->where('provider_transaction_id', $providerTransactionId)
             ->first();
+    }
+
+    public function listForUser(int $tenantId, int $userId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        // Ownership is derived through the order, which is the only place the
+        // customer identity lives — a payment row has no user_id of its own.
+        return Payment::where('tenant_id', $tenantId)
+            ->whereHas('order', fn ($query) => $query->where('user_id', $userId))
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
     }
 }

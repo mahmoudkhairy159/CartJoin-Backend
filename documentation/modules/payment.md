@@ -78,12 +78,19 @@ than on hard-coded provider names.
 ### PaymentGatewayInterface (all drivers implement)
 ```php
 capabilities(): GatewayCapabilities   // kind, supportsWebhook, supportsPartialRefund, requiresProof
-createIntent(PaymentIntentDTO $dto): PaymentIntentResult
-confirmPayment(string $providerIntentId): PaymentResult
-refund(string $providerTransactionId, int $amountCents, string $idempotencyKey): RefundResult
-handleWebhook(Request $request): WebhookEvent
-verifyWebhookSignature(Request $request): bool
+supportedCurrencies(): array          // [] means "any" (manual gateways)
+createIntent(PaymentGateway $gateway, array $payload): array
+confirmPayment(PaymentGateway $gateway, string $providerIntentId): void
+refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult
+handleWebhook(array $payload): array
+verifyWebhookSignature(PaymentGateway $gateway, Request $request, string $rawBody): bool
 ```
+
+Every method that can touch a provider takes the `PaymentGateway` row, because
+credentials are **per tenant** (Resolved decision #2). `verifyWebhookSignature`
+is no exception: the shared secret is read from that tenant's encrypted
+`config`, never from a platform-wide config key, so one tenant's secret can
+never validate another tenant's webhook.
 
 A **manual** driver returns `kind: manual` from `capabilities()`, and its
 `createIntent()` produces an immediately-recorded `awaiting_confirmation`
@@ -140,10 +147,15 @@ case in the order state machine.
 Online gateways only.
 
 ```
-POST /webhooks/{provider}
-  → VerifyWebhookSignatureMiddleware   (403 if invalid)
-  → Store raw event in payment_events (idempotency_key = provider_event_id)
+POST /webhooks/payments/{provider}      (throttle:500,1)
+  → Normalize payload via the driver    (pure; writes nothing)
   → If duplicate idempotency_key → return 200, skip
+  → Resolve the Payment from the provider reference
+      ├─ no match → quarantine event (tenant_id = NULL, processed = false)
+      │             and return 200 so the provider stops retrying
+      └─ match    → load THAT tenant's gateway credentials
+  → verifyWebhookSignature(gateway, request, rawBody)   (400 if invalid)
+  → Store raw event in payment_events (idempotency_key = "{provider}:{event_id}")
   → dispatch ProcessPaymentWebhookJob (queue: critical)
   → Return 200 immediately
 
@@ -192,14 +204,17 @@ GET              /api/admin/v1/payments/{payment}
 // Tenant admin surface
 GET|POST         /api/tenant/v1/payment-gateways
 GET|PUT|DELETE   /api/tenant/v1/payment-gateways/{gateway}
-GET              /api/tenant/v1/payments
-GET              /api/tenant/v1/payments/{payment}
+GET              /api/tenant/v1/payments                      tenantPermission:payments.show
+GET              /api/tenant/v1/payments/{payment}            tenantPermission:payments.show
 POST             /api/tenant/v1/payments/{payment}/approve    tenantPermission:payments.capture.confirm
 POST             /api/tenant/v1/payments/{payment}/reject     tenantPermission:payments.capture.confirm  { reason }
 
-// user surface
+// user surface — every route is scoped to the authenticated customer's own
+// orders; a tenant-only filter would expose other shoppers' payments
 GET              /api/user/v1/payment/methods                 (active gateways for current tenant)
-POST             /api/user/v1/orders/{order}/pay              { payment_gateway }
+POST             /api/user/v1/orders/{order}/pay              { payment_gateway }  (optional; omitted = tenant default)
+GET              /api/user/v1/payments                        (own payments only)
+GET              /api/user/v1/payments/{payment}              (own payments only)
 POST             /api/user/v1/payments/{payment}/proof        (bank transfer only, multipart)
 
 // Webhook surface (public, signature-verified)
@@ -306,9 +321,12 @@ Indexes: `INDEX(tenant_id, order_id)`, `INDEX(provider, provider_intent_id)`
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Unique: `(provider, provider_transaction_id)` — **partial/nullable-tolerant**,
-since manual and system captures leave `provider_transaction_id` null and must
-not collide with each other. Indexes: `INDEX(tenant_id, order_id)`,
+Unique: `(provider, provider_transaction_id)`. Manual and system captures leave
+`provider_transaction_id` NULL and must not collide with each other — which the
+plain composite unique already guarantees, because every engine this project
+targets treats NULLs as distinct in a UNIQUE index. A partial index
+(`CREATE UNIQUE INDEX … WHERE …`) is **not** used: that syntax is
+PostgreSQL/SQLite-only and fails on MySQL. Indexes: `INDEX(tenant_id, order_id)`,
 `INDEX(tenant_id, status)`.
 
 `refunded_amount`/`refunded_at` are caches, not sources of truth — the ledger in
@@ -323,7 +341,7 @@ read rather than an aggregate on every refund attempt.
 | Column | Type | Notes |
 |---|---|---|
 | `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
+| `tenant_id` | bigint unsigned | **nullable**; FK → tenants, cascade. NULL marks a quarantined orphan — an event whose provider reference matched no payment, so no tenant could be resolved |
 | `provider` | varchar | — |
 | `event_type` | varchar | — |
 | `provider_event_id` | varchar | nullable |

@@ -15,7 +15,7 @@ use Modules\Payment\App\Http\Controllers\Tenant\PaymentGatewayController;
 |
 */
 
-Route::prefix('v1')->name('tenant-api.')->group(function () {
+Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(function () {
 
     // ------------------------------------------------------------------
     // Payment gateways (CRUD)
@@ -24,19 +24,17 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         ->names('payment-gateways');
 
     // ------------------------------------------------------------------
-    // Payments — manual capture actions
+    // Payments — read + manual capture actions
     // ------------------------------------------------------------------
+    // Per-action tenantPermission checks are registered in the controller
+    // constructor alongside auth:tenant-api, so they hold no matter how the
+    // route is reached.
     Route::controller(PaymentController::class)->prefix('payments')->name('payments.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{payment}', 'show')->name('show');
+        Route::get('/{payment}', 'show')->whereNumber('payment')->name('show');
 
-        // Manual capture: approve / reject
-        Route::post('/{payment}/approve', 'approve')
-            ->name('approve')
-            ->middleware('tenantPermission:payments.capture.confirm');
-        Route::post('/{payment}/reject', 'reject')
-            ->name('reject')
-            ->middleware('tenantPermission:payments.capture.confirm');
+        Route::post('/{payment}/approve', 'approve')->whereNumber('payment')->name('approve');
+        Route::post('/{payment}/reject', 'reject')->whereNumber('payment')->name('reject');
     });
 
 });

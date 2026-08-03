@@ -8,40 +8,112 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Order\App\Models\Order;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
+use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
-use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Services\PaymentService;
+use Modules\Payment\App\Http\Resources\Api\Payment\PaymentCollection;
+use Modules\Payment\App\Http\Resources\Api\Payment\PaymentResource;
 
 class PaymentController extends Controller
 {
     use ApiResponseTrait;
 
     public function __construct(
-        protected PaymentService $paymentService,
-    ) {}
+        protected readonly PaymentServiceInterface $paymentService,
+    ) {
+        Auth::setDefaultDriver('user-api');
+    }
+
+    protected function userId(): int
+    {
+        return (int) Auth::guard('user-api')->id();
+    }
 
     /**
-     * Display a listing of the user's payments.
+     * A customer belongs to exactly one tenant, so the authenticated record is
+     * the authoritative source. The X-Tenant-ID header is only a fallback for
+     * a not-yet-migrated caller, and is never allowed to override the claim —
+     * otherwise `methods()` would disclose another store's enabled gateways.
+     */
+    protected function tenantId(Request $request): int
+    {
+        return (int) (Auth::guard('user-api')->user()->tenant_id
+            ?: $request->header('X-Tenant-ID'));
+    }
+
+    /**
+     * List the authenticated customer's own payments.
+     *
+     * Scoping is by order ownership, not just tenant — a tenant-only filter
+     * returns every other shopper's payments in the same storefront.
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $paginator = $this->paymentService->listPaymentsForUser(
+            $this->tenantId($request),
+            $this->userId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
 
+        return $this->successResponse(new PaymentCollection($paginator));
+    }
+
+    /**
+     * Display one of the customer's own payments (404 for anyone else's).
+     */
+    public function show(int $payment): JsonResponse
+    {
         return $this->successResponse(
-            $this->paymentService->listPayments($tenantId)
+            new PaymentResource(
+                $this->paymentService->getPaymentForUser($payment, $this->userId())
+            )
         );
     }
 
     /**
-     * Display the specified payment.
+     * List the payment methods the current tenant has enabled.
+     *
+     * GET /api/user/v1/payment/methods
      */
-    public function show(Request $request, int $payment): JsonResponse
+    public function methods(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $gateways = $this->paymentService->getActiveMethods($this->tenantId($request));
 
         return $this->successResponse(
-            $this->paymentService->getPayment($payment, $tenantId)
+            $gateways->map(fn ($gateway) => [
+                'provider' => $gateway->provider->value,
+                'label' => $gateway->label,
+                'sort_order' => $gateway->sort_order,
+            ])->values()
         );
+    }
+
+    /**
+     * Start (or restart) payment for one of the customer's own orders using a
+     * chosen method.
+     *
+     * POST /api/user/v1/orders/{order}/pay
+     */
+    public function pay(InitiateOrderPaymentRequest $request, int $order): JsonResponse
+    {
+        $orderModel = Order::where('id', $order)
+            ->where('tenant_id', $this->tenantId($request))
+            ->where('user_id', $this->userId())
+            ->firstOrFail();
+
+        $result = $this->paymentService->initiate(
+            $orderModel,
+            $request->input('payment_gateway'),
+        );
+
+        return $this->successResponse([
+            'status' => $result->status,
+            'redirect_url' => $result->redirectUrl,
+            'gateway_reference' => $result->gatewayReference,
+        ], __('payment::app.payment.initiated'));
     }
 
     /**
@@ -49,16 +121,17 @@ class PaymentController extends Controller
      *
      * POST /api/user/v1/payments/{payment}/proof
      */
-    public function proof(UploadPaymentProofRequest $request, Payment $payment): JsonResponse
+    public function proof(UploadPaymentProofRequest $request, int $payment): JsonResponse
     {
-        $userId = (int) $request->user()->id;
-
         $result = $this->paymentService->uploadProof(
-            $payment->id,
-            $userId,
+            $payment,
+            $this->userId(),
             $request->proofFile(),
         );
 
-        return $this->successResponse($result, __('payment::app.payment-proof.upload-success'));
+        return $this->successResponse(
+            new PaymentResource($result),
+            __('payment::app.payment-proof.upload-success')
+        );
     }
 }

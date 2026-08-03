@@ -123,10 +123,12 @@ class PaymobGateway implements PaymentGatewayInterface
         );
     }
 
-    public function verifyWebhookSignature(Request $request, string $rawBody): bool
+    public function verifyWebhookSignature(PaymentGateway $gateway, Request $request, string $rawBody): bool
     {
-        $signature = $request->header('X-HMAC-Signature') ?? '';
-        $hmacSecret = $this->getHmacSecret();
+        // Paymob sends the HMAC as an `hmac` query parameter; some integrations
+        // also mirror it in a header. Accept either, prefer the query param.
+        $signature = (string) ($request->query('hmac') ?? $request->header('X-HMAC-Signature') ?? '');
+        $hmacSecret = $this->getHmacSecret($gateway);
 
         if ($hmacSecret === '' || $signature === '') {
             return false;
@@ -156,11 +158,17 @@ class PaymobGateway implements PaymentGatewayInterface
 
         $obj = $payload['obj'] ?? [];
 
+        // Paymob reports money in integer cents; the platform stores decimals.
+        $refundedAmount = ($eventType === 'payment.refunded' && isset($obj['amount_cents']))
+            ? bcdiv((string) $obj['amount_cents'], '100', 2)
+            : null;
+
         return [
             'event_type' => $eventType,
             'provider_event_id' => (string) ($payload['id'] ?? ''),
             'provider_transaction_id' => isset($obj['id']) ? (string) $obj['id'] : null,
             'provider_intent_id' => isset($obj['order']['id']) ? (string) $obj['order']['id'] : null,
+            'refunded_amount' => $refundedAmount,
             'status' => match ($eventType) {
                 'payment.succeeded' => 'succeeded',
                 'payment.failed' => 'failed',
@@ -172,14 +180,14 @@ class PaymobGateway implements PaymentGatewayInterface
     }
 
     /**
-     * Resolve the HMAC secret from the current tenant's active Paymob gateway.
-     * Falls back to empty string (verification will fail).
+     * Resolve the HMAC secret from the tenant's own encrypted gateway config.
+     *
+     * Gateway accounts are per tenant, so a platform-wide config key would
+     * verify every tenant's webhooks against one merchant's secret. Returns
+     * an empty string when unconfigured, which makes verification fail closed.
      */
-    protected function getHmacSecret(): string
+    protected function getHmacSecret(PaymentGateway $gateway): string
     {
-        // The secret is resolved at ingestion time by the service layer,
-        // which passes it through. This fallback reads from config for
-        // cases where the controller injects it.
-        return config('payment.paymob_hmac_secret', '');
+        return (string) ($gateway->decryptConfig()['hmac_secret'] ?? '');
     }
 }

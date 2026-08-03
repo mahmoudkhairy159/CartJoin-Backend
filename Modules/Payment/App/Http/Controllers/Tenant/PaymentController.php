@@ -8,10 +8,12 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\ApproveManualCaptureRequest;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\RejectManualCaptureRequest;
-use Modules\Payment\App\Models\Payment;
-use Modules\Payment\App\Services\PaymentService;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentCollection;
+use Modules\Payment\App\Http\Resources\Admin\Payment\PaymentResource;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 
 class PaymentController extends Controller
@@ -19,30 +21,49 @@ class PaymentController extends Controller
     use ApiResponseTrait;
 
     public function __construct(
-        protected PaymentService $paymentService,
-    ) {}
+        protected readonly PaymentServiceInterface $paymentService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:payments.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:payments.capture.confirm')->only(['approve', 'reject']);
+    }
+
+    /**
+     * The tenant is taken from the authenticated admin's own record. It must
+     * never come from a client-supplied header or body — otherwise anyone
+     * could page through another tenant's payment ledger by incrementing a
+     * header value (constitution: tenant isolation).
+     */
+    protected function resolvedTenantId(): int
+    {
+        return (int) Auth::guard('tenant-api')->user()->tenant_id;
+    }
 
     /**
      * Display a listing of the tenant's payments.
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
-
-        return $this->successResponse(
-            $this->paymentService->listPayments($tenantId)
+        $paginator = $this->paymentService->listPayments(
+            $this->resolvedTenantId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
         );
+
+        return $this->successResponse(new PaymentCollection($paginator));
     }
 
     /**
      * Display the specified payment.
      */
-    public function show(Request $request, int $payment): JsonResponse
+    public function show(int $payment): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
-
         return $this->successResponse(
-            $this->paymentService->getPayment($payment, $tenantId)
+            new PaymentResource(
+                $this->paymentService->getPayment($payment, $this->resolvedTenantId())
+            )
         );
     }
 
@@ -51,21 +72,22 @@ class PaymentController extends Controller
      *
      * POST /api/tenant/v1/payments/{payment}/approve
      */
-    public function approve(ApproveManualCaptureRequest $request, Payment $payment): JsonResponse
+    public function approve(ApproveManualCaptureRequest $request, int $payment): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        // Resolve through the tenant-scoped finder first so a cross-tenant id
+        // 404s before any state is touched.
+        $this->paymentService->getPayment($payment, $this->resolvedTenantId());
 
-        // Verify payment belongs to this tenant (404 on cross-tenant).
-        $this->paymentService->getPayment($payment->id, $tenantId);
-
-        $actorId = (int) $request->user()->id;
         $result = $this->paymentService->approveManualCapture(
-            $payment->id,
+            $payment,
             TenantAdmin::class,
-            $actorId,
+            (int) $request->user()->id,
         );
 
-        return $this->successResponse($result, __('payment::app.manual-capture.approved'));
+        return $this->successResponse(
+            new PaymentResource($result),
+            __('payment::app.manual-capture.approved')
+        );
     }
 
     /**
@@ -73,21 +95,20 @@ class PaymentController extends Controller
      *
      * POST /api/tenant/v1/payments/{payment}/reject
      */
-    public function reject(RejectManualCaptureRequest $request, Payment $payment): JsonResponse
+    public function reject(RejectManualCaptureRequest $request, int $payment): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $this->paymentService->getPayment($payment, $this->resolvedTenantId());
 
-        // Verify payment belongs to this tenant (404 on cross-tenant).
-        $this->paymentService->getPayment($payment->id, $tenantId);
-
-        $actorId = (int) $request->user()->id;
         $result = $this->paymentService->rejectManualCapture(
-            $payment->id,
-            $request->input('reason'),
+            $payment,
+            (string) $request->input('reason'),
             TenantAdmin::class,
-            $actorId,
+            (int) $request->user()->id,
         );
 
-        return $this->successResponse($result, __('payment::app.manual-capture.rejected'));
+        return $this->successResponse(
+            new PaymentResource($result),
+            __('payment::app.manual-capture.rejected')
+        );
     }
 }

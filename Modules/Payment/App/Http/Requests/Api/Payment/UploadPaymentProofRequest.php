@@ -12,10 +12,11 @@ class UploadPaymentProofRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
+            // No `image` rule: it rejects PDFs, which would contradict the
+            // mimes list and block the most common form of bank receipt.
             'proof' => [
                 'required',
                 'file',
-                'image',
                 'mimes:jpg,jpeg,png,webp,pdf',
                 'max:5120',
             ],
@@ -26,7 +27,7 @@ class UploadPaymentProofRequest extends BaseFormRequest
     {
         return [
             'proof.required' => __('payment::app.payment-proof.proof-required'),
-            'proof.image' => __('payment::app.payment-proof.proof-must-be-image'),
+            'proof.file' => __('payment::app.payment-proof.proof-must-be-image'),
             'proof.mimes' => __('payment::app.payment-proof.proof-invalid-format'),
             'proof.max' => __('payment::app.payment-proof.proof-too-large'),
         ];

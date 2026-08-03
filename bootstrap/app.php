@@ -16,6 +16,7 @@ use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationViewPath;
 use Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect;
 use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
 use Modules\Admin\App\Http\Middleware\CheckPermission;
+use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
 use PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider;
 use Prettus\Repository\Providers\RepositoryServiceProvider;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -103,5 +104,13 @@ return Application::configure(basePath: dirname(__DIR__))
             ->call(function () {
                 DB::statement('PURGE BINARY LOGS BEFORE DATE_SUB(NOW(), INTERVAL 12 HOUR)');
             })->hourly();
+
+        // Sweep payment webhook events that were recorded but never processed.
+        // Without this a captured payment whose transition job exhausted its
+        // retries leaves the order unpaid forever.
+        $schedule
+            ->job(new RetryFailedPaymentWebhooksJob)
+            ->everyFiveMinutes()
+            ->withoutOverlapping();
     })
     ->create();

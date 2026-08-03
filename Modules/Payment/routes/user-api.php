@@ -5,18 +5,37 @@ use Modules\Payment\App\Http\Controllers\User\PaymentController;
 
 /*
 |--------------------------------------------------------------------------
-| API Routes
+| User API Routes — Payment Module
 |--------------------------------------------------------------------------
 |
-| Here is where you can register API routes for your application. These
-| routes are loaded by the RouteServiceProvider within a group which
-| is assigned the "api" middleware group. Enjoy building your API!
+| Customers may read their own payments, see which methods the storefront
+| accepts, start payment for one of their own orders, and upload bank
+| transfer proof.
+|
+| Routes are declared explicitly rather than with apiResource: a payment is
+| a side effect of checkout, never something a customer creates, edits or
+| deletes, and apiResource would publish store/update/destroy routes
+| pointing at controller methods that do not exist.
 |
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('payments', PaymentController::class)->names('payment');
+
+    Route::get('payment/methods', [PaymentController::class, 'methods'])
+        ->name('payment.methods');
+
+    Route::post('orders/{order}/pay', [PaymentController::class, 'pay'])
+        ->whereNumber('order')
+        ->name('payment.pay');
+
+    Route::get('payments', [PaymentController::class, 'index'])
+        ->name('payment.index');
+
+    Route::get('payments/{payment}', [PaymentController::class, 'show'])
+        ->whereNumber('payment')
+        ->name('payment.show');
 
     Route::post('payments/{payment}/proof', [PaymentController::class, 'proof'])
+        ->whereNumber('payment')
         ->name('payment.proof');
 });

@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Modules\Payment\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Facades\Event;
+use Illuminate\Http\Request;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentStatus;
-use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
@@ -19,6 +18,8 @@ use Tests\TestCase;
 class WebhookProcessingTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected const HMAC_SECRET = 'test-hmac-secret';
 
     protected PaymentServiceInterface $paymentService;
 
@@ -35,68 +36,103 @@ class WebhookProcessingTest extends TestCase
         $this->tenantId = (int) $this->tenant->id;
     }
 
-    public function test_invalid_signature_is_silently_dropped(): void
+    public function test_invalid_signature_is_rejected_and_writes_nothing(): void
     {
         $order = $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
 
-        // A Paymob payload with no valid HMAC header — signature verification
-        // fails and the service returns without writing any event row.
-        $payload = $this->validPaymobSuccessPayload($order);
+        // Signed with the wrong secret — the tenant's configured secret differs.
+        $accepted = $this->paymentService->handleWebhook(
+            'paymob',
+            $this->webhookRequest($payload, 'not-the-right-secret'),
+        );
 
-        $this->paymentService->handleWebhook('paymob', $payload, json_encode($payload));
-
-        // No event recorded, no state change.
+        $this->assertFalse($accepted);
         $this->assertEquals(0, PaymentEvent::count());
-        $payment = Payment::where('order_id', $order->id)->first();
-        $this->assertEquals(PaymentStatus::PENDING, $payment->status);
+        $this->assertEquals(
+            PaymentStatus::PENDING,
+            Payment::where('order_id', $order->id)->first()->status,
+        );
     }
 
-    public function test_orphan_webhook_event_is_quarantined_not_dropped(): void
+    public function test_missing_signature_is_rejected(): void
     {
-        // A valid-signature payload referencing a non-existent payment.
-        // The event is recorded with processed=false and tenant_id=0.
-        $payload = $this->validPaymobSuccessPayload(null);
-        $payload['obj']['order']['id'] = '999999'; // Non-existent intent
-        $payload['obj']['id'] = '999999'; // Non-existent transaction
+        $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
 
-        $this->paymentService->handleWebhook('paymob', $payload, json_encode($payload));
+        $accepted = $this->paymentService->handleWebhook(
+            'paymob',
+            $this->webhookRequest($payload, null),
+        );
+
+        $this->assertFalse($accepted);
+        $this->assertEquals(0, PaymentEvent::count());
+    }
+
+    /**
+     * The secret is per tenant, so a signature valid for tenant A must not
+     * authorise an event against tenant B's payment.
+     */
+    public function test_signature_is_verified_against_the_owning_tenants_secret(): void
+    {
+        $this->createOrderWithPaymobPayment('100.00');
+
+        $otherTenant = Tenant::factory()->create();
+        PaymentGateway::factory()->paymob(['hmac_secret' => 'other-tenant-secret'])->create([
+            'tenant_id' => $otherTenant->id,
+            'is_active' => true,
+        ]);
+
+        $payload = $this->validPaymobSuccessPayload();
+
+        $accepted = $this->paymentService->handleWebhook(
+            'paymob',
+            $this->webhookRequest($payload, 'other-tenant-secret'),
+        );
+
+        $this->assertFalse($accepted);
+        $this->assertEquals(0, PaymentEvent::count());
+    }
+
+    public function test_orphan_webhook_event_is_quarantined_with_null_tenant(): void
+    {
+        $payload = $this->validPaymobSuccessPayload();
+        $payload['obj']['id'] = '999999';
+        $payload['obj']['order']['id'] = '999999';
+
+        $accepted = $this->paymentService->handleWebhook(
+            'paymob',
+            $this->webhookRequest($payload, self::HMAC_SECRET),
+        );
+
+        // Accepted so the provider stops retrying, but inert.
+        $this->assertTrue($accepted);
 
         $event = PaymentEvent::first();
         $this->assertNotNull($event);
         $this->assertFalse((bool) $event->processed);
-        $this->assertEquals(0, (int) $event->tenant_id);
+        $this->assertNull($event->tenant_id);
     }
 
     public function test_replayed_webhook_event_is_idempotent_noop(): void
     {
-        $order = $this->createOrderWithPaymobPayment('100.00');
+        $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
 
-        $payload = $this->validPaymobSuccessPayload($order);
-        $rawBody = json_encode($payload);
+        $this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET));
+        $accepted = $this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET));
 
-        // First ingestion.
-        Event::fake();
-        $this->paymentService->handleWebhook('paymob', $payload, $rawBody);
-
-        // Process the dispatched job synchronously.
-        $this->artisan('queue:work', ['--stop-when-empty' => true, '--once' => true]);
-
-        $firstPaymentSucceededCount = PaymentSucceeded::getListenersCount();
-
-        // Replay the exact same event.
-        $this->paymentService->handleWebhook('paymob', $payload, $rawBody);
-
-        // Only one event row should exist — the replay was detected by
-        // idempotency key and skipped.
+        // A replay is a successful no-op, not a rejection.
+        $this->assertTrue($accepted);
         $this->assertEquals(1, PaymentEvent::where('idempotency_key', 'paymob:webhook-123')->count());
     }
 
     public function test_idempotency_key_is_provider_colon_event_id(): void
     {
-        $order = $this->createOrderWithPaymobPayment('100.00');
-        $payload = $this->validPaymobSuccessPayload($order);
+        $this->createOrderWithPaymobPayment('100.00');
+        $payload = $this->validPaymobSuccessPayload();
 
-        $this->paymentService->handleWebhook('paymob', $payload, json_encode($payload));
+        $this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET));
 
         $event = PaymentEvent::first();
         $this->assertNotNull($event);
@@ -105,16 +141,53 @@ class WebhookProcessingTest extends TestCase
 
     public function test_tenant_id_resolved_from_payment_not_payload(): void
     {
-        $order = $this->createOrderWithPaymobPayment('100.00');
+        $this->createOrderWithPaymobPayment('100.00');
 
-        $payload = $this->validPaymobSuccessPayload($order);
+        $payload = $this->validPaymobSuccessPayload();
+        // A hostile payload claiming a different tenant must be ignored.
+        $payload['tenant_id'] = 99999;
 
-        $this->paymentService->handleWebhook('paymob', $payload, json_encode($payload));
+        $this->paymentService->handleWebhook('paymob', $this->webhookRequest($payload, self::HMAC_SECRET));
 
         $event = PaymentEvent::first();
         $this->assertNotNull($event);
-        // tenant_id comes from the matched Payment row, not the payload.
         $this->assertEquals($this->tenantId, (int) $event->tenant_id);
+    }
+
+    public function test_unknown_provider_is_rejected(): void
+    {
+        $accepted = $this->paymentService->handleWebhook(
+            'not-a-provider',
+            $this->webhookRequest($this->validPaymobSuccessPayload(), self::HMAC_SECRET),
+        );
+
+        $this->assertFalse($accepted);
+        $this->assertEquals(0, PaymentEvent::count());
+    }
+
+    /**
+     * Build a webhook Request whose body is signed with $secret, mirroring how
+     * Paymob delivers the HMAC. Passing null omits the signature entirely.
+     */
+    protected function webhookRequest(array $payload, ?string $secret): Request
+    {
+        $rawBody = json_encode($payload);
+
+        $query = $secret === null
+            ? []
+            : ['hmac' => hash_hmac('sha512', $rawBody, $secret)];
+
+        $request = Request::create(
+            '/api/webhooks/payments/paymob?'.http_build_query($query),
+            'POST',
+            [],
+            [],
+            [],
+            ['CONTENT_TYPE' => 'application/json'],
+            $rawBody,
+        );
+
+        return $request;
     }
 
     /**
@@ -122,7 +195,7 @@ class WebhookProcessingTest extends TestCase
      */
     protected function createOrderWithPaymobPayment(string $amount): Order
     {
-        PaymentGateway::factory()->paymob()->create([
+        PaymentGateway::factory()->paymob(['hmac_secret' => self::HMAC_SECRET])->create([
             'tenant_id' => $this->tenantId,
             'is_active' => true,
         ]);
@@ -146,7 +219,7 @@ class WebhookProcessingTest extends TestCase
     /**
      * Build a Paymob-shaped success payload referencing the order's payment.
      */
-    protected function validPaymobSuccessPayload(?Order $order): array
+    protected function validPaymobSuccessPayload(): array
     {
         return [
             'id' => 'webhook-123',

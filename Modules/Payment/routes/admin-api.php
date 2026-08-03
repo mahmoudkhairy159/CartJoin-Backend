@@ -16,6 +16,6 @@ use Modules\Payment\App\Http\Controllers\Admin\PaymentController;
 Route::prefix('v1')->name('admin-api.')->middleware('auth:admin-api')->group(function () {
     Route::controller(PaymentController::class)->prefix('payments')->name('payments.')->group(function () {
         Route::get('/', 'index')->name('index');
-        Route::get('/{payment}', 'show')->name('show');
+        Route::get('/{payment}', 'show')->whereNumber('payment')->name('show');
     });
 });

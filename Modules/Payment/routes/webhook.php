@@ -19,7 +19,10 @@ use Modules\Payment\App\Http\Controllers\Webhook\PaymentWebhookController;
 | through its named container binding ("payment-gateway.{code}").
 */
 
-Route::prefix('webhooks/payments')->group(function () {
+// Rate-limited because the surface is unauthenticated: signature verification
+// costs a DB read to load the tenant's credentials, so an unthrottled endpoint
+// is a cheap amplification target.
+Route::prefix('webhooks/payments')->middleware('throttle:500,1')->group(function () {
     Route::post('/{provider}', [PaymentWebhookController::class, 'store'])
         ->where('provider', '[a-z0-9_]+')
         ->name('webhooks.payments.store');

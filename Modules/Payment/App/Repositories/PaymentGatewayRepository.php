@@ -8,6 +8,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
+use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\PaymentGateway;
 
 class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGatewayRepositoryInterface
@@ -61,5 +62,13 @@ class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGa
             ->where('is_active', true)
             ->orderBy('sort_order')
             ->get();
+    }
+
+    public function findActiveByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway
+    {
+        return PaymentGateway::where('tenant_id', $tenantId)
+            ->where('provider', $provider)
+            ->where('is_active', true)
+            ->first();
     }
 }

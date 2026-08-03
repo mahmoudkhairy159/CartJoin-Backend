@@ -51,13 +51,20 @@ interface PaymentGatewayInterface
 
     /**
      * Verify the webhook request signature.
+     *
+     * The gateway row is required because credentials are per tenant
+     * (payment.md § Resolved decisions #2) — the shared secret lives in
+     * that tenant's encrypted `config`, never in a platform-wide config key.
      */
-    public function verifyWebhookSignature(Request $request, string $rawBody): bool;
+    public function verifyWebhookSignature(PaymentGateway $gateway, Request $request, string $rawBody): bool;
 
     /**
      * Normalize a webhook payload into the platform shape.
      *
-     * @return array{event_type: string, provider_event_id: string, provider_transaction_id: ?string, provider_intent_id: ?string, status: string}
+     * `refunded_amount` is a decimal string and only present on refund events
+     * from drivers that support partial refunds; null means "assume full".
+     *
+     * @return array{event_type: string, provider_event_id: string, provider_transaction_id: ?string, provider_intent_id: ?string, refunded_amount: ?string, status: string}
      */
     public function handleWebhook(array $payload): array;
 }

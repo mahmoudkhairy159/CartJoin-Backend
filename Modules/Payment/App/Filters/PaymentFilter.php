@@ -31,6 +31,14 @@ class PaymentFilter extends ModelFilter
         return $this->where('order_id', $id);
     }
 
+    /**
+     * Ownership runs through the order — a payment row carries no user_id.
+     */
+    public function userId($id)
+    {
+        return $this->whereHas('order', fn ($query) => $query->where('user_id', $id));
+    }
+
     public function paymentIntentId($id)
     {
         return $this->where('payment_intent_id', $id);

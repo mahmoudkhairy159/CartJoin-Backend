@@ -33,10 +33,7 @@ class PaymentWebhookController extends Controller
      */
     public function store(Request $request, string $provider): JsonResponse
     {
-        $rawBody = $request->getContent() ?: '';
-        $payload = $request->json()->all();
-
-        if (empty($payload)) {
+        if (empty($request->json()->all())) {
             return $this->errorResponse(
                 [],
                 __('payment::app.webhook.empty-payload'),
@@ -44,11 +41,24 @@ class PaymentWebhookController extends Controller
             );
         }
 
-        $this->paymentService->handleWebhook($provider, $payload, $rawBody);
+        // The whole Request is handed over, not a decoded payload: the
+        // signature lives in headers/query parameters, and re-encoding the
+        // body would change the exact bytes the HMAC was computed over.
+        $accepted = $this->paymentService->handleWebhook($provider, $request);
 
-        // Always 200 — providers expect an ack, even on signature failure
-        // (which the service logs but does not throw on). Idempotent replays
-        // and orphan events are silently accepted to prevent provider retries.
+        if (! $accepted) {
+            // An unverifiable payload is rejected, never acked. Acking it
+            // would hide a forgery attempt behind a success response and
+            // leave no signal that the endpoint is being probed.
+            return $this->errorResponse(
+                [],
+                __('payment::app.webhook.rejected'),
+                400
+            );
+        }
+
+        // 200 covers processed, idempotent replay, and quarantined-orphan —
+        // all cases where the provider should stop retrying.
         return $this->messageResponse(
             __('payment::app.webhook.received'),
             true,

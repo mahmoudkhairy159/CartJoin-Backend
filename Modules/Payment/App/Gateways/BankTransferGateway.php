@@ -60,7 +60,7 @@ class BankTransferGateway implements PaymentGatewayInterface
         );
     }
 
-    public function verifyWebhookSignature(Request $request, string $rawBody): bool
+    public function verifyWebhookSignature(PaymentGateway $gateway, Request $request, string $rawBody): bool
     {
         // Manual gateways have no webhook endpoint.
         return false;
