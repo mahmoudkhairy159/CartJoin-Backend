@@ -4,22 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Http\Controllers\Tenant;
 
-use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
 use Modules\Promotion\App\Exceptions\PromotionOverlapException;
 use Modules\Promotion\App\Http\Requests\Tenant\Promotion\StorePromotionRequest;
 use Modules\Promotion\App\Http\Requests\Tenant\Promotion\UpdatePromotionRequest;
+use Modules\Promotion\App\Models\Promotion;
 use Modules\Promotion\App\resources\Tenant\Promotion\PromotionCollection;
 use Modules\Promotion\App\resources\Tenant\Promotion\PromotionResource;
 
-class PromotionController extends Controller
+class PromotionController extends BaseController
 {
-    use ApiResponseTrait;
-
     public function __construct(
         protected PromotionServiceInterface $promotionService,
     ) {
@@ -30,96 +28,138 @@ class PromotionController extends Controller
         $this->middleware('tenantPermission:promotions.destroy')->only(['destroy']);
     }
 
-    public function index(Request $request): JsonResponse
+    protected function getService(): PromotionServiceInterface
     {
-        // Force the tenant scope onto the listing, so a crafted `tenantId`
+        return $this->promotionService;
+    }
+
+    protected function resourceClass(): string
+    {
+        return PromotionResource::class;
+    }
+
+    protected function collectionClass(): string
+    {
+        return PromotionCollection::class;
+    }
+
+    protected function indexFilters(Request $request): array
+    {
+        // Force the tenant scope onto the listing so a crafted `tenantId`
         // query param cannot widen the view (constitution Principle I).
-        $filters = array_merge(
+        return array_merge(
             $request->only(['search', 'status', 'type', 'dateRange']),
             ['tenantId' => $this->resolvedTenantId()],
         );
+    }
 
-        $promotions = $this->promotionService->getAll(
-            filters: $filters,
-            with: ['rules', 'rewards'],
-        );
+    protected function indexWith(): array
+    {
+        return ['rules', 'rewards'];
+    }
 
-        return $this->successResponse(
-            new PromotionCollection($promotions),
-            __('promotion::app.promotions.index-success'),
-            200,
-        );
+    protected function showWith(): array
+    {
+        return ['rules', 'rewards'];
+    }
+
+    protected function createdMessage(): string
+    {
+        return __('promotion::app.promotions.create-success');
+    }
+
+    protected function updatedMessage(): string
+    {
+        return __('promotion::app.promotions.update-success');
+    }
+
+    protected function deletedMessage(): string
+    {
+        return __('promotion::app.promotions.delete-success');
+    }
+
+    protected function notFoundMessage(): string
+    {
+        return __('promotion::app.promotions.not-found');
     }
 
     /**
      * Resolve the tenant id lazily: Laravel builds the controller before the
      * middleware pipeline runs, so the JWT guard may not be resolved in __construct.
      */
-    private function resolvedTenantId(): ?int
+    protected function resolvedTenantId(): ?int
     {
         return Auth::guard('tenant-api')->user()?->tenant_id;
     }
 
+    /**
+     * A promotion owned by another tenant is reported as missing, not forbidden
+     * (constitution Principle I — cross-tenant → 404, never 403).
+     *
+     * @throws \Exception
+     */
+    protected function requireTenantOwnership(int $id): Promotion
+    {
+        $promotion = $this->promotionService->findOneById($id);
+
+        if ((int) $promotion->tenant_id !== (int) $this->resolvedTenantId()) {
+            throw new \Exception(__('promotion::app.promotions.not-found'));
+        }
+
+        return $promotion;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->handleIndex($request);
+    }
+
     public function store(StorePromotionRequest $request): JsonResponse
     {
-        $promotion = $this->promotionService->createOne($request->validated());
-
-        return $this->successResponse(
-            new PromotionResource($promotion),
-            __('promotion::app.promotions.create-success'),
-            201,
-        );
+        return $this->handleStore($request);
     }
 
     public function show(int $id): JsonResponse
     {
         try {
-            $promotion = $this->promotionService->findOneById($id, ['rules', 'rewards']);
+            $this->requireTenantOwnership($id);
 
-            return $this->successResponse(
-                new PromotionResource($promotion),
-                __('promotion::app.promotions.show-success'),
-                200,
-            );
+            return $this->handleShow($id);
         } catch (\Exception $e) {
-            return $this->notFoundResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function update(UpdatePromotionRequest $request, int $id): JsonResponse
     {
         try {
-            $this->promotionService->updateOne($request->validated(), $id);
+            $this->requireTenantOwnership($id);
 
-            $promotion = $this->promotionService->findOneById($id, ['rules', 'rewards']);
-
-            return $this->successResponse(
-                new PromotionResource($promotion),
-                __('promotion::app.promotions.update-success'),
-                200,
-            );
+            return $this->handleUpdate($request, $id);
         } catch (\Exception $e) {
-            return $this->notFoundResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->promotionService->deleteOne($id);
+            $this->requireTenantOwnership($id);
 
-            return $this->messageResponse(
-                __('promotion::app.promotions.delete-success'),
-                200,
-            );
+            return $this->handleDestroy($id);
         } catch (\Exception $e) {
-            return $this->notFoundResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 
+    /**
+     * Activate a draft promotion, rejecting overlaps with non-stackable
+     * active promotions at the same priority.
+     */
     public function activate(int $id): JsonResponse
     {
         try {
+            $this->requireTenantOwnership($id);
             $promotion = $this->promotionService->activate($id);
 
             return $this->successResponse(
@@ -137,28 +177,7 @@ class PromotionController extends Controller
                 'statusCode' => 422,
             ], 422);
         } catch (\Exception $e) {
-            return $this->notFoundResponse($e);
+            return $this->handleNotFoundException($e);
         }
-    }
-
-    /**
-     * Map a not-found service exception to a 404 envelope; anything else to 500.
-     * Cross-tenant access is surfaced as 404, never 403 (constitution Principle I).
-     */
-    private function notFoundResponse(\Exception $e): JsonResponse
-    {
-        if (str_contains(strtolower($e->getMessage()), 'not found')) {
-            return $this->errorResponse(
-                [],
-                $e->getMessage(),
-                404,
-            );
-        }
-
-        return $this->errorResponse(
-            [],
-            $e->getMessage(),
-            500,
-        );
     }
 }

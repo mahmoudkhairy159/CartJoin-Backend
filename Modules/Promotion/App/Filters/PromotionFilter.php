@@ -20,17 +20,27 @@ class PromotionFilter extends ModelFilter
         });
     }
 
-    public function status($status)
+    public function status($status): static
     {
         return $this->where('status', $status);
     }
 
-    public function type($type)
+    public function type($type): static
     {
         return $this->where('type', $type);
     }
 
-    public function tenantId($id)
+    public function priority($priority): static
+    {
+        return $this->where('priority', $priority);
+    }
+
+    public function isStackable($value): static
+    {
+        return $this->where('is_stackable', $value);
+    }
+
+    public function tenantId($id): static
     {
         return $this->where('tenant_id', $id);
     }

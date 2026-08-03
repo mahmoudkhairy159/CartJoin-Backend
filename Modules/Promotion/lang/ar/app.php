@@ -18,7 +18,6 @@ return [
         'ended' => 'منتهي',
         'cancelled' => 'ملغى',
     ],
-    'validation-error-message' => 'فشل التحقق.',
     'tenant' => [
         'promotions' => [
             'promotions' => 'العروض',

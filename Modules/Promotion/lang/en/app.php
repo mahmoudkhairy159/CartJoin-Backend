@@ -18,7 +18,6 @@ return [
         'ended' => 'Ended',
         'cancelled' => 'Cancelled',
     ],
-    'validation-error-message' => 'Validation failed.',
     'tenant' => [
         'promotions' => [
             'promotions' => 'Promotions',

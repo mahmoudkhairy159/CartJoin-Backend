@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Http\Requests\Tenant\Promotion;
 
-use Illuminate\Contracts\Validation\Validator;
-use Illuminate\Foundation\Http\FormRequest;
-use Illuminate\Http\Exceptions\HttpResponseException;
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Promotion\App\Enums\PromotionStatus;
 
-class StorePromotionRequest extends FormRequest
+class StorePromotionRequest extends BaseFormRequest
 {
     public function authorize(): bool
     {
@@ -23,7 +21,7 @@ class StorePromotionRequest extends FormRequest
             'type' => ['required', 'string', 'max:100'],
             'status' => ['nullable', 'integer', 'in:'.implode(',', PromotionStatus::getValues())],
             'priority' => ['nullable', 'integer', 'min:0'],
-            'is_stackable' => ['nullable', 'boolean'],
+            'is_stackable' => ['nullable', 'integer', 'in:0,1'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'rules' => ['nullable', 'array'],
@@ -42,18 +40,9 @@ class StorePromotionRequest extends FormRequest
             $this->merge(['status' => PromotionStatus::DRAFT->value]);
         }
 
-        // Default is_stackable to true if not provided.
+        // Default is_stackable to 1 if not provided.
         if (! $this->has('is_stackable')) {
-            $this->merge(['is_stackable' => true]);
+            $this->merge(['is_stackable' => 1]);
         }
-    }
-
-    protected function failedValidation(Validator $validator): void
-    {
-        throw new HttpResponseException(response()->json([
-            'errors' => $validator->errors(),
-            'message' => __('promotion::app.validation-error-message'),
-            'statusCode' => 422,
-        ], 422));
     }
 }
