@@ -1,0 +1,14 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\DTOs;
+
+final readonly class PaymentInitiationResult
+{
+    public function __construct(
+        public string $status,
+        public ?string $redirectUrl = null,
+        public ?string $gatewayReference = null,
+    ) {}
+}

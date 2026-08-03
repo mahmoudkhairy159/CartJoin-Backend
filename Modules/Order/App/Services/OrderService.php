@@ -1,0 +1,327 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Services;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Exceptions\ReservationNotActiveException;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Events\OrderCancelled;
+use Modules\Order\App\Events\OrderConfirmed;
+use Modules\Order\App\Events\OrderDelivered;
+use Modules\Order\App\Events\OrderPlaced;
+use Modules\Order\App\Events\OrderStatusChanged;
+use Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderNote;
+use Modules\Order\App\Repositories\OrderItemRepository;
+use Modules\Order\App\Repositories\OrderRepository;
+
+class OrderService extends BaseService implements \Modules\Order\App\Contracts\OrderServiceInterface
+{
+    /**
+     * Single declarative transition table.
+     * Keys are the source status; values are the allowed target statuses.
+     *
+     * Graph per doc REQ-050-003:
+     *   pending   → {confirmed, cancelled}
+     *   confirmed → {processing, cancelled}
+     *   processing → {shipped, cancelled}
+     *   shipped  → {delivered}
+     *   delivered → {refund_requested}
+     *   refund_requested → {refunded, confirmed}
+     */
+    private const TRANSITION_MAP = [
+        OrderStatus::PENDING->value          => [OrderStatus::CONFIRMED, OrderStatus::CANCELLED],
+        OrderStatus::CONFIRMED->value        => [OrderStatus::PROCESSING, OrderStatus::CANCELLED],
+        OrderStatus::PROCESSING->value       => [OrderStatus::SHIPPED, OrderStatus::CANCELLED],
+        OrderStatus::SHIPPED->value          => [OrderStatus::DELIVERED],
+        OrderStatus::DELIVERED->value         => [OrderStatus::REFUND_REQUESTED],
+        OrderStatus::REFUND_REQUESTED->value => [OrderStatus::REFUNDED, OrderStatus::CONFIRMED],
+    ];
+
+    /**
+     * Statuses from which only Tenant Admin / Platform Admin may cancel.
+     * Per Clarifications: cancellation past `processing` is Tenant-Admin-only.
+     *
+     * Vendor Admin may cancel at pending/confirmed but NOT at processing+.
+     */
+    private const CANCEL_REQUIRES_ADMIN_STATUSES = [
+        OrderStatus::PROCESSING->value,
+    ];
+
+    public function __construct(
+        protected readonly OrderRepository $orderRepository,
+        protected readonly OrderItemRepository $orderItemRepository,
+        protected readonly Container $container,
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->orderRepository;
+    }
+
+    // ---------------------------------------------------------------------
+    // Status State Machine
+    // ---------------------------------------------------------------------
+
+    public function updateStatus(Order $order, OrderStatus $to, mixed $actor, ?string $comment = null): Order
+    {
+        $from = $order->status;
+
+        // Validate the transition is allowed
+        $this->guardTransition($from, $to);
+
+        // Validate actor restriction for cancellation
+        $this->guardCancellation($from, $to, $actor);
+
+        return DB::transaction(function () use ($order, $from, $to, $actor, $comment): Order {
+            // Update the order status
+            $order->forceFill(['status' => $to])->save();
+
+            // Write status history row
+            $order->statusHistory()->create([
+                'tenant_id' => $order->tenant_id,
+                'from_status' => $from->value,
+                'to_status' => $to->value,
+                'comment' => $comment,
+                'changed_by_id' => $actor->id ?? $actor->getKey() ?? null,
+                'changed_by_type' => $actor->getMorphClass() ?? get_class($actor),
+                'created_at' => now(),
+            ]);
+
+            // Dispatch domain events
+            OrderStatusChanged::dispatch($order, $from, $to, $actor, $comment);
+
+            match ($to) {
+                OrderStatus::CONFIRMED => OrderConfirmed::dispatch($order),
+                OrderStatus::CANCELLED => $this->handleCancellation($order, $comment),
+                OrderStatus::DELIVERED => OrderDelivered::dispatch($order),
+                default => null,
+            };
+
+            return $order->fresh(['items', 'addresses', 'statusHistory']);
+        });
+    }
+
+    /**
+     * Guard that the transition is in the allowed map.
+     */
+    protected function guardTransition(OrderStatus $from, OrderStatus $to): void
+    {
+        $allowed = self::TRANSITION_MAP[$from->value] ?? [];
+
+        if (! in_array($to, $allowed, true)) {
+            throw new InvalidOrderStatusTransitionException($from, $to);
+        }
+    }
+
+    /**
+     * Guard the actor restriction on cancellation.
+     * Vendor Admin cannot cancel once order has reached `processing`.
+     */
+    protected function guardCancellation(OrderStatus $from, OrderStatus $to, mixed $actor): void
+    {
+        if ($to !== OrderStatus::CANCELLED) {
+            return;
+        }
+
+        // If the source status requires admin-only cancellation
+        if (in_array($from->value, self::CANCEL_REQUIRES_ADMIN_STATUSES, true)) {
+            $actorClass = $actor->getMorphClass() ?? get_class($actor);
+
+            // Only TenantAdmin and Admin are allowed
+            $isAdmin = in_array($actorClass, [
+                \Modules\TenantAdmin\App\Models\TenantAdmin::class,
+                \Modules\Admin\App\Models\Admin::class,
+            ], true);
+
+            if (! $isAdmin) {
+                throw new InvalidOrderStatusTransitionException(
+                    $from,
+                    $to,
+                    'Only a Tenant Admin may cancel an order in this status.',
+                );
+            }
+        }
+    }
+
+    /**
+     * Handle cancellation side effects: release inventory + coupon.
+     */
+    protected function handleCancellation(Order $order, string $reason = ''): void
+    {
+        // Release inventory reservations for this order
+        try {
+            $inventoryService = $this->resolveInventoryService();
+            $reservations = \Modules\Inventory\App\Models\InventoryReservation::where('referenceable_type', $order->getMorphClass())
+                ->where('referenceable_id', $order->id)
+                ->get();
+
+            foreach ($reservations as $reservation) {
+                try {
+                    $inventoryService->releaseReservation($reservation);
+                } catch (ReservationNotActiveException) {
+                    // Reservation already released or confirmed — skip silently.
+                }
+            }
+        } catch (\Throwable) {
+            // Inventory service unbound or error — degrade gracefully.
+        }
+
+        // Coupon release: when Coupon module is implemented, the
+        // CouponRedemptionServiceInterface::release() would be called here.
+        // For now, degrade gracefully like Cart's pattern.
+        try {
+            $this->container->make(\Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface::class);
+            // If we get here, Coupon is bound — but we don't have the
+            // redemption record to release yet in this MVP flow.
+        } catch (\Illuminate\Contracts\Container\BindingResolutionException) {
+            // Coupon not implemented — degrade.
+        }
+
+        OrderCancelled::dispatch($order, $reason);
+    }
+
+    // ---------------------------------------------------------------------
+    // Query Scopes
+    // ---------------------------------------------------------------------
+
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $filters = array_merge($filters, ['tenantId' => $tenantId]);
+        return $this->orderRepository
+            ->getAll(filters: $filters, with: ['user', 'items', 'statusHistory'])
+            ->paginate($perPage);
+    }
+
+    public function findOneForTenant(int $tenantId, int $id): Order
+    {
+        $order = Order::where('tenant_id', $tenantId)->find($id);
+        if (! $order) {
+            throw new ModelNotFoundException(__('order::app.errors.not-found'));
+        }
+        return $order->load(['user', 'items', 'addresses', 'statusHistory', 'notes']);
+    }
+
+    public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        $filters = array_merge($filters, ['tenantId' => $tenantId, 'userId' => $userId]);
+        return $this->orderRepository
+            ->getAll(filters: $filters, with: ['items', 'addresses', 'statusHistory'])
+            ->paginate($perPage);
+    }
+
+    public function findOneForUser(int $userId, int $tenantId, int $id): Order
+    {
+        $order = Order::where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->find($id);
+
+        if (! $order) {
+            throw new ModelNotFoundException(__('order::app.errors.not-found'));
+        }
+
+        return $order->load(['items', 'addresses', 'statusHistory', 'notes']);
+    }
+
+    // ---------------------------------------------------------------------
+    // Notes
+    // ---------------------------------------------------------------------
+
+    public function addNote(Order $order, string $body, bool $isInternal, mixed $actor): OrderNote
+    {
+        return $order->notes()->create([
+            'tenant_id' => $order->tenant_id,
+            'body' => $body,
+            'is_internal' => $isInternal,
+            'created_by_id' => $actor->id ?? $actor->getKey() ?? null,
+            'created_by_type' => $actor->getMorphClass() ?? get_class($actor),
+        ]);
+    }
+
+    // ---------------------------------------------------------------------
+    // Webhook Stubs for 051-payment
+    // ---------------------------------------------------------------------
+
+    /**
+     * Webhook-driven stub: confirm order after successful payment.
+     * Wires inventory reservation confirmation + status transition.
+     */
+    public function confirmOrder(Order $order): Order
+    {
+        return DB::transaction(function () use ($order): Order {
+            try {
+                $inventoryService = $this->resolveInventoryService();
+                $reservations = \Modules\Inventory\App\Models\InventoryReservation::where('referenceable_type', $order->getMorphClass())
+                    ->where('referenceable_id', $order->id)
+                    ->get();
+
+                foreach ($reservations as $reservation) {
+                    try {
+                        $inventoryService->confirmReservation($reservation);
+                    } catch (ReservationNotActiveException) {
+                        // Already confirmed or released — skip.
+                    }
+                }
+            } catch (\Throwable) {
+                // Inventory unbound — degrade.
+            }
+
+            // Transition to confirmed if still pending
+            if ($order->status === OrderStatus::PENDING) {
+                $order->forceFill([
+                    'status' => OrderStatus::CONFIRMED,
+                    'payment_status' => \Modules\Order\App\Enums\PaymentStatus::PAID,
+                ])->save();
+
+                $order->statusHistory()->create([
+                    'tenant_id' => $order->tenant_id,
+                    'from_status' => OrderStatus::PENDING->value,
+                    'to_status' => OrderStatus::CONFIRMED->value,
+                    'comment' => 'Payment confirmed via webhook.',
+                    'changed_by_id' => null,
+                    'changed_by_type' => 'system',
+                    'created_at' => now(),
+                ]);
+
+                OrderConfirmed::dispatch($order);
+            }
+
+            return $order->fresh(['items', 'addresses', 'statusHistory']);
+        });
+    }
+
+    /**
+     * Webhook-driven stub: fail order after payment failure.
+     * Wires inventory reservation release + status transition.
+     */
+    public function failOrder(Order $order, string $reason = ''): Order
+    {
+        return DB::transaction(function () use ($order, $reason): Order {
+            $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
+
+            $order->forceFill([
+                'payment_status' => \Modules\Order\App\Enums\PaymentStatus::FAILED,
+            ])->save();
+
+            return $order->fresh(['items', 'addresses', 'statusHistory']);
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    protected function resolveInventoryService(): InventoryServiceInterface
+    {
+        return $this->container->make(InventoryServiceInterface::class);
+    }
+}

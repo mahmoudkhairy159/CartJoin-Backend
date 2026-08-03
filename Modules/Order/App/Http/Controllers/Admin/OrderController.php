@@ -1,0 +1,48 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Http\Controllers\Admin;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Http\Resources\Admin\Order\OrderCollection;
+use Modules\Order\App\Http\Resources\Admin\Order\OrderResource;
+
+class OrderController
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly OrderServiceInterface $orderService,
+    ) {}
+
+    /**
+     * List all orders across all tenants (read-only cross-tenant oversight).
+     */
+    public function index(Request $request): JsonResponse
+    {
+        $filters = $request->query();
+        $paginator = $this->orderService->getAll(filters: $filters, with: ['user', 'items', 'statusHistory']);
+
+        return $this->successResponse(
+            new OrderCollection($paginator),
+            __('order::app.orders.list-retrieved'),
+        );
+    }
+
+    /**
+     * Show a single order (cross-tenant read-only).
+     */
+    public function show(int $id): JsonResponse
+    {
+        $order = $this->orderService->findOneById($id, ['user', 'items', 'addresses', 'statusHistory', 'notes']);
+
+        return $this->successResponse(
+            new OrderResource($order),
+            __('order::app.orders.retrieved'),
+        );
+    }
+}

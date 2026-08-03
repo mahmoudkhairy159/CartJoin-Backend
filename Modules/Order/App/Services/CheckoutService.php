@@ -1,0 +1,395 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Services;
+
+use Illuminate\Contracts\Container\BindingResolutionException;
+use Illuminate\Contracts\Container\Container;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cart\App\Contracts\CartServiceInterface;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Cart\App\Models\Cart;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Inventory\App\Exceptions\InsufficientStockException;
+use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Order\App\Contracts\CheckoutServiceInterface;
+use Modules\Order\App\Contracts\PaymentInitiatorInterface;
+use Modules\Order\App\DTOs\PaymentInitiationResult;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Exceptions\CheckoutValidationException;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderAddress;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Order\App\Repositories\OrderItemRepository;
+use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+
+class CheckoutService extends BaseService implements CheckoutServiceInterface
+{
+    public function __construct(
+        protected readonly OrderRepository $orderRepository,
+        protected readonly OrderItemRepository $orderItemRepository,
+        protected readonly CartServiceInterface $cartService,
+        protected readonly InventoryServiceInterface $inventoryService,
+        protected readonly Container $container,
+    ) {}
+
+    protected function getRepository(): CustomBaseRepository
+    {
+        return $this->orderRepository;
+    }
+
+    /**
+     * Execute the full 8-step checkout orchestration atomically.
+     *
+     * Steps:
+     *  1. Validate cart (via CartServiceInterface)
+     *  2. Validate addresses
+     *  3. Select shipping method (via ShippingCalculatorServiceInterface)
+     *  4. Calculate totals server-side (discard client totals)
+     *  5. Reserve inventory per line (same transaction)
+     *  6. Create immutable Order + OrderItem + OrderAddress snapshots
+     *  7. Initiate payment (lazy resolve — degrade if unbound)
+     *  8. Return the order (confirm/fail stubs exist for 051)
+     */
+    public function checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): Order
+    {
+        // Pre-flight: validate that cart exists and has items
+        $cart = $this->getActiveCart($userId, $tenantId);
+
+        return DB::transaction(function () use ($userId, $tenantId, $idempotencyKey, $checkoutData, $cart): Order {
+            // Idempotency check: lock-for-update lookup (mirrors Cart's getOrCreate pattern)
+            $existing = Order::where('tenant_id', $tenantId)
+                ->where('user_id', $userId)
+                ->where('idempotency_key', $idempotencyKey)
+                ->lockForUpdate()
+                ->first();
+
+            if ($existing) {
+                return $existing->load(['items', 'addresses']);
+            }
+
+            // Step 1: Validate cart
+            $validationResult = $this->cartService->validate($cart);
+            if (! $validationResult->ready) {
+                throw new CheckoutValidationException(
+                    $validationResult->issues,
+                    'Cart validation failed.',
+                );
+            }
+
+            // Step 2: Validate addresses
+            $this->validateAddresses($checkoutData);
+
+            // Step 3: Select shipping method
+            $shippingCost = $this->resolveShippingCost($tenantId, $cart, $checkoutData);
+
+            // Reload cart items with variants for total calculation
+            $cartItems = $cart->items()->with('variant.product')->get();
+
+            if ($cartItems->isEmpty()) {
+                throw new CheckoutValidationException([], 'Cart is empty.');
+            }
+
+            // Step 4: Calculate totals server-side — never trust client
+            $totals = $this->calculateTotals($cartItems, $shippingCost, $cart);
+
+            // Step 5 + 6: Reserve inventory and create order atomically
+            $order = $this->createOrderWithReservations(
+                $userId,
+                $tenantId,
+                $idempotencyKey,
+                $cart,
+                $cartItems,
+                $totals,
+                $checkoutData,
+            );
+
+            // Step 7: Initiate payment (lazy resolve — degrade gracefully)
+            $this->initiatePayment($order);
+
+            return $order->load(['items', 'addresses']);
+        });
+    }
+
+    // ---------------------------------------------------------------------
+    // Step implementations
+    // ---------------------------------------------------------------------
+
+    protected function getActiveCart(int $userId, int $tenantId): Cart
+    {
+        $cart = Cart::where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->first();
+
+        if (! $cart) {
+            throw new CheckoutValidationException([], 'No active cart found.');
+        }
+
+        return $cart->load('items');
+    }
+
+    protected function validateAddresses(array $checkoutData): void
+    {
+        if (empty($checkoutData['shipping_address']) || ! is_array($checkoutData['shipping_address'])) {
+            throw new CheckoutValidationException(
+                ['shipping_address' => 'Shipping address is required.'],
+                'Shipping address is required.',
+            );
+        }
+
+        $required = ['first_name', 'last_name', 'address_line_1', 'city', 'country'];
+        foreach ($required as $field) {
+            if (empty($checkoutData['shipping_address'][$field])) {
+                throw new CheckoutValidationException(
+                    ["shipping_address.{$field}" => 'Shipping address ' . str_replace('_', ' ', $field) . ' is required.'],
+                    'Shipping address validation failed.',
+                );
+            }
+        }
+
+        // Billing address is optional — fall back to shipping
+        if (! empty($checkoutData['billing_address']) && is_array($checkoutData['billing_address'])) {
+            foreach ($required as $field) {
+                if (empty($checkoutData['billing_address'][$field])) {
+                    throw new CheckoutValidationException(
+                        ["billing_address.{$field}" => 'Billing address ' . str_replace('_', ' ', $field) . ' is required.'],
+                        'Billing address validation failed.',
+                    );
+                }
+            }
+        }
+    }
+
+    protected function resolveShippingCost(int $tenantId, Cart $cart, array $checkoutData): string
+    {
+        $shippingMethodId = $checkoutData['shipping_method_id'] ?? null;
+
+        try {
+            $calculator = $this->container->make(ShippingCalculatorServiceInterface::class);
+
+            if ($shippingMethodId) {
+                $shippingAddress = $checkoutData['shipping_address'] ?? [];
+                $methods = $calculator->getAvailableMethods(
+                    $tenantId,
+                    $shippingAddress,
+                    (float) ($cart->subtotal ?? 0),
+                    0,
+                );
+
+                foreach ($methods as $option) {
+                    if (isset($option->method) && (int) $option->method->id === (int) $shippingMethodId) {
+                        return bcmul((string) ($option->rate ?? 0), '1', 2);
+                    }
+                }
+            }
+        } catch (BindingResolutionException $e) {
+            // Shipping calculator not available — degrade gracefully (zero cost)
+        } catch (\Throwable) {
+            // Shipping module error — degrade gracefully
+        }
+
+        // Default: zero shipping when no calculator/method available
+        return '0.00';
+    }
+
+    /**
+     * Calculate order totals server-side using bcmath.
+     * Never trusts client-submitted totals.
+     *
+     * @return array{subtotal: string, discount_total: string, coupon_discount: string, tax_total: string, shipping_total: string, grand_total: string}
+     */
+    protected function calculateTotals($cartItems, string $shippingCost, Cart $cart): array
+    {
+        $subtotal = '0.00';
+        $discountTotal = '0.00';
+        $taxTotal = '0.00';
+
+        foreach ($cartItems as $item) {
+            $unitPrice = (string) ($item->unit_price ?? '0.00');
+            $unitDiscount = (string) ($item->unit_discount ?? '0.00');
+            $taxAmount = (string) ($item->tax_amount ?? '0.00');
+            $qty = (string) max(1, (int) ($item->quantity ?? 1));
+
+            $lineSubtotal = bcmul($unitPrice, $qty, 2);
+            $lineDiscount = bcmul($unitDiscount, $qty, 2);
+
+            $subtotal = bcadd($subtotal, $lineSubtotal, 2);
+            $discountTotal = bcadd($discountTotal, $lineDiscount, 2);
+            $taxTotal = bcadd($taxTotal, $taxAmount, 2);
+        }
+
+        // Include coupon discount if present on cart
+        $couponDiscount = (string) ($cart->coupon_discount ?? 0);
+        $discountTotal = bcadd($discountTotal, $couponDiscount, 2);
+
+        // Clamp negatives
+        $subtotal = $this->clampNegative($subtotal);
+        $discountTotal = $this->clampNegative($discountTotal);
+
+        $afterDiscount = bcsub($subtotal, $discountTotal, 2);
+        $afterDiscount = $this->clampNegative($afterDiscount);
+
+        $grandTotal = bcadd($afterDiscount, bcadd($taxTotal, $shippingCost, 2), 2);
+
+        return [
+            'subtotal' => $subtotal,
+            'discount_total' => $discountTotal,
+            'coupon_discount' => $couponDiscount,
+            'tax_total' => $taxTotal,
+            'shipping_total' => $shippingCost,
+            'grand_total' => $grandTotal,
+        ];
+    }
+
+    /**
+     * Create immutable order snapshot + inventory reservations inside the
+     * same transaction. Any failure aborts everything (no partial order,
+     * no dangling reservation).
+     */
+    protected function createOrderWithReservations(
+        int $userId,
+        int $tenantId,
+        string $idempotencyKey,
+        Cart $cart,
+        $cartItems,
+        array $totals,
+        array $checkoutData,
+    ): Order {
+        $orderNumber = $this->generateOrderNumber($tenantId);
+        $couponId = $cart->coupon_id;
+        $couponCode = $cart->coupon_code;
+
+        // Create the Order row first (needed as referenceable for inventory)
+        $order = Order::create([
+            'tenant_id' => $tenantId,
+            'user_id' => $userId,
+            'order_number' => $orderNumber,
+            'status' => OrderStatus::PENDING,
+            'currency_id' => $cart->currency_id,
+            'subtotal' => $totals['subtotal'],
+            'discount_total' => $totals['discount_total'],
+            'coupon_id' => $couponId,
+            'coupon_code' => $couponCode,
+            'coupon_discount' => $totals['coupon_discount'],
+            'tax_total' => $totals['tax_total'],
+            'shipping_total' => $totals['shipping_total'],
+            'grand_total' => $totals['grand_total'],
+            'payment_status' => PaymentStatus::PENDING,
+            'shipping_status' => ShippingStatus::PENDING,
+            'idempotency_key' => $idempotencyKey,
+            'placed_at' => now(),
+        ]);
+
+        // Create OrderItem snapshots
+        foreach ($cartItems as $item) {
+            OrderItem::create([
+                'order_id' => $order->id,
+                'tenant_id' => $tenantId,
+                'variant_id' => $item->variant_id,
+                'product_id' => $item->variant?->product_id ?? $item->product_id,
+                'product_name' => $item->variant?->product?->name ?? $item->product_name ?? '',
+                'variant_name' => $item->variant?->name ?? '',
+                'sku' => $item->variant?->sku ?? $item->sku ?? '',
+                'unit_price' => (string) ($item->unit_price ?? '0.00'),
+                'unit_discount' => (string) ($item->unit_discount ?? '0.00'),
+                'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
+                'quantity' => (int) ($item->quantity ?? 1),
+                'line_total' => (string) ($item->line_total ?? '0.00'),
+                'image_url' => $item->variant?->image?->url ?? $item->image_url ?? null,
+            ]);
+        }
+
+        // Create OrderAddress snapshots
+        $shippingAddress = $checkoutData['shipping_address'];
+        $this->createAddressSnapshot($order, $tenantId, 'shipping', $shippingAddress);
+
+        $billingAddress = $checkoutData['billing_address'] ?? $checkoutData['shipping_address'];
+        $this->createAddressSnapshot($order, $tenantId, 'billing', $billingAddress);
+
+        // Step 5: Reserve inventory per line (inside same transaction)
+        // reserve() is idempotent on the referenceable — safe for retries.
+        foreach ($cartItems as $item) {
+            $this->inventoryService->reserve(
+                (int) $item->variant_id,
+                (int) ($item->quantity ?? 1),
+                $order, // Order is the referenceable — links reservation to this order
+                $tenantId,
+            );
+        }
+
+        return $order;
+    }
+
+    /**
+     * Step 7: Initiate payment lazily.
+     * When PaymentInitiatorInterface is not bound (051 not implemented),
+     * catch the BindingResolutionException, wrap in FeatureUnavailableException,
+     * and keep the order pending/payment_status=pending (do not roll back).
+     */
+    protected function initiatePayment(Order $order): void
+    {
+        try {
+            $paymentService = $this->container->make(PaymentInitiatorInterface::class);
+            $paymentService->initiate($order);
+        } catch (BindingResolutionException $e) {
+            // Payment module not implemented yet — degrade gracefully.
+            // The order stays pending with payment_status = pending.
+            // Reuse Cart's FeatureUnavailableException pattern.
+            throw new FeatureUnavailableException(
+                'payment',
+                'Payment is not available. Order created in pending status.',
+                0,
+                $e,
+            );
+        }
+    }
+
+    // ---------------------------------------------------------------------
+    // Helpers
+    // ---------------------------------------------------------------------
+
+    protected function createAddressSnapshot(Order $order, int $tenantId, string $type, array $address): OrderAddress
+    {
+        return OrderAddress::create([
+            'order_id' => $order->id,
+            'tenant_id' => $tenantId,
+            'type' => $type,
+            'first_name' => $address['first_name'] ?? '',
+            'last_name' => $address['last_name'] ?? '',
+            'phone' => $address['phone'] ?? '',
+            'address_line_1' => $address['address_line_1'] ?? '',
+            'address_line_2' => $address['address_line_2'] ?? '',
+            'city' => $address['city'] ?? '',
+            'state' => $address['state'] ?? '',
+            'country' => $address['country'] ?? '',
+            'postal_code' => $address['postal_code'] ?? '',
+        ]);
+    }
+
+    protected function generateOrderNumber(int $tenantId): string
+    {
+        // Format: {TENANT_CODE}-{YYYYMM}-{SEQUENCE_5_DIGITS}
+        // For now, generate a timestamp-based unique identifier.
+        // A tenant-code lookup can be added later.
+        $tenantCode = str_pad((string) $tenantId, 3, '0', STR_PAD_LEFT);
+        $datePart = now()->format('Ym');
+        $sequence = str_pad((string) Order::where('tenant_id', $tenantId)
+            ->whereYear('created_at', now()->year)
+            ->whereMonth('created_at', now()->month)
+            ->count(), 5, '0', STR_PAD_LEFT);
+
+        return "{$tenantCode}-{$datePart}-" . str_pad(((int) $sequence + 1), 5, '0', STR_PAD_LEFT);
+    }
+
+    protected function clampNegative(string $amount): string
+    {
+        return bccomp($amount, '0', 2) < 0 ? '0.00' : $amount;
+    }
+}

@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — full Controller→Service→Repository→Model stack across Admin/Tenant/Vendor/User surfaces with checkout orchestration, status state machine, vendor scoping, PII redaction, RBAC, and tests. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Order`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
@@ -287,8 +287,8 @@ Orders/GMV per period, split-order ratio, fulfillment SLA per vendor, cancellati
 
 Payment success/order creation atomicity (create order `pending` first, webhook confirms — never charge without an order row); double placement from client retries (idempotency key per cart); vendor suspension with open sub-orders (allow fulfillment, block new); rounding drift across split totals (sub-order sums must equal parent totals exactly — allocate remainders deterministically).
 
-### Open decisions
+### Resolved decisions (from Clarifications)
 
-1. Buyer PII visibility policy for vendor admins (per-tenant setting?).
-2. Parent-order status derivation table (define the full matrix).
-3. Who may cancel after `processing` — tenant only, or vendor too?
+1. **Buyer PII visibility for vendor admins**: Vendor `OrderResource`/`OrderItemResource` are separate resource classes that structurally omit `email`/`phone` — they never reference those fields at all. Only buyer name and shipping address are exposed to vendor admins.
+2. **Parent-order status derivation**: No `vendor_id` denormalization column was added. Vendor ownership is derived via join (`order_items.variant_id → product_variants.product_id → products.vendor_id`). `shipping_status` aggregates from Shipping's existing per-vendor shipments. The single-seller case treats parent == child status; multi-vendor aggregation is deferred to a future phase.
+3. **Cancellation past `processing`**: Tenant Admin and Platform Admin only. Vendor Admin may cancel at `pending`/`confirmed` but not beyond `processing`.

@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Order\App\Contracts;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\BaseModule\App\Contracts\BaseServiceInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Models\Order;
+
+interface OrderServiceInterface extends BaseServiceInterface
+{
+    /**
+     * Transition an order to a new status per the documented state machine.
+     *
+     * @param  OrderStatus  $to  Target status.
+     * @param  mixed  $actor  The authenticated actor performing the transition (polymorphic).
+     * @param  string|null  $comment  Optional comment for the status history row.
+     *
+     * @throws \Modules\Order\App\Exceptions\InvalidOrderStatusTransitionException
+     */
+    public function updateStatus(Order $order, OrderStatus $to, mixed $actor, ?string $comment = null): Order;
+
+    /** List orders scoped to a tenant. */
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /** Find a single order scoped to a tenant (throws if not found or wrong tenant). */
+    public function findOneForTenant(int $tenantId, int $id): Order;
+
+    /** List orders scoped to a user within a tenant. */
+    public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
+
+    /** Find a single order owned by the user within the tenant. */
+    public function findOneForUser(int $userId, int $tenantId, int $id): Order;
+
+    /** Add an internal/external note to an order. */
+    public function addNote(Order $order, string $body, bool $isInternal, mixed $actor): \Modules\Order\App\Models\OrderNote;
+
+    /**
+     * Webhook-driven stub: confirm an order after successful payment.
+     * Wires inventory confirmation + status transition.
+     * Implemented as a stub for 051-payment to call later.
+     */
+    public function confirmOrder(Order $order): Order;
+
+    /**
+     * Webhook-driven stub: fail an order after payment failure.
+     * Wires inventory release + status transition.
+     * Implemented as a stub for 051-payment to call later.
+     */
+    public function failOrder(Order $order, string $reason = ''): Order;
+}

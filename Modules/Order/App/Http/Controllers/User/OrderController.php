@@ -1,56 +1,130 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Order\App\Http\Controllers\User;
 
-use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\Order\App\Contracts\CheckoutServiceInterface;
+use Modules\Order\App\Contracts\OrderServiceInterface;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Exceptions\CheckoutValidationException;
+use Modules\Order\App\Http\Requests\User\Order\CheckoutRequest;
+use Modules\Order\App\Http\Resources\User\Order\OrderCollection;
+use Modules\Order\App\Http\Resources\User\Order\OrderResource;
 
-class OrderController extends Controller
+class OrderController
 {
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly CheckoutServiceInterface $checkoutService,
+        protected readonly OrderServiceInterface $orderService,
+    ) {}
+
     /**
-     * Display a listing of the resource.
+     * Execute checkout (8-step orchestration).
      */
-    public function index()
+    public function checkout(CheckoutRequest $request): JsonResponse
     {
-        return view('order::index');
+        $userId = (int) auth('user-api')->id();
+        $tenantId = (int) $request->header('X-Tenant-ID');
+        $idempotencyKey = $request->header('Idempotency-Key', '');
+
+        if (empty($idempotencyKey)) {
+            return $this->errorResponse(
+                ['idempotency_key' => 'Idempotency-Key header is required.'],
+                'Idempotency-Key header is required.',
+                422,
+            );
+        }
+
+        try {
+            $order = $this->checkoutService->checkout(
+                $userId,
+                $tenantId,
+                $idempotencyKey,
+                $request->validated(),
+            );
+
+            // If this is a replay (idempotency hit), return 200; otherwise 201
+            $statusCode = $order->wasRecentlyCreated ? 201 : 200;
+
+            return $this->successResponse(
+                new OrderResource($order),
+                __('order::app.orders.checkout-success'),
+                $statusCode,
+            );
+        } catch (CheckoutValidationException $e) {
+            return $this->errorResponse(
+                $e->errors,
+                $e->getMessage(),
+                $e->getCode(),
+            );
+        } catch (FeatureUnavailableException $e) {
+            return $this->errorResponse(
+                ['feature' => $e->feature],
+                $e->getMessage(),
+                503,
+            );
+        }
     }
 
     /**
-     * Show the form for creating a new resource.
+     * List own orders.
      */
-    public function create()
+    public function index(Request $request): JsonResponse
     {
-        return view('order::create');
+        $userId = (int) auth('user-api')->id();
+        $tenantId = (int) $request->header('X-Tenant-ID');
+        $filters = $request->query();
+        $paginator = $this->orderService->listForUser($userId, $tenantId, $filters);
+
+        return $this->successResponse(
+            new OrderCollection($paginator),
+            __('order::app.orders.list-retrieved'),
+        );
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Show own order (404 if not owned).
      */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(Request $request, int $id): JsonResponse
     {
-        return view('order::show');
+        $userId = (int) auth('user-api')->id();
+        $tenantId = (int) $request->header('X-Tenant-ID');
+        $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
+
+        return $this->successResponse(
+            new OrderResource($order),
+            __('order::app.orders.retrieved'),
+        );
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Cancel own order (only pending/confirmed).
      */
-    public function edit($id)
+    public function cancel(Request $request, int $id): JsonResponse
     {
-        return view('order::edit');
+        $userId = (int) auth('user-api')->id();
+        $tenantId = (int) $request->header('X-Tenant-ID');
+        $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
+
+        $actor = auth('user-api')->user();
+
+        $updated = $this->orderService->updateStatus(
+            $order,
+            OrderStatus::CANCELLED,
+            $actor,
+            $request->input('reason', ''),
+        );
+
+        return $this->successResponse(
+            new OrderResource($updated),
+            __('order::app.orders.cancelled'),
+        );
     }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
 }

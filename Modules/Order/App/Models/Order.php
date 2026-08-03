@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Order\App\Enums\OrderStatus;
+use Modules\Order\App\Enums\PaymentStatus;
+use Modules\Order\App\Enums\ShippingStatus;
 use Modules\Order\App\Filters\OrderFilter;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -38,9 +41,13 @@ class Order extends Model
         'shipping_status',
         'notes',
         'placed_at',
+        'idempotency_key',
     ];
 
     protected $casts = [
+        'status' => OrderStatus::class,
+        'payment_status' => PaymentStatus::class,
+        'shipping_status' => ShippingStatus::class,
         'subtotal' => 'decimal:2',
         'discount_total' => 'decimal:2',
         'coupon_discount' => 'decimal:2',
