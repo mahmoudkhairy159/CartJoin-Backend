@@ -1,324 +1,262 @@
-# Inventory Module — Production-Readiness Review
-
-**Scope**: `Modules/Inventory/` — migrations, models, `InventoryService`, controllers (Admin/Tenant/Vendor), form requests, filters, resources, job, listeners, config, routes, tests.
-**Stack**: Laravel 12, PHP 8.1+, MySQL (single shared DB), PHPUnit/SQLite in-memory test env.
-**Note on prior audit**: spec `049-inventory-audit` fixed the Vendor balance tenant-leak and dead fallback. It did **not** examine the Location CRUD, the reservation idempotency model, the movement sign convention, or the silent no-ops in confirm/release. Those are the substance of this review.
-
----
-
-## Resolution log (applied this session)
-
-All findings below were verified against the live source, fixed, and Pint-cleaned. Findings #1–#7 are **resolved in code**. #8 (test execution) remains pending the user's go-ahead to run the suite; #9–#13 are deferred (survivable at MVP scale).
-
-| # | Status | Fix applied |
-|---|--------|-------------|
-| 1 + 2 | ✅ Fixed | `Tenant/InventoryLocationController.php` — added `index/show/destroy` delegating methods + `requireTenantOwnership()` (mirrors `Brand`); swapped non-existent `updateOneById()` → `updateOne()` + `handleShow()`; added `JsonResponse` return types. IDOR + 500s both closed. |
-| 3 | ✅ Fixed | `InventoryService::reserve()` — added `lockForUpdate()` existence check for an ACTIVE reservation on the same `(referenceable_type, referenceable_id, variant_id)`, returns it if found. New migration `2026_08_03_200000_add_reservations_idempotency_index.php` drops the old `(referenceable_type, referenceable_id)` index in favor of composite `(referenceable_type, referenceable_id, status, variant_id)`. |
-| 4 | ✅ Fixed | New `App/Exceptions/ReservationNotActiveException.php`. `confirmReservation()` now no-ops only on CONFIRMED (genuine idempotent revisit) and **throws** on RELEASED. `releaseReservation()` symmetric: no-op on RELEASED, throws on CONFIRMED. Interface docblocks updated. |
-| 5 | ✅ Fixed | All movement writes now route through `InventoryMovementType::sign()`: `confirmReservation` OUT → negative; `transfer` OUT/IN → signed; `applyAdjustment` → `sign(abs(realDelta))`. Signed ledger convention is uniform; `SUM(quantity)` reconciles. |
-| 6 | ✅ Fixed | `StoreInventoryLocationRequest` + `UpdateInventoryLocationRequest` — `tenant_branch_id` now validated with a tenant-scoped closure (`->where('tenant_id', $tenantId)`), matching the adjustment requests' variant-scoping pattern. |
-| 7 | ✅ Fixed | `Tenant/InventoryAdjustmentController.php` — cross-tenant variant injection now returns **404** + `__('inventory::app.not-found')`, matching the Vendor equivalent and the constitution's anti-enumeration rule. |
-| 8 | ⏳ Pending | Tests not run (requires user confirmation per AGENTS.md). When run, expect setup bugs (see #8 detail): `InventoryLocation` creation passes `name`/`type` as if direct columns (they're translatable / enum-cast), and `ReservationEngineTest` asserts `status === 'active'` against an enum-cast attribute. |
-| 9–13 | 🕒 Deferred | Scalability/perf/doc-drift items; survivable at MVP scale. See findings table. |
-
-### Contract change for downstream consumers (spec 050 — Order/checkout)
-
-The reservation engine's public contract changed in this session. Any future consumer (`Modules/Order`, `Modules/Payment`) MUST account for:
-
-1. **`reserve()` is now idempotent** on the referenceable. Calling it twice with the same `$referenceable` returns the same ACTIVE `InventoryReservation` instead of creating a second one. Order/checkout can safely retry on transient failure without double-reserving.
-2. **`confirmReservation()` throws `ReservationNotActiveException`** if the reservation was released (e.g. by the expiry sweep) between payment success and the confirm call. The Order layer MUST catch this and either re-reserve + re-confirm, or fail the order explicitly — **do not** treat confirm as fire-and-forget.
-3. **`releaseReservation()` throws `ReservationNotActiveException`** if called on a CONFIRMED reservation (its stock was already consumed). Cancel/refund flows MUST catch this.
-4. **Movement `quantity` is now signed** (negative for OUT/TRANSFER_OUT/ADJUSTMENT_OUT). Ledger reconciliation `on_hand_delta == SUM(quantity)` now holds across all movement types.
-
----
-
-## Findings summary (sorted by severity)
-
-| # | Severity | Area | File:line | One-line finding |
-|---|----------|------|-----------|------------------|
-| 1 | **Critical** | Maintainability/Logic | `Tenant/InventoryLocationController.php` (whole class) + `routes/tenant-api.php:13-17` | Location `index`/`show`/`destroy` routes map to **undefined** controller methods; `update` calls `updateOneById()` which **does not exist** in `BaseService` (only `updateOne`). Four of five Location endpoints 500. |
-| 2 | **Critical** | Security (IDOR/Principle I) | `Tenant/InventoryLocationController.php` + `BaseModule/.../CustomBaseRepository.php:54-58` | No `requireTenantOwnership()` guard (unlike sibling `Brand`); repo `getOneById`/`updateOne`/`deleteOne` are unscoped. Once #1 is wired up, any tenant admin can read/update/delete **another tenant's** location by ID. |
-| 3 | **Critical** | Data integrity (retry) | `InventoryService.php:123-156` + migration `...200200...:16-27` | `reserve()` has **no idempotency**: no unique constraint on `(referenceable_type, referenceable_id, status)` and no "already-reserved?" check. A retried checkout/webhook creates a 2nd ACTIVE reservation → double-counted reserved stock. |
-| 4 | **Critical** | Logic (silent failure) | `InventoryService.php:163-167` (`release`) and `175-179` (`confirm`) | Both methods silently `return;` on a non-active reservation. If an expiry job releases a reservation **between** payment success and `confirmReservation()`, the confirm no-ops with no signal → order "fulfilled" with **no `out` movement, no stock decrement**, caller none the wiser. |
-| 5 | **High** | Data integrity | `InventoryService.php:196-203` vs `222-229` | Movement quantity **sign convention is inconsistent**: `confirmReservation` stores `+qty` for an `OUT` movement; `applyAdjustment` stores a **negative** `realDelta` for `ADJUSTMENT_OUT`. Any `SUM(quantity)` report/ledger reconciliation is wrong for one of the two. |
-| 6 | **High** | Security (Principle I) | `Tenant/InventoryLocation/StoreInventoryLocationRequest.php:40` (and `Update...:37`) | `tenant_branch_id` validated with global `exists:tenant_branches,id` — **not scoped to the tenant**. A tenant admin can link a location to another tenant's branch (cross-tenant reference injection; same class of bug the adjustment controllers fixed for variants). |
-| 7 | **High** | Security (Principle IV) | `Tenant/InventoryAdjustmentController.php:75` | Cross-tenant variant injection returns **403** with a hardcoded English string. Constitution mandates **404** (anti-enumeration) and `__('inventory::app.not-found')`. The Vendor equivalent was fixed to 404 in this very audit (§6.1); the Tenant one was missed. |
-| 8 | **High** | Test coverage (Principle VII) | `tests/Feature/ReservationEngineTest.php`, `tests/Feature/VendorInventoryBalanceTest.php` | Both files were **written but never executed** (task notes: "hard override"). The anti-oversell engine has **zero verified coverage**. The written tests also contain setup bugs that would make them fail if run (see #8 detail). |
-| 9 | **Medium** | Scalability | `InventoryServiceProvider.php:84-88` (`everyMinute`) + `InventoryService.php:276-291` | Single every-minute expiry job sweeps **all tenants** serially with no `withoutOverlapping()`. At multi-tenant scale runs overlap and re-process. |
-| 10 | **Medium** | Performance | `InventoryService.php:115-121` | `getLowStockItems()` does an unbounded `->get()` (no pagination/chunking) on a computed `(on_hand - reserved)` predicate with no supporting index. |
-| 11 | **Low** | Doc drift | `config/acl.php`, `routes/admin-api.php` vs `documentation/modules/inventory.md` | Doc advertises admin `movements.show`, `adjustments.create`, `export` and a `GET /api/admin/inventory/export` route; none exist in code. Admin surface only exposes `balances.index`. |
-| 12 | **Low** | Maintainability | `resources/{Tenant,Admin,Vendor}/InventoryBalance/InventoryBalanceResource.php` | `is_low_stock` recomputed inline in 3 resources instead of delegating to the existing `InventoryBalance::isLowStock()` — duplicated predicate drift risk. |
-| 13 | **Low** | Dead code | `EventServiceProvider.php` + `InventoryService.php` (event() calls) | `StockReserved`, `StockConfirmed`, `StockAdjusted` are fired but have **no listeners** registered. `NotifyLowStockThresholdReached` and `NotifyStockReleased` are TODO stubs. |
-
----
-
-## Top findings in detail
-
-### #1 + #2 — Location CRUD is both broken AND IDOR-vulnerable (Critical)
-
-**Why it's wrong.** `InventoryLocationController` extends `BaseController` and defines only `store()` and `update()`. The tenant routes file (`routes/tenant-api.php:13-17`) registers `index`, `show`, `update`, `destroy`. `BaseController` provides only `protected handleIndex/handleShow/handleStore/handleUpdate/handleDestroy` — **not** public `index/show/destroy`. The sibling `Brand` controller (the documented pattern) explicitly declares `public function index/show/update/destroy` that delegate to the `handle*` methods **and** call `requireTenantOwnership($id)` first. Inventory's Location controller does neither. Worse, its `update()` calls `$this->getService()->updateOneById(...)` — but `BaseService` exposes `updateOne`, not `updateOneById` (confirmed: `updateOneById` does not exist anywhere in `Modules/` or `app/`).
-
-**Failure scenario.**
-- `GET /api/tenant/v1/inventory/locations` → `BadMethodCallException` (no `index` method) → 500.
-- `PUT /api/tenant/v1/inventory/locations/{id}` → `BadMethodCallException: updateOneById` → 500.
-- The moment someone "fixes" these by adding delegating methods **without** also copying `requireTenantOwnership` (the easy, tempting fix), Tenant A's admin sends `DELETE /api/tenant/v1/inventory/locations/{B's-location-id}`. `deleteOne` does `$this->model->findOrFail($id)` with no `tenant_id` clause (verified in `CustomBaseRepository::deleteOne`) → Tenant A deletes Tenant B's location → cascade-deletes Tenant B's balances/reservations/adjustments (all FK `cascadeOnDelete` on `location_id`).
-
-**Fix.** Mirror `Brand` exactly — add the four delegating methods and a tenant-ownership guard. Replace the non-existent `updateOneById` call:
-
-```php
-// InventoryLocationController.php
-protected function requireTenantOwnership(int $id): void
-{
-    $location = $this->inventoryLocationService->findOneById($id);
-    if ((int) $location->tenant_id !== (int) Auth::guard('tenant-api')->user()->tenant_id) {
-        throw new \Exception(__('basemodule::app.not-found'));
-    }
-}
-
-public function index(Request $request): JsonResponse
-{
-    return $this->handleIndex($request);
-}
-
-public function show(int $id): JsonResponse
-{
-    try {
-        $this->requireTenantOwnership($id);
-        return $this->handleShow($id);
-    } catch (\Exception $e) {
-        return $this->handleNotFoundException($e);
-    }
-}
-
-public function update(UpdateInventoryLocationRequest $request, int $id)
-{
-    try {
-        $this->requireTenantOwnership($id);
-        $location = $this->getService()->updateOne($id, $request->validated()); // updateOne, not updateOneById
-        return $this->successResponse(new ($this->resourceClass())($location));
-    } catch (\Exception $e) {
-        return $this->handleNotFoundException($e);
-    }
-}
-
-public function destroy(int $id): JsonResponse
-{
-    try {
-        $this->requireTenantOwnership($id);
-        return $this->handleDestroy($id);
-    } catch (\Exception $e) {
-        return $this->handleNotFoundException($e);
-    }
-}
-```
-
-Note `indexFilters` already correctly injects `tenantId`, so **listing** is scoped; it's single-record read/write/delete that's unguarded.
-
-**Cost of not fixing.** Today: four 500s on a documented endpoint set. After a naive fix: silent cross-tenant destruction of stock data with cascading deletes. Either way, the Location surface cannot ship.
-
----
-
-### #3 — `reserve()` is not idempotent on retry (Critical)
-
-**Why it's wrong.** The atomic `UPDATE ... WHERE (on_hand - reserved) >= ?` correctly prevents oversell **within a single call**, but there is nothing tying a reservation to its business `referenceable` (cart/order) as unique. The migration has only a non-unique `INDEX(referenceable_type, reference_id)` (`...200200...:27`). `reserve()` unconditionally inserts a new `InventoryReservation` row every time it's called with the same referenceable.
-
-**Failure scenario.**
-1. Checkout calls `reserve(variant=5, qty=2, referenceable=$cart)`. `reserved` = 2. Reservation row R1 created, status ACTIVE.
-2. The payment webhook delivery fails network-side and the queue retries, OR the frontend double-clicks "Place Order", OR `DB::transaction` commits the reservation but the response is lost and the client retries.
-3. `reserve(variant=5, qty=2, referenceable=$cart)` runs again. `(on_hand - reserved)` is still ≥ 2 (assuming stock allows). `reserved` = 4. Reservation R2 created, ACTIVE.
-4. The order is paid once, `confirmReservation` is called once (on R1) → `reserved` drops to 2, `on_hand` drops by 2. **R2 stays ACTIVE** until its TTL expires (up to 15 min by default), needlessly blocking 2 units of real stock. Worse: if the caller never confirms/releases R2, the nightly sweep eventually frees it — but in the window, available stock is undercounted and genuine buyers see "out of stock."
-
-**Fix.** Two layers:
-1. **Idempotency check in `reserve()`** — before the UPDATE, look up an existing ACTIVE reservation for this referenceable and return it if found:
-
-```php
-// inside reserve(), at the top of the transaction
-$existing = InventoryReservation::where('referenceable_type', $referenceable->getMorphClass())
-    ->where('referenceable_id', $referenceable->getKey())
-    ->where('status', InventoryReservationStatus::ACTIVE)
-    ->where('variant_id', $variantId)
-    ->lockForUpdate()
-    ->first();
-if ($existing) {
-    return $existing; // idempotent: same referenceable → same reservation
-}
-```
-2. **Index to support the lookup** (MySQL has no partial unique indexes; use a composite non-unique index and rely on the `lockForUpdate` + existence check above as the guard):
-
-```php
-// migration
-$table->index(['referenceable_type', 'referenceable_id', 'status']); // supports the lookup
-```
-The `lockForUpdate` + existence check is the pragmatic guard and matches the codebase's existing pessimistic-lock style. The doc itself flags idempotency as a concern — this is the concrete answer.
-
-**Cost of not fixing.** Oversell is prevented but **stock-thrash + phantom stock-outs** on every retried checkout/webhook. For the platform's core anti-oversell path this is reputation-critical.
-
----
-
-### #4 — `confirmReservation` / `releaseReservation` silently no-op (Critical)
-
-**Why it's wrong.** Both methods early-`return;` when the reservation isn't ACTIVE, with **no return value, no exception, no event**. The caller has no way to distinguish "I confirmed and stock moved" from "I did nothing because someone else already released it."
-
-**Failure scenario (the dangerous one).**
-1. Checkout reserves stock for an order. Reservation R is ACTIVE, TTL = 15 min.
-2. Payment succeeds at minute 14:30.
-3. At minute 15:00, the expiry job fires (every minute) and runs `releaseReservation(R)` → R is now RELEASED, `reserved` decremented.
-4. The order module, on payment success callback, calls `confirmReservation(R)`. The method locks R, sees `status !== ACTIVE`, **returns silently**. No `out` movement written, `on_hand` not decremented, `StockConfirmed` never fired, no exception.
-5. The order is marked "paid/fulfilled" in the Order module. Inventory shows the goods as still on hand (they were never decremented) and reserved stock was returned to available. The customer is charged for goods the warehouse still thinks it owns — stock drift begins on day one.
-
-**Fix.** Stop swallowing the inactive case. Either throw (preferred — let the caller decide), or return a status the caller must check:
-
-```php
-public function confirmReservation(InventoryReservation $reservation): void
-{
-    DB::transaction(function () use ($reservation) {
-        $locked = InventoryReservation::lockForUpdate()->findOrFail($reservation->id);
-
-        if ($locked->status->isConfirmed()) {
-            return; // genuinely idempotent re-confirm — safe no-op
-        }
-
-        if (! $locked->status->isActive()) {
-            // Released/expired/cancelled — the caller MUST know. Throwing forces
-            // the Order/Payment layer to handle the race instead of silently
-            // treating a non-confirm as a success.
-            throw new \Modules\Inventory\App\Exceptions\ReservationNotActiveException($locked);
-        }
-        // ... existing decrement + movement + CONFIRMED transition ...
-    });
-}
-```
-The same treatment for `releaseReservation` (returning a bool, or distinguishing "already released" from "released just now"). Symmetric for `applyAdjustment`'s `isApplied()` early return — though there idempotency is the *intent*, so a bool return suffices.
-
-**Cost of not fixing.** Silent, undetectable ledger drift at exactly the moment the system is under payment/queue race pressure — the worst possible failure mode for an inventory ledger.
-
----
-
-### #5 — Movement quantity sign is inconsistent (High)
-
-**Why it's wrong.** Two places write OUT-type movements with opposite sign conventions:
-- `confirmReservation` (`InventoryService.php:222`): `'quantity' => $locked->quantity` → a **positive** integer for an `OUT` movement.
-- `applyAdjustment` (`InventoryService.php:196-203`): `$realDelta = $after - $before` (negative when stock leaves), then `'quantity' => $realDelta` → a **negative** integer for an `ADJUSTMENT_OUT`.
-
-The `InventoryMovementType::sign()` helper exists precisely to normalize this, but **neither call site uses it**.
-
-**Failure scenario.** A reporting query `SELECT SUM(quantity) FROM inventory_movements WHERE variant_id = ? AND tenant_id = ?` (the exact "balance == SUM(movements)" reconciliation the doc's Risks section calls for) produces a wrong number, because `OUT` movements contribute +5 while `ADJUSTMENT_OUT` movements contribute −3. The ledger can never reconcile against `on_hand`. The audit log, which is supposed to be the source of truth, internally contradicts itself.
-
-**Fix.** Pick one convention and apply it everywhere via the enum helper that already exists. Append-only audit logs conventionally store the **signed** delta:
-
-```php
-// confirmReservation
-InventoryMovement::create([
-    // ...
-    'type' => InventoryMovementType::OUT,
-    'quantity' => InventoryMovementType::OUT->sign($locked->quantity), // → negative
-    // ...
-]);
-
-// applyAdjustment already stores a signed $realDelta — leave as-is, just delete
-// the unused sign() helper if you go the other way, OR normalize both to positive
-// and rely on `type` for direction. Either is fine; pick one.
-```
-The decision is arbitrary; the inconsistency is not.
-
-**Cost of not fixing.** Every downstream report, reconciliation job, and financial audit built on `inventory_movements` will be wrong. KPIs in the doc ("shrinkage per adjustment reason") become uncomputable.
-
----
-
-### #6 — `tenant_branch_id` cross-tenant reference injection (High)
-
-**Why it's wrong.** `StoreInventoryLocationRequest.php:40` and `Update...:37`:
-```php
-'tenant_branch_id' => ['nullable', 'integer', 'exists:tenant_branches,id'],
-```
-This validates existence **globally**, not within the tenant. The adjustment controllers got this right for variants (a closure scoping `->where('tenant_id', $tenantId)`); the location requests did not.
-
-**Failure scenario.** Tenant A's admin creates a location with `tenant_branch_id` = Tenant B's branch ID (obtained by guesswork or leaked). The location is now soft-linked to another tenant's branch. Any future report/join that traverses `inventory_locations.tenant_branch_id → tenant_branches` leaks Tenant B's branch identity into Tenant A's data, and any branch-scoped stock logic (Phase 2) would mis-attribute stock.
-
-**Fix.** Same closure pattern the adjustment request uses:
-
-```php
-'tenant_branch_id' => [
-    'nullable', 'integer',
-    function (string $attribute, mixed $value, Closure $fail) use ($tenantId) {
-        if ($value === null) { return; }
-        $exists = DB::table('tenant_branches')
-            ->where('id', $value)
-            ->where('tenant_id', $tenantId)
-            ->exists();
-        if (! $exists) { $fail('The selected branch does not belong to this tenant.'); }
-    },
-],
-```
-
-**Cost of not fixing.** A Principle I leak the constitution calls absolute. Low blast radius today (branch stock is Phase 2), but the hole is open now.
-
----
-
-### #7 — Tenant adjustment returns 403, not 404 (High — consistency + constitution)
-
-**Why it's wrong.** `Tenant/InventoryAdjustmentController.php:75`:
-```php
-return $this->errorResponse('One or more variants do not belong to this tenant.', 403);
-```
-Constitution: cross-tenant resource access returns **404, never 403** (anti-enumeration). The Vendor equivalent was corrected to 404 + `__('inventory::app.not-found')` in this same audit pass (the unlisted §6.1 finding). The Tenant controller's identical check was not touched. A tenant admin probing variant IDs can distinguish "exists in my tenant" (200/201) from "exists in another tenant" (403) — exactly the enumeration the rule forbids.
-
-**Fix.**
-```php
-if ($ownedCount !== $variantIds->count()) {
-    return $this->errorResponse(__('inventory::app.not-found'), 404);
-}
-```
-
-**Cost of not fixing.** Tenant-scoped enumeration of which variant IDs exist anywhere on the platform.
-
----
-
-### #8 — Zero executed test coverage; written tests have setup bugs (High)
-
-**Why it's wrong.** The 049 tasks.md states both test files were written under a "hard override" and **not executed**. So the platform's core anti-oversell mechanism has no verified coverage (Constitution Principle VII). Reading the tests, they would also fail if run:
-- `ReservationEngineTest::setUp` and `VendorInventoryBalanceTest::createLocationAndBalance` create `InventoryLocation` with `'name' => 'Test Warehouse'`, but `InventoryLocation` uses `Astrotomic\Translatable` (`$translatedAttributes = ['name']`); `name` is **not** a direct column and won't be mass-assigned this way. The location is created with no translation.
-- Same calls pass `'type' => 'warehouse'` (string), but the column is `unsignedTinyInteger` with an `InventoryLocationType` enum cast — the string won't round-trip cleanly through the int-backed enum.
-- `ReservationEngineTest::test_…` asserts `$res1->status === 'active'` (string) but `status` is cast to the `InventoryReservationStatus` **enum**, so `$res1->status` is an enum instance, not `'active'`. Assertion fails.
-
-**Fix.** Run the suite (you said not to without confirmation — so this is a "do this first" item for you, not me): `php artisan test Modules/Inventory/tests/Feature`. Then fix the factories to use the translation API (`->translateOrNew('en')->name = ...` or a factory), pass enum values (`InventoryLocationType::WAREHOUSE->value`), and assert against enum cases (`InventoryReservationStatus::ACTIVE`). Add coverage for #3 (retry idempotency), #4 (confirm-after-release race), #5 (movement sign).
-
-**Cost of not fixing.** The reservation engine is the one component in the platform that absolutely cannot regress silently. Right now it can.
-
----
-
-### #9 — Expiry sweep scales poorly (Medium)
-
-Every-minute `ReleaseExpiredReservationsJob` (`InventoryServiceProvider.php:84-88`) calls `releaseExpiredReservations()`, which `chunkById(200, ...)`s across **every tenant's** expired reservations in a single job. No `withoutOverlapping()`; at multi-tenant scale a slow minute's job overlaps the next. Fix: scope the sweep per-tenant or add `->withoutOverlapping()`, and consider `->onQueue('maintenance')` per the AGENTS.md named-queue convention (currently uses default).
-
-### #10 — `getLowStockItems()` unbounded (Medium)
-
-`InventoryService.php:115-121` does `->get()` over all low-stock rows for a tenant with no limit. Add `->limit(...)` or paginate; the computed `(on_hand - reserved) <= low_stock_threshold` predicate has no index and will scan.
-
----
-
-## Missing context
-
-- **No consumer of `reserve()`/`confirmReservation()`/`releaseReservation()` exists yet** (`grep` of `Modules/Cart`, `Modules/Order`, `Modules/Pricing` for `InventoryServiceInterface` returned nothing). Findings #3 and #4 are therefore **latent** — they will bite the moment Order/checkout (spec 050, Tier 7) wires up. Worth fixing now, before the consumer encodes the broken contract.
-- `Modules/Product` was not attached — I could not verify how/whether `initBalance()` is actually called on variant creation (the doc claims it is). If it isn't, every first `reserve()` auto-creates a zero balance, which works, but the "init on create" contract is unverified.
-- `Tenant` / `TenantVendor` / `VendorAdmin` / `VendorRole` factory/seed state assumptions in the tests were not verified against current schemas.
-
-## Deliberate non-findings (do not re-litigate)
-
-- **`available` is a derived accessor, not a stored column.** The doc's schema table still lists it as a column; that's documentation drift (already flagged in 049), **not** a code defect. The code is correct.
-- **No FK on `variant_id` (soft ref).** Consistent with the platform-wide pattern; intentional, documented. Deleting a variant orphans rows — by design, so stock history survives product deletion.
-- **`getDefaultLocation()` auto-creates a "Default Warehouse".** Side-effecty but documented and idempotent (deterministic `DEFAULT-{tenantId}` code + `23000` catch for the concurrent-create race). Correct.
-- **`reserve()` uses `DB::raw('reserved + '.(int) $qty)`.** The `(int)` cast makes the interpolation injection-safe; this is not a raw-SQL vulnerability. Acceptable.
-- **`chunkById` on the expiry sweep.** Correctly chosen over `chunk()` — `chunkById` is safe against the mutating result set (status flips to RELEASED mid-sweep) because it pages by `id`, not offset.
-- **`GREATEST(reserved - qty, 0)` floor in `releaseReservation`.** Correct defense against the theoretical "reserved already lower than qty" race. The zero-floor is the right call.
-- **Admin `InventoryBalanceController` is unscoped by tenant (cross-tenant view).** Correct — Platform Admin is genuinely cross-tenant by design; `currentGuardIsAdmin()` returns null tenant deliberately.
-
-## Do this first (ordered)
-
-1. **Run the two test files** (`php artisan test Modules/Inventory/tests/Feature`) — with your confirmation. They are the cheapest way to expose #5, #8, and the setup bugs in one shot, and Principle VII is currently at zero.
-2. **Fix #1 + #2 together** (Location CRUD + tenant-ownership). Wire the four delegating methods, swap `updateOneById` → `updateOne`, and copy `requireTenantOwnership` from `Brand`. This unblocks the entire Location surface and closes the IDOR before it ships.
-3. **Fix #4 (silent no-ops in confirm/release).** One new exception class, three early-return sites changed. Smallest change that prevents the worst failure mode (silent ledger drift under payment race).
-4. **Fix #3 (reserve idempotency)** — the `lockForUpdate` + existence check in `reserve()` before the UPDATE. This must land **before** Order/checkout (spec 050) encodes the non-idempotent contract.
-5. **Fix #5 (movement sign) + #6 (branch_id scoping) + #7 (403→404)** as a single "convention correctness" commit — they're each 1–3 lines and they remove three classes of future bug at once.
-
-Items #9–#13 are real but survivable at MVP scale; sequence them after the five above.
+# Implement `050-order` (Order Module — From-Scratch IMPLEMENT)
+
+## Goal
+
+Implement the already-issued Order **IMPLEMENT** spec at `specs/050-order/`
+using GitHub Spec Kit, then sync `documentation/modules/order.md` and
+`specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the work.
+
+This is a **human-authorized `/speckit.implement` run** for one module. Do
+**not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
+`/speckit.tasks`, or `/speckit.taskstoissues` — those stages are complete
+(status: `issued`, GitHub issues #673–#705, 33 tasks / 7 requirement groups,
+backlog row for Order / `050-order`).
+
+Unlike recent Tier-6 **AUDIT** runs (`047`–`049`), this is a **from-scratch
+IMPLEMENT**. `Modules/Order/` is genuinely scaffold-only: migrations + Eloquent
+models + filters exist; one stub `User/OrderController` returns views; Admin /
+Tenant / Vendor route files are empty; there are **zero** Contracts, Services,
+Repositories, Enums, ACL configs, Form Requests, API Resources, or tests.
+Build the full stack per `tasks.md` — do **not** invent a per-vendor sub-order
+schema the Clarifications already rejected.
+
+**Before any code:** set `.specify/feature.json` to
+`{"feature_directory":"specs/050-order"}` (it currently still points at
+`049-inventory-audit`). Confirm branch `050-order` (or create it from a clean
+`master`) and that the working tree is otherwise clean aside from this
+`prompt.md`.
+
+**Read §Clarifications, §Hard overrides, §Spec traps, and §Inventory contract
+before writing any code.** Clarifications and hard overrides supersede stale
+paragraphs in `spec.md` Outcome / `documentation/modules/order.md`.
+
+## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
+
+1. **NEVER run tests.** Do not execute `php artisan test`, `vendor/bin/phpunit`,
+   `composer test`, or any filtered/single-file test command. Do not treat a
+   failing or missing test run as a merge blocker. You **must still write** the
+   test files in `tasks.md` (T013, T016, T019, T021, T023, T029) — but **do not
+   execute them**. Quickstart scenarios and every "STOP and VALIDATE" checkpoint
+   become code walkthroughs, not test runs. Compensate by re-reading every
+   assertion you write against the code it exercises.
+2. **NEVER run migrations, queue workers, the scheduler, or any DB command.**
+   No `php artisan migrate`, `module:migrate*`, `migrate:fresh`, `queue:work`,
+   `schedule:run`, or seeders. You **may write** the additive migration file
+   for `idempotency_key` (T005) — writing the file is in scope; running it is
+   not.
+3. **NEVER implement repository interfaces.** No `*RepositoryInterface`
+   contracts, no repository-interface bindings, no services type-hinting
+   repository interfaces. Inject concrete `OrderRepository` /
+   `OrderItemRepository` (extending `CustomBaseRepository`) into services.
+   Service interfaces (`CheckoutServiceInterface`, `OrderServiceInterface`) and
+   the consumer-owned `PaymentInitiatorInterface` **are** required.
+4. **Install no packages.** `composer.json` / `composer.lock` untouched.
+5. **Do not commit `prompt.md`.** It is the instruction file for this session —
+   leave it out of every commit.
+6. **Do not expand scope into `051`–`053` or other modules' business logic.**
+   Do not implement Payment gateways, Refund, OrderReturn, Commission listeners,
+   Wallet debit, or GiftCard/Loyalty redeem. Order owns:
+   - the consumer-owned `PaymentInitiatorInterface` + lazy resolve / degrade
+   - `confirmOrder()` / `failOrder()` **stubs** for `051-payment` to call later
+   - graceful Coupon degrade (Coupon is still unimplemented) via the same
+     `FeatureUnavailableException` pattern Cart uses
+7. **No denormalized `vendor_id` on `order_items` / no Order-owned sub-order
+   status.** Clarifications (2026-07-10) win over the stale Outcome paragraph
+   in `spec.md` that still says "via a new denormalized `vendor_id` column".
+   Vendor ownership = join
+   `order_items.variant_id → product_variants → products.vendor_id` (+
+   `tenant_id`). Aggregate `shipping_status` from Shipping's existing
+   per-vendor `shipments` when needed — do not invent Order-side sub-status.
+8. **Keep existing MySQL `enum()` status columns + string-backed PHP enums**
+   for `OrderStatus` / `PaymentStatus` / `ShippingStatus` (as `tasks.md` T003
+   specifies). Do **not** rewrite `create_orders_table` (or related) migrations
+   to `unsignedTinyInteger` in this session — that hygiene is a deliberate
+   follow-up, not part of #673–#705. New columns this session: only nullable
+   `idempotency_key` varchar + `unique(['tenant_id', 'idempotency_key'])`.
+9. **`TenantVendorStatus::APPROVED` is the int-backed enum value `2`**, never
+   the string `'approved'`. Mirror `047-shipping-audit` /
+   `049-inventory-audit`.
+10. **Mount `ResolveVendorTenantMiddleware`** on Order's `api/vendor` route
+    group (sibling pattern: Shipping, Inventory, Brand, Product, Pricing, …).
+    Vendor controllers read middleware-merged `tenant_id` lazily per action —
+    do not invent a second resolution path and do not edit
+    `Modules/Vendor`.
+
+## Precedence & memory (read first)
+
+1. `.specify/memory/constitution.md` — non-negotiable; supersedes every other
+   doc. Especially Principle I (tenant isolation, **404 not 403**), II
+   (Module-First / contracts), III (convention — enum helper set, money via
+   `bcmath` + `DECIMAL`), IV (guards + ACL; vendor dual-scope + approved
+   link), V (one additive migration with working `down()`), VII (tests
+   written from day one, not run this session).
+2. `.specify/memory/{tech-stack,project,product}.md`
+3. `AGENTS.md` + `CLAUDE.md`
+4. Spec pack (in order):
+   - `specs/050-order/spec.md` (**Clarifications section is authoritative**)
+   - `specs/050-order/plan.md`
+   - `specs/050-order/research.md`
+   - `specs/050-order/data-model.md`
+   - `specs/050-order/contracts/api-contracts.md`
+   - `specs/050-order/tasks.md` (execution order)
+   - `specs/050-order/quickstart.md`
+   - `specs/050-order/checklists/requirements.md` (already fully `[x]` —
+     confirm, don't re-derive)
+5. Module / platform docs:
+   - `documentation/modules/order.md` (stale "Scaffolded" banner — T032)
+   - `documentation/business-rules.md` (order lifecycle excerpts)
+   - `documentation/api-reference.md` (only if Order routes need syncing)
+   - `documentation/multitenancy.md`
+6. Live precedents in the repo (reuse — do not reinvent):
+   - **`Modules/Cart/`** — `CartService` / `FeatureUnavailableException` lazy
+     coupon+shipping ports; `lockForUpdate()` get-or-create race shape to
+     mirror for idempotent checkout lookup; server-authoritative totals /
+     `bcmath`.
+   - **`Modules/Inventory/`** — `InventoryServiceInterface::reserve()` /
+     `confirmReservation()` / `releaseReservation()` (see §Inventory contract
+     below — recent hardening matters).
+   - **`Modules/Shipping/`** — `ShippingCalculatorServiceInterface`; Vendor
+     `ShipmentController` + `ShipmentService::ensureVendorOwnsOrderItems()` /
+     `ensureVendorApproved()`; `ResolveVendorTenantMiddleware` mount in
+     `RouteServiceProvider`.
+   - **`Modules/Settings/` or a recent IMPLEMENT module** — ACL merge in
+     `ServiceProvider::registerConfig()`, Form Request
+     `failedValidation()` → `HttpResponseException` envelope, per-surface
+     Resources under `resources/{Admin,Tenant,Vendor,User}/…`.
+   - Completed backlog rows (`047`–`049`) for note / deviation shape.
+
+Confirm pinned PHP / Laravel / package versions from `composer.json` /
+`composer.lock` before relying on framework behavior.
+
+## Spec traps (facts that are wrong or stale — do not follow blindly)
+
+| Trap | Truth |
+|---|---|
+| `spec.md` Outcome still says vendor visibility via a **new denormalized `vendor_id` column** | Clarifications: **no new column** — join through product ownership (REQ-050-004 / T017) |
+| Doc Business Feature Brief describes per-vendor **sub-orders** / `partially_shipped` parent status | No schema supports it; Shipping already owns per-vendor fulfillment via `shipments.vendor_id` |
+| Doc / migration use MySQL `enum(...)` strings | Keep them this session; PHP enums are **string-backed** to match (T003). Do not "fix" to tinyint mid-flight |
+| Coupon is listed as a hard checkout dependency | Coupon (042) is **not implemented**; resolve lazily and degrade with `FeatureUnavailableException` like Cart |
+| Payment is required for checkout to succeed | Payment (051) does not exist; bind nothing yet; catch missing `PaymentInitiatorInterface` and leave order `pending` / `payment_status=pending` |
+| `tasks.md` T033 says set backlog to `issued` | Already `issued`. After implementation, update the row to reflect **implemented** work (and note deviations) — do not re-issue |
+| `.specify/feature.json` points at `049-inventory-audit` | Switch to `specs/050-order` at session start |
+| Vendor cancel past `processing` | **Forbidden** — Tenant Admin only (Clarifications). Vendor may advance fulfillment forward only |
+
+## Inventory contract (consumer must honor — post-`049` hardening)
+
+`Modules/Inventory` reservation engine was hardened after the Order spec was
+written. Checkout / cancel / confirm stubs **must** account for:
+
+1. **`reserve()` is idempotent** on the referenceable. Same
+   `(referenceable_type, referenceable_id, variant_id)` ACTIVE reservation is
+   returned on retry — safe for checkout retry; do not assume a second call
+   creates a second reservation.
+2. **`confirmReservation()` / `releaseReservation()` throw
+   `ReservationNotActiveException`** when the reservation is in the wrong
+   terminal state (confirm after release; release after confirm). Catch and
+   fail explicitly in Order flows — **never** treat confirm/release as
+   fire-and-forget silent no-ops.
+3. Movement quantities are **signed** via `InventoryMovementType::sign()` —
+   Order does not write movements directly; just do not reintroduce unsigned
+   assumptions in comments/tests.
+4. Call `reserve()` **inside the same DB transaction** as order snapshot
+   creation (T011). Any failure aborts the whole checkout with **no** order
+   row and **no** partial reservation left behind (transaction rollback).
+
+## Requirement map → tasks
+
+| REQ | Intent | Primary tasks |
+|---|---|---|
+| REQ-050-001 | Atomic 8-step checkout; server recalculates totals; never trust client money fields | T007–T013 |
+| REQ-050-002 | Caller `Idempotency-Key` / `idempotency_key`; unique per tenant; replay returns same order | T005–T006, T013 |
+| REQ-050-003 | Documented status graph + history row every transition; actor restriction on cancel | T014–T016 |
+| REQ-050-004 | Vendor dual-scope via join; cross-vendor/tenant → **404** | T017–T019 |
+| REQ-050-005 | Vendor PII = name + shipping address only (no `email`/`phone` keys) | T020–T021 |
+| REQ-050-006 | Financial snapshot immutable after create | T022–T023 |
+| REQ-050-007 | Four surfaces + ACL (`acl` / `tenant_acl` / `vendor_acl`) | T024–T029 |
+
+Execute `tasks.md` phases in order:
+
+1. **Phase 1 Setup** — T001–T004 (branch, `phpunit.xml` suite entry, enums + casts)
+2. **Phase 2 US2** — T005–T006 (idempotency migration **file** + fillable)
+3. **Phase 3 US1** — T007–T013 (contracts, exceptions, repos, `CheckoutService`, tests written)
+4. **Phase 4 US3** — T014–T016 (`OrderService` state machine + domain events + tests)
+5. **Phase 5–6 US4/US5** — T017–T021 (vendor scoping + redacted resources)
+6. **Phase 7 US6** — T022–T023 (immutability verification)
+7. **Phase 8 US7** — T024–T029 (ACL, provider bindings, four controllers/routes/requests/resources)
+8. **Phase 9 Polish** — T030 Pint; T031 quickstart as walkthrough; T032 doc banner + Clarifications in Brief; update backlog (T033 reinterpreted — see traps)
+
+Mark each task `[X]` in `specs/050-order/tasks.md` as you finish it.
+
+## Architecture checklist (must match)
+
+- Flow: `Controller → ServiceInterface → Service → concrete Repository → Model`
+- Controllers use `ApiResponseTrait`; never touch repositories/models directly
+- Every Form Request overrides `failedValidation()` to the project 422 envelope
+- Money: `DECIMAL` + `bcmath` — never floats
+- `tenant_id` from resolved context only — never request body
+- Cross-tenant / cross-vendor resource access → **404**
+- Route prefixes: `api/{admin,tenant,vendor,user}/v1/...`; names
+  `<surface>-api.orders.<action>` (and checkout route name per contracts)
+- Bind `CheckoutServiceInterface` / `OrderServiceInterface` in
+  `OrderServiceProvider`; **do not** bind `PaymentInitiatorInterface` to a
+  real implementation yet (051 owns that)
+- Register `Modules/Order/tests` in `phpunit.xml` (T002)
+- Domain events per doc table: `OrderPlaced`, `OrderConfirmed`,
+  `OrderStatusChanged`, `OrderCancelled`, `OrderDelivered` — cancellation
+  releases inventory (and coupon when available)
+
+## Checkout orchestration (T010–T012) — required shape
+
+Inside one `DB::transaction()` (after idempotency `lockForUpdate()` hit-or-miss):
+
+1. `validateCart()` via `CartServiceInterface`
+2. `validateAddresses()`
+3. `selectShippingMethod()` via `ShippingCalculatorServiceInterface` (or the
+   Shipping contract `research.md` / plan names — verify live FQCN)
+4. `calculateTotals()` server-side — discard client totals
+5. `InventoryServiceInterface::reserve()` per line (same transaction)
+6. Create immutable `Order` + `OrderItem` + `OrderAddress` snapshots; store
+   `idempotency_key`; status `pending`
+7. Lazy `app(PaymentInitiatorInterface::class)->initiate($order)` — on
+   `BindingResolutionException` → wrap/rethrow as
+   `FeatureUnavailableException` (reuse Cart's exception class) and **keep**
+   the order `pending` / `payment_status=pending` (do not roll back the order
+   solely because Payment is unbound)
+8. `confirmOrder()` / `failOrder()` exist as callable stubs for 051 (payment
+   webhook path) — wire inventory confirm/release + status transitions
+   carefully against the Inventory contract above
+
+## Stop conditions (ask the human — do not guess)
+
+- Working tree has unrelated dirty files beyond `prompt.md` / intentional
+  Order work and you cannot isolate the branch cleanly
+- A live dependency FQCN in Cart / Inventory / Shipping does not match what
+  the spec names and the correct substitute is ambiguous
+- You believe the MySQL `enum` → tinyint conversion **must** happen in this
+  same PR for a blocker reason (otherwise defer)
+- Any task would require editing `Modules/{Payment,Refund,OrderReturn,Coupon,Vendor}`
+  business logic (consume only)
+- Checklist `requirements.md` somehow shows incomplete items (it should be
+  all `[x]`; if not, stop and report)
+
+## Done criteria
+
+- All T001–T032 complete (T033 = backlog note updated for implementation, not
+  re-`issued`); tasks.md boxes checked
+- `Modules/Order` has working Checkout + Order services, four guard surfaces,
+  ACL, vendor join-scoping, PII-redacted Vendor resources, idempotency
+  migration **file**, enums, events, and written (unrun) feature tests
+- `documentation/modules/order.md` no longer claims "Scaffolded — stubs";
+  Open Decisions replaced by the three Clarifications answers
+- `specs/SPEC-KIT-BACKLOG.md` Order row updated with what shipped + any
+  recorded deviations (string enums retained; Payment/Coupon lazy; no
+  `vendor_id` column)
+- `prompt.md` uncommitted
+- No test runs, no migrate runs, no composer changes
+
+## Suggested first actions
+
+1. Update `.specify/feature.json` → `specs/050-order`
+2. `git status` / confirm or create branch `050-order`
+3. Read Clarifications + `research.md` + Inventory `reserve`/`confirm`/`release` signatures
+4. Execute T001→T004, then proceed phase-by-phase per `tasks.md`
