@@ -16,6 +16,14 @@ class PromotionControllerTest extends PromotionTestCase
 
     public function test_tenant_can_create_a_promotion_scoped_to_its_own_tenant(): void
     {
+        // Guard the guard: the fixture must keep admin ids and tenant ids apart,
+        // otherwise stamping the admin's own id as tenant_id would look correct.
+        $this->assertNotSame(
+            (int) $this->tenantAdminA->getKey(),
+            (int) $this->tenantA->id,
+            'Fixture must keep tenant-admin ids distinct from tenant ids.',
+        );
+
         $this->actingAs($this->tenantAdminA, 'tenant-api')
             ->postJson('/api/tenant/v1/promotions', $this->promotionPayload())
             ->assertCreated();
@@ -23,6 +31,25 @@ class PromotionControllerTest extends PromotionTestCase
         $this->assertDatabaseHas('promotions', [
             'tenant_id' => $this->tenantA->id,
             'name' => 'Summer Sale',
+        ]);
+
+        // ...and specifically not under the admin's own id read as a tenant id.
+        $this->assertDatabaseMissing('promotions', [
+            'name' => 'Summer Sale',
+            'tenant_id' => $this->tenantAdminA->getKey(),
+        ]);
+    }
+
+    public function test_created_promotion_is_attributed_to_the_acting_tenant_admin(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/promotions', $this->promotionPayload())
+            ->assertCreated();
+
+        $this->assertDatabaseHas('promotions', [
+            'name' => 'Summer Sale',
+            'created_by_id' => $this->tenantAdminA->getKey(),
+            'created_by_type' => $this->tenantAdminA->getMorphClass(),
         ]);
     }
 
@@ -336,7 +363,11 @@ class PromotionControllerTest extends PromotionTestCase
         $this->assertSame(PromotionStatus::ACTIVE, $promotion->refresh()->status);
     }
 
-    public function test_activating_a_non_draft_promotion_fails(): void
+    /**
+     * Activating a non-draft promotion breaks a business rule, not the server:
+     * it must answer 422 with the standard envelope, never a 500.
+     */
+    public function test_activating_a_non_draft_promotion_returns_422(): void
     {
         $promotion = $this->makePromotion($this->tenantA->id, [
             'status' => PromotionStatus::ACTIVE->value,
@@ -344,7 +375,125 @@ class PromotionControllerTest extends PromotionTestCase
 
         $this->actingAs($this->tenantAdminA, 'tenant-api')
             ->postJson('/api/tenant/v1/promotions/'.$promotion->id.'/activate')
-            ->assertStatus(500);
+            ->assertStatus(422)
+            ->assertJsonPath('success', false)
+            ->assertJsonPath('statusCode', 422);
+    }
+
+    public function test_cross_tenant_activate_returns_404(): void
+    {
+        $promotionB = $this->makePromotion($this->tenantB->id, [
+            'status' => PromotionStatus::DRAFT->value,
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/promotions/'.$promotionB->id.'/activate')
+            ->assertNotFound();
+
+        $this->assertSame(PromotionStatus::DRAFT, $promotionB->refresh()->status);
+    }
+
+    /**
+     * REQ-046-002 conflicts when *either* side is exclusive — an exclusive
+     * draft must not slip past a stackable active sibling in the same window.
+     */
+    public function test_activation_rejects_when_only_the_activating_promotion_is_exclusive(): void
+    {
+        $this->makePromotion($this->tenantA->id, [
+            'name' => 'Stackable Active',
+            'status' => PromotionStatus::ACTIVE->value,
+            'priority' => 3,
+            'is_stackable' => true,
+            'starts_at' => now()->subDays(5)->toDateTimeString(),
+            'ends_at' => now()->addDays(30)->toDateTimeString(),
+        ]);
+
+        $draft = $this->makePromotion($this->tenantA->id, [
+            'name' => 'Exclusive Draft',
+            'status' => PromotionStatus::DRAFT->value,
+            'priority' => 3,
+            'is_stackable' => false,
+            'starts_at' => now()->toDateTimeString(),
+            'ends_at' => now()->addDays(15)->toDateTimeString(),
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/promotions/'.$draft->id.'/activate')
+            ->assertStatus(422)
+            ->assertJsonPath('conflicting_promotion', 'Stackable Active');
+
+        $this->assertSame(PromotionStatus::DRAFT, $draft->refresh()->status);
+    }
+
+    /**
+     * An always-on active exclusive promotion (null date bounds) overlaps every
+     * window, so it must still block activation.
+     */
+    public function test_activation_rejects_overlap_with_open_ended_active_promotion(): void
+    {
+        $this->makePromotion($this->tenantA->id, [
+            'name' => 'Always On',
+            'status' => PromotionStatus::ACTIVE->value,
+            'priority' => 7,
+            'is_stackable' => false,
+            'starts_at' => null,
+            'ends_at' => null,
+        ]);
+
+        $draft = $this->makePromotion($this->tenantA->id, [
+            'status' => PromotionStatus::DRAFT->value,
+            'priority' => 7,
+            'is_stackable' => false,
+            'starts_at' => now()->toDateTimeString(),
+            'ends_at' => now()->addDays(5)->toDateTimeString(),
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/promotions/'.$draft->id.'/activate')
+            ->assertStatus(422)
+            ->assertJsonPath('conflicting_promotion', 'Always On');
+    }
+
+    // ─── Status transitions ───────────────────────────────────────────────
+
+    /**
+     * Creating straight into `active` would skip REQ-046-002's overlap check.
+     */
+    public function test_store_rejects_creating_an_already_active_promotion(): void
+    {
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->postJson('/api/tenant/v1/promotions', $this->promotionPayload([
+                'status' => PromotionStatus::ACTIVE->value,
+            ]))
+            ->assertStatus(422);
+    }
+
+    public function test_update_rejects_setting_status_to_active_directly(): void
+    {
+        $promotion = $this->makePromotion($this->tenantA->id);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/promotions/'.$promotion->id, [
+                'status' => PromotionStatus::ACTIVE->value,
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame(PromotionStatus::DRAFT, $promotion->refresh()->status);
+    }
+
+    public function test_update_can_cancel_a_promotion(): void
+    {
+        $promotion = $this->makePromotion($this->tenantA->id, [
+            'status' => PromotionStatus::ACTIVE->value,
+        ]);
+
+        $this->actingAs($this->tenantAdminA, 'tenant-api')
+            ->putJson('/api/tenant/v1/promotions/'.$promotion->id, [
+                'status' => PromotionStatus::CANCELLED->value,
+            ])
+            ->assertOk();
+
+        $this->assertSame(PromotionStatus::CANCELLED, $promotion->refresh()->status);
     }
 
     public function test_activation_rejects_overlapping_non_stackable_promotion(): void

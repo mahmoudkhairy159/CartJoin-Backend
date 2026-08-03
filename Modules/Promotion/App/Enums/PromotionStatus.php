@@ -22,10 +22,10 @@ enum PromotionStatus: int
     public function label(): string
     {
         return match ($this) {
-            self::DRAFT => __('promotion::app.promotions.status.draft'),
-            self::ACTIVE => __('promotion::app.promotions.status.active'),
-            self::ENDED => __('promotion::app.promotions.status.ended'),
-            self::CANCELLED => __('promotion::app.promotions.status.cancelled'),
+            self::DRAFT => __('promotion::app.status.draft'),
+            self::ACTIVE => __('promotion::app.status.active'),
+            self::ENDED => __('promotion::app.status.ended'),
+            self::CANCELLED => __('promotion::app.status.cancelled'),
         };
     }
 

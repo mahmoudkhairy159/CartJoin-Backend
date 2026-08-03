@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Services;
 
+use Illuminate\Database\Eloquent\Builder;
 use Modules\Promotion\App\Contracts\PromotionPriceResolverInterface;
 use Modules\Promotion\App\DTOs\PromotionAdjustment;
 use Modules\Promotion\App\Enums\PromotionStatus;
@@ -26,9 +27,18 @@ class PromotionPriceResolver implements PromotionPriceResolverInterface
         $promotion = Promotion::query()
             ->where('tenant_id', $tenantId)
             ->where('status', PromotionStatus::ACTIVE)
-            ->where('starts_at', '<=', $evaluatedAt)
-            ->where('ends_at', '>=', $evaluatedAt)
+            // starts_at/ends_at are nullable: a null bound means "open ended"
+            // on that side, so an always-on promotion must still resolve.
+            ->where(function (Builder $q) use ($evaluatedAt): void {
+                $q->whereNull('starts_at')->orWhere('starts_at', '<=', $evaluatedAt);
+            })
+            ->where(function (Builder $q) use ($evaluatedAt): void {
+                $q->whereNull('ends_at')->orWhere('ends_at', '>=', $evaluatedAt);
+            })
+            // id is the tiebreak so two promotions at the same priority resolve
+            // deterministically (newest wins) instead of by storage order.
             ->orderByDesc('priority')
+            ->orderByDesc('id')
             ->first();
 
         if (! $promotion) {

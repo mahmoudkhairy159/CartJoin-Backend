@@ -85,6 +85,38 @@ class PromotionRedemptionTest extends TestCase
         ]);
     }
 
+    /**
+     * REQ-046-006 wants one redemption row per applied promotion per order —
+     * a replayed order confirmation must not double-count the discount.
+     */
+    public function test_record_redemption_is_idempotent_per_order(): void
+    {
+        $promotion = Promotion::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Idempotent Promo',
+            'type' => 'percentage_discount',
+            'status' => PromotionStatus::ACTIVE->value,
+            'priority' => 0,
+            'is_stackable' => true,
+            'starts_at' => now()->subDay(),
+            'ends_at' => now()->addDays(30),
+        ]);
+
+        $payload = [
+            'tenant_id' => $this->tenant->id,
+            'promotion_id' => $promotion->id,
+            'user_id' => $this->customer->id,
+            'order_id' => 2001,
+            'discount_amount' => '12.50',
+        ];
+
+        $first = $this->service->recordRedemption($payload);
+        $second = $this->service->recordRedemption($payload);
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, PromotionRedemption::where('order_id', 2001)->count());
+    }
+
     public function test_record_redemption_stores_bcmath_safe_amount(): void
     {
         $promotion = Promotion::create([

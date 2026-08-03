@@ -19,9 +19,16 @@ class UpdatePromotionRequest extends BaseFormRequest
         return [
             'name' => ['sometimes', 'required', 'string', 'max:255'],
             'type' => ['sometimes', 'required', 'string', 'max:100'],
-            'status' => ['nullable', 'integer', 'in:'.implode(',', PromotionStatus::getValues())],
+            // `active` is deliberately absent: going live must run
+            // REQ-046-002's overlap validation via POST /promotions/{id}/activate.
+            // Ending or cancelling a promotion is a plain update.
+            'status' => ['nullable', 'integer', 'in:'.implode(',', [
+                PromotionStatus::DRAFT->value,
+                PromotionStatus::ENDED->value,
+                PromotionStatus::CANCELLED->value,
+            ])],
             'priority' => ['nullable', 'integer', 'min:0'],
-            'is_stackable' => ['nullable', 'integer', 'in:0,1'],
+            'is_stackable' => ['nullable', 'boolean'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'rules' => ['nullable', 'array'],
@@ -30,6 +37,13 @@ class UpdatePromotionRequest extends BaseFormRequest
             'rewards' => ['nullable', 'array'],
             'rewards.*.reward_type' => ['required_with:rewards', 'string', 'max:100'],
             'rewards.*.payload_json' => ['nullable', 'array'],
+        ];
+    }
+
+    public function messages(): array
+    {
+        return [
+            'status.in' => __('promotion::app.promotions.status-activate-via-endpoint'),
         ];
     }
 }

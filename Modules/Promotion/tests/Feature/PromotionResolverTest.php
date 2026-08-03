@@ -314,6 +314,67 @@ class PromotionResolverTest extends TestCase
         $this->assertTrue($result->eligible);
     }
 
+    /**
+     * starts_at/ends_at are nullable, so an always-on promotion has no bounds
+     * at all. Comparing the raw columns would drop it from the result set.
+     */
+    public function test_open_ended_promotion_is_applied(): void
+    {
+        $promotion = Promotion::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Always On',
+            'type' => 'percentage_discount',
+            'status' => PromotionStatus::ACTIVE->value,
+            'priority' => 10,
+            'is_stackable' => true,
+            'starts_at' => null,
+            'ends_at' => null,
+        ]);
+
+        $promotion->rewards()->create([
+            'tenant_id' => $this->tenant->id,
+            'reward_type' => 'percentage_off',
+            'payload_json' => ['value' => '5.00'],
+        ]);
+
+        $result = $this->resolver->resolve(
+            tenantId: $this->tenant->id,
+            productId: null,
+            evaluatedAt: now(),
+        );
+
+        $this->assertNotNull($result);
+        $this->assertSame($promotion->id, $result->promotionId);
+        $this->assertSame('percentage_off', $result->rewardType);
+    }
+
+    public function test_promotion_with_only_an_end_bound_is_applied_before_it_ends(): void
+    {
+        Promotion::create([
+            'tenant_id' => $this->tenant->id,
+            'name' => 'Ends Later',
+            'type' => 'percentage_discount',
+            'status' => PromotionStatus::ACTIVE->value,
+            'priority' => 10,
+            'is_stackable' => true,
+            'starts_at' => null,
+            'ends_at' => now()->addDays(3),
+        ]);
+
+        $this->assertNotNull($this->resolver->resolve(
+            tenantId: $this->tenant->id,
+            productId: null,
+            evaluatedAt: now(),
+        ));
+
+        // ...and is gone once that bound passes.
+        $this->assertNull($this->resolver->resolve(
+            tenantId: $this->tenant->id,
+            productId: null,
+            evaluatedAt: now()->addDays(10),
+        ));
+    }
+
     public function test_cross_tenant_promotion_is_not_resolved(): void
     {
         $otherTenant = Tenant::create([

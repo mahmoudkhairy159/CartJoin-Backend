@@ -9,6 +9,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
+use Modules\Promotion\App\Exceptions\PromotionActivationException;
 use Modules\Promotion\App\Exceptions\PromotionOverlapException;
 use Modules\Promotion\App\Http\Requests\Tenant\Promotion\StorePromotionRequest;
 use Modules\Promotion\App\Http\Requests\Tenant\Promotion\UpdatePromotionRequest;
@@ -174,8 +175,17 @@ class PromotionController extends BaseController
                 ],
                 'conflicting_promotion' => $e->getConflictingPromotion()->name,
                 'message' => __('promotion::app.promotions.overlap-conflict'),
+                'success' => false,
                 'statusCode' => 422,
             ], 422);
+        } catch (PromotionActivationException $e) {
+            // Wrong lifecycle state is a business-rule violation, not a server
+            // error — 422 with the same envelope the rest of the surface uses.
+            return $this->errorResponse(
+                ['status' => $e->getMessage()],
+                $e->getMessage(),
+                422,
+            );
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

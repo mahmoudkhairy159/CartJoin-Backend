@@ -42,6 +42,18 @@ abstract class PromotionTestCase extends TestCase
 
         $suffix = strtoupper(substr(md5(static::class), 0, 6));
 
+        // Burn a few tenant ids up front so tenant ids and tenant-admin ids can
+        // never coincide. Without this the suite silently passes even when the
+        // code confuses the authenticated admin's id with its tenant_id.
+        foreach (range(1, 3) as $filler) {
+            Tenant::create([
+                'code' => 'PRM_FILL'.$filler.'_'.$suffix,
+                'email' => 'prm-fill'.$filler.'-'.strtolower($suffix).'@example.test',
+                'phone' => '+88000900'.$filler,
+                'is_active' => 1,
+            ]);
+        }
+
         $this->tenantA = Tenant::create([
             'code' => 'PRM_A_'.$suffix,
             'email' => 'prm-a-'.strtolower($suffix).'@example.test',

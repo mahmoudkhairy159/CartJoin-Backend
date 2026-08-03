@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
 use Modules\Promotion\App\Enums\PromotionStatus;
+use Modules\Promotion\App\Exceptions\PromotionActivationException;
 use Modules\Promotion\App\Exceptions\PromotionOverlapException;
 use Modules\Promotion\App\Models\Promotion;
 use Modules\Promotion\App\Models\PromotionRedemption;
@@ -42,8 +43,15 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             $rewards = $data['rewards'] ?? [];
             unset($data['rules'], $data['rewards']);
 
-            /** @var Promotion $promotion */
+            $data = array_merge($data, $this->createdByStamp());
+
             $promotion = $this->promotionRepository->createOne($data);
+
+            // CustomBaseRepository swallows write failures and returns false;
+            // surface that instead of fatalling on ->rules() below.
+            if (! $promotion instanceof Promotion) {
+                throw new \RuntimeException(__('basemodule::app.create-failed'));
+            }
 
             $this->createNested($promotion->rules(), $rules, $tenantId);
             $this->createNested($promotion->rewards(), $rewards, $tenantId);
@@ -63,7 +71,7 @@ class PromotionService extends BaseService implements PromotionServiceInterface
         );
 
         if (! $promotion) {
-            throw new \Exception(__('promotion::app.promotions.not-found'));
+            throw new \RuntimeException(__('promotion::app.promotions.not-found'));
         }
 
         return $promotion->loadMissing($with);
@@ -85,7 +93,9 @@ class PromotionService extends BaseService implements PromotionServiceInterface
             // Never allow tenant_id to be changed via the request body.
             unset($data['tenant_id']);
 
-            $this->promotionRepository->updateOne($data, $id);
+            if ($data !== [] && ! $this->promotionRepository->updateOne($data, $id)) {
+                throw new \RuntimeException(__('basemodule::app.update-failed'));
+            }
 
             if ($rules !== null) {
                 $promotion->rules()->delete();
@@ -117,51 +127,112 @@ class PromotionService extends BaseService implements PromotionServiceInterface
     public function activate(int $id): Promotion
     {
         return DB::transaction(function () use ($id) {
-            $promotion = $this->findOneById($id);
+            // Lock the target row first: two concurrent activations of the same
+            // promotion, and of two different drafts, both serialize here rather
+            // than racing between the overlap check and the status write.
+            $promotion = $this->promotionRepository->findOneByIdForTenantForUpdate(
+                $id,
+                $this->resolvedTenantId(),
+            );
 
-            if ($promotion->status !== PromotionStatus::DRAFT) {
-                throw new \Exception(__('promotion::app.promotions.activate-invalid-status'));
+            if (! $promotion) {
+                throw new \RuntimeException(__('promotion::app.promotions.not-found'));
             }
 
-            $startsAt = $promotion->starts_at ?? now()->startOfDay();
-            $endsAt = $promotion->ends_at ?? now()->addYear()->endOfDay();
+            if ($promotion->status !== PromotionStatus::DRAFT) {
+                throw new PromotionActivationException;
+            }
 
-            // Lock candidate conflicting rows and check for overlap.
+            // A null bound stays null: an always-on promotion overlaps everything
+            // on that side, which findOverlappingActive() handles explicitly.
             $conflicting = $this->promotionRepository
                 ->findOverlappingActive(
-                    $promotion->tenant_id,
-                    $promotion->priority,
-                    $startsAt,
-                    $endsAt,
+                    (int) $promotion->tenant_id,
+                    (int) $promotion->priority,
+                    $promotion->starts_at,
+                    $promotion->ends_at,
+                    candidateIsStackable: (bool) $promotion->is_stackable,
                 )
-                ->lockForUpdate()
                 ->where('id', '!=', $promotion->id)
+                ->lockForUpdate()
                 ->get();
 
             if ($conflicting->isNotEmpty()) {
                 throw new PromotionOverlapException($conflicting->first());
             }
 
-            $this->promotionRepository->updateOne(
+            if (! $this->promotionRepository->updateOne(
                 ['status' => PromotionStatus::ACTIVE],
                 $promotion->id,
-            );
+            )) {
+                throw new \RuntimeException(__('basemodule::app.update-failed'));
+            }
 
-            return $promotion->fresh();
+            return $promotion->fresh(['rules', 'rewards']);
         });
     }
 
+    /**
+     * Record a redemption for an applied promotion (REQ-046-006).
+     *
+     * Keyed on (tenant, promotion, order) when an order is supplied so a
+     * retried or replayed order confirmation cannot double-count a discount.
+     */
     public function recordRedemption(array $data): PromotionRedemption
     {
-        return $this->redemptionRepository->createOne($data);
+        $orderId = $data['order_id'] ?? null;
+
+        if ($orderId === null) {
+            return $this->redemptionRepository->createOne($data);
+        }
+
+        return PromotionRedemption::firstOrCreate(
+            [
+                'tenant_id' => $data['tenant_id'] ?? null,
+                'promotion_id' => $data['promotion_id'] ?? null,
+                'order_id' => $orderId,
+            ],
+            $data,
+        );
     }
 
     /**
-     * Resolve the tenant_id from the authenticated tenant-api guard.
+     * Resolve the tenant_id of the authenticated Tenant Admin.
+     *
+     * The tenant-api guard authenticates a TenantAdmin, so the guard's own id
+     * is the *admin* id — the tenant is on its `tenant_id` column. Reading
+     * `->id()` here silently stamped/scoped rows with an admin id, which only
+     * looked correct while the two happened to coincide.
      */
     private function resolvedTenantId(): int
     {
-        return (int) Auth::guard('tenant-api')->id();
+        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+
+        if ($tenantId === null) {
+            throw new \RuntimeException(__('promotion::app.promotions.tenant-context-missing'));
+        }
+
+        return (int) $tenantId;
+    }
+
+    /**
+     * Attribute the promotion to the acting Tenant Admin via the existing
+     * nullable created_by morph.
+     *
+     * @return array<string, mixed>
+     */
+    private function createdByStamp(): array
+    {
+        $actor = Auth::guard('tenant-api')->user();
+
+        if ($actor === null) {
+            return [];
+        }
+
+        return [
+            'created_by_id' => $actor->getKey(),
+            'created_by_type' => $actor->getMorphClass(),
+        ];
     }
 
     /**

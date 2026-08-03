@@ -19,9 +19,12 @@ class StorePromotionRequest extends BaseFormRequest
         return [
             'name' => ['required', 'string', 'max:255'],
             'type' => ['required', 'string', 'max:100'],
-            'status' => ['nullable', 'integer', 'in:'.implode(',', PromotionStatus::getValues())],
+            // A promotion is always born a draft: going live has to run
+            // REQ-046-002's overlap validation, which only the activate
+            // endpoint performs. Accepting `active` here would bypass it.
+            'status' => ['nullable', 'integer', 'in:'.PromotionStatus::DRAFT->value],
             'priority' => ['nullable', 'integer', 'min:0'],
-            'is_stackable' => ['nullable', 'integer', 'in:0,1'],
+            'is_stackable' => ['nullable', 'boolean'],
             'starts_at' => ['nullable', 'date'],
             'ends_at' => ['nullable', 'date', 'after_or_equal:starts_at'],
             'rules' => ['nullable', 'array'],
@@ -44,5 +47,12 @@ class StorePromotionRequest extends BaseFormRequest
         if (! $this->has('is_stackable')) {
             $this->merge(['is_stackable' => 1]);
         }
+    }
+
+    public function messages(): array
+    {
+        return [
+            'status.in' => __('promotion::app.promotions.status-must-be-draft-on-create'),
+        ];
     }
 }
