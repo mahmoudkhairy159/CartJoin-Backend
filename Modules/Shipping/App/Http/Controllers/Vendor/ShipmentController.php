@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Shipping\App\Http\Controllers\Vendor;
 
 use App\Traits\ApiResponseTrait;
-use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,11 +22,18 @@ use Modules\Shipping\App\resources\Vendor\Shipment\ShipmentResource;
  * Vendor-portal shipment controller. Dual-scoped: tenant_id (resolved from
  * context) + vendor_id (from auth). Wrong-scope looks like not-found → 404
  * (Principle I — never 403).
+ *
+ * Tenant scope is resolved once per request by the shared
+ * ResolveVendorTenantMiddleware (mounted on the route group in
+ * RouteServiceProvider), which validates X-Tenant-ID against an approved
+ * tenant_vendors row and merges the value into the request. We read it lazily
+ * below — never in the constructor (Laravel instantiates controllers once for
+ * middleware gathering before the pipeline runs, so a constructor-captured
+ * value would always be null).
  */
 class ShipmentController extends Controller
 {
     use ApiResponseTrait;
-    use ResolvesTenantContext;
 
     public function __construct(
         protected ShipmentServiceInterface $shipmentService,
@@ -41,10 +47,43 @@ class ShipmentController extends Controller
         $this->middleware('vendorPermission:vendor.shipments.events')->only(['addEvent']);
     }
 
+    /**
+     * Lazily resolve the tenant_id from the middleware-merged request value.
+     *
+     * The shared ResolveVendorTenantMiddleware (from Modules/Vendor) reads
+     * X-Tenant-ID, validates an approved tenant_vendors row, and merges the
+     * resolved tenant_id into the request via $request->merge(). We read it
+     * here, never in the constructor — Laravel instantiates controllers once
+     * for middleware gathering before the pipeline runs, so a constructor-
+     * captured value would always be null. (See 030-vendor-audit's post-merge
+     * review for the identical bug.)
+     */
+    protected function tenantId(): ?int
+    {
+        return (int) request()->input('tenant_id') ?: null;
+    }
+
+    /**
+     * Lazily resolve the vendor_id from the authenticated vendor admin.
+     *
+     * Unlike tenant_id, VendorAdmin genuinely carries a vendor_id column, so
+     * this is read straight from the guard.
+     */
+    protected function vendorId(): ?int
+    {
+        $vendorId = Auth::guard('vendor-api')->user()?->vendor_id;
+
+        return $vendorId !== null ? (int) $vendorId : null;
+    }
+
     public function index(Request $request): JsonResponse
     {
-        $tenantId = $this->resolvedTenantId();
-        $vendorId = $this->resolvedVendorId();
+        $tenantId = $this->tenantId();
+        $vendorId = $this->vendorId();
+
+        if ($tenantId === null || $vendorId === null) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
 
         $data = $this->shipmentService->listForVendor($tenantId, $vendorId, $request->only(['search', 'status', 'orderId', 'dateRange']));
 
@@ -53,10 +92,17 @@ class ShipmentController extends Controller
 
     public function show(int $shipment): JsonResponse
     {
+        $tenantId = $this->tenantId();
+        $vendorId = $this->vendorId();
+
+        if ($tenantId === null || $vendorId === null) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
+
         try {
             $data = $this->shipmentService->findOneForVendor(
-                $this->resolvedTenantId(),
-                $this->resolvedVendorId(),
+                $tenantId,
+                $vendorId,
                 $shipment,
             );
 
@@ -68,10 +114,17 @@ class ShipmentController extends Controller
 
     public function store(StoreVendorShipmentRequest $request): JsonResponse
     {
+        $tenantId = $this->tenantId();
+        $vendorId = $this->vendorId();
+
+        if ($tenantId === null || $vendorId === null) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
+
         try {
             $shipment = $this->shipmentService->createForVendor(
-                $this->resolvedTenantId(),
-                $this->resolvedVendorId(),
+                $tenantId,
+                $vendorId,
                 $request->validated(),
             );
 
@@ -84,10 +137,17 @@ class ShipmentController extends Controller
 
     public function addTracking(AddTrackingRequest $request, int $shipment): JsonResponse
     {
+        $tenantId = $this->tenantId();
+        $vendorId = $this->vendorId();
+
+        if ($tenantId === null || $vendorId === null) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
+
         try {
             $this->shipmentService->addTrackingForVendor(
-                $this->resolvedTenantId(),
-                $this->resolvedVendorId(),
+                $tenantId,
+                $vendorId,
                 $shipment,
                 $request->validated(),
             );
@@ -100,10 +160,17 @@ class ShipmentController extends Controller
 
     public function addEvent(AddShipmentEventRequest $request, int $shipment): JsonResponse
     {
+        $tenantId = $this->tenantId();
+        $vendorId = $this->vendorId();
+
+        if ($tenantId === null || $vendorId === null) {
+            return $this->errorResponse([], __('shipping::app.errors.not-found'), 404);
+        }
+
         try {
             $event = $this->shipmentService->addEventForVendor(
-                $this->resolvedTenantId(),
-                $this->resolvedVendorId(),
+                $tenantId,
+                $vendorId,
                 $shipment,
                 $request->validated(),
             );
