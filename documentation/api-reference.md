@@ -780,9 +780,57 @@ route files for all four guards. They will be implemented per the roadmap in
   PriceList, Search, RecommendationEngine, Seo, Storefront
 - **Shopping & merchandising:** Wishlist, Cart, Coupon, Promotion, FlashSale,
   GiftCard
-- **Transaction & fulfillment:** Order, OrderReturn, Inventory, Payment, Refund,
-  Shipping, ShippingProvider
+- **Transaction & fulfillment:** OrderReturn, Payment, Refund
+  *(Order, Inventory, Shipping and ShippingProvider are implemented — see their
+  module docs for the live route lists.)*
 - **Finance & marketplace:** Tax, Commission, SettlementPayout, Wallet,
-  Loyalty, Wallet
+  Loyalty, Invoice *(planned module, spec `076-invoice`)*
 - **Content, trust & support:** Cms, Banner, Faqs, Review
 - **Operations
+
+---
+
+## Planned money endpoints (Tier 7 — specs 051/052/053)
+
+Designed in the specs, not yet implemented. Full semantics in
+[modules/payment.md](modules/payment.md), [modules/refund.md](modules/refund.md),
+and [modules/return.md](modules/return.md).
+
+### Payment — `051`
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| GET | `/api/user/v1/payment/methods` | `user-api` | Active gateways for the resolved tenant |
+| POST | `/api/user/v1/orders/{order}/pay` | `user-api` | `{ payment_gateway }`; online → redirect URL, manual → `awaiting_confirmation` |
+| POST | `/api/user/v1/payments/{payment}/proof` | `user-api` | Bank transfer only, multipart; → `pending_approval` |
+| GET | `/api/tenant/v1/payments` · `/{payment}` | `tenant-api` | `tenantPermission:payments.transactions.show` |
+| POST | `/api/tenant/v1/payments/{payment}/approve` | `tenant-api` | `tenantPermission:payments.capture.confirm`; manual capture → `paid`, records `confirmed_by` |
+| POST | `/api/tenant/v1/payments/{payment}/reject` | `tenant-api` | `{ reason }`; → back to `awaiting_confirmation` |
+| GET\|POST | `/api/tenant/v1/payment-gateways` | `tenant-api` | `tenantPermission:payments.gateways.manage`; credentials never echoed |
+| GET | `/api/admin/v1/payments` · `/{payment}` | `admin-api` | Cross-tenant, read-only |
+| POST | `/api/webhooks/payments/paymob` | none | Signature-verified (HMAC); trust boundary is the signature, not a JWT |
+
+### Refund — `052`
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| POST | `/api/tenant/v1/orders/{order}/refunds/preview` | `tenant-api` | `{ items[] }` → canonical refundable math, **no mutation** |
+| POST | `/api/tenant/v1/orders/{order}/refunds` | `tenant-api` | `{ items[], reason, method }`; validated against remaining headroom |
+| GET | `/api/tenant/v1/refunds` · `/{refund}` | `tenant-api` | `tenantPermission:refunds.show` |
+| POST | `/api/tenant/v1/refunds/{refund}/settle` | `tenant-api` | `tenantPermission:refunds.settle`; `manual_pending` → `succeeded`, records `settled_by` |
+| GET | `/api/vendor/v1/refunds` | `vendor-api` | Own order items in active workspace only; 404 otherwise |
+| GET | `/api/user/v1/orders/{order}/refunds` | `user-api` | Own refunds, read-only |
+| POST | `/api/webhooks/payments/{gateway}/refund` | none | Signed; confirms/fails an **online** refund only |
+
+### OrderReturn — `053`
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| GET | `/api/user/v1/orders/{order}/return-eligibility` | `user-api` | Window + non-returnable check |
+| POST | `/api/user/v1/orders/{order}/returns/preview` | `user-api` | `{ items[] }` → eligibility + refund preview, no mutation |
+| POST | `/api/user/v1/orders/{order}/returns` | `user-api` | Create the request |
+| POST | `/api/tenant/v1/returns/{return}/{approve\|reject\|mark-received\|restock\|refund}` | `tenant-api` | Guarded transitions; refund amount derives from **inspected** quantities |
+
+> **Note:** this file's "Planned API surface" list above ends mid-sentence at
+> "**Operations" in the source — a pre-existing truncation, unrelated to these
+> additions.

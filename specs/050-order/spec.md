@@ -247,3 +247,53 @@ never by mutating the order.
 - Q: Should Order add a denormalized `vendor_id` to `order_items` plus its own sub-order status concept, or derive vendor ownership via join (matching Shipping/Inventory) with `shipping_status` aggregated from Shipping's existing per-vendor shipments? → A: No new column — derive vendor ownership via join; `shipping_status` aggregates from Shipping's existing per-vendor `shipments` rows, not a new Order-owned concept
 - Q: What should Vendor Admins see about the buyer when fulfilling an order? → A: Name + shipping address only — no email/phone exposed to Vendor Admins by default (matches Shipping's own already-stated MVP rule)
 - Q: Who may cancel an order after it reaches `processing`? → A: Tenant Admin only — a Vendor Admin can advance status forward but never cancel once `processing`
+
+---
+
+## Amendments
+
+### 2026-08-03 — findings from the Edge comparative review
+
+This spec is **implemented and merged**; nothing below reopens it. These are
+notes recording where later specs in this tier touch Order's tables, and one
+known gap in the shipped behaviour.
+
+**1. Zero-total orders are currently unpayable (known gap, fixed by `051`).**
+`CheckoutService::createOrder()` sets `payment_status = pending`
+unconditionally, including when `grand_total` is `0.00`. Once Coupon (042),
+GiftCard (059) or Loyalty (060) can fully cover an order, such an order has
+nothing for a gateway to charge and will sit `pending` indefinitely. The fix
+belongs in `051-payment` (REQ-051-008: a synthetic `system_credit` capture that
+lets the order reconcile through the normal path), **not** in a special case in
+Order's own state machine. No change to this spec's requirements is needed.
+
+**2. Columns added to `orders` / `order_items` by later modules.** Each is
+owned by the module that writes it, and its migration lives in that module's
+`Database/migrations/` — Order's own migrations stay closed:
+
+| Column | Owner | Purpose |
+|---|---|---|
+| `orders.paid_at` | `051-payment` | Capture timestamp |
+| `orders.payment_status` += `awaiting_confirmation`, `pending_approval` | `051-payment` | Manual (COD / bank transfer) capture states |
+| `orders.refunded_total` | `052-refund` | Order-level refund rollup |
+| `order_items.refunded_amount`, `refunded_qty` | `052-refund` | Per-line refundable balance |
+
+`Modules/Order/App/Enums/PaymentStatus.php` gains the two new cases via `051`'s
+task T040; its value set must stay identical to
+`documentation/modules/payment.md` § Payment Status Reference.
+
+**3. REQ-050-005 (immutable financial snapshot) is reinforced, not weakened, by
+the above.** The refund columns are *additive* — a placed order's
+`subtotal`/`discount_total`/`tax_total`/`shipping_total`/`grand_total` and its
+item prices still never change. "What the customer actually kept" is
+`grand_total − refunded_total`, never a mutated `grand_total`. The existing
+`test_update_status_does_not_change_totals` guard remains correct and should be
+extended to cover the refund path when `052` lands.
+
+**4. Order numbers are not gapless.** `generateOrderNumber()` derives its
+sequence from a monthly `COUNT(*)`, which is neither gapless nor race-free.
+This is fine for an order number, which carries no legal requirement — but it
+is exactly why the planned `Invoice` module (spec `076-invoice`) needs its own
+row-locked sequence rather than reusing this. See
+`documentation/modules/invoice.md` § Gapless numbering under concurrency. No
+change to Order is implied.

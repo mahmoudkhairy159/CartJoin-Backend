@@ -136,24 +136,38 @@ or vendor-admin dual scoping.
 **Modules**: Payment, Tax, Refund, Commission, SettlementPayout
 
 **Deliverables**:
-- Users can pay via configured payment gateways (COD first, then Stripe, then others)
-- Payment state is updated exclusively via signed webhooks
+- Users can pay via configured payment gateways — **COD + bank transfer (manual) and Paymob (online) in this phase**; Stripe and Tap deferred
+- Online payment state is updated exclusively via signed webhooks; manual payment state via an authenticated, recorded tenant admin action
+- Buyers paying by bank transfer can upload proof; tenant admins approve or reject it
+- Zero-total orders (100% coupon / gift card / loyalty) settle automatically and reach `paid`
 - Tenant admins can configure payment gateways and view transaction history
-- Tenant admins can initiate refunds (full or partial); refunds may issue cash or store credit
+- Tenant admins can preview and initiate refunds (full or partial); refunds may issue cash or store credit
+- Refunds against manual gateways are tracked as `manual_pending` and closed by an explicit settle action
 - Platform admins can view cross-tenant payment health
 - Tax classes and zones applied to order totals at checkout
 - Commission calculated per vendor-order-item according to tenant-vendor rate
 - Settlement periods aggregate vendor earnings; payouts created and tracked per vendor
 
 **Key technical work**:
-- `PaymentGatewayInterface` implementations: `CodGateway`, `StripeGateway`
+- `PaymentGatewayInterface` with a `capabilities()` contract (online vs. manual) so the service never branches on provider names
+- Driver implementations: `CodGateway`, `BankTransferGateway` (manual), `PaymobGateway` (online, HMAC-verified webhook, partial refunds)
 - Webhook endpoint with signature verification and idempotency
 - `ProcessPaymentWebhookJob` with retry + dead-letter handling
 - `RetryFailedPaymentWebhooksJob` scheduled every 5 minutes
+- Zero-total settlement via a synthetic `system_credit` capture
+- Refund allocation: oldest-payment-first under `lockForUpdate()`, headroom reserving in-flight refunds, per-line net/tax split with remainder absorption
+- Denormalized refund caches: `payments.refunded_amount/at`, `orders.refunded_total`, `order_items.refunded_amount/qty`
 - `TaxCalculationService`: resolves tax class for product + zone for address
 - `CommissionService::calculate()` triggered from `OnOrderItemConfirmed` listener
 - `SettlementService::createSettlement()` aggregates commission records by vendor and period
 - Refund workflow: partial refund → payout deduction + inventory restocking option
+- **Follow-up (not in this phase's critical path):** scheduled reconciliation job for `pending` online refunds whose confirming webhook never arrived — poll, retry, then flag for manual review after N attempts. (`manual_pending` refunds are *not* in scope for this job — they are waiting on a human by design.)
+
+**Planned, deferred to Tier 8:** the Invoice module (invoices, credit notes,
+per-tenant gapless numbering) — see [modules/invoice.md](modules/invoice.md) and
+spec `076-invoice`. Payment and Refund must leave its forward-compatible hooks in
+place during this phase (notably `refund_items.tax_amount`, which cannot be
+backfilled later).
 
 ---
 

@@ -144,6 +144,13 @@ Uniques: `(tenant_id, order_number)`, `(tenant_id, idempotency_key)` named
 `orders_tenant_idempotency_unique`. Indexes: `(tenant_id, status)`, `(tenant_id, user_id)`,
 `(tenant_id, payment_status)`, `(tenant_id, shipping_status)`.
 
+> **Columns added downstream (not owned by this module).** `Payment` (spec
+> `051`) adds `paid_at`, and `Refund` (spec `052`) adds `refunded_total`; both
+> also extend the `payment_status` enum (see §7). Those migrations live in
+> `Modules/Payment` and `Modules/Refund` respectively — the modules that
+> actually write the columns own them, so Order's own schema and its merged
+> implementation stay untouched.
+
 ### `order_items`
 
 `id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `variant_id` (nullable, soft ref),
@@ -151,6 +158,12 @@ Uniques: `(tenant_id, order_number)`, `(tenant_id, idempotency_key)` named
 (nullable), `unit_price`/`unit_discount`/`tax_amount`/`line_total` decimal(12,2),
 `quantity` int, `image_url` (nullable), timestamps. Indexes: `order_id`,
 `(tenant_id, variant_id)`.
+
+> **Columns added downstream:** `Refund` (spec `052`) adds `refunded_amount`
+> decimal(12,2) default `0` and `refunded_qty` int default `0`. These are the
+> per-line refund ledger caches that make "how much of this line is still
+> refundable" a single read; the authoritative record stays in
+> `refund_items`. See [refund.md](refund.md) § Refund Allocation.
 
 ### `order_addresses`
 
@@ -181,6 +194,14 @@ All three are **string-backed** PHP 8.1 enums (`App/Enums/`) with the standard h
 | `OrderStatus` | string | `pending`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refund_requested`, `refunded` |
 | `PaymentStatus` | string | `pending`, `paid`, `failed`, `refunded`, `partial_refund` |
 | `ShippingStatus` | string | `pending`, `processing`, `shipped`, `delivered`, `returned` |
+
+> **`PaymentStatus` is extended by spec `051`** with `awaiting_confirmation`
+> (manual gateway recorded, waiting on COD collection or bank-transfer proof)
+> and `pending_approval` (proof uploaded, waiting on a Tenant Admin). Both the
+> enum case and the column's enum values are added by `Modules/Payment`'s own
+> migration, since Payment is what drives those states. `Order` only reads
+> them. Value sets must stay identical to
+> [payment.md](payment.md) § Payment Status Reference.
 
 ### Order status state machine
 
@@ -370,6 +391,20 @@ No cancel/notes/export on the vendor surface.
   (`UPDATED_AT = null`); every transition writes exactly one row.
 - **Soft refs.** `order_items.variant_id`/`product_id` carry no FK constraint, so deleting a
   product/variant after purchase cannot corrupt the historical snapshot.
+- **Zero-total orders still go through payment.** `createOrder()` sets
+  `payment_status = pending` unconditionally, including when `grand_total` is
+  `0.00` (fully covered by a 100% coupon, gift card, loyalty redemption, or
+  store credit). Such an order is settled by `Payment`'s synthetic
+  `system_credit` capture — see [payment.md](payment.md) § Zero-Total
+  Settlement — **not** by special-casing the order state machine here. Until
+  `051` ships, a zero-total order remains `pending` indefinitely; this is a
+  known open gap, not intended behaviour.
+- **Corrections go through Refund, never through the order.** A placed order's
+  money columns are immutable (see Immutability above); `refunded_total` and
+  the per-line `order_items.refunded_amount`/`refunded_qty` are written by
+  `Modules/Refund`, and the order's own frozen totals stay as contractual
+  history. Reading "what the customer actually kept" means
+  `grand_total − refunded_total`, never a mutated `grand_total`.
 
 ## 12. Events, Jobs, Notifications
 

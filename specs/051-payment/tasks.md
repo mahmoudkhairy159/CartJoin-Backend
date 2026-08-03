@@ -102,6 +102,69 @@
 
 ---
 
+## Phase 9 — Amendment 2026-08-03: two gateway kinds, zero-total settlement
+
+> Appended after the Edge comparative review (see `spec.md` § Revision History).
+> **T001–T035 above are unchanged and keep their GitHub issue mapping
+> (#706–#740).** These tasks are not yet issued — `/speckit.taskstoissues`
+> needs a re-run scoped to T036+.
+
+### Schema (REQ-051-006, REQ-051-008)
+
+- [ ] T036 Migration in `Modules/Payment/Database/migrations/`: add `payments.refunded_amount` decimal(12,2) default `0` and `payments.refunded_at` timestamp nullable. Working `down()`.
+- [ ] T037 Migration: add `payments.proof_path` varchar nullable and `nullableMorphs('confirmed_by')`. Working `down()`.
+- [ ] T038 Migration: extend `payments.status` enum with `awaiting_confirmation` and `pending_approval`; make `provider_transaction_id` nullable and rebuild the `(provider, provider_transaction_id)` unique so multiple null-reference captures (manual, zero-total) do not collide. Working `down()`.
+- [ ] T039 Migration (targets `orders`, owned here — see `data-model.md`): add `orders.paid_at` timestamp nullable and extend `orders.payment_status` enum with `awaiting_confirmation`, `pending_approval`. Working `down()`.
+- [ ] T040 Extend `Modules/Order/App/Enums/PaymentStatus.php` with the two new cases, keeping its value set identical to Payment's own `PaymentStatus` enum and to `documentation/modules/payment.md` § Payment Status Reference.
+
+### Gateway capability contract (REQ-051-006)
+
+- [ ] T041 Add `GatewayKind` backed enum (`online`, `manual`) with the standard helper set.
+- [ ] T042 Add `GatewayCapabilities` readonly DTO (`kind`, `supportsWebhook`, `supportsPartialRefund`, `requiresProof`).
+- [ ] T043 Add `capabilities(): GatewayCapabilities` to `PaymentGatewayInterface`; add the `string $idempotencyKey` parameter to `refund()`.
+- [ ] T044 Refactor `PaymentService` to branch on `capabilities()->kind`, never on a provider-name string. A grep for provider-name comparisons outside driver classes must return nothing.
+
+### Manual capture path (REQ-051-006)
+
+- [ ] T045 `BankTransferGateway` driver (`kind: manual`, `requiresProof: true`).
+- [ ] T046 Update `CodGateway` to declare `kind: manual`, `requiresProof: false`; `createIntent()` returns no redirect URL and records `awaiting_confirmation`.
+- [ ] T047 `PaymentService::uploadProof()` — private-disk storage, bank-transfer only (422 otherwise), user-ownership checked, `awaiting_confirmation → pending_approval`.
+- [ ] T048 `PaymentService::approveManualCapture()` — writes `confirmed_by` + `paid_at`, sets `paid`, fires `PaymentSucceeded` through the **same** reconciliation path as an online capture; 422 for online gateways; idempotent no-op when already `paid`.
+- [ ] T049 `PaymentService::rejectManualCapture()` — `{reason}` required, returns to `awaiting_confirmation`, clears `proof_path`, fires `ManualCaptureRejected`; never creates a second payment row.
+- [ ] T050 [P] `UploadPaymentProofRequest`, `RejectManualCaptureRequest` Form Requests, each overriding `failedValidation()` per the project convention.
+- [ ] T051 [P] Routes + controller actions: `POST /api/user/v1/payments/{payment}/proof`; `POST /api/tenant/v1/payments/{payment}/{approve,reject}` behind `tenantPermission:payments.capture.confirm`.
+- [ ] T052 [P] Add `payments.capture.confirm` to `Modules/Payment/config/tenant_acl.php` and the permission seeder.
+- [ ] T053 Remove the `POST /webhooks/cod` route from the design — manual gateways get no webhook (its "always-true signature" was an unauthenticated path to marking an order paid).
+
+### Paymob online driver (REQ-051-007)
+
+- [ ] T054 `PaymobGateway`: `createIntent()` returning a hosted payment URL; config read from the tenant's encrypted `payment_gateways.config`.
+- [ ] T055 `PaymobGateway::verifyWebhookSignature()` — HMAC over Paymob's documented field ordering, compared with `hash_equals` (never `==`).
+- [ ] T056 `PaymobGateway::refund()` — partial-amount capable, forwards the caller's idempotency key, returns a provider refund reference.
+- [ ] T057 [P] Route `POST /api/webhooks/payments/paymob` wired to the existing ingestion/dedupe path from T0xx (US3/US4) — no new ingestion implementation.
+
+### Zero-total settlement (REQ-051-008)
+
+- [ ] T058 Add `system_credit` to `PaymentGatewayProvider`, excluded from `selectableValues()` and never persisted as a `payment_gateways` row.
+- [ ] T059 `PaymentService::ensureZeroTotalSettlement(Order $order)` — creates exactly one `0.00` `paid` `system_credit` payment when `grand_total = 0.00` and no captured payment exists; idempotent on repeat calls.
+- [ ] T060 Call it from the `PaymentInitiatorInterface::initiate()` path so a zero-total checkout reaches `paid` with no gateway call and no redirect.
+
+### Tests
+
+- [ ] T061 [P] Feature test: manual capture lifecycle — COD `awaiting_confirmation → paid`; bank transfer `awaiting_confirmation → pending_approval → paid`; reject returns to `awaiting_confirmation` and permits re-upload; `confirmed_by` is always persisted on `paid`.
+- [ ] T062 [P] Feature test: approving an online gateway's payment via the manual endpoint is rejected; concurrent double-approval produces one `PaymentSucceeded` and one order confirmation.
+- [ ] T063 [P] Feature test: Paymob webhook with a tampered signature writes nothing and returns 403; a valid `payment.succeeded` drives the order to `confirmed`.
+- [ ] T064 [P] Feature test: a `grand_total = 0.00` order reaches `paid` via a `system_credit` payment, and a query filtered to `cod` returns no such row.
+- [ ] T065 [P] Feature test: two COD orders on the same tenant both persist despite both having a null `provider_transaction_id` (guards the T038 unique rebuild).
+- [ ] T066 [P] Feature test: `proof_path` is never returned as a resolvable public URL by any Resource on any guard.
+
+### Docs
+
+- [ ] T067 Re-run `documentation/postman/_build_{tenant,user}.cjs` for the new routes, then `_verify_routes.cjs`.
+- [ ] T068 Confirm `documentation/modules/payment.md`, `documentation/workflows/payment-flow.md`, `documentation/database.md` and this spec agree on the `payments.status` / `orders.payment_status` value sets (already updated 2026-08-03 — this task is the verification, not the write).
+
+---
+
 ## Dependencies & Execution Order
 
 - **Setup (Phase 1)**: No dependencies.
@@ -121,3 +184,19 @@
 2. **STOP and VALIDATE** with quickstart.md scenario 1, and confirm Order's own checkout test suite still passes.
 3. US3 (webhook state transitions) → US4 (idempotency) — validate with quickstart.md scenario 2.
 4. US5 (currency validation) → US6 (full RBAC/surface wiring) — validate with quickstart.md scenarios 3–4.
+
+### Phase 9 ordering (amendment)
+
+5. Schema first: T036–T040 (nothing below compiles cleanly without the new
+   columns and enum cases).
+6. T041–T044 (capability contract) before any driver work — T044's refactor is
+   what stops the manual/online split from becoming provider-name `if`s
+   scattered through the service.
+7. T045–T053 (manual capture) — **this is the highest-priority block**: it is
+   what makes `052-refund`'s manual settlement path reachable, and COD is the
+   platform's most common payment method.
+8. T054–T057 (Paymob) — independent of the manual block; can run in parallel
+   with it once T041–T044 land.
+9. T058–T060 (zero-total) — depends on T038's nullable
+   `provider_transaction_id`.
+10. T061–T068 (tests, docs, Postman) last.

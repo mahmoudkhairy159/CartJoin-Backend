@@ -106,6 +106,44 @@
 
 ---
 
+## Phase 10 — Amendment 2026-08-03: refund delegation, preview, non-atomic boundary
+
+> Appended after the Edge comparative review (see `spec.md` § Revision History).
+> **T001–T032 above are unchanged and keep their GitHub issue mapping
+> (#771–#802)**, except that any task implementing REQ-053-005 must now follow
+> that requirement's rewritten (no-amount) text. These tasks are not yet
+> issued — `/speckit.taskstoissues` needs a re-run scoped to T033+.
+
+### Refund delegation (REQ-053-005, rewritten)
+
+- [ ] T033 Change `ReturnServiceInterface::issueRefund()` to `issueRefund(ReturnRequest $return, string $method): ReturnRequest` — **drop the `$amount` parameter entirely**, so there is no way for a caller to supply one.
+- [ ] T034 `ReturnService::issueRefund()` builds inspected `{order_item_id, quantity}` pairs from `ReturnItem` rows and calls `052`'s `RefundServiceInterface::initiate()`; it performs no money arithmetic. A grep of `Modules/OrderReturn` for refund-amount computation must return nothing.
+- [ ] T035 Update `RefundReturnRequest` (Form Request) to accept `{method}` only; reject an `amount` key rather than silently ignoring it.
+- [ ] T036 Handle a `manual_pending` refund result: the return does not reach `refunded` until that refund settles. Surface the pending settlement state on the tenant resource so it is visible, not silent.
+
+### Return preview (REQ-053-007)
+
+- [ ] T037 `ReturnServiceInterface::preview(Order $order, array $items): ReturnPreviewResult` — composes `checkEligibility()` with `052`'s `RefundServiceInterface::preview()`. No writes, creates no `ReturnRequest`.
+- [ ] T038 [P] `ReturnPreviewResource` + route `POST /api/user/v1/orders/{order}/returns/preview`, ownership-checked against the requesting user.
+
+### Non-atomic boundary (REQ-053-008)
+
+- [ ] T039 Structure `issueRefund()` so the transaction boundary closes before `052`'s dispatch; on a post-dispatch cascade failure emit `Log::critical` with the return id and refund id, and leave both the refund and any inventory movement intact. Never reverse a dispatched refund, never silently un-restock.
+
+### Tests
+
+- [ ] T040 [P] Feature test: `issueRefund()` on a partially-damaged return refunds exactly the inspected quantities; a requested quantity above the line's remaining refundable quantity is rejected by `052`'s validation, not by a duplicate check here.
+- [ ] T041 [P] Feature test: a return against a manual-gateway order produces a `manual_pending` refund and the return does not reach `refunded` until it is settled.
+- [ ] T042 [P] Feature test: preview writes nothing and its refund figure equals what `issueRefund()` subsequently produces for the same lines and quantities.
+- [ ] T043 [P] Feature test: forced post-dispatch failure leaves refund + inventory movement intact and emits a `critical` log entry.
+
+### Docs
+
+- [ ] T044 Re-run `documentation/postman/_build_{tenant,user}.cjs` for the new routes, then `_verify_routes.cjs`.
+- [ ] T045 Verify `documentation/modules/return.md` records the restocking-fee policy as Open decision #3 with its blocking questions (already written 2026-08-03 — this task is the verification, not the write).
+
+---
+
 ## Dependencies & Execution Order
 
 - **Setup (Phase 1)**: No dependencies.
@@ -126,3 +164,17 @@
 2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
 3. US3 (vendor scoping/advisory) → US4 (restock) — validate with quickstart.md scenario 3 and the Inventory regression check.
 4. US5 (refund trigger) → US7 (full RBAC/surface wiring) — validate with quickstart.md scenario 4; this closes out Tier 7 end to end.
+
+### Phase 10 ordering (amendment)
+
+5. **Blocked on `052`'s Phase 9** — T033–T036 need `initiate()`'s
+   lines-and-quantities signature, and T037 needs `052`'s `preview()`. Do not
+   start before those land.
+6. T033–T036 (refund delegation) first — T033's signature change is what makes
+   the "no caller-supplied amount" guarantee structural rather than a
+   convention.
+7. T037–T038 (preview) next; depends on `052-refund`'s own `052:T047`
+   (`RefundServiceInterface::preview()`). *Cross-spec references in this file
+   are always written `<spec>:<task>`.*
+8. T039 (non-atomic boundary) once delegation exists.
+9. T040–T045 (tests, Postman, docs) last.

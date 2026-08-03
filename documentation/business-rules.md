@@ -95,19 +95,28 @@
 
 - Sensitive payment data (card numbers, bank account details) is never stored in this system.
 - Only provider references, event metadata, statuses, and raw webhook payloads are stored.
-- All payment state changes arrive via webhooks, not redirect callbacks.
+- Payment state changes are confirmed by the authority appropriate to the gateway's kind, never by a redirect callback:
+  - **Online** gateways (Paymob) — a signature-verified webhook, and nothing else.
+  - **Manual** gateways (COD, bank transfer) — an authenticated Tenant Admin action, with `confirmed_by` recorded. There is no webhook to wait for.
 - Webhooks must pass signature verification before any processing.
 - Webhook events are deduplicated using `payment_events.idempotency_key` (UNIQUE constraint).
-- Refund amount cannot exceed the net amount paid minus any already-processed refunds.
-- COD orders move to `payment_status = paid` only after a tenant admin manually marks delivery confirmed.
+- COD orders move to `payment_status = paid` only after a tenant admin marks the cash collected.
+- Bank-transfer orders require the buyer to upload proof (`pending_approval`), then a tenant admin approves or rejects it; a rejection returns the payment to `awaiting_confirmation` and permits a re-upload.
+- An order with `grand_total = 0.00` (fully covered by coupon, gift card, loyalty, or store credit) is settled by a synthetic `system_credit` capture so it still reaches `paid` through the normal path. The distinct gateway label keeps phantom cash collections out of revenue reports.
 
 ## Refund, Returns & RMA Rules
 
 - A return request is tenant-scoped and may include only order items from the requesting User's order.
 - Vendor admins can view or respond only to return/refund lines for their own vendor and current tenant.
+- Refund amount cannot exceed captured amount minus **all non-failed** prior refunds — `pending` and `manual_pending` rows reserve their amount, so an in-flight refund cannot be double-spent.
+- Refunds allocate against the order's payments oldest-first, under `lockForUpdate()`, one refund header per payment leg; each allocation is split pro-rata across lines with a separate `amount` (net) and `tax_amount`, the last line absorbing the rounding remainder.
+- Refunds against a manual gateway are committed `manual_pending` and settled by an explicit tenant admin action with `settled_by` recorded — requiring webhook confirmation for COD or bank transfer would make those refunds impossible to complete.
 - Partial refunds and partial returns are allowed only up to the remaining refundable quantity and amount.
+- Return refunds use **inspected** quantities, never requested ones.
 - Restocking after return approval creates inventory movements and preserves the original sale movement.
-- Refund-to-wallet creates append-only wallet ledger entries; gateway refunds are confirmed through webhooks.
+- Refund-to-wallet creates append-only wallet ledger entries; online gateway refunds are confirmed through webhooks.
+- **Refund dispatch and its downstream cascade are deliberately not one transaction.** Money that has already moved externally cannot be rolled back locally; a cascade failure after a successful dispatch raises a `Log::critical` reconciliation incident rather than reverting local state into disagreement with reality.
+- A placed order's totals are never mutated to reflect a refund. `refunded_total` and per-line `refunded_amount`/`refunded_qty` carry the correction; the frozen totals remain contractual history.
 
 ## Shipping Rules
 

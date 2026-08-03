@@ -105,6 +105,13 @@ branch operating schedule and per-vendor branch access.
 ### Orders
 `orders`, `order_items`, `order_addresses`, `order_status_history`, `order_notes`
 
+> **Columns added by downstream modules** (each owned by the module that writes
+> it, not by Order — Order is implemented and its own migrations are closed):
+> - `Payment` (`051`) → `orders.paid_at`; extends `orders.payment_status` with
+>   `awaiting_confirmation`, `pending_approval`
+> - `Refund` (`052`) → `orders.refunded_total`,
+>   `order_items.refunded_amount`, `order_items.refunded_qty`
+
 ### Inventory
 `inventory_locations`, `inventory_balances`, `inventory_reservations`,
 `inventory_movements`, `inventory_adjustments`, `inventory_adjustment_items`
@@ -112,6 +119,29 @@ branch operating schedule and per-vendor branch access.
 ### Payments
 `payment_gateways`, `payment_intents`, `payments`, `payment_events`,
 `refunds`, `refund_items`, `refund_events`, `refund_status_history`
+
+Notable columns beyond the base scaffold:
+- `payments`: `refunded_amount`, `refunded_at` (denormalized refund cache),
+  `proof_path` (bank-transfer proof, private disk), `confirmed_by_id`/
+  `confirmed_by_type` (which admin approved a manual capture). `status` covers
+  `pending, awaiting_confirmation, pending_approval, paid, failed, refunded,
+  partial_refund`. `provider_transaction_id` is nullable — manual and
+  zero-total system captures have no provider reference — so the
+  `(provider, provider_transaction_id)` unique must tolerate nulls.
+- `refunds`: `status` covers `pending, manual_pending, succeeded, failed`;
+  `settled_at`, `settled_by_id`/`settled_by_type` for offline settlement;
+  `failure_reason`. Index `(payment_id, status)` backs the refundable-headroom
+  aggregate.
+- `refund_items`: `tax_amount` alongside `amount` (net) — required for credit
+  notes and tax reporting; unique `(refund_id, order_item_id)`.
+
+### Invoicing (planned — spec `076-invoice`, Tier 8)
+`invoices`, `invoice_items`, `invoice_item_translations`,
+`credit_notes`, `credit_note_items`, `invoice_number_sequences`
+
+Not yet created; no `Modules/Invoice/` folder exists. `invoice_number` is unique
+**per tenant** and gapless within `(tenant_id, series, period)`, allocated via a
+row-locked sequence row — see [modules/invoice.md](modules/invoice.md).
 
 ### Shipping
 `shipping_zones`, `shipping_zone_regions`, `shipping_methods`, `shipping_rates`,

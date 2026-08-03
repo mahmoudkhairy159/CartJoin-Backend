@@ -68,6 +68,7 @@ flowchart TD
     Commission
     SettlementPayout
     StoreCreditWallet
+    Invoice
   end
 
   subgraph Operations
@@ -210,6 +211,11 @@ flowchart TD
   SettlementPayout --> Payment
   StoreCreditWallet --> User
   StoreCreditWallet --> Order
+  Invoice     --> Order
+  Invoice     --> Payment
+  Invoice     --> Refund
+  Invoice     --> Tax
+  Invoice     --> Currency
 
   Reports --> Core
   Reports --> Tenant
@@ -272,6 +278,7 @@ flowchart TD
 | ShippingProvider | Shipping, Notification |
 | Address | Area, User, Order |
 | Tax | Area, Product, Order |
+| Invoice *(planned — spec `076-invoice`)* | Order, Payment, Refund, Tax, Currency, Tenant, Core |
 | Commission | Vendor, Order, Product |
 | SettlementPayout | Commission, Payment, Refund, Vendor |
 | StoreCreditWallet | User, Order, Refund, Loyalty |

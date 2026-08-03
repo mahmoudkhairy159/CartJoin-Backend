@@ -96,12 +96,25 @@ Indexes: `INDEX(return_request_id)`, `INDEX(tracking_number)`
 
 ### Key Service Methods
 - `checkEligibility(Order $order, User $user): ReturnEligibilityResult`
+- `preview(Order $order, array $items): ReturnPreviewResult` — eligibility + the
+  refund that would result, without mutating anything
 - `create(Order $order, array $items, User $user): ReturnRequest`
 - `approve(ReturnRequest $return, TenantAdmin $actor): ReturnRequest`
 - `reject(ReturnRequest $return, string $reason): ReturnRequest`
 - `markReceived(ReturnRequest $return, array $receivedItems): ReturnRequest`
 - `restock(ReturnRequest $return): ReturnRequest` — calls `InventoryService::addStock()`
-- `issueRefund(ReturnRequest $return, string $method, float $amount): ReturnRequest`
+- `issueRefund(ReturnRequest $return, string $method): ReturnRequest` — delegates
+  the amount to `RefundServiceInterface`, computed from **inspected** quantities
+
+`preview()` composes `checkEligibility()` with `Modules/Refund`'s own
+`RefundService::preview()` rather than recomputing refund math here — one
+canonical source for the numbers a customer is shown before they commit
+(see [refund.md](refund.md) § Refund Allocation).
+
+`issueRefund()` deliberately takes no `$amount`. The refundable figure is
+derived from the inspected/accepted quantities and validated by Refund's
+headroom check; letting a caller pass an arbitrary amount is how a return
+refunds more than the customer actually sent back.
 
 ## Return Status Lifecycle
 
@@ -121,6 +134,15 @@ Every transition recorded with actor + timestamp.
 - Restocking fires `inventory_movements` entry with `type = return`
 - Exchange creates a new order with zero payment (linked via `exchange_order_id`)
 - Return number: `{TENANT_CODE}-RTN-{YYYYMM}-{SEQUENCE}`
+- Refund amount comes from **inspected** quantities, never the requested ones —
+  a customer who requests 3 back and returns 2 is refunded for 2
+- **Restock and refund are deliberately not one transaction.** Once a refund is
+  dispatched the money has moved (or, for manual gateways, has been committed
+  as owed); if the restock or status cascade then fails, raise a
+  `Log::critical` reconciliation incident rather than rolling back a refund
+  that already exists. Same rule as [refund.md](refund.md) § Rules.
+- No restocking or cancellation fee is applied in the MVP: the refund is the
+  full inspected line value including tax (see Open decisions)
 
 ## ACL Permission Keys (`config/acl.php`)
 
@@ -140,6 +162,7 @@ return_policy.manage
 ```
 // user surface
 GET   /api/user/orders/{order}/return-eligibility
+POST  /api/user/orders/{order}/returns/preview     { items[] } → eligibility + refund preview, no mutation
 POST  /api/user/orders/{order}/returns
 GET   /api/user/returns
 GET   /api/user/returns/{return}
@@ -213,3 +236,23 @@ Notify all parties at each transition; audit full history with actor + evidence 
 
 1. Who pays return shipping per reason (defective = vendor/tenant, remorse = buyer)?
 2. Replacement flow in MVP or refund-only first (recommended)?
+3. **Restocking / cancellation fee policy — deferred, not rejected.** The MVP
+   refunds the full inspected line value. A fee policy is a real e-commerce
+   need (remorse returns, late cancellations, opened goods), and the shape it
+   would take is well established: a policy service that, given the return
+   reason and the elapsed time since a reference date, returns a
+   `{rule, refundable_ratio}` pair which the refund amount is scaled by.
+   Prior art worth copying: the Edge platform's `CancellationPolicy::compute()`
+   prices cancellations in **working days** before a reference date, excluding
+   per-site configured weekend days, in tiers (≥4 days → 100%, 3 days → 90%,
+   ≤2 days → 0%), and applies the ratio to **the cancelled scope only** — so a
+   partial cancellation pays its own tier rather than re-charging the whole
+   order. Two design points from that implementation are worth keeping if this
+   is built: the ratio must scale non-money side effects (loyalty points, gift
+   card value) by the same factor as the cash, and the fee should be an
+   explicit, previewable number rather than an implicit delta the customer
+   discovers after the fact.
+   Blocking questions before this can be specced: is the fee per tenant, per
+   category, or per reason code; is the reference date delivery or request; and
+   does the fee reduce the refund or become a separate charge line (the latter
+   needs the Invoice module — see [invoice.md](invoice.md)).

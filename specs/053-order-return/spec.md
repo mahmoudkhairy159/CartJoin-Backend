@@ -1,10 +1,17 @@
 # OrderReturn Module — Implementation
 
-> **Status**: Draft
+> **Status**: Draft — **amended 2026-08-03** (see Revision History)
 > **Spec Type**: IMPLEMENT
 > **Phase**: Orders & Payments (Tier 7, per `specs/SPEC-KIT-BACKLOG.md`)
 > **Feature ID**: 053
 > **Module**: `Modules/OrderReturn/`
+
+## Revision History
+
+| Date | Change |
+|---|---|
+| 2026-07-10 | Original spec. |
+| 2026-08-03 | **Amended after a comparative review of the Edge platform's money stack.** REQ-053-005 rewritten to consume `052`'s new preview + allocation rather than passing a raw amount; added REQ-053-007 (return preview) and REQ-053-008 (non-atomic restock/refund boundary); recorded the restocking-fee policy as an explicitly deferred open decision with its prior art. Existing requirement and task IDs are unchanged apart from REQ-053-005's rewrite; new work is appended (T033+) so the issued GitHub issues (#771–#802) stay valid. |
 
 ## Overview
 
@@ -121,14 +128,51 @@ bookkeeping.
 
 ### Refund Triggering
 
-**REQ-053-005**: Once a return reaches `restocked` (or, for non-restockable
-items, once inspection completes), the Tenant Admin can trigger a refund via
-`Refund`'s (052) `RefundServiceInterface::initiate()` using the inspected
-amount — never the originally-requested amount blindly.
-- Acceptance: A partially-damaged return (some lines restocked, some
-  written off) can still trigger a full refund for the inspected quantities
-  that qualify, calling `Refund`'s existing amount-validation
-  (`052-refund`'s REQ-052-001) rather than re-implementing it.
+**REQ-053-005** *(rewritten 2026-08-03)*: Once a return reaches `restocked`
+(or, for non-restockable items, once inspection completes), the Tenant Admin
+can trigger a refund via `Refund`'s (052) `RefundServiceInterface::initiate()`,
+passing the **inspected order lines and quantities** — never a caller-supplied
+money amount. `ReturnService::issueRefund()` therefore takes no `$amount`
+parameter: the figure is derived by `Refund`'s own allocation and headroom
+validation (`052`'s REQ-052-001/006), which is also what decides which payments
+the money comes off and whether any leg settles manually.
+- Acceptance: A partially-damaged return (some lines restocked, some written
+  off) triggers a refund for exactly the inspected quantities that qualify.
+  `ReturnService` performs no money arithmetic of its own — a grep of the
+  module for refund-amount computation returns nothing, and `issueRefund()`'s
+  signature exposes no way to pass an arbitrary amount. A returned quantity
+  greater than the line's remaining refundable quantity is rejected by
+  `052`'s validation, not by a duplicate check here. A return against an order
+  paid by a manual gateway produces a `manual_pending` refund and the return
+  still reaches `refunded` only once that refund is settled.
+
+### Return Preview
+
+**REQ-053-007**: `ReturnServiceInterface::preview()` composes
+`checkEligibility()` with `Refund`'s `RefundServiceInterface::preview()`
+(`052`'s REQ-052-008) and is exposed at
+`POST /api/user/v1/orders/{order}/returns/preview` — so a customer sees the
+eligibility verdict *and* the money they would get back before committing,
+from the same code path that will later execute.
+- Acceptance: The endpoint mutates nothing and creates no `ReturnRequest`.
+  The refund figure it shows equals what `issueRefund()` later produces for the
+  same lines and quantities. `OrderReturn` contains no second implementation of
+  refund math — it calls `052`'s preview.
+
+### Non-Atomic Restock and Refund
+
+**REQ-053-008**: Restocking and refund dispatch are not wrapped in one
+transaction spanning the external call, for the same reason as `052`'s
+REQ-052-009: once a refund is dispatched (or, for a manual gateway, committed
+as owed), it cannot be undone by a local rollback. A failure in the
+post-dispatch cascade raises a `Log::critical` reconciliation incident carrying
+the return id and refund id.
+- Acceptance: A forced failure after a successful refund dispatch leaves both
+  the refund and the inventory movement intact and emits a `critical` log
+  entry; it does not reverse the refund and does not silently un-restock.
+  Restocking (REQ-053-004) and refunding remain **separate explicit actions**,
+  so a damaged item can be written off without triggering a refund for the good
+  ones in the same request.
 
 ### Return Window Configuration
 
@@ -159,6 +203,8 @@ signature.
 - No return status transition outside the documented graph ever succeeds.
 - Restocking only ever increases stock for genuinely restockable, inspected-good items.
 - A Vendor Admin's return visibility and actions never cross vendor or tenant boundaries.
+- No refund can ever exceed what was actually inspected and accepted — `OrderReturn` has no code path that computes or accepts a refund amount.
+- What a customer is shown in a return preview is what they actually get back.
 
 ## Tenant Isolation Rules
 
@@ -202,6 +248,7 @@ signature.
 ## Assumptions
 
 - Per the doc's own recommendation on its Open Decision #2, this MVP is refund-only — no exchange/replacement order creation flow, even though the schema already has `exchanged`/`exchange_order_id` for future use.
+- **No restocking or cancellation fee** is applied: the refund is the full inspected line value including tax. A fee policy is a real e-commerce need and is recorded as a deferred open decision in `documentation/modules/return.md` (Open decision #3), with the Edge platform's tiered working-days `CancellationPolicy` named as prior art. It is not encoded here because three product questions block it — whether the fee is per tenant, per category or per reason code; whether the reference date is delivery or request; and whether it reduces the refund or becomes a separate charge line (the latter needs the planned `Invoice` module). Building the pipeline fee-free now does not preclude it: a policy that returns a `refundable_ratio` scales the amount handed to `052`'s `initiate()` without changing any signature in this spec.
 - The doc's Open Decision #1 (who pays return shipping per reason) doesn't block this spec's scope — `ReturnShipment` already records `carrier`/`tracking_number` regardless of who arranged/paid for it; the payment-liability policy itself is an unresolved product decision this spec doesn't need to encode in order to build the tracking/inspection/restock/refund pipeline.
 - REQ-053-006's config-based return window is an interim source, explicitly structured to be swapped for a real per-tenant `Settings` value later without a signature change — not a permanent design decision.
 
@@ -215,10 +262,18 @@ signature.
 - Exchange/replacement order creation — schema-ready but not built, per the doc's own recommended MVP resolution.
 - A real per-tenant return-window setting sourced from `Settings` (032, not yet implemented) — this spec uses a module-level config default instead, per REQ-053-006's interim design.
 - Return-shipping cost liability policy (doc's own Open Decision #1) — not resolved or encoded here.
+- **Restocking / cancellation fee policy** (doc's Open Decision #3) — deferred per Assumptions; the pipeline is built fee-free and a ratio can be applied later without a signature change.
 - Fraud detection (photo evidence, serial number checks) — explicitly Phase 2 per the doc's own Risks section.
+- Refund allocation, headroom validation, payment selection and tax splitting — entirely `052-refund`'s scope. This module supplies inspected lines and quantities, nothing more.
 
 ## Clarifications
 
 ### Session 2026-07-10
 
 - Q: Does a Vendor Admin's approve/reject action on their own return lines require Tenant Admin approval to take effect, or is it binding on its own? → A: Tenant Admin approval is authoritative and final; a Vendor Admin's action on their own lines is advisory (recorded, visible, but the request only actually transitions status on Tenant Admin approval)
+
+### Session 2026-08-03 (amendment)
+
+- Q: `issueRefund()` originally took a `$method` and an `$amount`. Should this module ever compute or accept a refund amount? → A: No. It passes inspected lines and quantities to `052`'s `initiate()`; `Refund` derives the money. A caller-suppliable amount is how a return refunds more than the customer sent back, and duplicating the math here guarantees eventual drift from `052`.
+- Q: Should the customer see the refund figure before committing to a return? → A: Yes — REQ-053-007's preview, composed from `052`'s preview so the two can never disagree.
+- Q: Should restock and refund share one transaction? → A: No — same reasoning as `052`'s REQ-052-009. They also remain separate explicit *actions*, so damaged and good lines in one request can be resolved differently.

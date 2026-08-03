@@ -95,6 +95,70 @@
 
 ---
 
+## Phase 9 — Amendment 2026-08-03: manual settlement, allocation, tax split, preview
+
+> Appended after the Edge comparative review (see `spec.md` § Revision History).
+> **T001–T030 above are unchanged and keep their GitHub issue mapping
+> (#741–#770)**, except that any task implementing REQ-052-002 must now follow
+> that requirement's rewritten (kind-aware) text. These tasks are not yet
+> issued — `/speckit.taskstoissues` needs a re-run scoped to T031+.
+
+### Schema (REQ-052-002, REQ-052-006, REQ-052-007)
+
+- [ ] T031 Migration: extend `refunds.status` enum with `manual_pending`; add `settled_at` timestamp nullable, `nullableMorphs('settled_by')`, `failure_reason` text nullable. Working `down()`.
+- [ ] T032 Migration: add index `refunds (payment_id, status)` — backs the headroom aggregate in REQ-052-006 step 3.
+- [ ] T033 Migration: add `refund_items.tax_amount` decimal(12,2) default `0`; index `(order_item_id)`; unique `(refund_id, order_item_id)`. Working `down()`.
+- [ ] T034 Migration (targets `orders`/`order_items`, owned here — see `data-model.md`): add `orders.refunded_total`, `order_items.refunded_amount` decimal(12,2) default `0`, `order_items.refunded_qty` integer default `0`. Working `down()`.
+- [ ] T035 Add `ManualPending` to the `RefundStatus` backed enum, keeping the value set identical to `documentation/modules/refund.md` and `documentation/database.md`.
+
+### Allocation engine (REQ-052-006)
+
+- [ ] T036 `RefundService::refundableBalanceForLines()` — per-line `line_total − refunded_amount`, `bcmath`, drops zero-balance lines, rejects an over-request before any write.
+- [ ] T037 `RefundService::availableHeadroom(Payment $payment)` — `amount − SUM(refunds.amount WHERE status IN (pending, manual_pending, succeeded))`. **In-flight refunds must be reserved**; counting only `succeeded` is the specific bug this method exists to avoid.
+- [ ] T038 `RefundService::allocate()` — select the order's `paid`/`partial_refund` payments `ORDER BY id` with `lockForUpdate()`, take `min(headroom, remaining)` from each oldest-first, create one `Refund` header per payment leg.
+- [ ] T039 `RefundService::syncCaches()` — recompute `payments.refunded_amount`/`refunded_at`, `order_items.refunded_amount`/`refunded_qty`, `orders.refunded_total`, and the derived `payments.status` / `orders.payment_status` from the ledger. Never assign a derived status by hand.
+
+### Per-line net/tax split (REQ-052-007)
+
+- [ ] T040 `RefundService::splitAllocationAcrossLines()` — pro-rata by refundable balance, `amount` (net) and `tax_amount` per line from the line's own effective tax ratio, **last line absorbs the rounding remainder**.
+
+### Manual settlement path (REQ-052-002)
+
+- [ ] T041 `RefundService::process()` branches on `PaymentGatewayInterface::capabilities()->kind` (from 051), never on a provider-name string.
+- [ ] T042 Manual branch — commit the refund `manual_pending` immediately with no gateway call; headroom is reserved from that moment.
+- [ ] T043 `RefundServiceInterface::settle(Refund $refund, $actor)` — `manual_pending → succeeded`, persists `settled_at` + `settled_by` (mandatory), writes a `RefundStatusHistory` row, 422 when the refund is not `manual_pending`, and locks so concurrent calls settle exactly once.
+- [ ] T044 [P] `SettleRefundRequest` Form Request overriding `failedValidation()` per project convention.
+- [ ] T045 [P] Route `POST /api/tenant/v1/refunds/{refund}/settle` behind `tenantPermission:refunds.settle`; add the key to `Modules/Refund/config/tenant_acl.php` and the permission seeder.
+- [ ] T046 [P] Add a `status` filter to `RefundFilter` so `manual_pending` can be listed as an ops work queue.
+
+### Preview (REQ-052-008)
+
+- [ ] T047 `RefundServiceInterface::preview()` — returns per-line balances, total refundable, and the payment legs with their `online|manual` settlement kind. **Must reuse T036–T038's code path**, not a parallel implementation, so a preview can never disagree with the refund it precedes. No writes, no retained locks.
+- [ ] T048 [P] `RefundPreviewResource` + route `POST /api/tenant/v1/orders/{order}/refunds/preview` behind `tenantPermission:refunds.show`.
+
+### Non-atomic dispatch (REQ-052-009)
+
+- [ ] T049 Structure `process()` so the transaction boundary closes **before** the external gateway call; on a post-dispatch cascade failure emit `Log::critical` with refund id, payment id and gateway reference, and leave the refund row intact. Never delete or reverse a dispatched refund.
+
+### Tests
+
+- [ ] T050 [P] Feature test: **a COD refund reaches a terminal state** — `manual_pending` → `settle()` → `succeeded`, with no webhook and no gateway call. This is the regression test for the blocking defect this amendment fixes; it must fail against the pre-amendment design.
+- [ ] T051 [P] Feature test: `settle()` on a `pending` or already-`succeeded` refund returns 422; two concurrent settles produce one settlement.
+- [ ] T052 [P] Feature test: two concurrent refund requests against the same order never together exceed the captured amount (exercises T038's `lockForUpdate`).
+- [ ] T053 [P] Feature test: a second refund request issued while a first is still `manual_pending` sees reduced headroom, not the full captured amount.
+- [ ] T054 [P] Feature test: an order paid by two payments produces two `Refund` rows for a refund spanning both, each with the correct gateway kind.
+- [ ] T055 [P] Feature test: `SUM(refund_items.amount + tax_amount) = refunds.amount` exactly, using an amount that does not divide evenly across three lines.
+- [ ] T056 [P] Feature test: preview and the subsequent `initiate()` return identical amounts; preview writes nothing.
+- [ ] T057 [P] Feature test: a refund against a `system_credit` zero-total order is rejected with `0.00` headroom, not silently accepted.
+- [ ] T058 [P] Feature test: forced post-dispatch cascade failure leaves the refund intact and emits a `critical` log entry.
+
+### Docs
+
+- [ ] T059 Re-run `documentation/postman/_build_tenant.cjs` for the new routes, then `_verify_routes.cjs`.
+- [ ] T060 Verify `documentation/modules/refund.md`, `documentation/database.md` and this spec agree on the `refunds.status` value set (already updated 2026-08-03 — this task is the verification, not the write).
+
+---
+
 ## Dependencies & Execution Order
 
 - **Setup (Phase 1)**: No dependencies.
@@ -110,7 +174,25 @@
 
 ### MVP First
 
-1. Setup → US1 (amount validation) → US2 (gateway execution) — the core: a refund is created correctly and only ever confirmed by webhook.
+1. Setup → US1 (amount validation) → US2 (execution) — the core: a refund is created correctly and only ever confirmed by the authority for its gateway kind.
 2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
 3. US4 (webhook wiring into Payment's job) → US3 (vendor visibility) — validate with quickstart.md scenario 3.
 4. US5 (graceful degradation) → US6 (full RBAC/surface wiring) — validate with quickstart.md scenario 4.
+
+### Phase 9 ordering (amendment)
+
+5. **Blocked on `051-payment`'s own Phase 9 tasks `051:T041`–`051:T044`** (the
+   `capabilities()` contract). This spec's T041 — the manual/online branch —
+   cannot start before those land. *(Note the numeric collision: `051:T041` and
+   this spec's `T041` are different tasks; cross-spec references in this file
+   are always written `<spec>:<task>`.)*
+6. Schema first: T031–T035.
+7. T036–T040 (allocation + split) before anything that dispatches — every other
+   task in this phase reads the headroom and line-split logic.
+8. T041–T046 (manual settlement) — **highest priority in this phase**: it is
+   what makes a COD refund completable at all. T050 is its regression test.
+9. T047–T048 (preview) after T036–T038, since it must reuse that code path
+   rather than duplicate it. `053`'s own preview depends on this.
+10. T049 (non-atomic boundary) once dispatch exists.
+11. T050–T060 (tests, Postman, docs) last. T050 is the acceptance gate for this
+    whole amendment.

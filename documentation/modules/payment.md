@@ -12,10 +12,24 @@
 ## Responsibility
 
 Manages payment gateway configuration per tenant, payment intent creation,
-transaction records, webhook event processing, and refund initiation. All
-payment state is driven by provider webhooks — never by redirect callbacks.
-Sensitive payment credentials (card numbers, bank details) are never stored;
-only provider references, statuses, and raw webhook payloads are kept.
+transaction records, webhook event processing, and offline/manual capture
+confirmation. For **online** gateways all payment state is driven by
+signature-verified provider webhooks — never by redirect callbacks. For
+**manual** gateways (COD, bank transfer) there is no webhook at all; capture is
+confirmed by an authenticated Tenant Admin action, which is the trust boundary
+in place of a signature. Sensitive payment credentials (card numbers, bank
+details) are never stored; only provider references, statuses, uploaded proof
+paths, and raw webhook payloads are kept.
+
+Refund *records* live in `Modules/Refund` — see
+[refund.md](refund.md). This module owns the `Payment` those refunds are
+allocated against, and the gateway driver that executes (or cannot execute)
+them.
+
+> **Planned:** a first-class invoice/credit-note document layer is designed but
+> not built. See [invoice.md](invoice.md) (module `Invoice`, spec `076-invoice`,
+> Tier 8 — Finance). Nothing in this module blocks it; the forward-compatible
+> hooks are noted in that doc.
 
 ## Models
 
@@ -23,37 +37,107 @@ only provider references, statuses, and raw webhook payloads are kept.
 |---|---|---|
 | `PaymentGateway` | `payment_gateways` | `tenant_id`, `provider`, `label`, `is_active`, `config` (JSON, encrypted), `sort_order` |
 | `PaymentIntent` | `payment_intents` | `tenant_id`, `order_id`, `provider`, `provider_intent_id`, `amount`, `currency_id` (FK→currencies), `status`, `client_secret_reference`, `metadata`, `expires_at` |
-| `Payment` | `payments` | `tenant_id`, `order_id`, `payment_intent_id`, `provider`, `provider_transaction_id`, `amount`, `currency_id` (FK→currencies), `status`, `paid_at`, `metadata` |
+| `Payment` | `payments` | `tenant_id`, `order_id`, `payment_intent_id`, `provider`, `provider_transaction_id`, `amount`, `currency_id` (FK→currencies), `status`, `paid_at`, `refunded_amount`, `refunded_at`, `proof_path`, `confirmed_by_id`/`confirmed_by_type`, `metadata` |
 | `PaymentEvent` | `payment_events` | `tenant_id`, `provider`, `event_type`, `provider_event_id`, `payload` (JSON), `processed`, `processed_at`, `idempotency_key` |
-| `Refund` | `refunds` | `tenant_id`, `payment_id`, `order_id`, `provider_refund_id`, `amount`, `currency_id` (FK→currencies), `reason`, `status`, `initiated_by_id`, `initiated_by_type` |
+
+## Gateway Capability Matrix
+
+Every driver declares its capabilities; `PaymentService` branches on them rather
+than on hard-coded provider names.
+
+| Provider | Kind | Capture confirmed by | Payment proof | Partial refund | Refund path |
+|---|---|---|---|---|---|
+| `cod` | manual | Tenant Admin marks collected (typically at delivery) | — | n/a (no captured funds until collection) | `manual_pending` → admin settle |
+| `bank_transfer` | manual | Customer uploads proof → Tenant Admin approves/rejects | Yes (`proof_path`) | n/a | `manual_pending` → admin settle |
+| `paymob` | online | Signature-verified webhook | — | Yes | Gateway API call → webhook confirms |
+| `system_credit` | system-only | Created internally, already captured | — | No | Not refundable via gateway |
+
+- `system_credit` is **not selectable** by a customer or configurable by a
+  Tenant Admin. It exists solely to settle zero-total orders (see below), and
+  is labelled distinctly so a `0.00` capture is never mistaken for a real COD
+  collection in reporting.
+- Stripe and Tap remain deferred; adding them requires a new driver class only —
+  no change to `PaymentService`, the contract, or the payment schema.
 
 ## Services & Contracts
 
 | Interface | Implementation |
 |---|---|
 | `PaymentServiceInterface` | `PaymentService` |
-| `PaymentGatewayInterface` | `CodGateway`, `StripeGateway`, `TapGateway`, `PaymobGateway` |
-| `RefundServiceInterface` | `RefundService` |
+| `PaymentGatewayInterface` | `CodGateway`, `BankTransferGateway`, `PaymobGateway` (deferred: `StripeGateway`, `TapGateway`) |
 
 ### Key Service Methods — PaymentService
 - `createIntent(Order $order, string $provider): PaymentIntentResult`
 - `handleWebhook(Request $request, string $provider): void`
 - `getActiveMethods(int $tenantId): Collection`
-
-### Key Service Methods — RefundService
-- `initiate(Payment $payment, float $amount, string $reason, $actor): Refund`
-- `processWebhookRefund(PaymentEvent $event): void`
+- `uploadProof(Payment $payment, UploadedFile $file): Payment` — bank transfer only
+- `approveManualCapture(Payment $payment, $actor): Payment` — manual gateways only
+- `rejectManualCapture(Payment $payment, $actor, string $reason): Payment`
+- `ensureZeroTotalSettlement(Order $order): ?Payment`
 
 ### PaymentGatewayInterface (all drivers implement)
 ```php
+capabilities(): GatewayCapabilities   // kind, supportsWebhook, supportsPartialRefund, requiresProof
 createIntent(PaymentIntentDTO $dto): PaymentIntentResult
 confirmPayment(string $providerIntentId): PaymentResult
-refund(string $providerTransactionId, int $amountCents): RefundResult
+refund(string $providerTransactionId, int $amountCents, string $idempotencyKey): RefundResult
 handleWebhook(Request $request): WebhookEvent
 verifyWebhookSignature(Request $request): bool
 ```
 
+A **manual** driver returns `kind: manual` from `capabilities()`, and its
+`createIntent()` produces an immediately-recorded `awaiting_confirmation`
+payment with no redirect URL. Its `refund()` never contacts anything — it
+signals that the refund must be settled out-of-band, which is what puts the
+refund row in `manual_pending` (see [refund.md](refund.md)).
+
+## Manual (Offline) Capture Lifecycle
+
+Applies to `cod` and `bank_transfer`. There is no webhook, so the state machine
+is driven by explicit admin action:
+
+```
+createIntent()
+  → payment: awaiting_confirmation        (order stays pending)
+  ↓
+  bank_transfer only: customer uploads proof
+  → payment: pending_approval
+  ↓
+  Tenant Admin approves                   Tenant Admin rejects
+  → payment: paid                         → payment: awaiting_confirmation
+    order.payment_status = paid             (proof cleared, customer may re-upload)
+    order → confirmed
+```
+
+- `confirmed_by_id`/`confirmed_by_type` record **which admin** approved a manual
+  capture — for a manual gateway this is the audit substitute for a gateway
+  signature, so it is mandatory, not optional.
+- COD skips the proof step entirely: it goes `awaiting_confirmation` → `paid`
+  on the single "collected" action.
+- A rejected bank transfer never deletes the payment row; it returns to
+  `awaiting_confirmation` so the attempt history survives.
+
+## Zero-Total Settlement
+
+An order whose `grand_total` is `0.00` — fully covered by a 100% coupon, gift
+card, loyalty redemption, or store credit — has nothing for a gateway to
+charge, and would otherwise sit at `payment_status = pending` forever.
+
+`PaymentService::ensureZeroTotalSettlement()` creates a synthetic `0.00`
+payment with `provider = system_credit` and `status = paid`, so the order
+reconciles to `paid` through the **normal** path rather than through a special
+case in the order state machine.
+
+- The distinct `system_credit` label matters: reusing `cod` would make revenue
+  and collection reports count phantom cash-on-delivery collections.
+- If the order total later moves away from `0.00` (not possible today — order
+  totals are immutable per `050`'s REQ-050-005 — but reachable once credit
+  notes exist), the stale synthetic payment must be removed before normal
+  reconciliation resumes.
+
 ## Webhook Processing Flow
+
+Online gateways only.
 
 ```
 POST /webhooks/{provider}
@@ -72,7 +156,8 @@ ProcessPaymentWebhookJob:
 
 ## Webhook Security
 
-- Signature verified using provider-specific HMAC (e.g. Stripe `Stripe-Signature` header)
+- Signature verified using provider-specific HMAC (Paymob: HMAC-SHA512 over the
+  provider's documented field ordering, compared with `hash_equals`)
 - `payment_events.idempotency_key` has `UNIQUE` constraint — prevents double-processing
 - Webhook endpoint rate-limited: `throttle:500,1`
 - `ProcessPaymentWebhookJob` retries 3× with backoff; dead-letter after final failure
@@ -92,6 +177,7 @@ Never store raw API keys or webhook secrets in plain text.
 ```
 payments.gateways.manage
 payments.transactions.show
+payments.capture.confirm      # approve/reject a manual (COD / bank transfer) capture
 payments.refund.initiate
 payments.export
 ```
@@ -100,37 +186,43 @@ payments.export
 
 ```
 // Admin surface
-GET              /api/admin/payments            (cross-tenant)
-GET              /api/admin/payments/{payment}
+GET              /api/admin/v1/payments                       (cross-tenant)
+GET              /api/admin/v1/payments/{payment}
 
 // Tenant admin surface
-GET|POST         /api/tenant/payment-gateways
-GET|PUT|DELETE   /api/tenant/payment-gateways/{gateway}
-GET              /api/tenant/payments
-GET              /api/tenant/payments/{payment}
-POST             /api/tenant/payments/{payment}/refund  { amount, reason }
-GET              /api/tenant/refunds
+GET|POST         /api/tenant/v1/payment-gateways
+GET|PUT|DELETE   /api/tenant/v1/payment-gateways/{gateway}
+GET              /api/tenant/v1/payments
+GET              /api/tenant/v1/payments/{payment}
+POST             /api/tenant/v1/payments/{payment}/approve    tenantPermission:payments.capture.confirm
+POST             /api/tenant/v1/payments/{payment}/reject     tenantPermission:payments.capture.confirm  { reason }
 
 // user surface
-GET              /api/user/payment/methods           (active gateways for current tenant)
-POST             /api/user/orders/{order}/pay        { payment_gateway }
+GET              /api/user/v1/payment/methods                 (active gateways for current tenant)
+POST             /api/user/v1/orders/{order}/pay              { payment_gateway }
+POST             /api/user/v1/payments/{payment}/proof        (bank transfer only, multipart)
 
 // Webhook surface (public, signature-verified)
-POST             /webhooks/stripe
-POST             /webhooks/paypal
-POST             /webhooks/tap
-POST             /webhooks/paymob
+POST             /api/webhooks/payments/paymob
 ```
+
+Refund endpoints live in [refund.md](refund.md), not here.
 
 ## Payment Status Reference
 
-| `payments.status` | Meaning |
-|---|---|
-| `pending` | Intent created, payment not yet confirmed |
-| `paid` | Payment confirmed by webhook |
-| `failed` | Payment failed — no charge |
-| `refunded` | Full refund processed |
-| `partial_refund` | Partial refund processed |
+| `payments.status` | Set by | Meaning |
+|---|---|---|
+| `pending` | online gateways | Intent created, gateway has not confirmed yet |
+| `awaiting_confirmation` | manual gateways | Recorded, waiting on collection (COD) or proof (bank transfer) |
+| `pending_approval` | manual gateways | Customer uploaded transfer proof, waiting on a Tenant Admin |
+| `paid` | webhook (online) / admin action (manual) / system (zero-total) | Funds captured |
+| `failed` | online gateways | Payment failed — no charge |
+| `refunded` | `Modules/Refund` | `refunded_amount` covers the full `amount` |
+| `partial_refund` | `Modules/Refund` | `refunded_amount` is greater than zero but below `amount` |
+
+`refunded` / `partial_refund` are **derived**, never set by hand: they are
+recomputed from the sum of that payment's non-failed refunds whenever a refund
+row changes. See [refund.md](refund.md) § Refund Allocation.
 
 ## Scheduled Jobs
 
@@ -142,10 +234,12 @@ POST             /webhooks/paymob
 
 | Event | Fired When | Listener Action |
 |---|---|---|
-| `PaymentSucceeded` | Webhook confirms payment | Handled internally — triggers `OrderConfirmed` |
+| `PaymentSucceeded` | Online: webhook confirms. Manual: Tenant Admin approves capture. System: zero-total settlement created | Handled internally — triggers `OrderConfirmed` |
 | `PaymentFailed` | Webhook reports failure | Handled internally — triggers `OrderPaymentFailed` |
-| `RefundInitiated` | Refund submitted to provider | — |
-| `RefundProcessed` | Refund webhook confirmed | Notify User (email) |
+| `ManualCaptureRejected` | Tenant Admin rejects an uploaded bank-transfer proof | Notify User (email) with the rejection reason |
+
+Refund events (`RefundInitiated`, `RefundProcessed`, `RefundSettled`) are fired
+by `Modules/Refund` — see [refund.md](refund.md).
 
 ## Database Tables
 
@@ -155,7 +249,7 @@ POST             /webhooks/paymob
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `provider` | enum(stripe, paypal, tap, paymob, cod, bank_transfer) | default `cod` |
+| `provider` | enum(cod, bank_transfer, paymob, stripe, tap) | default `cod`; `system_credit` is system-only and never stored as a configurable gateway row |
 | `label` | varchar | — |
 | `is_active` | tinyint unsigned | default `1` |
 | `config` | json | nullable; encrypted credentials |
@@ -198,16 +292,29 @@ Indexes: `INDEX(tenant_id, order_id)`, `INDEX(provider, provider_intent_id)`
 | `order_id` | bigint unsigned | — |
 | `payment_intent_id` | bigint unsigned | nullable |
 | `provider` | varchar | — |
-| `provider_transaction_id` | varchar | — |
+| `provider_transaction_id` | varchar | nullable — manual gateways and zero-total settlements have no provider reference |
 | `amount` | decimal(12,2) | — |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `status` | enum(pending, paid, failed, refunded, partial_refund) | default `pending` |
+| `status` | enum(pending, awaiting_confirmation, pending_approval, paid, failed, refunded, partial_refund) | default `pending` |
 | `paid_at` | timestamp | nullable |
+| `refunded_amount` | decimal(12,2) | default `0`; denormalized cache of non-failed refunds against this payment |
+| `refunded_at` | timestamp | nullable; timestamp of the most recent refund allocation |
+| `proof_path` | varchar | nullable; bank-transfer proof (private disk, never public URL) |
+| `confirmed_by_id` | bigint unsigned | nullable (nullableMorphs); which admin approved a manual capture |
+| `confirmed_by_type` | varchar | nullable (nullableMorphs) |
 | `metadata` | json | nullable |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
-Unique: `(provider, provider_transaction_id)`. Indexes: `INDEX(tenant_id, order_id)`, `INDEX(tenant_id, status)`
+Unique: `(provider, provider_transaction_id)` — **partial/nullable-tolerant**,
+since manual and system captures leave `provider_transaction_id` null and must
+not collide with each other. Indexes: `INDEX(tenant_id, order_id)`,
+`INDEX(tenant_id, status)`.
+
+`refunded_amount`/`refunded_at` are caches, not sources of truth — the ledger in
+`refunds`/`refund_items` is authoritative, and these columns are recomputed from
+it. They exist so "how much of this payment is still refundable" is a single
+read rather than an aggregate on every refund attempt.
 
 ---
 
@@ -240,7 +347,7 @@ Indexes: `INDEX(tenant_id, provider, event_type)`, `INDEX(processed)`
 
 ### Problem & outcome
 
-Money movement must be webhook-truthful, idempotent, and auditable — redirect callbacks are spoofable, and a marketplace adds split/settlement complexity. Outcome: gateway-abstracted payment intents whose state changes **only** via signature-verified webhooks, with idempotent processing and refund plumbing.
+Money movement must be truthful, idempotent, and auditable — redirect callbacks are spoofable, and a marketplace adds split/settlement complexity. Outcome: gateway-abstracted payment intents whose state changes only via a **verified authority** for the gateway's kind — a signature-verified webhook for online gateways, an authenticated and recorded Tenant Admin action for manual ones — with idempotent processing and refund plumbing.
 
 ### Primary actors & permissions
 
@@ -254,7 +361,13 @@ Money movement must be webhook-truthful, idempotent, and auditable — redirect 
 ### User stories (MVP)
 
 - As a **buyer**, I want payment status to reflect gateway truth, so that a spoofed redirect can't mark my order paid.
-  - Acceptance: redirect/return URLs only render UI; state transitions happen exclusively in the webhook handler after signature verification; unverifiable payloads → 400 + alert, never processed.
+  - Acceptance: redirect/return URLs only render UI; for online gateways, state transitions happen exclusively in the webhook handler after signature verification; unverifiable payloads → 400 + alert, never processed.
+- As a **buyer paying by bank transfer**, I want to upload my transfer receipt and be told clearly when it's approved or rejected, so that I'm not left guessing whether my order is going through.
+  - Acceptance: proof upload moves the payment to `pending_approval`; approval confirms the order; rejection returns the payment to `awaiting_confirmation` with a reason and lets me re-upload.
+- As a **tenant admin**, I want COD orders to be markable as collected, so that cash sales close out in the same ledger as card sales.
+  - Acceptance: the collect action records `confirmed_by`, sets the payment `paid`, and confirms the order through the same path an online capture takes.
+- As a **buyer using a 100% coupon or gift card**, I want my free order to complete, so that a zero total isn't an unpayable order.
+  - Acceptance: a `0.00` order is settled by a synthetic `system_credit` payment and reaches `payment_status = paid` without any gateway call.
 - As the **system**, I want idempotent webhook processing, so that replays/duplicates never double-capture.
   - Acceptance: `(gateway, event_id)` unique constraint; replay returns 200 no-op.
 - As a **tenant admin**, I want gateway credentials stored encrypted and never echoed, so that a leaked DB dump doesn't leak keys.
@@ -274,10 +387,30 @@ Auth→capture success rate, webhook failure/replay counts, time-to-capture, ref
 
 ### Risks & edge cases
 
-Webhook out-of-order delivery (state machine tolerates late `authorized` after `captured` as no-op); partial capture support per gateway; currency mismatch between order and gateway account (block at initiation); orphan payments (webhook for unknown order → quarantine queue, alert).
+Webhook out-of-order delivery (state machine tolerates late `authorized` after
+`captured` as no-op); partial capture support per gateway; currency mismatch
+between order and gateway account (block at initiation); orphan payments
+(webhook for unknown order → quarantine queue, alert); a manual capture
+approved by an admin for money that never actually arrived (mitigated by
+recording `confirmed_by`, not preventable in software); a zero-total order that
+never receives its synthetic settlement payment (would sit `pending` forever —
+covered by `051`'s REQ-051-008 acceptance criteria).
+
+### Resolved decisions
+
+1. **First gateways** — `cod` + `bank_transfer` (one shared manual driver) plus
+   **Paymob** as the real online driver that exercises the signature-verified
+   webhook path end-to-end. Stripe and Tap are deferred; each is a new driver
+   class with no contract change.
+2. **Master merchant vs. per-tenant accounts** — per-tenant, already settled by
+   the migrated schema (`payment_gateways.tenant_id` is a per-tenant row).
+3. **COD as a pseudo-gateway in MVP** — yes. COD and bank transfer are the same
+   *manual* gateway kind: no webhook, admin-confirmed capture, and refunds that
+   can only be settled out-of-band. Treating COD as a real driver rather than a
+   special case is what makes the manual refund path in
+   [refund.md](refund.md) coherent instead of a dead end.
 
 ### Open decisions
 
-1. First gateway(s) to implement (Stripe? regional PSP e.g. Paymob/Tap?).
-2. Platform-level master merchant vs. per-tenant gateway accounts (deeply affects settlement).
-3. COD (cash on delivery) as a pseudo-gateway in MVP?
+1. Whether a rejected bank transfer should expire the order's inventory
+   reservation immediately or allow a re-upload window first.
