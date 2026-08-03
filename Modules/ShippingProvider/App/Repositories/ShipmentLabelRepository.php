@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Repositories;
 
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\ShippingProvider\App\Models\ShipmentLabel;
 
@@ -20,5 +22,54 @@ class ShipmentLabelRepository extends CustomBaseRepository
     protected function fileFields(): array
     {
         return ['label' => 'label_path'];
+    }
+
+    /**
+     * All labels for a shipment in a tenant, newest first, with the provider
+     * relation eager-loaded. (Tenant-scoped list path.)
+     */
+    public function listForShipment(int $tenantId, int $shipmentId): Collection
+    {
+        return $this->scopeForShipment($tenantId, $shipmentId)
+            ->with('provider')
+            ->latest('id')
+            ->get();
+    }
+
+    /**
+     * Labels for a shipment restricted to a vendor's sub-order: the shipment's
+     * own vendor_id must match. (Vendor dual-scoped list path — REQ-048-001.)
+     */
+    public function listForVendorShipment(int $tenantId, int $shipmentId, int $vendorId): Collection
+    {
+        return $this->scopeForShipment($tenantId, $shipmentId)
+            ->whereHas('shipment', function (Builder $q) use ($vendorId): void {
+                $q->where('vendor_id', $vendorId);
+            })
+            ->with('provider')
+            ->latest('id')
+            ->get();
+    }
+
+    /**
+     * A single label by id within a tenant, or null. (Tenant-scoped find path;
+     * the caller maps a null to the not-found response.)
+     */
+    public function findOneForTenant(int $tenantId, int $id): ?ShipmentLabel
+    {
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->where('id', $id)
+            ->first();
+    }
+
+    /**
+     * Base tenant + shipment scope shared by both list methods.
+     */
+    protected function scopeForShipment(int $tenantId, int $shipmentId): Builder
+    {
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->where('shipment_id', $shipmentId);
     }
 }

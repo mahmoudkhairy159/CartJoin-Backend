@@ -36,12 +36,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
 
     public function listForShipment(int $tenantId, int $shipmentId): Collection
     {
-        return ShipmentLabel::query()
-            ->where('tenant_id', $tenantId)
-            ->where('shipment_id', $shipmentId)
-            ->with('provider')
-            ->latest('id')
-            ->get();
+        return $this->labelRepository->listForShipment($tenantId, $shipmentId);
     }
 
     /**
@@ -72,10 +67,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
      */
     public function findOneForTenant(int $tenantId, int $id): ShipmentLabel
     {
-        $label = ShipmentLabel::query()
-            ->where('tenant_id', $tenantId)
-            ->where('id', $id)
-            ->first();
+        $label = $this->labelRepository->findOneForTenant($tenantId, $id);
 
         if (! $label) {
             throw new \Exception(__('basemodule::app.not-found'));
@@ -93,15 +85,7 @@ class ShipmentLabelService extends BaseService implements ShipmentLabelServiceIn
         $this->ensureVendorApproved($tenantId, $vendorId);
         $this->ensureVendorOwnsShipment($tenantId, $vendorId, $shipmentId);
 
-        return ShipmentLabel::query()
-            ->where('tenant_id', $tenantId)
-            ->where('shipment_id', $shipmentId)
-            ->whereHas('shipment', function ($q) use ($vendorId): void {
-                $q->where('vendor_id', $vendorId);
-            })
-            ->with('provider')
-            ->latest('id')
-            ->get();
+        return $this->labelRepository->listForVendorShipment($tenantId, $shipmentId, $vendorId);
     }
 
     public function createForVendor(int $tenantId, int $vendorId, int $shipmentId, array $data): ShipmentLabel
