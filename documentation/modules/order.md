@@ -1,130 +1,119 @@
-﻿# Order Module
+# Order Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — full Controller→Service→Repository→Model stack across Admin/Tenant/Vendor/User surfaces with checkout orchestration, status state machine, vendor scoping, PII redaction, RBAC, and tests. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** `Implemented` — full `Controller → Service → Repository → Model` stack across
+> Admin / Tenant / Vendor / User surfaces, with checkout orchestration (idempotent,
+> atomic, server-side totals), a guarded status state machine, polymorphic audit history,
+> PII-redacted vendor resources, RBAC, and feature tests. See the
+> [Module Status Matrix](../README.md#module-status-matrix).
+>
+> **Caveat (2026-08-03):** Payment initiation is a **degrade path** today —
+> `PaymentInitiatorInterface` is a consumer-owned port that 051-payment will bind. While it
+> is unbound, checkout still creates the order (`status = pending`, `payment_status = pending`)
+> and returns **503 `FeatureUnavailableException`** rather than rolling back. See §8 & §14.
 
-**Namespace**: `Modules\Order`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
-**Priority**: P1 — depends on Cart, Inventory, Coupon, Shipping being ready
+## 1. Metadata
 
-## Responsibility
-
-Manages the full order lifecycle from checkout placement through delivery and
-refund. Orders are immutable snapshots: once placed, all totals, item prices,
-addresses, and applied discounts are frozen in the order record. State changes
-happen exclusively through validated status transitions recorded in
-`order_status_history`. The `CheckoutService` orchestrates the multi-step
-checkout flow that produces an order.
-
-## Models
-
-| Model | Table | Key Fields |
-|---|---|---|
-| `Order` | `orders` | `tenant_id`, `user_id`, `order_number`, `status`, `currency_id` (FK→currencies), `subtotal`, `discount_total`, `coupon_id`, `coupon_code`, `coupon_discount`, `tax_total`, `shipping_total`, `grand_total`, `payment_status`, `shipping_status`, `notes`, `placed_at` |
-| `OrderItem` | `order_items` | `order_id`, `tenant_id`, `variant_id`, `product_id`, `product_name`, `variant_name`, `sku`, `unit_price`, `unit_discount`, `tax_amount`, `quantity`, `line_total`, `image_url` |
-| `OrderAddress` | `order_addresses` | `order_id`, `tenant_id`, `type` (billing\|shipping), `first_name`, `last_name`, `phone`, `address_line_1`, `address_line_2`, `city`, `state`, `country`, `postal_code` |
-| `OrderStatusHistory` | `order_status_history` | `order_id`, `tenant_id`, `from_status`, `to_status`, `comment`, `changed_by_id`, `changed_by_type` |
-| `OrderNote` | `order_notes` | `order_id`, `tenant_id`, `body`, `is_internal`, `created_by_id`, `created_by_type` |
-
-## Services & Contracts
-
-| Interface | Implementation |
+| Field | Value |
 |---|---|
-| `CheckoutServiceInterface` | `CheckoutService` |
-| `OrderServiceInterface` | `OrderService` |
+| Namespace | `Modules\Order` |
+| Status | Implemented |
+| Priority | P1 (depends on Cart, Inventory, Coupon, Shipping, Product, Currency) |
+| Guards | `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api` |
+| Route files | `routes/admin-api.php`, `routes/tenant-api.php`, `routes/vendor-api.php`, `routes/user-api.php` |
+| Route prefixes | `/api/admin/v1/…`, `/api/tenant/v1/…`, `/api/vendor/v1/…`, `/api/user/v1/…` |
+| Morph map | `order` → `Modules\Order\App\Models\Order` (registered in `OrderServiceProvider`) |
 
-### Key Service Methods — CheckoutService
-Orchestrates the full 8-step checkout flow:
-1. `validateCart()` — variants active, in stock, coupon valid
-2. `validateAddresses()` — billing + shipping addresses provided
-3. `selectShippingMethod()` — shipping method ID validated
-4. `calculateTotals()` — server-side subtotal / discount / tax / shipping
-5. `reserveInventory()` — atomic DB UPDATE for all cart items
-6. `createOrder()` — immutable snapshot of all data
-7. `initiatePayment()` — delegate to PaymentService
-8. On payment webhook: `confirmOrder()` or `failOrder()`
+## 2. Responsibility
 
-### Key Service Methods — OrderService
-- `list(array $filters): LengthAwarePaginator`
-- `getByOrderNumber(string $number, int $tenantId): Order`
-- `updateStatus(Order $order, string $status, $actor, ?string $comment): Order`
-- `cancel(Order $order, $actor, string $reason): Order`
-- `addNote(Order $order, string $body, bool $isInternal, $actor): OrderNote`
-- `export(array $filters): string` — job_id for async export
+Owns the full order lifecycle from checkout placement through delivery and refund. An
+**Order is an immutable money snapshot**: once placed, all totals, item prices, addresses,
+and applied discounts are frozen in the order record — later adjustments live in the
+Refund module, never on the order row. State changes happen **only** through the guarded
+state machine in `OrderService::updateStatus()`, and every transition is recorded as an
+append-only row in `order_status_history`.
 
-## Order Status State Machine
+The `CheckoutService` orchestrates the multi-step placement flow that converts a validated
+cart into an order + item/address snapshots + inventory reservations, atomically, inside a
+single DB transaction.
 
-```
-pending → confirmed     (payment webhook: payment.succeeded)
-pending → cancelled     (timeout / payment failed / admin cancel)
+**Does NOT own:** payments (`Payment`/051), refunds (`Refund`), shipments
+(`Shipping`), inventory balances (`Inventory`), coupon redemption state (`Coupon`). Order
+**calls** these via interfaces (see §13) and degrades gracefully when a dependency is not
+yet bound.
 
-confirmed → processing  (fulfillment team picks up)
-confirmed → cancelled   (admin cancel — triggers auto-refund)
+## 3. Actor & Guard Matrix
 
-processing → shipped    (shipment dispatched + tracking)
-processing → cancelled  (before dispatch — triggers auto-refund)
+| Actor | Guard | Surface | Capabilities |
+|---|---|---|---|
+| Platform Admin | `auth:admin-api` | `/api/admin/v1/…` | Read-only cross-tenant oversight (`index`, `show`). No status mutation. |
+| Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/…` | List/show own-tenant orders, update status, cancel (incl. past `processing`), add notes, export. |
+| Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/…` | List/show only orders containing their own items (dual-scoped), advance fulfillment status forward. May cancel only at `pending`/`confirmed`. |
+| User (buyer) | `auth:user-api` | `/api/user/v1/…` | Place order via checkout, list/show own orders, cancel own order (pre-`processing` only). |
 
-shipped → delivered     (carrier / User confirms delivery)
+There is **no guest/public** surface — every Order route sits behind `auth:*`.
 
-delivered → refund_requested   (User initiates return)
+## 4. Tenant & Vendor Scoping Rules
 
-refund_requested → refunded    (refund processed)
-refund_requested → confirmed   (refund rejected — back to delivered)
-```
+- `tenant_id` is taken from the validated **`X-Tenant-ID` header** at every controller
+  (resolved context), never from the request body. The `user-api` and `tenant-api`
+  controllers read `(int) $request->header('X-Tenant-ID')`; the vendor surface additionally
+  resolves the active tenant workspace through `ResolveVendorTenantMiddleware`.
+- Cross-tenant access returns **404, not 403**: `findOneForTenant` / `findOneForUser`
+  query with `where('tenant_id', …)` and throw `ModelNotFoundException` on a miss, so a
+  wrong-tenant order id is indistinguishable from a nonexistent one.
+- **Vendor dual-scope** — vendor ownership is derived (no `vendor_id` column on orders):
+  `order_items.product_id → products.vendor_id`. The vendor controller's
+  `ensureVendorOwnsOrderItems()` runs a join
+  (`order_items ⋈ products on product_id`) filtered by `tenant_id` + `vendor_id`; if the
+  vendor owns **no** item in the order it throws `ModelNotFoundException` → **404**. Listing
+  filters to order ids whose items belong to the vendor.
+- **`tenant_vendors` link must be `approved`** for the vendor surface — enforced by
+  `ResolveVendorTenantMiddleware` (Vendor module), not re-checked here.
+- Per-tenant uniqueness: `orders.unique(tenant_id, order_number)` and
+  `orders.unique(tenant_id, idempotency_key)`.
 
-Transitions outside this graph throw `InvalidOrderStatusTransitionException` (422).
-
-## Domain Events
-
-| Event | Fired When | Listeners |
-|---|---|---|
-| `OrderPlaced` | Order created (status = pending) | Email + push to User, push to tenant admin |
-| `OrderConfirmed` | Payment webhook confirms payment | Confirm inventory, confirm coupon, clear cart, send email |
-| `OrderStatusChanged` | Any status transition | Record history, notify User |
-| `OrderCancelled` | Order cancelled | Release inventory, release coupon, initiate refund if paid |
-| `OrderDelivered` | Status → delivered | Send delivery notification to User |
-
-## ACL Permission Keys (`config/acl.php`)
-
-```
-orders.show
-orders.update_status
-orders.cancel
-orders.add_note
-orders.export
-```
-
-## API Endpoints
+## 5. Architecture
 
 ```
-// Admin surface
-GET              /api/admin/orders
-GET              /api/admin/orders/{order}
-
-// Tenant admin surface
-GET              /api/tenant/orders
-GET|PUT          /api/tenant/orders/{order}
-POST             /api/tenant/orders/{order}/cancel
-POST             /api/tenant/orders/{order}/notes
-GET              /api/tenant/orders/export
-
-// user surface
-POST             /api/user/checkout
-GET              /api/user/orders
-GET              /api/user/orders/{order}
-POST             /api/user/orders/{order}/cancel    (only pending/confirmed)
+Controller → ServiceInterface → Service → Repository → Model
 ```
 
-## Order Number Format
+Layering (follows [base-module.md](base-module.md)):
 
-```
-{TENANT_CODE}-{YYYYMM}-{SEQUENCE_5_DIGITS}
-Example: ACME-202601-00001
-```
+- **Controllers** (`App/Http/Controllers/{Admin,Tenant,Vendor,User}/OrderController.php`)
+  use `ApiResponseTrait`, inject `OrderServiceInterface` (and `CheckoutServiceInterface`
+  on the user surface), and never touch Models directly. *One intentional deviation:* the
+  Vendor controller also injects `OrderItemRepository` to perform the vendor-ownership join
+  check (mirrors the Shipping module's pattern).
+- **Services** (`App/Services/CheckoutService.php`, `OrderService.php`) extend
+  `Modules\BaseModule\App\Services\BaseService`, hold all business logic, and wrap
+  multi-step mutations in `DB::transaction()`. Bound to their interfaces in
+  `OrderServiceProvider::registerServices()`.
+- **Repositories** (`App/Repositories/{Order,OrderItem}Repository.php`) extend
+  `Modules\BaseModule\App\Repositories\CustomBaseRepository` (Prettus-based). Tenant
+  scoping is centralized here / in service query helpers, not scattered ad hoc.
+- **Form Requests** extend `Modules\BaseModule\App\Http\Requests\BaseFormRequest`, which
+  centrally overrides `failedValidation()` to throw `HttpResponseException` returning
+  `{errors, message, statusCode: 422}` (project convention).
+- **Resources** per surface (`App/Http/Resources/{Admin,Tenant,Vendor,User}/Order/`) with
+  structural PII redaction on the Vendor surface (see §11).
+- **Filters** (`App/Filters/*Filter.php`) via `tucker-eric/eloquentfilter`; each model
+  `use Filterable` + `modelFilter()`.
 
-## Database Tables
+## 6. Models & Tables
+
+| Model | Table | tenant_id | vendor_id | Notes |
+|---|---|---|---|---|
+| `Order` | `orders` | ✅ FK → `tenants`, cascade | — (derived via items) | enum casts for status/payment/shipping; `idempotency_key`; per-tenant unique `order_number` |
+| `OrderItem` | `order_items` | ✅ FK → `tenants`, cascade | — (derived via `product_id`) | immutable snapshot; `variant_id`/`product_id` are **soft refs (no FK)** so snapshot survives product deletion |
+| `OrderAddress` | `order_addresses` | ✅ FK → `tenants`, cascade | — | `type` billing\|shipping |
+| `OrderStatusHistory` | `order_status_history` | ✅ FK → `tenants`, cascade | — | append-only (`UPDATED_AT = null`, only `created_at`); `nullableMorphs('changed_by')` |
+| `OrderNote` | `order_notes` | ✅ FK → `tenants`, cascade | — | `nullableMorphs('created_by')`; `is_internal` flag |
+
+All money columns are `DECIMAL(12,2)` and cast to `decimal:2` on the models; arithmetic
+uses **bcmath** in `CheckoutService` (never floats). No soft deletes; no translations.
 
 ### `orders`
 
@@ -133,8 +122,8 @@ Example: ACME-202601-00001
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `user_id` | bigint unsigned | nullable; FK → users, set null |
-| `order_number` | varchar | — |
-| `status` | enum(pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded) | default `pending` |
+| `order_number` | varchar | per-tenant unique (see §11 for format) |
+| `status` | enum(pending, confirmed, processing, shipped, delivered, cancelled, refund_requested, refunded) | default `pending`; cast to `OrderStatus` |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
 | `subtotal` | decimal(12,2) | default `0` |
 | `discount_total` | decimal(12,2) | default `0` |
@@ -144,151 +133,342 @@ Example: ACME-202601-00001
 | `tax_total` | decimal(12,2) | default `0` |
 | `shipping_total` | decimal(12,2) | default `0` |
 | `grand_total` | decimal(12,2) | default `0` |
-| `payment_status` | enum(pending, paid, failed, refunded, partial_refund) | default `pending` |
-| `shipping_status` | enum(pending, processing, shipped, delivered, returned) | default `pending` |
+| `payment_status` | enum(pending, paid, failed, refunded, partial_refund) | default `pending`; cast to `PaymentStatus` |
+| `shipping_status` | enum(pending, processing, shipped, delivered, returned) | default `pending`; cast to `ShippingStatus` |
 | `notes` | text | nullable |
+| `idempotency_key` | varchar(255) | nullable; added by `2026_08_03_000001_add_idempotency_key_to_orders_table` |
 | `placed_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `created_at` / `updated_at` | timestamp | — |
 
-Unique: `(tenant_id, order_number)`. Indexes: `INDEX(tenant_id, status)`, `INDEX(tenant_id, user_id)`, `INDEX(tenant_id, payment_status)`, `INDEX(tenant_id, shipping_status)`
-
----
+Uniques: `(tenant_id, order_number)`, `(tenant_id, idempotency_key)` named
+`orders_tenant_idempotency_unique`. Indexes: `(tenant_id, status)`, `(tenant_id, user_id)`,
+`(tenant_id, payment_status)`, `(tenant_id, shipping_status)`.
 
 ### `order_items`
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `order_id` | bigint unsigned | FK → orders, cascade |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `variant_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `product_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `product_name` | varchar | immutable snapshot |
-| `variant_name` | varchar | nullable; snapshot |
-| `sku` | varchar | nullable; snapshot |
-| `unit_price` | decimal(12,2) | default `0` |
-| `unit_discount` | decimal(12,2) | default `0` |
-| `tax_amount` | decimal(12,2) | default `0` |
-| `quantity` | integer | default `1` |
-| `line_total` | decimal(12,2) | default `0` |
-| `image_url` | varchar | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(order_id)`, `INDEX(tenant_id, variant_id)`
-
----
+`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `variant_id` (nullable, soft ref),
+`product_id` (nullable, soft ref), `product_name`, `variant_name` (nullable), `sku`
+(nullable), `unit_price`/`unit_discount`/`tax_amount`/`line_total` decimal(12,2),
+`quantity` int, `image_url` (nullable), timestamps. Indexes: `order_id`,
+`(tenant_id, variant_id)`.
 
 ### `order_addresses`
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `order_id` | bigint unsigned | FK → orders, cascade |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `type` | enum(billing, shipping) | default `shipping` |
-| `first_name` | varchar | — |
-| `last_name` | varchar | — |
-| `phone` | varchar | nullable |
-| `address_line_1` | varchar | — |
-| `address_line_2` | varchar | nullable |
-| `city` | varchar | nullable |
-| `state` | varchar | nullable |
-| `country` | varchar | nullable |
-| `postal_code` | varchar | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(order_id, type)`
-
----
+`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `type` enum(billing, shipping)
+default `shipping`, `first_name`, `last_name`, `phone` (nullable), `address_line_1`,
+`address_line_2` (nullable), `city`/`state`/`country`/`postal_code` (nullable except where
+checkout validation requires), timestamps. Index: `(order_id, type)`.
 
 ### `order_status_history`
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `order_id` | bigint unsigned | FK → orders, cascade |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `from_status` | varchar | nullable |
-| `to_status` | varchar | — |
-| `comment` | text | nullable |
-| `changed_by_id` | bigint unsigned | nullable (nullableMorphs) |
-| `changed_by_type` | varchar | nullable (nullableMorphs) |
-| `created_at` | timestamp | useCurrent (append-only) |
-
-Indexes: `INDEX(order_id)`
-
----
+`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `from_status` (nullable),
+`to_status`, `comment` (nullable), `nullableMorphs('changed_by')`, `created_at`
+(`useCurrent`, append-only — no `updated_at`). Index: `order_id`.
 
 ### `order_notes`
 
-| Column | Type | Notes |
+`id`, `order_id` (FK cascade), `tenant_id` (FK cascade), `body`, `is_internal`
+tinyint default `1`, `nullableMorphs('created_by')`, timestamps. Index: `order_id`.
+
+## 7. Enums & State Machines
+
+All three are **string-backed** PHP 8.1 enums (`App/Enums/`) with the standard helper set
+(`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`, `values`, `labels`,
+`label()`). They are cast on the `Order` model, so `$order->status` is an enum instance.
+
+| Enum | Backing | Values |
 |---|---|---|
-| `id` | bigint unsigned | PK |
-| `order_id` | bigint unsigned | FK → orders, cascade |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `body` | text | — |
-| `is_internal` | tinyint unsigned | default `1` |
-| `created_by_id` | bigint unsigned | nullable (nullableMorphs) |
-| `created_by_type` | varchar | nullable (nullableMorphs) |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+| `OrderStatus` | string | `pending`, `confirmed`, `processing`, `shipped`, `delivered`, `cancelled`, `refund_requested`, `refunded` |
+| `PaymentStatus` | string | `pending`, `paid`, `failed`, `refunded`, `partial_refund` |
+| `ShippingStatus` | string | `pending`, `processing`, `shipped`, `delivered`, `returned` |
 
-Indexes: `INDEX(order_id)`
+### Order status state machine
 
----
+Enforced declaratively via `OrderService::TRANSITION_MAP`. Any transition not in this graph
+throws `InvalidOrderStatusTransitionException` (**HTTP 422**).
 
-## Dependencies
+```mermaid
+stateDiagram-v2
+    [*] --> pending
+    pending --> confirmed
+    pending --> cancelled
+    confirmed --> processing
+    confirmed --> cancelled
+    processing --> shipped
+    processing --> cancelled
+    shipped --> delivered
+    delivered --> refund_requested
+    refund_requested --> refunded
+    refund_requested --> confirmed
+    cancelled --> [*]
+    refunded --> [*]
+```
 
-`Core`, `Tenant`, `User`, `Product`, `Cart`, `Inventory`, `Coupon`, `Shipping`, `Notification`
+**Actor restrictions on cancellation** (`guardCancellation()`):
 
----
+| From status | Who may cancel |
+|---|---|
+| `pending`, `confirmed` | User (own order), Tenant Admin, Platform Admin, **Vendor Admin** |
+| `processing` | **Tenant Admin / Platform Admin only** — Vendor Admin gets 422 |
+| `shipped`+ | No cancellation (must go through return/refund) |
 
-## Order — Business Feature Brief
+**Side effects fired inside the transition transaction** (`DB::transaction`):
 
-### Problem & outcome
+1. `forceFill(['status' => $to])->save()`.
+2. Append an `order_status_history` row (`from`, `to`, `comment`, morph `changed_by`).
+3. Dispatch `OrderStatusChanged`.
+4. On `confirmed` → dispatch `OrderConfirmed`. On `delivered` → dispatch `OrderDelivered`.
+   On `cancelled` → `handleCancellation()` (release inventory reservations, attempt coupon
+   release, dispatch `OrderCancelled`).
 
-Orders are the system of record for money and promises; they must be immutable, auditable, and — on a marketplace — splittable per vendor. Outcome: placement converts a validated cart into an immutable order (item/price/address snapshots), routes vendor sub-orders, and drives a guarded status lifecycle with full history.
+## 8. Services & Contracts
 
-### Primary actors & permissions
+Bindings (`OrderServiceProvider::registerServices()`):
 
-| Actor | Guard | Capabilities | Data scope |
-|-------|-------|--------------|------------|
-| User | `auth:user-api` | Place, view own orders, cancel (pre-shipment), request return | Own orders in one tenant |
-| Tenant Admin | `auth:tenant-api` | View/manage all tenant orders, override statuses, refund initiation | Own tenant |
-| Vendor Admin | `auth:vendor-api` | View/fulfill own sub-orders only; update fulfillment status | Own vendor + current tenant |
-| Platform Admin | `auth:admin-api` | Cross-tenant oversight, dispute context | All tenants |
+| Interface | Implementation |
+|---|---|
+| `Modules\Order\App\Contracts\CheckoutServiceInterface` | `CheckoutService` |
+| `Modules\Order\App\Contracts\OrderServiceInterface` | `OrderService` |
+| `Modules\Order\App\Contracts\PaymentInitiatorInterface` | **NOT bound here** — consumer-owned port for **051-payment** to bind. While unbound, resolving it throws `BindingResolutionException`, which `CheckoutService::initiatePayment()` wraps as `FeatureUnavailableException`. |
+| `Modules\Order\App\DTOs\PaymentInitiationResult` | readonly DTO: `status`, `?redirectUrl`, `?gatewayReference` |
 
-### Vendor-admin user stories (MVP)
+### `CheckoutService::checkout(int $userId, int $tenantId, string $idempotencyKey, array $checkoutData): Order`
 
-- As a **vendor admin**, I want to see only my vendor's sub-orders in my current workspace, so that competitor data never leaks.
-  - Acceptance: list/show dual-scoped; a sub-order of another vendor → **404**; buyer PII limited to what fulfillment needs (name, shipping address — not email/phone unless tenant policy allows).
-- As a **vendor admin**, I want to move my sub-order `confirmed → processing → shipped`, so that buyers see real progress.
-  - Acceptance: allowed transitions enforced server-side per actor; every change writes `order_status_history` (actor type/id, from, to, note).
-- As a **tenant admin**, I want the parent order status derived from sub-order statuses, so that mixed fulfillment states are honest (e.g. `partially_shipped`).
+Runs the **8-step placement** atomically inside `DB::transaction`:
 
-### Marketplace-specific scenarios
+1. **Idempotency replay** — `lockForUpdate()` lookup on
+   `(tenant_id, user_id, idempotency_key)`; if found, return the existing order (controller
+   then answers **200**, vs **201** for a fresh placement).
+2. **Cart validation** — `CartServiceInterface::validate($cart)`; throws
+   `CheckoutValidationException` with the cart's `issues` if not `ready`.
+3. **Address validation** — `shipping_address` required (with required sub-fields);
+   `billing_address` optional, falls back to shipping.
+4. **Shipping cost** — `ShippingCalculatorServiceInterface::getAvailableMethods()`; matches
+   the chosen `shipping_method_id` to its rate. **Degrades to `0.00`** if Shipping is
+   unbound/no match.
+5. **Server-side totals (bcmath)** — recomputes subtotal/discount/tax/shipping/grand from
+   cart items + cart coupon; **discards any client-submitted totals**; clamps negatives.
+6. **Create immutable snapshot** — `Order` + per-line `OrderItem` (copies name/sku/price
+   from the variant/product at placement time) + `OrderAddress` (billing + shipping).
+7. **Reserve inventory** — `InventoryServiceInterface::reserve(variantId, qty, $order,
+   tenantId)` per line, **inside the same transaction** (`reserve()` is idempotent on the
+   referenceable). Failure aborts everything — no partial order, no dangling reservation.
+8. **Initiate payment** — `PaymentInitiatorInterface::initiate($order)`. While unbound →
+   `FeatureUnavailableException` (HTTP 503 from the controller); **the order is kept**
+   (`pending` / `payment_status = pending`) — it is **not** rolled back.
 
-- **Single-seller tenant** — exactly one implicit sub-order; parent == child status.
-- **Multi-vendor tenant** — cross-vendor cart splits into per-vendor sub-orders sharing one payment; shipping is per sub-order; cancellation of one sub-order triggers partial refund math.
-- **Vendor on multiple tenants** — sub-order queries always workspace-scoped; a vendor's consolidated view across tenants is Phase 2.
+Throws: `CheckoutValidationException` (422), `FeatureUnavailableException` (503),
+`InsufficientStockException` (from Inventory — aborts transaction).
 
-### Notifications & audit
+### `OrderService` — key public methods
 
-Notify buyer on every status change; vendor admin on new sub-order; tenant admin on cancellations/failures. Audit: status history is append-only; totals never mutate after placement (adjustments live in Refund).
+| Method | Purpose |
+|---|---|
+| `updateStatus(Order, OrderStatus $to, $actor, ?string $comment): Order` | Guarded transition + history row + events (see §7). Throws `InvalidOrderStatusTransitionException` (422). |
+| `listForTenant(int $tenantId, filters, perPage): LengthAwarePaginator` | Tenant-scoped list (merges `tenantId` into filters). |
+| `findOneForTenant(int $tenantId, int $id): Order` | Tenant-scoped fetch; `ModelNotFoundException` (404) on miss/wrong tenant. |
+| `listForUser(int $userId, int $tenantId, filters, perPage)` / `findOneForUser(...)` | User-owned scope (`tenant_id` + `user_id`); 404 on miss. |
+| `addNote(Order, body, bool $isInternal, $actor): OrderNote` | Creates note with morph `created_by`. |
+| `confirmOrder(Order): Order` | **Webhook stub for 051-payment** — confirms inventory reservations, sets `status=confirmed` + `payment_status=paid`, writes history, dispatches `OrderConfirmed`. Degrades if Inventory unbound. |
+| `failOrder(Order, reason): Order` | **Webhook stub for 051-payment** — releases inventory (via `handleCancellation`), sets `payment_status=failed`. |
 
-### KPIs / reports
+> **Known gap (flag, not fixed):** the Tenant controller calls
+> `$this->orderService->export($filters)` and returns a `job_id`, but **`export()` is not
+> defined on `OrderService`** (nor on `OrderServiceInterface`). Calling
+> `GET /api/tenant/v1/orders/export` will fatal at runtime today. The queued-export wiring
+> is deferred. See §14.
 
-Orders/GMV per period, split-order ratio, fulfillment SLA per vendor, cancellation rate by cause.
+## 9. ACL Permissions
 
-### Risks & edge cases
+Keys from the module's ACL config files (merged into `config('acl')`, `config('tenant-acl')`,
+`config('vendor-acl')` by `OrderServiceProvider::registerConfig()`):
 
-Payment success/order creation atomicity (create order `pending` first, webhook confirms — never charge without an order row); double placement from client retries (idempotency key per cart); vendor suspension with open sub-orders (allow fulfillment, block new); rounding drift across split totals (sub-order sums must equal parent totals exactly — allocate remainders deterministically).
+| File | Keys |
+|---|---|
+| `config/acl.php` (admin) | `orders.show` |
+| `config/tenant_acl.php` | `orders.show`, `orders.update_status`, `orders.cancel`, `orders.add_note`, `orders.export` |
+| `config/vendor_acl.php` | `orders.show`, `orders.update_status` |
 
-### Resolved decisions (from Clarifications)
+Middleware: `permission:<key>` (admin, applied group-wide on the admin route group),
+`tenantPermission:<key>` (tenant, per-route), `vendorPermission:<key>` (vendor, per-route).
+Vendor routes additionally run `ResolveVendorTenantMiddleware` at the group level. There is
+**no** `orders.create`/`orders.destroy` key — orders are created only via checkout, and
+removed only via cascade.
 
-1. **Buyer PII visibility for vendor admins**: Vendor `OrderResource`/`OrderItemResource` are separate resource classes that structurally omit `email`/`phone` — they never reference those fields at all. Only buyer name and shipping address are exposed to vendor admins.
-2. **Parent-order status derivation**: No `vendor_id` denormalization column was added. Vendor ownership is derived via join (`order_items.variant_id → product_variants.product_id → products.vendor_id`). `shipping_status` aggregates from Shipping's existing per-vendor shipments. The single-seller case treats parent == child status; multi-vendor aggregation is deferred to a future phase.
-3. **Cancellation past `processing`**: Tenant Admin and Platform Admin only. Vendor Admin may cancel at `pending`/`confirmed` but not beyond `processing`.
+## 10. API Endpoints
+
+Verified against the route files (`apiResource` calls expanded). All surface prefixes
+include `/v1`.
+
+### Admin — `/api/admin/v1/`  (group middleware: `auth:admin-api` + `permission:orders.show`)
+
+| Method | Path | Name | Permission |
+|---|---|---|---|
+| GET | `/orders` | `admin-api.orders.index` | `orders.show` |
+| GET | `/orders/{id}` | `admin-api.orders.show` | `orders.show` |
+
+### Tenant — `/api/tenant/v1/`  (group: `auth:tenant-api`)
+
+| Method | Path | Name | Permission |
+|---|---|---|---|
+| GET | `/orders` | `tenant-api.orders.index` | `tenantPermission:orders.show` |
+| GET | `/orders/export` | `tenant-api.orders.export` | `tenantPermission:orders.export` |
+| GET | `/orders/{id}` | `tenant-api.orders.show` | `tenantPermission:orders.show` |
+| PUT | `/orders/{id}/status` | `tenant-api.orders.update-status` | `tenantPermission:orders.update_status` |
+| POST | `/orders/{id}/cancel` | `tenant-api.orders.cancel` | `tenantPermission:orders.cancel` |
+| POST | `/orders/{id}/notes` | `tenant-api.orders.add-note` | `tenantPermission:orders.add_note` |
+
+### Vendor — `/api/vendor/v1/`  (group: `auth:vendor-api` + `ResolveVendorTenantMiddleware`)
+
+| Method | Path | Name | Permission |
+|---|---|---|---|
+| GET | `/orders` | `vendor-api.orders.index` | `vendorPermission:orders.show` |
+| GET | `/orders/{id}` | `vendor-api.orders.show` | `vendorPermission:orders.show` |
+| PUT | `/orders/{id}/status` | `vendor-api.orders.update-status` | `vendorPermission:orders.update_status` |
+
+No cancel/notes/export on the vendor surface.
+
+### User — `/api/user/v1/`  (group: `auth:user-api`)
+
+| Method | Path | Name | Notes |
+|---|---|---|---|
+| POST | `/checkout` | `user-api.checkout` | **Requires `Idempotency-Key` header** (422 if missing). 201 fresh / 200 replay. |
+| GET | `/orders` | `user-api.orders.index` | Own orders only. |
+| GET | `/orders/{id}` | `user-api.orders.show` | Own order; 404 otherwise. |
+| POST | `/orders/{id}/cancel` | `user-api.orders.cancel` | Pre-`processing` only (enforced by state machine + actor guard). |
+
+### Query parameters (filters)
+
+`Order` list endpoints accept (via `OrderFilter`): `search`, `status`, `paymentStatus`,
+`shippingStatus`, `tenantId`, `userId`, `currencyId`, `couponId`, `amountRange[]`,
+`dateRange[]`. The vendor `index` additionally filters to the vendor's own order ids.
+
+## 11. Business Rules
+
+- **Server-side totals only.** `CheckoutService::calculateTotals()` recomputes every total
+  with bcmath from cart items + cart coupon; client-submitted totals are ignored. Negatives
+  are clamped to `0.00`.
+- **Immutability.** Totals, item snapshots, and address snapshots never mutate after
+  placement. Status transitions explicitly avoid touching money columns
+  (`test_update_status_does_not_change_totals` guards this).
+- **Idempotency.** `Idempotency-Key` header is **mandatory** on `POST /checkout` (422 if
+  absent). Replay of the same key + user + tenant returns the original order (HTTP 200);
+  the unique constraint `(tenant_id, idempotency_key)` prevents duplicate placement under
+  concurrent retries.
+- **Atomic placement.** Order + items + addresses + inventory reservations are created in
+  one `DB::transaction`; any step failing (e.g. `InsufficientStockException`) aborts
+  everything — no partial order, no dangling reservation.
+- **Order number format** (as actually generated by `generateOrderNumber()`):
+  `{tenant_id padded to 3}-{YYYYMM}-{(this-month count + 1) padded to 5}`, e.g.
+  `001-202608-00042`. (Uses the numeric tenant **id**, not a tenant code; a tenant-code
+  lookup is a planned refinement.)
+- **Billing optional.** If `billing_address` is omitted, the shipping address is snapshotted
+  as the billing address too.
+- **Coupon snapshot.** `coupon_id`/`coupon_code`/`coupon_discount` are copied from the cart
+  at placement; coupon **release** on cancellation is a degrade path today (see §13).
+- **Status history is append-only.** `order_status_history` has no `updated_at`
+  (`UPDATED_AT = null`); every transition writes exactly one row.
+- **Soft refs.** `order_items.variant_id`/`product_id` carry no FK constraint, so deleting a
+  product/variant after purchase cannot corrupt the historical snapshot.
+
+## 12. Events, Jobs, Notifications
+
+| Type | Name | Trigger | Queue |
+|---|---|---|---|
+| Event | `OrderPlaced` | *(declared; not currently dispatched in `CheckoutService` — reserved for future wiring)* | — |
+| Event | `OrderConfirmed` | Transition into `confirmed` (manual or `confirmOrder` webhook stub) | — |
+| Event | `OrderStatusChanged` | Every transition (carries `from`, `to`, `actor`, `comment`) | — |
+| Event | `OrderCancelled` | Transition into `cancelled` (carries `reason`) | — |
+| Event | `OrderDelivered` | Transition into `delivered` | — |
+
+`EventServiceProvider` has `$listen = []` and `protected static $shouldDiscoverEvents = true`,
+but **no listener/notification classes exist yet** in this module — events are dispatched
+but currently have no wired listeners. Email/push notifications described in older drafts
+are **deferred** until the Notification wiring is added (planned). No queued jobs are
+registered by this module (the export job is an unwired stub — see §8/§14). No scheduled
+tasks (`registerCommandSchedules()` is empty).
+
+## 13. Dependencies
+
+Upstream (called via interfaces, verified FQCNs):
+
+| Dependency | Contract called | Method | Degrade on unbound? |
+|---|---|---|---|
+| Cart | `Modules\Cart\App\Contracts\CartServiceInterface` | `validate(Cart): CartValidationResult` | No — Cart is a hard dependency (constructor-injected) |
+| Cart (errors) | `Modules\Cart\App\Exceptions\FeatureUnavailableException` | reused as the 503 wrapper for unbound Payment | — |
+| Inventory | `Modules\Inventory\App\Contracts\InventoryServiceInterface` | `reserve()`, `releaseReservation()`, `confirmReservation()` | `confirmOrder`/cancel paths wrap in `try/catch (\Throwable)` and degrade |
+| Inventory (errors) | `Modules\Inventory\App\Exceptions\{InsufficientStockException, ReservationNotActiveException}` | thrown / swallowed per case | — |
+| Shipping | `Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface` | `getAvailableMethods()` | Yes — `0.00` shipping on `BindingResolutionException` |
+| Coupon | `Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface` | *(release — intended, not yet fully wired)* | Yes — `try/catch BindingResolutionException` |
+| Payment | `Modules\Order\App\Contracts\PaymentInitiatorInterface` *(consumer-owned port; bound by 051-payment)* | `initiate(Order): PaymentInitiationResult` | Yes — `FeatureUnavailableException` (503), order kept pending |
+| Vendor | `Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware` | vendor workspace + `tenant_vendors` approval | — |
+
+Also reads: `Tenant`, `User`, `Product` (`ProductVariant` for snapshots + vendor derivation),
+`Currency` (FK). Downstream consumers (per [dependency-map.md](../dependency-map.md)):
+`Payment`, `Refund`, `Shipping`, `Tax`, `Commission`, `Reports`, `MarketplaceOperations`.
+
+## 14. Implementation Status
+
+- [x] Migrations (5 create + 1 alter adding `idempotency_key`), all with working `down()`
+- [x] Models + relations + enum casts + `Filterable` (no model factories — tests build orders inline)
+- [x] Services + contracts + bindings (`CheckoutService`, `OrderService`)
+- [x] Form Requests (`CheckoutRequest`, `UpdateOrderStatusRequest`, `AddNoteRequest`) extending `BaseFormRequest`
+- [x] Resources per surface (Admin/Tenant/Vendor/User × Order/OrderItem/OrderAddress + Collection)
+- [x] Filters (`OrderFilter` + 4 entity filters)
+- [x] Routes (admin / tenant / vendor / user) — verified
+- [x] ACL configs (`acl.php`, `tenant_acl.php`, `vendor_acl.php`)
+- [~] Events declared and dispatched; **listeners/notifications not yet wired** (auto-discovery on, no listener classes)
+- [~] Tests: 4 feature files (see §15) — `Modules/Order/tests` **is registered in `phpunit.xml`**
+- [ ] `OrderService::export()` — **not implemented**; `GET /orders/export` will fatal today (gap)
+- [ ] Model factories / `OrderDatabaseSeeder` is an empty stub
+- [ ] Postman regeneration pending (do **not** regenerate unless requested)
+
+**Implementation notes / deviations**
+
+- **No `vendor_id` denormalization.** Vendor ownership is derived via
+  `order_items.product_id → products.vendor_id`. Parent-order status derivation for
+  multi-vendor carts (e.g. `partially_shipped`) is **deferred** — the single-seller case
+  treats parent == child status today.
+- **Payment is a degrade path**, not a hard dependency (see §8). This is intentional so
+  Order can ship before 051-payment.
+- **`export()` gap** is the one known runtime-fatal drift; flagged for follow-up rather
+  than silently documented as working.
+
+## 15. Acceptance Criteria
+
+Tested behavior (covered by `Modules/Order/tests/Feature/`):
+
+- `OrderStatusTransitionTest` — all 10 allowed transitions succeed; 4 illegal transitions
+  throw `InvalidOrderStatusTransitionException` (422); vendor admin cannot cancel at
+  `processing` but can at `pending`/`confirmed`; history row written on every transition
+  with correct `from`/`to`/`comment`/morph actor; totals unchanged by transitions.
+- `VendorOrderScopingTest` — cross-vendor access to an order with no owned items throws
+  `ModelNotFoundException` (→ **404**); own-vendor access succeeds;
+  `OrderItemRepository::whereOwnedByVendor()` filters correctly per vendor; vendor
+  `OrderResource`/`OrderItemResource`/`OrderAddressResource` structurally contain no
+  email/phone keys.
+- `CheckoutServiceTest` — happy path creates an order with immutable snapshot; idempotency
+  replay returns the same order; insufficient stock aborts with no partial state; totals are
+  immutable after creation; payment-unbound leaves the order `pending`; empty cart rejects
+  checkout.
+- `OrderControllerTest` — all four surfaces require authentication; a user cannot see another
+  user's orders; `POST /checkout` requires the `Idempotency-Key` header.
+
+Additional invariants enforced in code (not yet given a dedicated test):
+
+- A tenant-A request for a tenant-B order returns **404** (via `findOneForTenant`).
+- Duplicate `(tenant_id, order_number)` is prevented by the unique constraint.
+- Billing address falls back to shipping when omitted.
+
+## 16. Related Docs
+
+- Planning: [planning/06-cart-checkout-order.md](../planning/06-cart-checkout-order.md)
+- Workflow: [workflows/order-checkout.md](../workflows/order-checkout.md)
+- Business rules: [business-rules.md §Checkout & Order Rules](../business-rules.md)
+- Database: [database.md §Orders](../database.md)
+- Dependencies: [dependency-map.md](../dependency-map.md)
+- Spec-kit: `specs/050-order/` (if present) — Clarifications are authoritative over stale
+  Outcome text; this doc supersedes any conflicting endpoint/enum list there.
+- Sibling references: [cart.md](cart.md), [inventory.md](inventory.md),
+  [shipping.md](shipping.md) — Order mirrors Cart's degrade/`FeatureUnavailableException`
+  pattern and Shipping's `ensureVendorOwnsOrderItems` vendor-scoping pattern.

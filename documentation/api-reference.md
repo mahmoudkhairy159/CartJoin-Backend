@@ -8,10 +8,13 @@ route inventory. The Postman collections in [`postman/`](postman/) are the
 authoritative, importable copy of every implemented endpoint — this file is the
 human-readable companion.
 
-> **Implementation status (as of July 2026):** Identity (admin/tenant/user/vendor
+> **Implementation status (as of August 2026):** Identity (admin/tenant/user/vendor
 > auth + RBAC), geo, core, notification, user-management, and vendor-portal
-> modules are implemented, along with Brand and Category (catalog). The remaining
-> e-commerce CRUD modules (Product, Order, Cart, etc.) are scaffolded: their
+> modules are implemented, along with Brand and Category (catalog). Several
+> commerce modules are now implemented too — **Cart, Inventory, Shipping, and
+> Order** ship a full Admin/Tenant/Vendor/User surface with real business logic
+> (see each module's doc and `Modules/<Name>/routes/` for the live routes). The
+> remaining e-commerce CRUD modules (Product, etc.) are scaffolded: their
 > admin/tenant/vendor route files are empty, and their `user-api.php` registers
 > only a default stub `apiResource` with no business logic. The "Planned API
 > surface" section at the bottom lists what those modules will expose once built.

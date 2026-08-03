@@ -132,7 +132,7 @@ should always agree with it.
 | Cart | Implemented (User guard) — P1 | [modules/cart.md](modules/cart.md) |
 | Coupon | Scaffolded — P1 | [modules/coupon.md](modules/coupon.md) |
 | Promotion | Scaffolded — P2 | [modules/promotion.md](modules/promotion.md) |
-| Order | Scaffolded — P1 | [modules/order.md](modules/order.md) |
+| Order | Implemented (Admin/Tenant/Vendor/User guards) — P1 | [modules/order.md](modules/order.md) |
 | Inventory | Implemented — P1 | [modules/inventory.md](modules/inventory.md) |
 | Payment | Scaffolded — P1 | [modules/payment.md](modules/payment.md) |
 | Refund | Scaffolded — P1 | [modules/refund.md](modules/refund.md) |
