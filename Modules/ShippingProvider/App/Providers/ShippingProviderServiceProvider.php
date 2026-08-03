@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\ShippingProvider\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
@@ -111,6 +113,10 @@ class ShippingProviderServiceProvider extends ServiceProvider
 
                     if ($config === 'tenant_acl.php') {
                         $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+                    }
+
+                    if ($config === 'vendor_acl.php') {
+                        $this->mergeConfigFrom(module_path($this->name, 'config/vendor_acl.php'), 'vendor-acl');
                     }
                 }
             }
