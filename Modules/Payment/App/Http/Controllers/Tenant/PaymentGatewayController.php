@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
-use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Http\Requests\Tenant\PaymentGateway\StorePaymentGatewayRequest;
 use Modules\Payment\App\Http\Requests\Tenant\PaymentGateway\UpdatePaymentGatewayRequest;
 use Modules\Payment\App\Http\Resources\Tenant\PaymentGateway\PaymentGatewayCollection;
@@ -18,7 +18,7 @@ use Modules\Payment\App\Models\PaymentGateway;
 class PaymentGatewayController extends BaseController
 {
     public function __construct(
-        protected PaymentGatewayRepositoryInterface $gatewayRepository
+        protected PaymentGatewayServiceInterface $gatewayService
     ) {
         Auth::setDefaultDriver('tenant-api');
 
@@ -29,9 +29,9 @@ class PaymentGatewayController extends BaseController
         $this->middleware('tenantPermission:payment-gateways.destroy')->only(['destroy']);
     }
 
-    protected function getService(): PaymentGatewayRepositoryInterface
+    protected function getService(): PaymentGatewayServiceInterface
     {
-        return $this->gatewayRepository;
+        return $this->gatewayService;
     }
 
     protected function resourceClass(): string

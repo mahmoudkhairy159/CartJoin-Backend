@@ -55,9 +55,15 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
         return parent::createOne($data);
     }
 
-    public function update(array $data, int $id): Payment
+    /**
+     * $id is intentionally untyped — BaseRepository::update(array $attributes, $id)
+     * declares it without a type, and PHP's LSP override rules forbid a child
+     * class from adding a parameter type a concrete parent left untyped
+     * (unlike interfaces, this is a hard fatal error, not a lint warning).
+     */
+    public function update(array $data, $id): Payment
     {
-        return parent::updateOne($data, $id);
+        return parent::updateOne($data, (int) $id);
     }
 
     public function findByIdForUser(int $id, int $userId): Payment

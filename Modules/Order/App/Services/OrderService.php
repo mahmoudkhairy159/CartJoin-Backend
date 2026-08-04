@@ -349,16 +349,23 @@ class OrderService extends BaseService implements OrderServiceInterface
      * (Core's export_jobs table + ExportJob model + queued ExportOrdersJob)
      * is built, this method will dispatch a real queued job.
      *
+     * `$chunkSize` is required by BaseServiceInterface::export() and must stay
+     * in the signature even though the stub does not act on it — omitting it
+     * makes the whole application fail to boot. It is logged so the requested
+     * value is not silently lost, and will be passed to the queued job once
+     * the real export infrastructure lands.
+     *
      * @param  array<string, mixed>  $filters
      * @return string The dispatched job's ID (for polling/tracking).
      */
-    public function export(array $filters = []): string
+    public function export(array $filters = [], int $chunkSize = 1000): string
     {
         $jobId = (string) Str::uuid();
 
         Log::info('Order export requested (stub).', [
             'job_id' => $jobId,
             'filters' => $filters,
+            'chunk_size' => $chunkSize,
         ]);
 
         // TODO: Wire to a real queued ExportOrdersJob when export infrastructure is ready.

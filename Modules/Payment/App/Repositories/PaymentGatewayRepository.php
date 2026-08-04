@@ -46,14 +46,24 @@ class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGa
         return parent::createOne($data);
     }
 
-    public function update(array $data, int $id): PaymentGateway
+    /**
+     * $id is intentionally untyped — BaseRepository::update(array $attributes, $id)
+     * declares it without a type, and PHP's LSP override rules forbid a child
+     * class from adding a parameter type a concrete parent left untyped
+     * (unlike interfaces, this is a hard fatal error, not a lint warning).
+     */
+    public function update(array $data, $id): PaymentGateway
     {
-        return parent::updateOne($data, $id);
+        return parent::updateOne($data, (int) $id);
     }
 
-    public function delete(int $id): bool
+    /**
+     * $id is untyped for the same reason as update() above —
+     * BaseRepository::delete($id) leaves it untyped.
+     */
+    public function delete($id): bool
     {
-        return parent::deleteOne($id);
+        return parent::deleteOne((int) $id);
     }
 
     public function getActive(int $tenantId): Collection

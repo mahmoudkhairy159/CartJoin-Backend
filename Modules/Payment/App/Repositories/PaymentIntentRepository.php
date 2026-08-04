@@ -25,7 +25,13 @@ class PaymentIntentRepository extends CustomBaseRepository implements PaymentInt
         return parent::createOne($data);
     }
 
-    public function update(array $data, int $id): PaymentIntent
+    /**
+     * $id is intentionally untyped — BaseRepository::update(array $attributes, $id)
+     * declares it without a type, and PHP's LSP override rules forbid a child
+     * class from adding a parameter type a concrete parent left untyped
+     * (unlike interfaces, this is a hard fatal error, not a lint warning).
+     */
+    public function update(array $data, $id): PaymentIntent
     {
         return parent::updateOne($data, $id);
     }
