@@ -217,6 +217,19 @@ abstract class CustomBaseRepository extends BaseRepository
 | `createOne(array $data)` | transaction; resolves each entry in `fileFields()` from the request before insert |
 | `updateOne(array $data, $id)` | transaction; for each file field, deletes the old file (if any) and stores the replacement |
 | `deleteOne($id)` | transaction; deletes every file referenced by `fileFields()` values |
+
+> **Failure observability (REQ-055-001):** all three transactional CRUD
+> methods (`createOne`/`updateOne`/`deleteOne`) catch `\Throwable`, roll
+> back the transaction, and `return false` — but they now **`report($th)`**
+> the caught exception to Laravel's standard exception-reporting path
+> before returning. This routes the real failure (unique-constraint
+> violation, FK violation, observer `TypeError`, etc.) to every configured
+> log channel / Sentry / etc., instead of discarding it silently. The
+> `false`-return contract `BaseService` depends on (it throws the generic
+> `basemodule::app.{create,update,delete}-failed` exception on `false`) is
+> unchanged — this is a pure additive observability fix with zero behavior
+> change to any consumer. Success paths never call `report()`, so this only
+> fires on actual failures (055-base-module-audit, constitution Principle VII).
 | `uploadMultipleFiles($inputKey, $dir): array` | helper for array-type file inputs |
 | `countForExport($filters): int` | row count for export estimation |
 | `applyQueryOptions` / `applySorting` | shared query-shaping helpers |
