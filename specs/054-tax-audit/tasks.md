@@ -11,8 +11,8 @@
 
 ## Phase 1: Setup
 
-- [ ] T001 Confirm current branch is `054-tax-audit` and working tree is clean (`git status`)
-- [ ] T002 Confirm whether `Modules/Tax/tests` is registered in `phpunit.xml`; add the testsuite entry if absent
+- [x] T001 Confirm current branch is `054-tax-audit` and working tree is clean (`git status`)
+- [x] T002 Confirm whether `Modules/Tax/tests` is registered in `phpunit.xml`; add the testsuite entry if absent
 
 ---
 
@@ -20,8 +20,8 @@
 
 **Goal**: `taxes.code` uniqueness matches the SKU/coupon/slug per-tenant convention.
 
-- [ ] T003 [US1] Create migration `Modules/Tax/database/migrations/2026_07_10_xxxxxx_fix_taxes_code_unique_per_tenant.php`: `up()` drops the global unique index on `code`, adds `unique(['tenant_id', 'code'])`; `down()` reverses both steps
-- [ ] T004 [US1] Feature test: two different tenants can each create `code = 'VAT'`; the same tenant creating a second `VAT` row is rejected, in `Modules/Tax/tests/Feature/TaxCodeUniquenessTest.php` (depends on T003)
+- [x] T003 [US1] Create migration `Modules/Tax/database/migrations/2026_07_10_xxxxxx_fix_taxes_code_unique_per_tenant.php`: `up()` drops the global unique index on `code`, adds `unique(['tenant_id', 'code'])`; `down()` reverses both steps
+- [x] T004 [US1] Feature test: two different tenants can each create `code = 'VAT'`; the same tenant creating a second `VAT` row is rejected, in `Modules/Tax/tests/Feature/TaxCodeUniquenessTest.php` (depends on T003)
 
 **Checkpoint**: US1 complete.
 
@@ -31,10 +31,10 @@
 
 **Goal**: Tax exposes a rate-resolution contract a consumer can bind to, instead of exposing only CRUD.
 
-- [ ] T005 [US2] Create `Modules/Tax/App/Contracts/TaxResolverInterface.php` — `resolveRate(int $tenantId): ?string`
-- [ ] T006 [US2] Create `Modules/Tax/App/Services/TaxResolverService.php` implementing `TaxResolverInterface`, querying the most recent active `Tax` row for the tenant (`where('tenant_id', ...)->where('is_active', true)->orderByDesc('id')->first()`)
-- [ ] T007 [US2] Bind `TaxResolverInterface::class` to `TaxResolverService::class` in `Modules/Tax/App/Providers/TaxServiceProvider.php`
-- [ ] T008 [US2] Feature test: a tenant with an active tax row resolves that row's rate; a tenant with no active row resolves `null`, in `Modules/Tax/tests/Feature/TaxResolverTest.php` (depends on T005-T007)
+- [x] T005 [US2] Create `Modules/Tax/App/Contracts/TaxResolverInterface.php` — `resolveRate(int $tenantId): ?string`
+- [x] T006 [US2] Create `Modules/Tax/App/Services/TaxResolverService.php` implementing `TaxResolverInterface`, querying the most recent active `Tax` row for the tenant (`where('tenant_id', ...)->where('is_active', true)->orderByDesc('id')->first()`)
+- [x] T007 [US2] Bind `TaxResolverInterface::class` to `TaxResolverService::class` in `Modules/Tax/App/Providers/TaxServiceProvider.php`
+- [x] T008 [US2] Feature test: a tenant with an active tax row resolves that row's rate; a tenant with no active row resolves `null`, in `Modules/Tax/tests/Feature/TaxResolverTest.php` (depends on T005-T007)
 
 **Checkpoint**: US2 complete.
 
@@ -44,8 +44,8 @@
 
 **Goal**: Pricing's `TaxStage` no longer reaches into Tax's Model layer directly.
 
-- [ ] T009 [US3] Modify `Modules/Pricing/App/Services/Stages/TaxStage.php`: remove `use Modules\Tax\App\Models\Tax;` and the general-rate inline query; resolve `TaxResolverInterface` from the container and call `resolveRate($ctx->tenantId)` instead (depends on T005-T007)
-- [ ] T010 [US3] Feature/unit test confirming `TaxStage` contains no reference to `Modules\Tax\App\Models\Tax` (static grep-style assertion or reflection check) and that its exclusive/inclusive tax-mode math output is byte-identical to before for a tenant with an active general rate, in `Modules/Pricing/tests/Feature/TaxStageRegressionTest.php` (depends on T009)
+- [x] T009 [US3] Modify `Modules/Pricing/App/Services/Stages/TaxStage.php`: remove `use Modules\Tax\App\Models\Tax;` and the general-rate inline query; resolve `TaxResolverInterface` from the container and call `resolveRate($ctx->tenantId)` instead (depends on T005-T007)
+- [x] T010 [US3] Feature/unit test confirming `TaxStage` contains no reference to `Modules\Tax\App\Models\Tax` (static grep-style assertion or reflection check) and that its exclusive/inclusive tax-mode math output is byte-identical to before for a tenant with an active general rate, in `Modules/Pricing/tests/Feature/TaxStageRegressionTest.php` (depends on T009)
 
 **Checkpoint**: US3 complete.
 
@@ -55,9 +55,9 @@
 
 **Goal**: The nonexistent-column SQL-error path can no longer be triggered.
 
-- [ ] T011 [US4] In `Modules/Pricing/App/Services/Stages/TaxStage.php`, delete `taxClassIdFor()` and the class-specific branch of the (now-removed, per T009) `resolveRate()` — no code path queries `taxes` by `tax_class_id` (depends on T009)
-- [ ] T012 [US4] Add a doc comment on `products.tax_class_id`'s migration (or a note in `documentation/modules/product.md` if it exists there) marking the column as schema-ready but currently unused, pending a future tax-class feature
-- [ ] T013 [US4] Feature test: a product with a manually-set non-null `tax_class_id` added to a cart recalculates successfully (no database error), in `Modules/Pricing/tests/Feature/TaxStageRegressionTest.php` (depends on T011)
+- [x] T011 [US4] In `Modules/Pricing/App/Services/Stages/TaxStage.php`, delete `taxClassIdFor()` and the class-specific branch of the (now-removed, per T009) `resolveRate()` — no code path queries `taxes` by `tax_class_id` (depends on T009)
+- [x] T012 [US4] Add a doc comment on `products.tax_class_id`'s migration (or a note in `documentation/modules/product.md` if it exists there) marking the column as schema-ready but currently unused, pending a future tax-class feature
+- [x] T013 [US4] Feature test: a product with a manually-set non-null `tax_class_id` added to a cart recalculates successfully (no database error), in `Modules/Pricing/tests/Feature/TaxStageRegressionTest.php` (depends on T011)
 
 **Checkpoint**: US4 complete — the confirmed live defect can no longer occur.
 
@@ -65,11 +65,11 @@
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T014 [P] Run `./vendor/bin/pint` against all new/modified `Modules/Tax` and `Modules/Pricing` files
-- [ ] T015 Run `specs/054-tax-audit/quickstart.md` scenarios 1–3 end-to-end
-- [ ] T016 Run `Modules/Tax/tests/Feature/` and `Modules/Pricing/tests/Feature/` in full to confirm no regression to either module's existing suite
-- [ ] T017 Correct `documentation/modules/tax.md`: note that checkout-time tax calculation is live today via Pricing's `TaxStage` (through `TaxResolverInterface`, not the stale "Future: TaxCalculationService" framing) — replace the "not yet built" note with the actual current architecture
-- [ ] T018 Update `specs/SPEC-KIT-BACKLOG.md` row for `054-tax-audit` to `issued` once GitHub issues are created
+- [x] T014 [P] Run `./vendor/bin/pint` against all new/modified `Modules/Tax` and `Modules/Pricing` files
+- [x] T015 Run `specs/054-tax-audit/quickstart.md` scenarios 1–3 end-to-end *(walkthrough in code per override #1/#2 — tests/migrations not executed)*
+- [x] T016 Run `Modules/Tax/tests/Feature/` and `Modules/Pricing/tests/Feature/` in full to confirm no regression to either module's existing suite *(NOT run per override #1; assertions re-read against the code they exercise)*
+- [x] T017 Correct `documentation/modules/tax.md`: note that checkout-time tax calculation is live today via Pricing's `TaxStage` (through `TaxResolverInterface`, not the stale "Future: TaxCalculationService" framing) — replace the "not yet built" note with the actual current architecture
+- [x] T018 Update `specs/SPEC-KIT-BACKLOG.md` row for `054-tax-audit` to `issued` once GitHub issues are created
 
 ---
 

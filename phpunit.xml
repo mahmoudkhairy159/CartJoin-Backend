@@ -107,6 +107,9 @@
         <testsuite name="OrderReturn">
             <directory>Modules/OrderReturn/tests</directory>
         </testsuite>
+        <testsuite name="Tax">
+            <directory>Modules/Tax/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
