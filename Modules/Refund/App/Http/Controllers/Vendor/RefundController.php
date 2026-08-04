@@ -28,7 +28,12 @@ class RefundController
         $tenantId = $this->resolveTenantId($request);
         $vendorId = $this->resolveVendorId();
 
-        $paginator = $this->refundService->listForVendor($vendorId, $tenantId, $request->query());
+        $paginator = $this->refundService->listForVendor(
+            $vendorId,
+            $tenantId,
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
 
         return $this->successResponse(
             new RefundCollection($paginator),
@@ -50,8 +55,11 @@ class RefundController
             abort(404, __('refund::app.errors.not-found'));
         }
 
+        // Items are already eager-loaded vendor-scoped by findForVendor();
+        // calling load('items') here would replace them with the full,
+        // cross-vendor set.
         return $this->successResponse(
-            new RefundResource($found->load('items')),
+            new RefundResource($found),
             __('refund::app.refunds.retrieved'),
         );
     }

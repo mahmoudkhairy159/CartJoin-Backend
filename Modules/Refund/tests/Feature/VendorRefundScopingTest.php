@@ -65,5 +65,64 @@ class VendorRefundScopingTest extends TestCase
         $this->assertNull(
             $this->refunds->findForVendor((int) $vendorA->id, (int) $otherTenant->id, (int) $refund->id)
         );
+
+        // $productB exists so the fixture covers a two-vendor catalogue even
+        // though this order only carries vendor A's line.
+        $this->assertNotNull($productB);
+    }
+
+    /**
+     * A refund header on a multi-vendor order covers both vendors' lines.
+     * Passing the ownership check must reveal only the caller's own lines —
+     * never a competitor's quantities and amounts.
+     */
+    public function test_vendor_sees_only_its_own_lines_of_a_shared_refund(): void
+    {
+        $vendorA = Vendor::factory()->create();
+        $vendorB = Vendor::factory()->create();
+
+        $productA = Product::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'vendor_id' => $vendorA->id,
+        ]);
+        $productB = Product::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'vendor_id' => $vendorB->id,
+        ]);
+
+        $order = $this->createOrder('100.00');
+        $items = $this->createOrderItems($order, [
+            ['line_total' => '60.00', 'product_id' => (int) $productA->id],
+            ['line_total' => '40.00', 'product_id' => (int) $productB->id],
+        ]);
+        $this->createPaidPayment($order, '100.00', PaymentGatewayProvider::COD);
+
+        $refund = $this->refunds->initiate(
+            $order,
+            $this->linePayload($items),
+            '100.00',
+            $this->makeTenantAdmin(),
+        )[0];
+
+        // The header itself carries both vendors' lines.
+        $this->assertCount(2, $refund->fresh()->items);
+
+        $asVendorA = $this->refunds->findForVendor((int) $vendorA->id, $this->tenantId, (int) $refund->id);
+
+        $this->assertNotNull($asVendorA);
+        $this->assertCount(1, $asVendorA->items);
+        $this->assertSame(
+            (int) $items[0]->id,
+            (int) $asVendorA->items->first()->order_item_id,
+        );
+
+        $asVendorB = $this->refunds->findForVendor((int) $vendorB->id, $this->tenantId, (int) $refund->id);
+
+        $this->assertNotNull($asVendorB);
+        $this->assertCount(1, $asVendorB->items);
+        $this->assertSame(
+            (int) $items[1]->id,
+            (int) $asVendorB->items->first()->order_item_id,
+        );
     }
 }

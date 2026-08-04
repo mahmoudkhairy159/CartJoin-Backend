@@ -109,6 +109,28 @@ class RefundRepository extends CustomBaseRepository
             ->first();
     }
 
+    /**
+     * Eager-load ONLY the refund lines this vendor owns.
+     *
+     * A refund header on a multi-vendor order covers other vendors' order
+     * items too. Passing the refund's ownership check earns visibility of the
+     * vendor's own lines — not of a competitor's quantities and amounts — so
+     * the item relation is constrained by the same product_id → vendor_id hop
+     * whereOwnedByVendor() uses.
+     */
+    public function loadVendorItems(Refund $refund, int $vendorId, int $tenantId): Refund
+    {
+        return $refund->load(['items' => function ($query) use ($vendorId, $tenantId): void {
+            $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
+                $sub->select('order_items.id')
+                    ->from('order_items')
+                    ->join('products', 'products.id', '=', 'order_items.product_id')
+                    ->where('products.vendor_id', $vendorId)
+                    ->where('order_items.tenant_id', $tenantId);
+            });
+        }]);
+    }
+
     public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
     {
         // Ownership is derived through the order — a refund row has no

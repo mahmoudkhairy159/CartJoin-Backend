@@ -51,8 +51,13 @@ class RefundService implements RefundServiceInterface
      *     tax_amount × quantity, and tax_ratio = line_tax / line_total
      *     (0 when line_total is 0 — never divide by zero).
      *
+     * A requested `quantity` is a real cap, not decoration: refunding N units
+     * of a line can never release more than N units' worth of value, and can
+     * never push order_items.refunded_qty past the line's own quantity. The
+     * balance is therefore min(money still owed, requested units × unit gross).
+     *
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines
-     * @return array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>, total_balance: string}
+     * @return array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>, total_balance: string}
      */
     public function refundableBalanceForLines(Order $order, array $lines, bool $lockForUpdate = false): array
     {
@@ -84,7 +89,33 @@ class RefundService implements RefundServiceInterface
                 continue;
             }
 
-            $lineTax = bcmul((string) $orderItem->tax_amount, (string) $orderItem->quantity, 4);
+            $lineQuantity = (int) $orderItem->quantity;
+            $remainingQty = $lineQuantity - (int) $orderItem->refunded_qty;
+
+            // The line still owes money but every unit is already accounted
+            // for — nothing further can be released against it.
+            if ($lineQuantity <= 0 || $remainingQty <= 0) {
+                continue;
+            }
+
+            $unitGross = bcdiv((string) $orderItem->line_total, (string) $lineQuantity, 4);
+
+            $requestedQty = isset($line['quantity']) ? (int) $line['quantity'] : $remainingQty;
+            $requestedQty = max(1, min($requestedQty, $remainingQty));
+
+            // Cap the released value at the requested units' worth. Asking for
+            // 1 of 5 units must not unlock the whole line.
+            $quantityCap = bcmul($unitGross, (string) $requestedQty, 2);
+
+            if (bccomp($quantityCap, $balance, 2) < 0) {
+                $balance = $quantityCap;
+            }
+
+            if (bccomp($balance, '0', 2) <= 0) {
+                continue;
+            }
+
+            $lineTax = bcmul((string) $orderItem->tax_amount, (string) $lineQuantity, 4);
             $taxRatio = bccomp((string) $orderItem->line_total, '0', 2) === 0
                 ? '0'
                 : bcdiv($lineTax, (string) $orderItem->line_total, 4);
@@ -92,7 +123,8 @@ class RefundService implements RefundServiceInterface
             $result[] = [
                 'order_item' => $orderItem,
                 'balance' => $balance,
-                'quantity' => isset($line['quantity']) ? (int) $line['quantity'] : (int) $orderItem->quantity,
+                'quantity' => $requestedQty,
+                'unit_gross' => $unitGross,
                 'tax_ratio' => $taxRatio,
             ];
 
@@ -121,7 +153,12 @@ class RefundService implements RefundServiceInterface
      * SUM(amount + tax_amount) across the returned rows equals legAmount
      * exactly regardless of how the division rounds.
      *
-     * @param  list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>  $balancedLines
+     * Quantity is derived from each row's own share (share ÷ unit gross), NOT
+     * copied from the request: a split-tender order allocates one line across
+     * several legs, and writing the full requested quantity on every leg would
+     * inflate order_items.refunded_qty by the number of legs.
+     *
+     * @param  list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>  $balancedLines
      * @return list<array{order_item_id: int, quantity: int, amount: string, tax_amount: string}>
      */
     public function splitAllocationAcrossLines(array $balancedLines, string $legAmount): array
@@ -162,7 +199,7 @@ class RefundService implements RefundServiceInterface
 
             $result[] = [
                 'order_item_id' => $line['order_item']->id,
-                'quantity' => $line['quantity'],
+                'quantity' => $this->quantityForShare($line, $share),
                 'amount' => $net,
                 'tax_amount' => $tax,
             ];
@@ -195,6 +232,18 @@ class RefundService implements RefundServiceInterface
             foreach ($plan['legs'] as $leg) {
                 $payment = $leg['payment'];
 
+                // A manual leg is COMMITTED manual_pending (REQ-052-002), not
+                // written pending and transitioned afterwards: process() runs
+                // outside this transaction, so a failure there would strand the
+                // row in `pending` — unreachable by settle() (needs
+                // manual_pending) and by any webhook (manual gateways have
+                // none). An unresolvable driver falls back to `pending`, the
+                // conservative side: never record money as owed out-of-band
+                // unless the driver actually said so.
+                $initialStatus = $leg['kind'] === GatewayKind::MANUAL
+                    ? RefundStatus::MANUAL_PENDING
+                    : RefundStatus::PENDING;
+
                 $refund = $this->refundRepository->create([
                     'tenant_id' => (int) $order->tenant_id,
                     'payment_id' => $payment->id,
@@ -202,12 +251,20 @@ class RefundService implements RefundServiceInterface
                     'amount' => $leg['amount'],
                     'currency_id' => $payment->currency_id ?? $order->currency_id,
                     'reason' => $reason,
-                    'status' => RefundStatus::PENDING,
+                    'status' => $initialStatus,
                     'initiated_by_type' => $actor?->getMorphClass(),
                     'initiated_by_id' => $actor?->getKey(),
                 ]);
 
-                $this->writeHistory($refund, null, RefundStatus::PENDING, $actor, 'Refund allocated.');
+                $this->writeHistory(
+                    $refund,
+                    null,
+                    $initialStatus,
+                    $actor,
+                    $initialStatus === RefundStatus::MANUAL_PENDING
+                        ? 'Refund allocated — manual gateway, awaiting settlement.'
+                        : 'Refund allocated.',
+                );
 
                 foreach ($leg['items'] as $item) {
                     RefundItem::create([
@@ -235,8 +292,8 @@ class RefundService implements RefundServiceInterface
      * lines via splitAllocationAcrossLines(). No writes happen here —
      * callers decide whether to persist the resulting plan.
      *
-     * @param  array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>, total_balance: string}  $balances
-     * @return array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>, legs: list<array{payment: Payment, amount: string, items: list<array{order_item_id: int, quantity: int, amount: string, tax_amount: string}>}>}
+     * @param  array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>, total_balance: string}  $balances
+     * @return array{lines: list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>, legs: list<array{payment: Payment, amount: string, kind: GatewayKind|null, items: list<array{order_item_id: int, quantity: int, amount: string, tax_amount: string}>}>}
      */
     private function planAllocation(Order $order, array $balances, string $amount, bool $lock): array
     {
@@ -283,6 +340,7 @@ class RefundService implements RefundServiceInterface
             $legs[] = [
                 'payment' => $payment,
                 'amount' => $legAmount,
+                'kind' => $this->gatewayKindFor($payment),
                 'items' => $items,
             ];
 
@@ -304,33 +362,92 @@ class RefundService implements RefundServiceInterface
     }
 
     /**
-     * @param  list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>  $balancedLines
+     * How many whole units a given money share represents on a line.
+     *
+     * A share that consumes the line's entire remaining balance takes the
+     * line's whole remaining quantity (so rounding can never strand the last
+     * unit); a partial share floors to whole units and is clamped to what the
+     * line still has left.
+     *
+     * @param  array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}  $line
+     */
+    private function quantityForShare(array $line, string $share): int
+    {
+        if ($line['quantity'] <= 0) {
+            return 0;
+        }
+
+        if (bccomp($share, $line['balance'], 2) >= 0) {
+            return $line['quantity'];
+        }
+
+        if (bccomp($line['unit_gross'], '0', 4) <= 0) {
+            return $line['quantity'];
+        }
+
+        $units = (int) bcdiv($share, $line['unit_gross'], 0);
+
+        return max(0, min($units, $line['quantity']));
+    }
+
+    /**
+     * @param  list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>  $balancedLines
      * @param  list<array{order_item_id: int, quantity: int, amount: string, tax_amount: string}>  $allocatedItems
-     * @return list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>
+     * @return list<array{order_item: OrderItem, balance: string, quantity: int, unit_gross: string, tax_ratio: string}>
      */
     private function reduceLineBalances(array $balancedLines, array $allocatedItems): array
     {
         $consumedByOrderItem = [];
+        $consumedQtyByOrderItem = [];
 
         foreach ($allocatedItems as $item) {
             $share = bcadd($item['amount'], $item['tax_amount'], 2);
             $id = $item['order_item_id'];
             $consumedByOrderItem[$id] = bcadd($consumedByOrderItem[$id] ?? '0.00', $share, 2);
+            $consumedQtyByOrderItem[$id] = ($consumedQtyByOrderItem[$id] ?? 0) + $item['quantity'];
         }
 
         $result = [];
 
         foreach ($balancedLines as $line) {
-            $consumed = $consumedByOrderItem[$line['order_item']->id] ?? '0.00';
-            $newBalance = bcsub($line['balance'], $consumed, 2);
+            $id = $line['order_item']->id;
+            $newBalance = bcsub($line['balance'], $consumedByOrderItem[$id] ?? '0.00', 2);
 
             if (bccomp($newBalance, '0', 2) > 0) {
                 $line['balance'] = $newBalance;
+                // Quantity must shrink with the balance, or a later leg could
+                // re-claim units an earlier leg already recorded.
+                $line['quantity'] = max(0, $line['quantity'] - ($consumedQtyByOrderItem[$id] ?? 0));
                 $result[] = $line;
             }
         }
 
         return $result;
+    }
+
+    /**
+     * Resolve a payment's driver kind, degrading to null rather than throwing.
+     *
+     * `payment-gateway.{provider}` is a container binding owned by Payment; a
+     * provider with no registered driver (retired, or a row predating the
+     * driver) must not turn a refund preview or allocation into a 500.
+     */
+    private function gatewayKindFor(Payment $payment): ?GatewayKind
+    {
+        try {
+            return $this->container
+                ->make("payment-gateway.{$payment->provider->value}")
+                ->capabilities()
+                ->kind;
+        } catch (Throwable $e) {
+            Log::warning('Refund could not resolve a payment gateway driver.', [
+                'payment_id' => $payment->id,
+                'provider' => $payment->provider->value,
+                'error' => $e->getMessage(),
+            ]);
+
+            return null;
+        }
     }
 
     private function sumLineBalances(array $balancedLines): string
@@ -356,17 +473,21 @@ class RefundService implements RefundServiceInterface
         $lineSummaries = array_map(static fn (array $line): array => [
             'order_item_id' => $line['order_item']->id,
             'refundable_balance' => $line['balance'],
+            'refundable_quantity' => $line['quantity'],
             'tax_ratio' => $line['tax_ratio'],
         ], $balances['lines']);
 
-        $legs = array_map(function (array $leg): array {
+        // Kind comes from the same planAllocation() pass initiate() uses, so
+        // "this leg will settle manually" in a preview is the same decision
+        // the refund itself makes (REQ-052-008).
+        $legs = array_map(static function (array $leg): array {
             $payment = $leg['payment'];
-            $driver = $this->container->make("payment-gateway.{$payment->provider->value}");
 
             return [
                 'payment_id' => $payment->id,
                 'amount' => $leg['amount'],
-                'kind' => $driver->capabilities()->kind->value,
+                'kind' => $leg['kind']?->value,
+                'settles_manually' => $leg['kind'] === GatewayKind::MANUAL,
                 'provider' => $payment->provider->value,
             ];
         }, $plan['legs']);
@@ -426,6 +547,19 @@ class RefundService implements RefundServiceInterface
 
     public function process(Refund $refund): Refund
     {
+        // Manual legs are already committed manual_pending by allocate() and
+        // wait on a human settle() — there is nothing to dispatch and nothing
+        // that may move their status here.
+        if ($refund->status === RefundStatus::MANUAL_PENDING) {
+            return $refund;
+        }
+
+        // Terminal rows are never re-dispatched (a retry of initiate()'s
+        // post-commit loop, or a manual re-process, must be a no-op).
+        if ($refund->status === RefundStatus::SUCCEEDED || $refund->status === RefundStatus::FAILED) {
+            return $refund;
+        }
+
         $payment = $refund->payment;
 
         if (! $payment) {
@@ -434,15 +568,30 @@ class RefundService implements RefundServiceInterface
             return $refund;
         }
 
-        $driver = $this->container->make("payment-gateway.{$payment->provider->value}");
-        $capabilities = $driver->capabilities();
+        $kind = $this->gatewayKindFor($payment);
 
-        if ($capabilities->kind === GatewayKind::MANUAL) {
+        if ($kind === null) {
+            Log::critical('Refund dispatch skipped: no gateway driver bound for this provider.', [
+                'refund_id' => $refund->id,
+                'payment_id' => $payment->id,
+                'provider' => $payment->provider->value,
+            ]);
+
+            $this->writeEvent($refund, 'refund.driver_unavailable', ['provider' => $payment->provider->value]);
+
+            return $refund;
+        }
+
+        // Legacy/pre-existing rows written before allocate() decided the
+        // initial status still get moved onto the manual track here.
+        if ($kind === GatewayKind::MANUAL) {
             $this->transitionStatus($refund, RefundStatus::MANUAL_PENDING, null, 'Manual gateway — awaiting settlement.');
             $this->syncCaches($refund->order);
 
             return $refund->fresh();
         }
+
+        $driver = $this->container->make("payment-gateway.{$payment->provider->value}");
 
         $gateway = PaymentGateway::where('tenant_id', $payment->tenant_id)
             ->where('provider', $payment->provider)
@@ -454,6 +603,10 @@ class RefundService implements RefundServiceInterface
                 'refund_id' => $refund->id,
                 'payment_id' => $payment->id,
                 'tenant_id' => $payment->tenant_id,
+            ]);
+
+            $this->writeEvent($refund, 'refund.gateway_unavailable', [
+                'provider' => $payment->provider->value,
             ]);
 
             return $refund;
@@ -526,6 +679,12 @@ class RefundService implements RefundServiceInterface
 
             $settled = $locked->fresh();
 
+            $this->writeEvent($settled, 'refund.settled', [
+                'settled_by_type' => $actor->getMorphClass(),
+                'settled_by_id' => $actor->getKey(),
+                'comment' => $comment,
+            ]);
+
             $this->syncCaches($settled->order);
             $this->attemptCommissionClawback($settled);
 
@@ -555,6 +714,10 @@ class RefundService implements RefundServiceInterface
 
             $succeeded = $locked->fresh();
 
+            $this->writeEvent($succeeded, 'refund.succeeded', [
+                'provider_refund_id' => $providerRefundId,
+            ]);
+
             $this->syncCaches($succeeded->order);
             $this->attemptCommissionClawback($succeeded);
 
@@ -580,6 +743,10 @@ class RefundService implements RefundServiceInterface
             ], $locked->id);
 
             $failed = $locked->fresh();
+
+            $this->writeEvent($failed, 'refund.failed', [
+                'failure_reason' => $failureReason,
+            ]);
 
             $this->syncCaches($failed->order);
 
@@ -657,15 +824,33 @@ class RefundService implements RefundServiceInterface
     {
         $payments = Payment::where('order_id', $order->id)->get();
 
+        if ($payments->isEmpty()) {
+            return;
+        }
+
+        // One grouped aggregate for the whole order instead of a query per
+        // payment — syncCaches() runs on every transition.
+        $succeededByPayment = Refund::whereIn('payment_id', $payments->pluck('id'))
+            ->where('status', RefundStatus::SUCCEEDED)
+            ->get(['payment_id', 'amount'])
+            ->groupBy('payment_id')
+            ->map(static function ($rows): string {
+                $total = '0.00';
+
+                foreach ($rows as $row) {
+                    $total = bcadd($total, (string) $row->amount, 2);
+                }
+
+                return $total;
+            });
+
         foreach ($payments as $payment) {
-            $succeededAmounts = Refund::where('payment_id', $payment->id)
-                ->where('status', RefundStatus::SUCCEEDED)
-                ->pluck('amount');
+            $succeeded = $succeededByPayment->get($payment->id, '0.00');
 
-            $succeeded = '0.00';
-
-            foreach ($succeededAmounts as $amount) {
-                $succeeded = bcadd($succeeded, (string) $amount, 2);
+            // Nothing refunded and nothing previously cached — skip the write.
+            if (bccomp($succeeded, '0', 2) === 0
+                && bccomp((string) ($payment->refunded_amount ?? '0'), '0', 2) === 0) {
+                continue;
             }
 
             $update = ['refunded_amount' => $succeeded];
@@ -704,6 +889,13 @@ class RefundService implements RefundServiceInterface
 
         foreach ($orderItems as $item) {
             $entry = $byOrderItem[$item->id] ?? ['amount' => '0.00', 'qty' => 0];
+
+            // Skip lines whose cache already agrees with the ledger — most
+            // lines of a big order are untouched by any given refund.
+            if (bccomp($entry['amount'], (string) ($item->refunded_amount ?? '0'), 2) === 0
+                && $entry['qty'] === (int) $item->refunded_qty) {
+                continue;
+            }
 
             // Query-builder update — order_items.refunded_amount/refunded_qty
             // are Refund-owned cache columns (T034); OrderItem's own
@@ -826,7 +1018,13 @@ class RefundService implements RefundServiceInterface
 
     public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
     {
-        return $this->refundRepository->findForVendor($vendorId, $tenantId, $refundId);
+        $refund = $this->refundRepository->findForVendor($vendorId, $tenantId, $refundId);
+
+        // Vendor-owned lines only — never a competitor's lines on the same
+        // multi-vendor refund header.
+        return $refund === null
+            ? null
+            : $this->refundRepository->loadVendorItems($refund, $vendorId, $tenantId);
     }
 
     public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator

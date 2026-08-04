@@ -35,90 +35,82 @@
 
 ## 2. Responsibility
 
-*Planned* scope: control refund requests, approvals, gateway refund attempts,
-manual (offline) refund settlement, store-credit refunds, refund status
-history, and vendor commission reversal. Refunds would integrate with Payment,
-OrderReturn/RMA, Wallet, Settlement/Payout, and AuditLog.
+Controls refund requests against a paid order: line-level amount validation,
+allocation across the order's payments, execution via `Payment`'s gateway
+drivers, manual (offline) refund settlement, and a full status-history audit
+trail. Store-credit refunds, commission reversal, inventory restock, and audit
+logging are **lazy ports** — the contract shape exists, the producer modules
+do not yet.
 
-**Today the module owns none of this.** What exists is the storage layer (4
-tables) and the `nwidart/modules`-generated scaffold. The rest of this document
-describes the design that will be built on top of that scaffold.
-
-> **Planned:** A refund is confirmed by the authority appropriate to the gateway
-> that took the money. For an online gateway (Paymob) that authority is a
-> signature-verified webhook. For a manual gateway (COD, bank transfer) there is
-> no webhook and no API to call — the refund is created `manual_pending`, the
-> money moves out-of-band, and a Tenant Admin settles it. *(The
-> `manual_pending` status this requires is **not yet present** in the `refunds`
-> schema — see § 7 / § Implementation Notes.)*
+A refund is confirmed by the authority appropriate to the gateway that took
+the money. For an online gateway (Paymob) that authority is a
+signature-verified webhook, routed in through Payment's existing pipeline. For
+a manual gateway (COD, bank transfer) there is no webhook and no API to call —
+the refund is **committed** `manual_pending`, the money moves out-of-band, and
+a Tenant Admin settles it.
 
 ## 3. Actor & Guard Matrix
 
-| Actor | Guard | Surface | Capabilities (Planned vs. Actual) |
+| Actor | Guard | Surface | Capabilities |
 |---|---|---|---|
-| User (buyer) | `auth:user-api` | `/api/user/v1/refunds` | **Actual:** scaffold `apiResource` only — `index`/`show` return Blade views, `store`/`update`/`destroy` are no-ops. *Planned:* request refund (with Return where required), track own refund status. |
-| Tenant Admin | `auth:tenant-api` | — | **Actual:** no routes (`tenant-api.php` empty). *Planned:* preview/create/settle/withdraw refunds. |
-| Vendor Admin | `auth:vendor-api` | — | **Actual:** no routes (`vendor-api.php` empty). *Planned:* respond to refund requests on own sub-orders. |
-| Platform Admin | `auth:admin-api` | — | **Actual:** no routes (`admin-api.php` empty). *Planned:* dispute-driven overrides. |
+| User (buyer) | `auth:user-api` | `/api/user/v1/refunds` | Read-only: list/show own refunds, scoped through `order.user_id`. No customer-initiated refund in this MVP (there is no approval workflow to gate it). |
+| Tenant Admin | `auth:tenant-api` | `/api/tenant/v1/...` | Preview, create, list, show, and settle refunds within own tenant. |
+| Vendor Admin | `auth:vendor-api` | `/api/vendor/v1/refunds` | Read-only visibility of refunds touching own order items, dual-scoped. **Only the vendor's own lines are returned** — a shared header's other-vendor lines are never exposed. |
+| Platform Admin | `auth:admin-api` | `/api/admin/v1/refunds` | Read-only cross-tenant oversight (`listGlobal`/`findGlobal`). |
 
 ## 4. Tenant & Vendor Scoping Rules
 
-> **Planned** (none enforced in code today — there is no service/repository
-> layer to enforce it):
->
-> - `tenant_id` from resolved context only, never the body.
-> - Cross-tenant access returns **404, not 403**.
-> - Vendor-surface queries dual-scoped: `vendor_id = auth.vendor_id AND
->   tenant_id = current workspace`, with the tenant–vendor link `approved` in
->   `tenant_vendors`.
-> - Customer ownership runs through the order (`refunds` has no `user_id`;
->   scope via `order.user_id`).
-> - The migrations already carry `tenant_id` FK → `tenants` cascade on every
->   tenant-owned table, so the storage layer is ready for scoping.
+- `tenant_id` from resolved context only, never the body. Tenant and user
+  surfaces read the authenticated claim; the vendor surface reads the
+  `X-Tenant-ID` workspace validated by `ResolveVendorTenantMiddleware`.
+- Cross-tenant access returns **404, not 403**.
+- Vendor-surface queries are dual-scoped: `products.vendor_id = auth.vendor_id
+  AND tenant_id = current workspace`, with the tenant–vendor link `approved`
+  in `tenant_vendors` (enforced by the mounted middleware).
+- Vendor ownership joins `refund_items.order_item_id → order_items.product_id
+  → products.vendor_id` — the `product_id` hop Order unified on 2026-08-03,
+  **not** `variant_id`.
+- Customer ownership runs through the order (`refunds` has no `user_id`;
+  scoped via `order.user_id`).
 
 ## 5. Architecture
 
-> **Planned:** `Controller → ServiceInterface → Service → Repository → Model`,
-> following [base-module.md](base-module.md) — `ApiResponseTrait`, Form
-> Requests overriding `failedValidation()`, API Resources, EloquentFilter,
-> Prettus repositories, interfaces bound in a `RefundServiceProvider::register()`.
->
-> **Actual:** the scaffold `User\RefundController extends
-> App\Http\Controllers\Controller` returns Blade views and has empty mutation
-> methods. `RefundServiceProvider` registers no bindings and has no
-> `registerServices()`. This is the stock `nwidart/modules` skeleton, not the
-> project's `Controller → Service → Repository → Model` layering.
+`Controller → RefundServiceInterface → RefundService → RefundRepository →
+Model`. Controllers use `ApiResponseTrait` and never touch the repository or
+models. Form Requests extend `BaseFormRequest` (which centralizes
+`failedValidation()`). `RefundServiceInterface` is bound in
+`RefundServiceProvider::register()`.
+
+> **Deviation:** there is **no `RefundRepositoryInterface`** — the service
+> injects the concrete `RefundRepository` (extending `CustomBaseRepository`)
+> per this module's spec. `051-payment` shipped repository interfaces; Refund
+> deliberately does not follow that.
 
 ## 6. Models & Tables
 
-> **No Eloquent models exist.** (`App/Models/` directory is absent.) The four
-> tables below are created by the migrations in
-> `Modules/Refund/Database/migrations/` and are the only real artefacts of the
-> module. Column lists here are verified against those migration files.
-
-| (Planned) Model | Table | tenant_id | vendor_id | Notes |
-|---|---|---|---|---|
-| `Refund` *(not yet created)* | `refunds` | ✅ FK → `tenants`, cascade | — | `payment_id` nullable (no FK); `order_id` (no FK); `currency_id` FK restrict; `initiated_by` nullableMorphs |
-| `RefundItem` *(not yet created)* | `refund_items` | — (via refund) | — | `refund_id` FK cascade; no `tax_amount`, no unique constraint today |
-| `RefundEvent` *(not yet created)* | `refund_events` | ✅ FK → `tenants`, cascade | — | `refund_id` FK cascade; append-only |
-| `RefundStatusHistory` *(not yet created)* | `refund_status_history` | ✅ FK → `tenants`, cascade | — | `refund_id` FK cascade; `changed_by` nullableMorphs; append-only |
+| Model | Table | tenant_id | Notes |
+|---|---|---|---|
+| `Refund` | `refunds` | ✅ FK → `tenants`, cascade | `payment_id` nullable (no FK); `order_id` (no FK); `currency_id` FK restrict; `initiated_by` / `settled_by` nullableMorphs; `status` cast to `RefundStatus` |
+| `RefundItem` | `refund_items` | — (via refund) | `refund_id` FK cascade; `tax_amount`; unique `(refund_id, order_item_id)` |
+| `RefundEvent` | `refund_events` | ✅ FK → `tenants`, cascade | `refund_id` FK cascade; append-only (`$timestamps = false`) |
+| `RefundStatusHistory` | `refund_status_history` | ✅ FK → `tenants`, cascade | `refund_id` FK cascade; `changed_by` nullableMorphs; append-only |
 
 ## 7. Enums & State Machines
 
-> **No enum files exist.** (`App/Enums/` directory is absent.) Status today is a
-> MySQL `ENUM` column on `refunds` only.
+`RefundStatus` is an **int-backed** PHP enum (`App/Enums/RefundStatus.php`)
+with the standard helper set plus `headroomReservingValues()`.
 
 | Column | Backing | Actual values (from migration) |
 |---|---|---|
 | `refunds.status` | `unsignedTinyInteger` (`RefundStatus`) | `1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed` |
 
-> **Planned:** a PHP `RefundStatus` string-backed enum with the standard helper
-> set, and an **additional `manual_pending`** value (for COD/bank-transfer
-> refunds that have no gateway to call — see § Implementation Notes). The
-> current schema does **not** include `manual_pending`; adopting the planned
-> lifecycle requires an `ALTER TABLE` migration first.
+### Status machine
 
-### Planned status machine (design intent — not built)
+Initial status is decided **during allocation**, inside the transaction, from
+the paying gateway's `capabilities()->kind` — a manual leg is committed
+`manual_pending`, never written `pending` and transitioned afterwards. (An
+unresolvable driver falls back to `pending`: the system never records money as
+owed out-of-band unless a driver actually said so.)
 
 ```
                         ┌─(online gateway: webhook confirms)──▶ succeeded
@@ -132,153 +124,137 @@ manual_pending ──(Tenant Admin withdraws)──▶ failed
 
 ## 8. Services & Contracts
 
-> **None exist.** There is no `App/Services/`, `App/Contracts/`, or
-> `App/Repositories/` directory. `RefundServiceProvider` binds nothing.
+| Binding | Implementation | Purpose |
+|---|---|---|
+| `RefundServiceInterface` | `RefundService` | preview, initiate, process, settle, markSucceeded, markFailed, validateAmount, scoped list/find |
+| *(none — concrete)* | `RefundRepository` | per-tenant / per-user / per-vendor scoped queries, headroom aggregates, vendor-scoped item loading |
 
-> **Planned** bindings and service surface (to be added in a future IMPLEMENT
-> spec):
->
-> | Interface | Implementation | Purpose |
-> |---|---|---|
-> | `RefundServiceInterface` | `RefundService` | preview, create, process (gateway dispatch), settle, withdraw |
-> | `RefundRepositoryInterface` | `RefundRepository` | per-tenant / per-user / per-vendor scoped queries, headroom aggregates |
->
-> The service would call `Modules\Payment\App\Contracts\PaymentGatewayInterface::refund()`
-> for online refunds, `Modules\Wallet\...::credit()` for store-credit refunds,
-> and write `manual_pending` rows for manual gateways. None of these calls are
-> wired today.
+`RefundService` calls `PaymentGatewayInterface::refund()` for online legs,
+resolves drivers via the `payment-gateway.{provider}` container binding
+(degrading to a logged warning rather than a 500 when a provider has no
+driver), and commits `manual_pending` rows for manual gateways.
 
 ## 9. ACL Permissions
 
-> **No ACL config files exist** (`config/acl.php`, `tenant_acl.php`,
-> `vendor_acl.php` are all absent; `config/config.php` is the stock
-> `['name' => 'Refund']`).
+| Surface | Config | Keys |
+|---|---|---|
+| Admin | `config/acl.php` | `refunds.show` |
+| Tenant | `config/tenant_acl.php` | `refunds.show`, `refunds.create`, `refunds.settle` |
+| Vendor | `config/vendor_acl.php` | `refunds.show` |
 
-> **Planned** keys (to be defined when the tenant/vendor surfaces are built):
-> `refunds.show`, `refunds.create`, `refunds.settle` (tenant);
-> `refunds.show` (vendor). The currently registered `user-api` `apiResource`
-> route has **no permission middleware** attached.
+Merged into `acl` / `tenant-acl` / `vendor-acl` in
+`RefundServiceProvider::registerConfig()`. Tenant checks are applied both on
+the route group and per-action in the controller constructor.
 
 ## 10. API Endpoints
 
-Verified by reading every route file. Only **one** real route is registered;
-the rest of the surfaces are empty files.
+### Tenant — `/api/tenant/v1/` (`auth:tenant-api`)
 
-### User — `/api/user/v1/` (`user-api.php`)
+| Method | Path | Name | Permission |
+|---|---|---|---|
+| POST | `/orders/{order}/refunds/preview` | `tenant-api.refunds.preview` | `refunds.show` |
+| POST | `/orders/{order}/refunds` | `tenant-api.refunds.store` | `refunds.create` |
+| GET | `/refunds` | `tenant-api.refunds.index` | `refunds.show` |
+| GET | `/refunds/{refund}` | `tenant-api.refunds.show` | `refunds.show` |
+| POST | `/refunds/{refund}/settle` | `tenant-api.refunds.settle` | `refunds.settle` |
 
-| Method | Path | Name | Middleware | Controller@action |
-|---|---|---|---|---|
-| GET | `/refunds` | `refund.index` | `auth:user-api` | `User\RefundController@index` → returns `view('refund::index')` |
-| GET | `/refunds/{refund}` | `refund.show` | `auth:user-api` | `User\RefundController@show` → returns `view('refund::show')` |
-| POST | `/refunds` | `refund.store` | `auth:user-api` | `User\RefundController@store` → **empty body** (no-op) |
-| PUT\|PATCH | `/refunds/{refund}` | `refund.update` | `auth:user-api` | `User\RefundController@update` → **empty body** |
-| DELETE | `/refunds/{refund}` | `refund.destroy` | `auth:user-api` | `User\RefundController@destroy` → **empty body** |
-| GET | `/refunds/create` | `refund.create` | `auth:user-api` | returns `view('refund::create')` |
-| GET | `/refunds/{refund}/edit` | `refund.edit` | `auth:user-api` | returns `view('refund::edit')` |
+### Vendor — `/api/vendor/v1/` (`auth:vendor-api` + `ResolveVendorTenantMiddleware`)
 
-This is the unmodified `nwidart/modules` scaffold (`apiResource` over a
-web-style resource controller). It is not API-shaped (returns Blade, empty
-mutations) and is **not usable as a refund API**.
+| Method | Path | Name | Permission |
+|---|---|---|---|
+| GET | `/refunds` | `vendor-api.refunds.index` | `vendorPermission:refunds.show` |
+| GET | `/refunds/{refund}` | `vendor-api.refunds.show` | `vendorPermission:refunds.show` |
 
-### Admin / Tenant / Vendor — `/api/{admin,tenant,vendor}/v1/`
+### User — `/api/user/v1/` (`auth:user-api`) and Admin — `/api/admin/v1/` (`auth:admin-api`)
 
-**None.** `admin-api.php`, `tenant-api.php`, `vendor-api.php` are empty.
+Read-only `index` + `show` on `/refunds` for each. Admin additionally carries
+`permission:refunds.show` and is deliberately cross-tenant.
 
-### Webhook — `/api/webhooks/payments/{gateway}/refund`
+### Webhook
 
-> **Planned only.** No such route exists in `Modules/Refund/` or
-> `Modules/Payment/routes/webhook.php` (Payment's webhook file registers only
-> `POST /webhooks/payments/{provider}`). Listed in
-> [api-reference.md](../api-reference.md) as a refund confirmation hook — that
-> entry is aspirational and does not correspond to registered code.
-
-> **Planned** endpoint set (none registered today):
-> ```
-> POST  /api/tenant/v1/orders/{order}/refunds/preview    { items[] } → canonical refundable math, no mutation
-> POST  /api/tenant/v1/orders/{order}/refunds            { items[], reason, method: gateway|wallet }
-> GET   /api/tenant/v1/refunds
-> GET   /api/tenant/v1/refunds/{refund}
-> POST  /api/tenant/v1/refunds/{refund}/settle           manual_pending → succeeded
-> GET   /api/vendor/v1/refunds                            own order items, current tenant only
-> GET   /api/user/v1/orders/{order}/refunds               own refunds, read-only
-> POST  /api/webhooks/payments/{gateway}/refund           signed gateway webhook → confirms/fails an online refund
-> ```
+**No refund webhook route exists, by design.** Payment owns the only
+signature-verified ingress. `PaymentService::processWebhookStatus()` detects
+`refund.*` events and hands off to `RefundServiceInterface::markSucceeded()` /
+`markFailed()`, resolving the interface **lazily** so Payment never hard-depends
+on Refund. Signature verification, idempotency, and event recording are not
+duplicated here.
 
 ## 11. Business Rules
 
-> **None enforced in code** (no service/repository/validators exist). The rules
-> below are the **Planned** invariants the implementation must establish.
-
-> **Planned:**
->
-> - Refund amount cannot exceed captured amount minus all non-failed prior
->   refunds; `pending` and `manual_pending` rows reserve their amount.
-> - Payment selection, locking, pro-rata line split, and tax split follow the
->   allocation algorithm below — no surface reimplements it.
-> - Vendor admins act only on their own order items under the current tenant.
-> - Online gateway refunds are idempotent and webhook-confirmed; manual gateway
->   refunds are `manual_pending` until a Tenant Admin settles them (`settled_by`
->   recorded).
-> - Store-credit refunds write a Wallet ledger credit atomically.
-> - Refund dispatch and the downstream cascade are deliberately **not** one
->   transaction — once a gateway refund is accepted the money has moved
->   externally and cannot be rolled back locally.
-> - All money math uses `bcmath` on `DECIMAL(12,2)`.
+- Refund amount cannot exceed the tighter of the ledger balance and payment
+  headroom; `pending` and `manual_pending` rows reserve their amount
+  (`RefundStatus::headroomReservingValues()`).
+- A requested `quantity` is a **hard cap**: refunding N units of a line can
+  release at most N units' worth of value, and `order_items.refunded_qty` can
+  never exceed the line's own quantity. On a split-tender order the per-leg
+  quantity is derived from that leg's money share, so a line spanning two legs
+  is counted once, not twice.
+- Payment selection, locking, pro-rata split, and tax split live in
+  `RefundService` — no surface reimplements them; `preview()` and `initiate()`
+  share the same `planAllocation()` path so they cannot disagree.
+- Vendor admins are read-only and see **only their own lines** of a shared
+  refund header; `vendor_amount` is their own subtotal.
+- Online refunds are idempotent (`refund-{id}` key) and webhook-confirmed;
+  manual refunds are `manual_pending` until a Tenant Admin settles them
+  (`settled_at` + `settled_by` recorded).
+- Refund dispatch and the downstream cascade are deliberately **not** one
+  transaction — once a gateway refund is accepted the money has moved
+  externally and cannot be rolled back locally; failures raise
+  `Log::critical` and never delete or reverse the refund row.
+- All money math uses `bcmath` on `DECIMAL(12,2)`.
 
 ## 12. Events, Jobs, Notifications
 
-> **None exist.** No `App/Events/`, `App/Jobs/`, `App/Listeners/`, or
-> `App/Notifications/` directories. `EventServiceProvider::$listen = []` with
-> auto-discovery on, but there are no event classes to discover.
+No domain events, jobs, listeners, or notifications ship in this MVP.
+Auditability is served by two append-only tables written by `RefundService`:
 
-> **Planned:**
->
-> | Type | Name | Trigger |
-> |---|---|---|
-> | Event | `RefundInitiated` | refund row created |
-> | Event | `RefundProcessed` | online webhook confirms success |
-> | Event | `RefundSettled` | manual `manual_pending → succeeded` settle |
-> | Listener | `CommissionService::reverse()` | on `RefundProcessed`/`RefundSettled` |
-> | Listener | `InventoryService::restock()` | when paired with a Return |
-> | Job | reconciliation sweeper | retry `pending` refunds that never received webhook confirmation |
+| Table | Rows written |
+|---|---|
+| `refund_status_history` | every transition, **before** any downstream effect |
+| `refund_events` | `refund.dispatched`, `refund.dispatch_failed`, `refund.gateway_unavailable`, `refund.driver_unavailable`, `refund.succeeded`, `refund.failed`, `refund.settled` |
+
+Still deferred: a reconciliation sweeper for online `pending` refunds whose
+webhook never arrives (`manual_pending` is explicitly out of its scope — it
+waits on a human by design).
 
 ## 13. Dependencies
 
-- **Actual (referenced only by the storage layer):** `Tenants` (FK), `Currencies`
-  (FK). No PHP-level imports of other modules exist (no service layer to import
-  anything).
-- **Planned** (to be wired when built): `Payment` (gateway driver
-  `PaymentGatewayInterface::refund()`, `payments.refunded_amount` cache update),
-  `Order` (order-item balance, `orders.refunded_total`), `Wallet`,
-  `Commission`, `Inventory`, `OrderReturn`, `AuditLog`.
+- **Hard:** `Payment` (`PaymentGatewayInterface::refund()`, `capabilities()`,
+  `payments.refunded_amount` cache), `Order` (line balances,
+  `orders.refunded_total`), `Tenant`, `Currency`, `Product` (vendor ownership
+  hop), `Vendor` (`ResolveVendorTenantMiddleware`), `Cart`
+  (`FeatureUnavailableException`), `BaseModule` (`CustomBaseRepository`,
+  `BaseFormRequest`).
+- **Lazy ports** (degrade, never crash the refund flow): `Wallet`
+  (`method: wallet` passes validation, fails at the service layer),
+  `Commission` (`commission.refund-clawback`), `OrderReturn`, `AuditLog`.
 
 ## 14. Implementation Status
 
-- [x] Migrations (4 create, all with `down()`) — the only real artefact
-- [ ] Models + factories — **no model files exist**
-- [ ] Services + contracts + bindings — **none**
-- [ ] Form Requests + Resources + Filters — **none**
-- [ ] Routes — only scaffold `apiResource` under `user-api`; admin/tenant/vendor empty
-- [ ] ACL configs — **none** (no `acl.php` / `tenant_acl.php` / `vendor_acl.php`)
-- [ ] Events / jobs / notifications — **none**
-- [ ] Tests — **no `Modules/Refund/tests` directory**; **not registered in
-      `phpunit.xml`** (must be added when the module is implemented)
-- [ ] Postman — refund endpoints in `documentation/postman/` are aspirational;
-      regenerate after implementation
+- [x] Migrations — 4 create + 4 additive amendments, all with working `down()`
+- [x] Models (4) + `RefundStatus` enum + `RefundFilter`
+- [x] `RefundServiceInterface` → `RefundService`; concrete `RefundRepository`
+- [x] Form Requests + Resources (4 surfaces) + ACL configs (3 surfaces)
+- [x] Routes — admin / tenant / vendor / user
+- [x] Payment webhook routing for `refund.*` (lazy, additive)
+- [x] Tests written under `Modules/Refund/tests`, registered in `phpunit.xml`
+- [ ] Postman regeneration (`T059`) — pending a human run
+- [ ] Reconciliation sweeper for stuck online `pending` refunds — deferred
 
 ## 15. Acceptance Criteria
 
-> **Planned** (none testable today — there is no behaviour to test):
->
-> - A tenant admin of tenant A requesting tenant B's refund receives **404**.
-> - Refunding more than a payment's remaining headroom fails 422.
-> - Concurrent refund requests against the same payment cannot together
->   over-refund it (locked payment set).
-> - A COD/bank-transfer refund is created `manual_pending`, reserves headroom
->   immediately, and only reaches `succeeded` via an explicit settle action that
->   records `settled_by`.
-> - `SUM(refund_items.amount)` equals the parent `refunds.amount` exactly.
-> - A replayed gateway webhook does not double-process a refund.
+- A tenant admin of tenant A requesting tenant B's refund receives **404**.
+- Refunding more than the remaining headroom fails **422**
+  (`RefundAmountExceededException::render()`).
+- Concurrent refund requests against the same payment cannot together
+  over-refund it (payment set locked with `lockForUpdate()`).
+- A COD/bank-transfer refund is **committed** `manual_pending`, reserves
+  headroom immediately, and reaches `succeeded` only via an explicit settle
+  that records `settled_by`.
+- `SUM(refund_items.amount + tax_amount)` equals the parent `refunds.amount`
+  exactly, including when the amount does not divide evenly across lines.
+- A replayed gateway webhook does not double-process a refund.
+- A vendor never sees another vendor's lines on a shared refund header.
 
 ## 16. Related Docs
 
@@ -310,12 +286,14 @@ mutations) and is **not usable as a refund API**.
 | `initiated_by_type` | varchar | nullable (`nullableMorphs`) |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`.
+Added by `2026_08_03_220400_amend_refunds_for_manual_settlement.php`:
+`failure_reason` (text, nullable), `settled_at` (timestamp, nullable),
+`settled_by_id` / `settled_by_type` (`nullableMorphs`).
 
-> **Schema gaps vs. the planned design:** the table has **no** `failure_reason`,
-> `settled_at`, or `settled_by_*` columns, and the `status` enum has **no**
-> `manual_pending` value. The planned manual-settlement lifecycle (below)
-> requires an additive migration adding these before it can be implemented.
+Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`, and
+`INDEX(payment_id, status)` from
+`2026_08_03_220500_add_payment_status_index_to_refunds.php` — the index that
+makes the per-payment headroom aggregate cheap.
 
 ---
 
@@ -326,14 +304,21 @@ Indexes: `INDEX(tenant_id, order_id)`, `INDEX(payment_id)`.
 | `id` | bigint unsigned | PK |
 | `refund_id` | bigint unsigned | FK → refunds, cascade |
 | `order_item_id` | bigint unsigned | **no FK** |
-| `quantity` | integer | — |
-| `amount` | **decimal(12,2)** | net (no `tax_amount` column today) |
+| `quantity` | integer | units this row accounts for, derived from its own money share |
+| `amount` | **decimal(12,2)** | net of tax |
+| `tax_amount` | **decimal(12,2)** | added by `2026_08_03_220600` |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(refund_id)`. **No** unique `(refund_id, order_item_id)`
-constraint and **no** `tax_amount` column — both are called for by the planned
-allocation/credit-note design and must be added by migration before that design
-can ship.
+Indexes: `INDEX(refund_id)`, `INDEX(order_item_id)`, and
+`UNIQUE(refund_id, order_item_id)` — all three from
+`2026_08_03_220600_add_tax_amount_to_refund_items.php`.
+
+### Order-side cache columns — `2026_08_03_220700`
+
+Owned by Refund deliberately (`Modules/Order`'s migrations are not reopened):
+`orders.refunded_total`, `order_items.refunded_amount`,
+`order_items.refunded_qty`. All are recomputed from the ledger by
+`RefundService::syncCaches()` and never assigned by hand.
 
 ---
 

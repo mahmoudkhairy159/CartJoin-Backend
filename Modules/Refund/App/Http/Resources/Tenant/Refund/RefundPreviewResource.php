@@ -21,12 +21,14 @@ class RefundPreviewResource extends JsonResource
             'lines' => array_map(static fn (array $line): array => [
                 'order_item_id' => $line['order_item_id'],
                 'refundable_balance' => (string) $line['refundable_balance'],
+                'refundable_quantity' => $line['refundable_quantity'],
                 'tax_ratio' => (string) $line['tax_ratio'],
             ], $this->resource['lines']),
             'legs' => array_map(static fn (array $leg): array => [
                 'payment_id' => $leg['payment_id'],
                 'amount' => (string) $leg['amount'],
                 'kind' => $leg['kind'],
+                'settles_manually' => $leg['settles_manually'],
                 'provider' => $leg['provider'],
             ], $this->resource['legs']),
         ];
