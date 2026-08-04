@@ -1,8 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Refund\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Services\RefundService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class RefundServiceProvider extends ModuleServiceProvider
@@ -18,13 +21,6 @@ class RefundServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'refund';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -35,12 +31,45 @@ class RefundServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
+     * Register module services.
      *
-     * @param  $schedule
+     * RefundRepository has no interface (concrete-only per project
+     * convention) — the container resolves it automatically. Only the
+     * service interface needs an explicit bind.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+        $this->registerServices();
+    }
+
+    protected function registerServices(): void
+    {
+        $this->app->bind(RefundServiceInterface::class, RefundService::class);
+    }
+
+    /**
+     * Delegates to the parent for normal module config, then merges
+     * refund-owned ACL definitions into the global acl/tenant-acl/vendor-acl
+     * keys (admin, tenant, and vendor surfaces respectively).
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
+    }
 }

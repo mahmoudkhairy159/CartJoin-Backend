@@ -4,16 +4,16 @@ use Illuminate\Support\Facades\Route;
 use Modules\Refund\App\Http\Controllers\User\RefundController;
 
 /*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
+|--------------------------------------------------------------------------
+| User API Routes — Refund Module
+|--------------------------------------------------------------------------
+|
+| Customers may only view their own refunds (derived through order
+| ownership — refunds carry no user_id of their own). Read-only surface.
+|
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('refunds', RefundController::class)->names('refund');
+    Route::get('refunds', [RefundController::class, 'index'])->name('refunds.index');
+    Route::get('refunds/{refund}', [RefundController::class, 'show'])->whereNumber('refund')->name('refunds.show');
 });

@@ -1,56 +1,73 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Refund\App\Http\Controllers\User;
 
-use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Http\Resources\User\Refund\RefundCollection;
+use Modules\Refund\App\Http\Resources\User\Refund\RefundResource;
 
 class RefundController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        return view('refund::index');
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly RefundServiceInterface $refundService,
+    ) {
+        Auth::setDefaultDriver('user-api');
+        $this->middleware('auth:user-api');
     }
 
     /**
-     * Show the form for creating a new resource.
+     * Tenant comes from the authenticated customer's claim — never from an
+     * unvalidated X-Tenant-ID header on the user surface.
      */
-    public function create()
+    protected function resolvedTenantId(): int
     {
-        return view('refund::create');
+        return (int) Auth::guard('user-api')->user()->tenant_id;
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    protected function resolvedUserId(): int
     {
-        return view('refund::show');
+        return (int) Auth::guard('user-api')->id();
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
+    public function index(Request $request): JsonResponse
     {
-        return view('refund::edit');
+        $paginator = $this->refundService->listForUser(
+            $this->resolvedUserId(),
+            $this->resolvedTenantId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
+
+        return $this->successResponse(
+            new RefundCollection($paginator),
+            __('refund::app.refunds.list-retrieved'),
+        );
     }
 
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
+    public function show(int $refund): JsonResponse
+    {
+        $found = $this->refundService->findForUser(
+            $this->resolvedUserId(),
+            $this->resolvedTenantId(),
+            $refund,
+        );
 
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
+        if (! $found) {
+            abort(404, __('refund::app.errors.not-found'));
+        }
+
+        return $this->successResponse(
+            new RefundResource($found->load('items')),
+            __('refund::app.refunds.retrieved'),
+        );
+    }
 }

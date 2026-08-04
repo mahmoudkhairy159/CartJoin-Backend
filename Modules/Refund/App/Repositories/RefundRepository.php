@@ -1,0 +1,162 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Refund\App\Repositories;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\Eloquent\Builder;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Refund\App\Models\Refund;
+
+class RefundRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return Refund::class;
+    }
+
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    public function list(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return Refund::where('tenant_id', $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findById(int $id, int $tenantId): ?Refund
+    {
+        return Refund::where('id', $id)
+            ->where('tenant_id', $tenantId)
+            ->first();
+    }
+
+    public function findGlobal(int $id): ?Refund
+    {
+        return Refund::where('id', $id)->first();
+    }
+
+    public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        // Platform-admin surface only — deliberately unscoped by tenant.
+        return Refund::filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function create(array $data): Refund
+    {
+        return parent::createOne($data);
+    }
+
+    /**
+     * $id is intentionally untyped — BaseRepository::update(array $attributes, $id)
+     * declares it without a type, and PHP's LSP override rules forbid a child
+     * class from adding a parameter type a concrete parent left untyped
+     * (unlike interfaces, this is a hard fatal error, not a lint warning).
+     */
+    public function update(array $data, $id): Refund
+    {
+        return parent::updateOne($data, (int) $id);
+    }
+
+    /**
+     * Vendor ownership scope: refunds → refund_items → order_items → products,
+     * matched on products.vendor_id. Uses the product_id hop (not variant_id)
+     * per Order's 2026-08-03 unification — see OrderItem::product().
+     *
+     * The vendor match is expressed as a whereIn(subquery) rather than a real
+     * SQL JOIN so the returned Builder stays a plain, unjoined `refunds`
+     * query: `refunds`, `order_items`, and `products` all have a `tenant_id`
+     * column, and `refunds` / `order_items` both have `order_id` — a real
+     * join would make those columns ambiguous the moment a caller applies
+     * RefundFilter (tenantId/orderId) on top of this Builder.
+     */
+    public function whereOwnedByVendor(int $vendorId, int $tenantId): Builder
+    {
+        // whereIn(Closure) hands the callback a plain query Builder (a fresh
+        // sub-query context), not an Eloquent Builder — no type hint here to
+        // avoid a TypeError against Illuminate\Database\Eloquent\Builder.
+        return Refund::where('tenant_id', $tenantId)
+            ->whereIn('id', function ($query) use ($vendorId, $tenantId): void {
+                $query->select('refund_items.refund_id')
+                    ->from('refund_items')
+                    ->join('order_items', 'order_items.id', '=', 'refund_items.order_item_id')
+                    ->join('products', 'products.id', '=', 'order_items.product_id')
+                    ->where('products.vendor_id', $vendorId)
+                    ->where('order_items.tenant_id', $tenantId);
+            });
+    }
+
+    public function listForVendor(int $vendorId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findForVendor(int $vendorId, int $tenantId, int $refundId): ?Refund
+    {
+        return $this->whereOwnedByVendor($vendorId, $tenantId)
+            ->where('id', $refundId)
+            ->first();
+    }
+
+    public function listForUser(int $userId, int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        // Ownership is derived through the order — a refund row has no
+        // user_id of its own.
+        return Refund::where('tenant_id', $tenantId)
+            ->whereHas('order', fn (Builder $q) => $q->where('user_id', $userId))
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    public function findForUser(int $userId, int $tenantId, int $refundId): ?Refund
+    {
+        return Refund::where('id', $refundId)
+            ->where('tenant_id', $tenantId)
+            ->whereHas('order', fn (Builder $q) => $q->where('user_id', $userId))
+            ->first();
+    }
+
+    /**
+     * Sum of refunds that reserve headroom against a payment: in-flight
+     * (pending, manual_pending) + completed (succeeded). bcmath-accumulated
+     * so callers never touch a float; returns '0.00' when nothing reserves.
+     */
+    public function reservedHeadroom(int $paymentId): string
+    {
+        $amounts = Refund::where('payment_id', $paymentId)
+            ->whereIn('status', RefundStatus::headroomReservingValues())
+            ->pluck('amount');
+
+        $total = '0.00';
+
+        foreach ($amounts as $amount) {
+            $total = bcadd($total, (string) $amount, 2);
+        }
+
+        return $total;
+    }
+
+    public function findPendingByPayment(int $paymentId, ?string $providerRefundId = null): ?Refund
+    {
+        $query = Refund::where('payment_id', $paymentId)
+            ->where('status', RefundStatus::PENDING);
+
+        if ($providerRefundId !== null) {
+            $query->where('provider_refund_id', $providerRefundId);
+        }
+
+        return $query->latest('id')->first();
+    }
+}

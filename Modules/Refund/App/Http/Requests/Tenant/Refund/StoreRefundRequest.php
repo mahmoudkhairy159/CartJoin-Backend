@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Refund\App\Http\Requests\Tenant\Refund;
+
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+
+class StoreRefundRequest extends BaseFormRequest
+{
+    /**
+     * The target order is resolved from the nested route ({order}), not
+     * from the request body — tenant_id/order_id never come from user input.
+     */
+    public function rules(): array
+    {
+        return [
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.order_item_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'amount' => ['required', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'method' => ['nullable', 'string', 'in:gateway,wallet'],
+            'reason' => ['nullable', 'string', 'max:1000'],
+        ];
+    }
+}

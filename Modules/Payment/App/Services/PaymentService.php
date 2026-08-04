@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Services;
 
+use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
@@ -35,6 +36,7 @@ use Modules\Payment\App\Repositories\PaymentEventRepository;
 use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
+use Modules\Refund\App\Contracts\RefundServiceInterface;
 
 class PaymentService extends BaseService implements PaymentInitiatorInterface, PaymentServiceInterface
 {
@@ -600,6 +602,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         $order = $payment->order;
 
+        // Refund events: route into Refund when the module is bound. Refund's
+        // syncCaches() is the ledger authority for derived payment/order
+        // refund statuses — skip transitionToRefunded() when Refund handles
+        // the event so the two cannot fight (052 T014 / REQ-052-006 step 5).
+        if ($this->isRefundWebhookEvent($normalized, $status)) {
+            if ($this->routeRefundWebhook($payment, $status, $normalized)) {
+                return;
+            }
+        }
+
         match ($status) {
             'succeeded' => $this->transitionToPaid($payment, $order, $normalized),
             'failed' => $this->transitionToFailed($payment, $order),
@@ -615,6 +627,73 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'status' => $status,
             ]),
         };
+    }
+
+    /**
+     * Detect refund-related webhook payloads (event_type prefix or status).
+     *
+     * @param  array<string, mixed>  $normalized
+     */
+    protected function isRefundWebhookEvent(array $normalized, string $status): bool
+    {
+        $eventType = (string) ($normalized['event_type'] ?? '');
+
+        return str_starts_with($eventType, 'refund.')
+            || $eventType === 'payment.refunded'
+            || $status === 'refunded'
+            || ($status === 'failed' && str_contains($eventType, 'refund'));
+    }
+
+    /**
+     * Lazily hand off to RefundServiceInterface. Returns true when Refund
+     * owned the transition (caller should skip Payment's transitionToRefunded).
+     * BindingResolutionException degrades so Payment still works with Refund
+     * absent. Payment must not hard-depend on Refund repositories/models.
+     *
+     * @param  array<string, mixed>  $normalized
+     */
+    protected function routeRefundWebhook(Payment $payment, string $status, array $normalized): bool
+    {
+        try {
+            /** @var RefundServiceInterface $refundService */
+            $refundService = $this->container->make(
+                RefundServiceInterface::class
+            );
+        } catch (BindingResolutionException) {
+            return false;
+        }
+
+        $providerRefundId = isset($normalized['provider_refund_id'])
+            ? (string) $normalized['provider_refund_id']
+            : null;
+
+        $refund = $refundService->findPendingByPayment((int) $payment->id, $providerRefundId);
+
+        // Provider refs often arrive only on confirm — fall back to the
+        // newest pending refund for this payment.
+        if ($refund === null && $providerRefundId !== null) {
+            $refund = $refundService->findPendingByPayment((int) $payment->id);
+        }
+
+        if ($refund === null) {
+            return false;
+        }
+
+        $eventType = (string) ($normalized['event_type'] ?? '');
+        $failed = $status === 'failed'
+            || $eventType === 'refund.failed'
+            || str_ends_with($eventType, '.failed');
+
+        if ($failed) {
+            $refundService->markFailed(
+                $refund,
+                isset($normalized['failure_reason']) ? (string) $normalized['failure_reason'] : 'Gateway reported refund failure.',
+            );
+        } else {
+            $refundService->markSucceeded($refund, $providerRefundId);
+        }
+
+        return true;
     }
 
     protected function transitionToPaid(Payment $payment, ?Order $order, array $normalized): void

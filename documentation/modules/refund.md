@@ -2,32 +2,36 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** **Scaffolded** — only the database schema (4 migration files) and a
-> `nwidart/modules` scaffold controller/route exist. There are **no Models,
-> Enums, Services, Contracts/Interfaces, Repositories, Filters, Form Requests,
-> API Resources, Jobs, Events, or ACL config files**. The single registered
-> route (`apiResource('refunds', …)` under `user-api`) points at the scaffold
-> `User\RefundController` whose `store`/`update`/`destroy` methods are empty
-> bodies and whose `index`/`show` return Blade views. **No refund business
-> behaviour is implemented.** See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** **Implemented** (spec `052-refund`, branch `052-refund`) — full
+> domain layer shipped: `RefundStatus` (pending / manual_pending / succeeded /
+> failed), four Eloquent models + filter, concrete `RefundRepository` (no
+> repository interface), `RefundServiceInterface` → `RefundService` with
+> preview / initiate / process / settle / markSucceeded / markFailed /
+> allocation under `lockForUpdate()`, Admin/Tenant/Vendor/User surfaces + ACL,
+> and four additive migrations (manual settlement columns, payment+status
+> index, `refund_items.tax_amount`, order/order_item refund caches).
 >
-> The detailed design below (allocation algorithm, manual-pending lifecycle,
-> `RefundService`, preview/settle endpoints, commission reversal, wallet
-> refunds) is **Planned**, captured here so the design intent is not lost — it
-> is preceded by `> Planned:` and must not be read as a description of running
-> code. Verify against `Modules/Refund/` before relying on any of it.
+> **Lazy ports (degrade via `FeatureUnavailableException` or silent skip):**
+> `Wallet`, `Commission`, `AuditLog`, and `OrderReturn` — they are not hard
+> dependencies of this MVP. Refund webhooks reuse Payment's signature-verified
+> pipeline (no second webhook route). Vendor ownership joins
+> `order_items.product_id → products.vendor_id` (not `variant_id`).
+> Postman regeneration (`T059`) is still pending a human run.
+>
+> See [Module Status Matrix](../README.md#module-status-matrix) and
+> `specs/052-refund/`.
 
 ## 1. Metadata
 
 | Field | Value |
 |---|---|
 | Namespace | `Modules\Refund` |
-| Status | Scaffolded (migrations only; no domain layer) |
-| Priority | P1 — required after payment capture (once implemented) |
-| Guards | `auth:user-api` is the only guard with a registered route today. `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api` route files exist but are **empty**. |
-| Route files | `user-api.php` (one `apiResource`); `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `web.php` are empty boilerplate |
-| Route prefixes | `/api/user/v1/refunds` (only registered surface) |
-| Spec | none active (a future `specs/NNN-refund-*` IMPLEMENT spec is the intended route in) |
+| Status | Implemented (`052-refund`) |
+| Priority | P1 — required after payment capture |
+| Guards | `admin-api`, `tenant-api`, `vendor-api`, `user-api` |
+| Route files | `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php` (CRUD/read surfaces wired) |
+| Route prefixes | `/api/{admin,tenant,vendor,user}/v1/refunds` (+ tenant preview/settle nested routes) |
+| Spec | `specs/052-refund/` |
 
 ## 2. Responsibility
 

@@ -1,0 +1,20 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Refund\App\Http\Requests\Tenant\Refund;
+
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+
+class PreviewRefundRequest extends BaseFormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'lines' => ['required', 'array', 'min:1'],
+            'lines.*.order_item_id' => ['required', 'integer'],
+            'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
+            'amount' => ['required', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
+        ];
+    }
+}

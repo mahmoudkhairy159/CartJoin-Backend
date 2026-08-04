@@ -101,6 +101,9 @@
         <testsuite name="Payment">
             <directory>Modules/Payment/tests</directory>
         </testsuite>
+        <testsuite name="Refund">
+            <directory>Modules/Refund/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
