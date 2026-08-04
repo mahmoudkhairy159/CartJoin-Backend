@@ -92,14 +92,14 @@ class PaymentGatewayController extends BaseController
      */
     protected function requireTenantOwnership(int $id): PaymentGateway
     {
-        return $this->gatewayRepository->findById($id, $this->resolvedTenantId());
+        return $this->gatewayService->findForTenant($id, (int) $this->resolvedTenantId());
     }
 
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->gatewayRepository->list(
-                tenantId: $this->resolvedTenantId(),
+            $data = $this->gatewayService->listForTenant(
+                tenantId: (int) $this->resolvedTenantId(),
                 filters: $this->indexFilters($request),
                 perPage: (int) $request->get('per_page', 15),
             );
@@ -113,10 +113,12 @@ class PaymentGatewayController extends BaseController
     public function store(StorePaymentGatewayRequest $request): JsonResponse
     {
         try {
-            $data = $request->validated();
-            $data['tenant_id'] = $this->resolvedTenantId();
-
-            $this->gatewayRepository->create($data);
+            // tenant_id is stamped by the service from resolved context, so a
+            // tenant_id in the payload cannot redirect the write.
+            $this->gatewayService->createForTenant(
+                $request->validated(),
+                (int) $this->resolvedTenantId(),
+            );
 
             return $this->messageResponse($this->createdMessage(), true, 201);
         } catch (\Exception $e) {
@@ -138,9 +140,11 @@ class PaymentGatewayController extends BaseController
     public function update(UpdatePaymentGatewayRequest $request, int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-
-            $this->gatewayRepository->update($request->validated(), $id);
+            $this->gatewayService->updateForTenant(
+                $request->validated(),
+                $id,
+                (int) $this->resolvedTenantId(),
+            );
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -151,9 +155,7 @@ class PaymentGatewayController extends BaseController
     public function destroy(int $id): JsonResponse
     {
         try {
-            $this->requireTenantOwnership($id);
-
-            $this->gatewayRepository->delete($id);
+            $this->gatewayService->deleteForTenant($id, (int) $this->resolvedTenantId());
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {

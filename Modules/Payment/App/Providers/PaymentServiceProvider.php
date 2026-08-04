@@ -81,6 +81,7 @@ class PaymentServiceProvider extends ModuleServiceProvider
 
         // Service interfaces
         $this->app->bind(PaymentServiceInterface::class, PaymentService::class);
+        $this->app->bind(PaymentGatewayServiceInterface::class, PaymentGatewayService::class);
 
         // Cross-module binding: Order's CheckoutService resolves this.
         $this->app->bind(PaymentInitiatorInterface::class, PaymentService::class);

@@ -1,151 +1,122 @@
-# Implement `052-refund` (Refund Module — From-Scratch IMPLEMENT + Amendment)
+# Implement `054-tax-audit` (Tax Module — Audit Fixes)
 
 ## Goal
 
-Implement the issued Refund **IMPLEMENT** spec at `specs/052-refund/` using
-GitHub Spec Kit, then sync `documentation/modules/refund.md` and
+Implement the issued Tax **AUDIT** spec at `specs/054-tax-audit/` using
+GitHub Spec Kit, then sync `documentation/modules/tax.md` and
 `specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the work.
 
-This is a **human-authorized `/speckit.implement` run** for one module. Do
-**not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`, or
-`/speckit.tasks`. `/speckit.taskstoissues` is pending a **re-run scoped to
-T031+** (Phase 9 was appended after issues #741–#770 were cut) — that re-run is
-a human decision, not part of this session.
+This is a **human-authorized `/speckit.implement` run** for one module audit.
+Do **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
+`/speckit.tasks`, or `/speckit.taskstoissues`. Issues #803–#820 are already
+cut; do not re-issue.
 
-`Modules/Refund/` is the barest scaffold in the rollout: the four migrations
-(`refunds`, `refund_items`, `refund_events`, `refund_status_history`) exist,
-plus `RefundServiceProvider` / `RouteServiceProvider` / `EventServiceProvider`,
-one stub `User/RefundController.php`, and four **empty** route files. There are
-**zero** models, enums, filters, contracts, services, repositories, requests,
-resources, ACL configs, or tests. Build the full stack per `tasks.md`.
+Tax's own CRUD stack (Model/Translation, Service/Repository, Filter,
+Resources, four-guard controllers, ACL) is **mature and out of scope** —
+do not refactor or "improve" it. This audit closes exactly two confirmed
+defects at the Tax ↔ Pricing boundary, plus the documentation drift that
+hid them:
+
+1. **`taxes.code` global unique** → per-tenant `unique(['tenant_id', 'code'])`
+2. **`Pricing\TaxStage` reaches into `Tax` model + queries nonexistent
+   `taxes.tax_class_id`** → redirect rate lookup through Tax-owned
+   `TaxResolverInterface`, and delete the dead class-specific path
 
 **Before any code:** set `.specify/feature.json` to
-`{"feature_directory":"specs/052-refund"}` (it currently points at
-`specs/051-payment`). Confirm branch `052-refund` — create it from a clean
-`master` (the tree is currently clean at `08cb3e3`). Everything except this
-`prompt.md` must stay out of the branch's initial diff.
+`{"feature_directory":"specs/054-tax-audit"}` (it currently points at
+`specs/052-refund`). Confirm / create branch `054-tax-audit`. The working
+tree on `master` currently has **unrelated dirty files** (Order / Payment) —
+see §Stop conditions; do not fold those into this branch.
 
-**Read §Clarifications, §Hard overrides, §Spec traps, §Payment contract, and
-§The tax/line-total blocker before writing any code.** Clarifications and hard
-overrides supersede stale paragraphs in `spec.md`, `data-model.md`,
-`contracts/api-contracts.md`, and `documentation/modules/refund.md`.
+**Read §Hard overrides, §Spec traps, and §Migration index trap before
+writing any code.**
 
 ## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
 
 1. **NEVER run tests.** No `php artisan test`, `vendor/bin/phpunit`,
    `composer test`, or any filtered/single-file variant. A failing or missing
-   test run is not a merge blocker. You **must still write** every test file in
-   `tasks.md` (T009, T012, T015, T018, T021, T026, T050–T058) — but **do not
-   execute them**. Quickstart scenarios and every "STOP and VALIDATE"
-   checkpoint become code walkthroughs, not test runs. Compensate by
-   re-reading every assertion you write against the code it exercises.
+   test run is not a merge blocker. You **must still write** every test file
+   in `tasks.md` (T004, T008, T010, T013) — but **do not execute them**.
+   Quickstart scenarios and every "STOP and VALIDATE" / T015–T016 checkpoint
+   become **code walkthroughs**, not test runs. Compensate by re-reading every
+   assertion you write against the code it exercises.
 2. **NEVER run migrations, queue workers, the scheduler, or any DB command.**
    No `php artisan migrate`, `module:migrate*`, `migrate:fresh`, `queue:work`,
-   `schedule:run`, or seeders. You **may write** the four migration files
-   (T031–T034); writing them is in scope, running them is not.
-3. **NEVER implement repository interfaces.** No `RefundRepositoryInterface`,
-   no repository-interface bindings, no service type-hinting a repository
-   interface. Inject the concrete `RefundRepository` (extending
-   `CustomBaseRepository`) into `RefundService`. `RefundServiceInterface` **is**
-   required. *(Note: `051-payment` shipped `PaymentRepositoryInterface` et al.,
-   contradicting this convention. Do **not** "fix" Payment, and do not copy that
-   pattern here — `tasks.md` T007 specifies a concrete repository.)*
+   `schedule:run`, or seeders. You **may write** the uniqueness migration
+   (T003); writing it is in scope, running it is not.
+3. **NEVER implement repository interfaces.** No `TaxRepositoryInterface`,
+   no new repository-interface bindings. `TaxResolverService` queries the
+   `Tax` model directly (as `data-model.md` / T006 specify) — do not invent
+   a repository layer for the resolver. Existing `TaxRepository` /
+   `TaxServiceInterface` CRUD stack is untouched. `TaxResolverInterface`
+   **is** required.
 4. **Install no packages.** `composer.json` / `composer.lock` untouched.
 5. **Do not commit `prompt.md`.** It is the instruction file for this session.
-6. **Do not expand scope into other modules**, with exactly three
-   explicitly-authorized exceptions, each additive and minimal:
-   - **T014** — routing `refund.*` webhook events inside
-     `Modules/Payment`'s existing pipeline (see §Payment contract for the
-     required shape). Resolve `RefundServiceInterface` **lazily** so Payment
-     never hard-depends on Refund.
-   - **T034** — a migration in `Modules/Refund/Database/migrations/` that adds
-     columns to `orders` / `order_items`. The spec assigns ownership here
-     deliberately; `Modules/Order`'s own migrations are **not** reopened.
-   - Adding the `refunds.settle` / `refunds.*` keys to the tenant permission
-     seeder (T045).
-
-   Everything else in `Modules/{Payment,Order,Cart,Inventory,Vendor}` is
-   **consume-only**. Do not implement `Wallet`, `Commission`, `OrderReturn`, or
-   `AuditLog` — they are lazy ports that must degrade (REQ-052-005).
-7. **Vendor ownership joins through `order_items.product_id`, NOT
-   `variant_id`.** `spec.md` § Tenant Isolation Rules and T016 both still
-   describe `refund_items.order_item_id → order_items.variant_id →
-   product_variants.product_id → products.vendor_id`. That path is **stale**.
-   `Modules/Order` was audited on 2026-08-03 and unified on
-   `order_items.product_id → products.vendor_id` (via `OrderItem::product()`),
-   because `variant_id` is a nullable soft reference and the two hops can
-   disagree once a variant row is deleted. Refund **must** use the same hop as
-   Order, or vendor scoping diverges between two modules describing the same
-   ownership — the exact class of bug that audit fixed.
-8. **Keep the MySQL `enum()` status column + a string-backed PHP enum** for
-   `RefundStatus`. Do not convert to `unsignedTinyInteger`. When extending the
-   enum (T031), guard by driver:
-   ```php
-   if (in_array(DB::getConnection()->getDriverName(), ['mysql', 'mariadb'], true)) {
-       DB::statement("ALTER TABLE refunds MODIFY COLUMN status ENUM(...) NOT NULL DEFAULT 'pending'");
-   }
-   ```
-9. **No partial indexes. Ever.** Do not write
-   `CREATE UNIQUE INDEX ... WHERE ...` — that is PostgreSQL/SQLite syntax and
-   **fails on MySQL**. `051-payment` shipped exactly this bug: it passed CI
-   (SQLite test env) and would have broken the production migration. It was
-   fixed on 2026-08-03. Plain `unique()` / `index()` only. Remember every
-   migration needs a working `down()` that first normalizes rows which would
-   violate the tightened schema.
-10. **`TenantVendorStatus::APPROVED` is the int-backed enum value `2`**, never
-    the string `'approved'`.
-11. **Mount `ResolveVendorTenantMiddleware`** on Refund's `api/vendor` route
-    group in `RouteServiceProvider::mapVendorApiRoutes()` (sibling pattern:
-    Order, Shipping, Inventory, Pricing). Vendor controllers read the
-    middleware-merged `tenant_id` lazily per action. Derive vendor identity
-    from `auth('vendor-api')->user()->vendor_id` — **never** `auth()->id()`,
-    which returns the `VendorAdmin` PK and was a live cross-vendor data leak in
-    Order until 2026-08-03.
-12. **Money is `bcmath` + `DECIMAL(12,2)` only.** No floats, no `round()`, no
-    `number_format()` in any allocation, headroom, or split path.
+6. **Do not expand scope beyond Tax + one Pricing file.** The only authorized
+   cross-module edit is
+   `Modules/Pricing/App/Services/Stages/TaxStage.php` (+ its regression test
+   under `Modules/Pricing/tests/Feature/`). Optionally annotate
+   `products.tax_class_id` as dormant (T012 — product migration comment
+   **or** `documentation/modules/product.md` / tax.md note). Do **not**:
+   - Build `TaxClass` / tax zones / compound rates
+   - Change Tax CRUD, ACL, routes, controllers, Form Requests, or Resources
+   - Change `TaxStage`'s exclusive/inclusive tax-mode math — only rate
+     *sourcing*
+   - Touch `config('pricing.tenant_tax_mode')` sourcing
+   - Re-fix `ResolvesTenantContext` (already fixed in `047-shipping-audit`)
+   - Touch unrelated dirty Order / Payment work on the tree
+7. **Hard-bind `TaxResolverInterface`, do not lazy-port it.** Tax is a real,
+   stable producer. Pricing resolves the interface from the container
+   directly (same pattern as Shipping's `CarrierInterface`). Do **not** wrap
+   it in `FeatureUnavailableException` / try-catch degrade — that pattern is
+   for unbuilt producers only (research.md R3).
+8. **Resolver signature is tenant-only.**
+   `resolveRate(int $tenantId): ?string` — **no** `$taxClassId` parameter,
+   not even an ignored one (research.md R4 / Clarifications).
+9. **Money / rates stay string/`bcmath`.** Return `(string) $tax->rate`
+   exactly as `TaxStage` does today. Do **not** divide by 100, reformat, or
+   cast through float. General-rate path must stay byte-identical for tenants
+   with no `tax_class_id` products.
+10. **No partial indexes. Ever.** Plain `unique()` / `dropUnique()` /
+    `dropIndex()` / `index()` only. Every migration needs a working `down()`.
+11. **Migration path casing.** Live Tax migrations live under
+    `Modules/Tax/Database/migrations/` (capital `D`). Plan/tasks write
+    `database/` lowercase — **use the live capital-`D` path**.
 
 ## Precedence & memory (read first)
 
 1. `.specify/memory/constitution.md` — supersedes every other doc. Especially
-   Principle I (tenant isolation, **404 not 403**), II (Module-First /
-   contracts), III (enum helper set, money via `bcmath` + `DECIMAL`), IV
-   (guards + ACL; vendor dual-scope + approved link), V (additive migrations
-   with working `down()`), VII (tests written from day one, not run here).
+   Principle I (per-tenant uniqueness — REQ-054-001), II (producer owns
+   cross-module contracts — REQ-054-002/003), V (additive migration +
+   working `down()`), VII (tests written from day one, not run here).
 2. `.specify/memory/{tech-stack,project,product}.md`
 3. `AGENTS.md` + `CLAUDE.md`
 4. Spec pack, in order:
-   - `specs/052-refund/spec.md` (**Revision History + Clarifications are
-     authoritative**; the 2026-08-03 amendment fixes a blocking defect)
-   - `specs/052-refund/plan.md`
-   - `specs/052-refund/research.md` (4 decisions: concurrency safety, lazy-port
-     shape, **webhook reuse vs. new endpoint**, test scope)
-   - `specs/052-refund/data-model.md` (**amended** — its original "No new
-     migrations" claim is void; four are listed)
-   - `specs/052-refund/contracts/api-contracts.md`
-   - `specs/052-refund/tasks.md` (execution order; Phase 9 = the amendment)
-   - `specs/052-refund/quickstart.md`
-   - `specs/052-refund/checklists/requirements.md` (verified all 16 `[x]` —
-     confirm, don't re-derive)
+   - `specs/054-tax-audit/spec.md` (**Clarifications Session 2026-07-10** —
+     choose (B): remove class-specific lookup; do not build TaxClass)
+   - `specs/054-tax-audit/plan.md`
+   - `specs/054-tax-audit/research.md` (R1–R5)
+   - `specs/054-tax-audit/data-model.md`
+   - `specs/054-tax-audit/contracts/api-contracts.md` (internal contract only —
+     no HTTP surface change)
+   - `specs/054-tax-audit/tasks.md` (execution order)
+   - `specs/054-tax-audit/quickstart.md` (walkthrough, not executed)
+   - `specs/054-tax-audit/checklists/requirements.md`
 5. Module / platform docs:
-   - `documentation/modules/refund.md` (stale "Scaffolded" banner — T029)
-   - `documentation/modules/payment.md` (§ Gateway Capability Matrix — the
-     `manual` vs `online` split this module branches on)
-   - `documentation/modules/invoice.md` § Forward-Compatible Hooks (why
-     `refund_items.tax_amount` cannot be deferred)
-   - `documentation/database.md`, `documentation/business-rules.md`,
-     `documentation/multitenancy.md`
-6. Live precedents in the repo (reuse — do not reinvent):
-   - **`Modules/Payment/`** — `GatewayCapabilities` / `GatewayKind`,
-     `PaymentGatewayInterface::refund()`, `RefundResult`,
-     `PaymentService::handleWebhook()` and `ProcessPaymentWebhookJob`. This is
-     the module you consume; read it before writing anything.
-   - **`Modules/Order/`** — `CheckoutService` (`bcmath` totals, `DB::transaction`
-     + `lockForUpdate()` shape), `OrderService` declarative transition table +
-     `RefundStatusHistory`-equivalent history writes, `OrderFilter::vendorId()`
-     and `Vendor/OrderController` for the **correct** vendor dual-scope shape.
-   - **`Modules/Cart/`** — `FeatureUnavailableException` lazy-port pattern
-     (REQ-052-005 reuses this class, does not define a new one).
-   - **`Modules/Inventory/`** — `lockForUpdate()` concurrency precedent.
+   - `documentation/modules/tax.md` (stale "Future: TaxCalculationService"
+     framing — T017)
+   - `documentation/modules/product.md` (optional T012 note on dormant
+     `tax_class_id`)
+   - `documentation/multitenancy.md`, `documentation/business-rules.md`
+6. Live precedents / ground truth (read before writing):
+   - **`Modules/Pricing/App/Services/Stages/TaxStage.php`** — the defective
+     consumer (direct `Tax` import, `tax_class_id` query, `taxClassIdFor()`).
+     Keep exclusive/inclusive math; rewrite only rate sourcing.
+   - **`Modules/Tax/Database/migrations/2026_06_20_290300_create_taxes_table.php`**
+     — current indexes (see §Migration index trap).
+   - **`Modules/Tax/App/Providers/TaxServiceProvider.php`** — bind the new
+     interface next to existing `TaxServiceInterface` binding.
+   - Shipping `CarrierInterface` (producer-owns-contract pattern to mirror).
 
 Confirm pinned PHP / Laravel / package versions from `composer.json` /
 `composer.lock` before relying on framework behavior.
@@ -154,258 +125,159 @@ Confirm pinned PHP / Laravel / package versions from `composer.json` /
 
 | Trap | Truth |
 |---|---|
-| `spec.md` § Tenant Isolation + T016 join via `order_items.variant_id → product_variants → products.vendor_id` | **Stale.** Use `order_items.product_id → products.vendor_id` — Order unified on this 2026-08-03 (hard override #7) |
-| `data-model.md` originally said "No new migrations" | Void — **four** migrations (T031–T034); the amendment header says so |
-| Doc/spec write the gateway contract as `refund(string $providerTransactionId, int $amountCents, string $idempotencyKey)` | Live signature is `refund(PaymentGateway $gateway, string $providerTransactionId, int $cents, string $idempotencyKey): RefundResult` — the gateway row is required because credentials are **per tenant** |
-| `documentation/modules/payment.md` writes `verifyWebhookSignature(Request $request)` | Live signature takes the `PaymentGateway` first — same per-tenant reason |
-| `tasks.md` Phase 9 ordering says T041 is "blocked on `051:T041`–`051:T044` (the `capabilities()` contract)" | **Unblocked.** `GatewayCapabilities`, `GatewayKind`, and `capabilities()` on all four drivers are implemented and merged (`d3517fb`, `ec93c94`). Verify, then proceed |
-| `spec.md` says COD is `051`'s *only* driver | Stale framing. `051` shipped four drivers: `cod`, `bank_transfer` (both `kind: manual`), `paymob` (`online`), `system_credit` (system-only). The manual/online split is real and live |
-| `refunds` migration has no `currency_id` in `data-model.md`'s entity table | The **live migration does**: `currency_id` is `NOT NULL` with an FK to `currencies` (`restrict`). Every `Refund` row you create must populate it from the order/payment or the insert fails |
-| `data-model.md` omits `refunds.provider_refund_id` / `refunds.reason` | Both exist in the live migration — use `provider_refund_id` for the gateway reference rather than adding a column |
-| `tasks.md` T003 lists `RefundStatus` cases as `Pending, Succeeded, Failed` | T035 adds `ManualPending`. Define **all four** in one pass — do not ship a 3-case enum then widen it |
-| `tasks.md` T030 says set the backlog row to `issued` | Already `issued`. After implementation, update the row to reflect **implemented** work + deviations — do not re-issue |
-| `tasks.md` T059 says re-run the Postman builders | **Do not run Postman regeneration** unless the human asks. Note it as pending in the backlog instead |
-| `.specify/feature.json` points at `specs/051-payment` | Switch to `specs/052-refund` at session start |
-| `SPEC-KIT-BACKLOG.md` shows `051-payment` as `issued` | Its code **is** implemented and merged (and audited/hardened 2026-08-03). The row is stale. Do not treat Payment as unbuilt; do not fix the row in this session unless trivially adjacent |
+| Plan/tasks path `Modules/Tax/database/migrations/` | Live casing is `Modules/Tax/Database/migrations/` |
+| `data-model.md` / T003 say only "drop global unique, add composite unique" | Live schema **also** has a non-unique `index(['tenant_id', 'code'])` — see §Migration index trap |
+| Spec Overview wording "implemented by `TaxService` or a small dedicated resolver" | Plan + tasks mandate dedicated **`TaxResolverService`** — do not bolt this onto `TaxService` |
+| Build a minimal `TaxClass` so the lookup works | Clarifications chose **(B) remove** the path; tax-class is a future feature |
+| Lazy-resolve / `FeatureUnavailableException` for Tax | Wrong pattern — Tax is real; hard-bind the interface |
+| Keep `$taxClassId` on the interface "for forward compat" | Rejected in research.md R4 — omit it |
+| `tasks.md` T018 "update backlog to `issued`" | Already `issued` (#803–#820). After implementation, update the row to reflect **implemented** work + deviations — do not re-issue |
+| `.specify/feature.json` points at `specs/052-refund` | Switch to `specs/054-tax-audit` at session start |
+| `phpunit.xml` already has a Tax suite | **Absent.** T002 must add `<testsuite name="Tax"><directory>Modules/Tax/tests</directory></testsuite>` |
+| Touch Tax CRUD / ACL / routes because "we're in the Tax module" | Out of scope — CRUD confirmed sound |
+| Change exclusive/inclusive math while "in TaxStage anyway" | Out of scope — rate sourcing only |
+| Run quickstart curls / `php artisan test` (T015–T016) | Walk through assertions in code instead (hard overrides #1/#2) |
 
-## The tax / line-total blocker (resolve BEFORE writing the allocation engine)
+## Migration index trap (resolve BEFORE writing T003)
 
-REQ-052-006 step 1 defines the per-line refundable balance as
-`order_items.line_total − order_items.refunded_amount`, and REQ-052-007 needs
-each line's "own effective tax ratio". **Both assumptions need verification
-against live code first**, because what was found on 2026-08-04 does not
-obviously support either:
+Live `create_taxes_table` declares **both**:
 
-- `Modules/Cart/App/Services/CartService.php` (~line 165-180) writes
-  `line_total = $quote->subtotal->amount` — the **whole-line**, and it records
-  `$lineDiscount` and `$lineTax` as **separate** values, so `line_total` appears
-  to be **pre-discount and tax-exclusive**.
-- The same block writes `tax_amount = $unitTax` — i.e. `$lineTax / $qty`, a
-  **per-unit** value.
-- `Modules/Order/App/Services/CheckoutService.php` copies both straight through
-  into `order_items` (`'tax_amount' => $item->tax_amount`,
-  `'line_total' => $item->line_total`).
-- `CheckoutService::calculateTotals()` computes
-  `grand_total = (subtotal − discount) + tax + shipping`, confirming tax is
-  **added on top**, not embedded in `line_total`.
+```php
+$table->string('code', 50)->unique();           // → taxes_code_unique
+$table->index(['tenant_id', 'code']);           // → taxes_tenant_id_code_index
+```
 
-If that reading holds, then:
-- `line_total` is **not** what the customer paid for the line
-  (`paid ≈ line_total − line_discount + line_tax`), so refunding `line_total`
-  over-refunds the discount and under-refunds the tax; and
-- a naive `tax_amount / line_total` ratio is wrong by a factor of `quantity`,
-  since one is per-unit and the other per-line.
+A naive `dropUnique(['code']); unique(['tenant_id', 'code']);` leaves a
+redundant non-unique composite index and can collide with MySQL/SQLite
+index naming when the unique composite shares the same column pair.
 
-**Do this before T036:** trace `PriceQuote`/`PriceContext` in `Modules/Pricing`
-to confirm whether `quote->subtotal` is pre- or post-discount, and confirm the
-per-unit vs per-line reading of `order_items.tax_amount`. Then **stop and report
-to the human** with the finding and a proposed refundable-balance formula. Do
-not silently pick an interpretation — every downstream number (headroom,
-allocation, split, `orders.refunded_total`, credit notes) inherits the error,
-and REQ-052-007 exists precisely because the tax ratio is unreconstructable
-after the fact.
+**Required `up()` shape:**
 
-If the reading is confirmed, `CheckoutService::calculateTotals()` summing a
-per-unit `tax_amount` into `tax_total` without multiplying by quantity is an
-**Order-side bug that under-charges tax on any line with qty > 1**. Report it;
-do **not** fix it in this session (hard override #6).
+1. `dropUnique(['code'])` (or drop by the actual index name if driver needs it)
+2. `dropIndex(['tenant_id', 'code'])` — drop the **non-unique** composite
+3. `unique(['tenant_id', 'code'])` — the new constraint
 
-## Payment contract (consumer must honor — post-audit reality)
+**Required `down()` shape (reverse order):**
 
-`Modules/Payment` was implemented, then audited and hardened on 2026-08-03.
-Read the live code, not the doc, for all of this:
+1. `dropUnique(['tenant_id', 'code'])`
+2. `unique('code')` — restore global unique
+3. `index(['tenant_id', 'code'])` — restore the non-unique composite
 
-1. **Branch on `capabilities()->kind`, never a provider string** (REQ-052-002,
-   T041). Resolve the driver via the container binding
-   `payment-gateway.{$provider->value}`.
-2. **`Payment::$provider` and `Payment::$status` are cast to backed enums.**
-   Do not call `PaymentGatewayProvider::from($payment->provider)` and do not
-   `(string)` cast them — both are `TypeError`s. This was a live bug in Payment
-   until 2026-08-03; do not reintroduce the pattern.
-3. **Manual drivers already return the right shape.** `CodGateway::refund()`
-   and `BankTransferGateway::refund()` return
-   `RefundResult(successful: true, providerRefundReference: null, status: 'manual_pending')`
-   without contacting anything. Your manual branch should not call `refund()`
-   at all (T042 — "no gateway call"), but the driver agreeing with you is a
-   useful invariant to assert in a test.
-4. **`SystemCreditGateway::refund()` returns `status: 'refunded'`** — but a
-   `system_credit` payment is always `0.00`, so REQ-052-006's headroom yields
-   `0.00` and the request must be rejected **before** dispatch (T057). Never
-   let a zero-total order reach a driver call.
-5. **Webhook reuse (T014).** Payment owns the only signature-verified ingress;
-   Refund adds **no** webhook route. The live pipeline is
-   `PaymentWebhookController → PaymentService::handleWebhook(string $provider, Request $request): bool`
-   → normalize → resolve payment → verify signature against **that tenant's**
-   encrypted gateway config → write `payment_events` → dispatch
-   `ProcessPaymentWebhookJob` → `PaymentService::processWebhookEvent()` →
-   `processWebhookStatus()`, which is a `match($status)` over
-   `succeeded|failed|refunded|cancelled`.
-   Your integration point is that `match`: a `refund.*` event must route to
-   `RefundServiceInterface::markSucceeded()`/`markFailed()`. Resolve the
-   interface **lazily** and swallow a `BindingResolutionException` into the
-   existing degrade path so Payment still works with Refund absent. Do not
-   duplicate signature verification, idempotency, or event recording — all
-   three already exist and are keyed `"{provider}:{provider_event_id}"`.
-6. **`payments.refunded_amount` / `refunded_at` already exist** (added by
-   `051`) and `PaymentStatus` already has `REFUNDED` / `PARTIAL_REFUND`.
-   `PaymentService::transitionToRefunded()` currently derives full-vs-partial
-   from a webhook amount. T039's `syncCaches()` is the authority that recomputes
-   these from the ledger — make sure the two cannot fight each other, and say
-   in a comment which one wins.
-7. **Never mark a derived status by hand** (REQ-052-006 step 5). `payments.status`
-   and `orders.payment_status` are recomputed from `refunds` + `refund_items`.
+Do **not** use partial / filtered unique indexes. If `dropUnique` /
+`dropIndex` fail on SQLite vs MySQL naming differences, name the indexes
+explicitly in both `up()` and `down()` rather than guessing — but **do not
+run** the migration to discover names; read Laravel's default naming from
+the create migration and match sibling migrations in the repo.
 
 ## Requirement map → tasks
 
 | REQ | Intent | Primary tasks |
 |---|---|---|
-| REQ-052-001 | Headroom validation; in-flight (`pending` + `manual_pending`) refunds reserve their amount | T006–T009, T037 |
-| REQ-052-002 | Kind-aware execution: online → webhook-only; manual → `manual_pending` + `settle()` | T010–T012, T041–T046 |
-| REQ-052-003 | Vendor read-only visibility via join; cross-vendor/tenant → **404** | T016–T018 |
-| REQ-052-004 | Every transition writes `RefundStatusHistory` before any downstream effect | T013–T015 |
-| REQ-052-005 | Wallet/Commission/restock lazy ports; `method: wallet` passes validation, fails at service | T019–T021 |
-| REQ-052-006 | Oldest-payment-first allocation under `lockForUpdate()`; cache sync | T036–T039 |
-| REQ-052-007 | Per-line net/tax split; **last line absorbs the remainder** | T033, T040 |
-| REQ-052-008 | `preview()` reusing the same code path as `initiate()` | T047–T048 |
-| REQ-052-009 | Non-atomic dispatch + `Log::critical` reconciliation incident | T049 |
+| REQ-054-001 | Per-tenant `taxes.code` uniqueness | T003–T004 |
+| REQ-054-002 | `TaxResolverInterface::resolveRate(int $tenantId): ?string` | T005–T008 |
+| REQ-054-003 | `TaxStage` consumes the interface; no direct `Tax` model import | T009–T010 |
+| REQ-054-004 | Delete `taxClassIdFor()` + class-specific query path; document dormant column | T011–T013 |
 
-Execution order — **do not follow `tasks.md`'s Phase 1→8 order literally**;
-Phase 9 rewrites requirements those phases implement. Use this merged order:
+Execution order (matches `tasks.md` — US1 can parallel US2 early work):
 
-1. **Setup** — T001–T002 (branch, `phpunit.xml` suite entry: `Modules/Refund/tests`)
-2. **Enum + models + filter** — T003+T035 (all four `RefundStatus` cases at
-   once), T004, T005, plus T046's `status` filter
-3. **Schema** — T031–T034 (four migration files; see hard overrides #8/#9)
-4. **Resolve the tax/line-total blocker** — see that section; **stop and report**
-5. **Contracts + repository** — T006, T007
-6. **Allocation engine** — T036 → T037 → T038 → T040 → T039 (nothing that
-   dispatches may be written before these)
-7. **Execution** — T008, T010, T041, T042, T049 (transaction boundary closes
-   *before* the external call)
-8. **Manual settlement** — T043, T044, T045 (**highest priority in Phase 9**:
-   it is what makes a COD refund completable at all)
-9. **Transitions + webhook wiring** — T011, T013, T014
-10. **Preview** — T047, T048 (after step 6; must reuse it, not duplicate it)
-11. **Vendor visibility** — T016–T017
-12. **Degradation + surfaces** — T019, T020, T022–T025
-13. **Tests written (never run)** — T009, T012, T015, T018, T021, T026,
-    T050–T058. **T050 is the acceptance gate for the whole amendment**
-14. **Polish** — T027 Pint; T028 quickstart as walkthrough; T029 doc banner +
-    dependency reality; T060 enum value-set verification; backlog update
-    (T030 reinterpreted); T059 deferred, not run
+1. **Setup** — T001 (branch / clean tree), T002 (`phpunit.xml` Tax suite)
+2. **US1 uniqueness** — T003 migration (see index trap), T004 test (write only)
+3. **US2 contract** — T005 interface → T006 `TaxResolverService` → T007
+   provider bind → T008 test (write only)
+4. **US3 consumer** — T009 rewrite `TaxStage` rate sourcing through the
+   interface (still has class branch until next step) → T010 regression test
+5. **US4 remove dead path** — T011 delete `taxClassIdFor()` + class branch
+   entirely (and stop reading `products.tax_class_id` for `withSource`
+   metadata — pass `null` or omit the key; do not keep the Product query
+   just for telemetry) → T012 dormant-column note → T013 regression case
+   (non-null `tax_class_id` no longer crashes)
+6. **Polish** — T014 Pint on touched files; T015–T016 as **walkthroughs**
+   (do not run); T017 fix `documentation/modules/tax.md`; T018 reinterpreted
+   as backlog → implemented + deviations
 
-Mark each task `[X]` in `specs/052-refund/tasks.md` as you finish it.
+Mark each task `[X]` in `specs/054-tax-audit/tasks.md` as you finish it.
 
 ## Architecture checklist (must match)
 
-- Flow: `Controller → RefundServiceInterface → RefundService → concrete RefundRepository → Model`
-- Controllers use `ApiResponseTrait`; never touch repositories/models directly
-- Every Form Request extends `BaseFormRequest` (which already centralizes
-  `failedValidation()` → the 422 envelope) — do not re-implement it per class
-- Money: `DECIMAL(12,2)` + `bcmath`; comparisons via `bccomp`
-- `tenant_id` from resolved context only — never the request body, never an
-  unvalidated `X-Tenant-ID` on an admin/tenant surface
-- Cross-tenant / cross-vendor access → **404**
-- Route prefixes `api/{admin,tenant,vendor,user}/v1/...`; names
-  `<surface>-api.refunds.<action>`
-- **Every route group carries its guard**: `auth:tenant-api` etc. on the group
-  *and* per-action `tenantPermission:` in the controller constructor. Payment
-  shipped a tenant route file with **no auth middleware at all** (fixed
-  2026-08-03) — do not repeat it
-- Return `RefundResource` / `RefundCollection`, never raw models or paginators
-- Bind `RefundServiceInterface` in `RefundServiceProvider::register()`; merge
-  `acl` / `tenant_acl` / `vendor_acl` in `registerConfig()`
-- Register `Modules/Refund/tests` in `phpunit.xml` (T002) — suites are not
-  auto-discovered
-- New lang keys go in **both** `lang/en/app.php` and `lang/ar/app.php`
+- Flow for rate resolution:
+  `TaxStage → TaxResolverInterface → TaxResolverService → Tax model`
+- Pricing depends on **`Modules\Tax\App\Contracts\TaxResolverInterface` only**
+  — zero `use Modules\Tax\App\Models\Tax` left in `TaxStage.php`
+- Bind in `TaxServiceProvider::registerServices()` next to the existing
+  `TaxServiceInterface` bind
+- Selection logic (preserve exactly):
+  `Tax::query()->where('tenant_id', $tenantId)->where('is_active', true)
+    ->orderByDesc('id')->first()` then `(string) $tax->rate` or `null`
+- Zero-rate / null handling in `TaxStage` stays as-is (`bccomp($rate, '0', 4)`)
+- No new routes, guards, ACL keys, Form Requests, or API Resources
+- Register `Modules/Tax/tests` in `phpunit.xml` (T002)
+- Strict types on every new PHP file
 
-## Allocation orchestration (T036–T040, T049) — required shape
+## `TaxStage` rewrite — required end state
+
+After T009+T011, `TaxStage` should look conceptually like:
 
 ```
-preview(order, lines)            initiate(order, lines, amount, actor)
-        └──────────────┬─────────────────┘
-                       ▼
-        DB::transaction(function () {
-          1. refundableBalanceForLines()   line balance, bcmath, drop zero-balance
-                                           reject over-request BEFORE any write
-          2. SELECT payments WHERE status IN (paid, partial_refund)
-               ORDER BY id  ->lockForUpdate()      <-- REQ-052-001's real guarantee
-          3. availableHeadroom(payment)     amount − SUM(refunds.amount
-                                              WHERE status IN (pending,
-                                              manual_pending, succeeded))
-          4. allocate() oldest-first        min(headroom, remaining)
-                                            one Refund header PER PAYMENT LEG
-          5. splitAllocationAcrossLines()   net + tax per line, LAST LINE
-                                            absorbs the rounding remainder
-          6. syncCaches()                   recompute derived statuses
-        });                                 <-- transaction CLOSES HERE
-                       ▼
-        process() per leg, OUTSIDE the transaction:
-          manual  -> already committed manual_pending; nothing to call
-          online  -> PaymentGatewayInterface::refund(...); status stays pending
-                     until a signature-verified webhook says otherwise
-                       ▼
-        cascade failure after a successful dispatch
-          -> Log::critical(refund id, payment id, gateway reference)
-          -> NEVER delete or reverse the refund row
+__invoke(quote, ctx):
+  taxMode = config('pricing.tenant_tax_mode', 'exclusive')
+  rate = app(TaxResolverInterface::class)->resolveRate(ctx->tenantId)
+  // exclusive/inclusive math UNCHANGED
+  // withSource metadata: no product tax_class_id lookup
 ```
 
-`preview()` runs steps 1–4 and returns; it performs **no writes** and retains
-**no locks**. It must call the same methods `initiate()` calls, so a preview and
-the refund that follows it cannot disagree (REQ-052-008) — `053-order-return`
-composes this rather than recomputing.
+Deleted entirely:
+- `use Modules\Tax\App\Models\Tax;`
+- private `resolveRate(PriceContext, ?int $taxClassId)` that queried `Tax`
+- private `taxClassIdFor(int $variantId)` (and its `Product` /
+  `ProductVariant` imports **if** nothing else in the file needs them)
+
+Constructor injection of `TaxResolverInterface` is fine; so is
+`app(TaxResolverInterface::class)` — match sibling Pricing stage style if
+one already injects contracts.
 
 ## Stop conditions (ask the human — do not guess)
 
-- **The tax/line-total question above** — this is the expected stop; report the
-  finding and the proposed formula before writing T036
-- Working tree has unrelated dirty files beyond `prompt.md` and you cannot
-  isolate the branch cleanly
-- A live FQCN in `Modules/Payment` / `Order` / `Cart` does not match what the
-  spec names and the correct substitute is ambiguous
-- Wiring T014 would require more than an additive, lazily-resolved branch in
-  Payment's webhook pipeline
-- `refunds.currency_id` cannot be sourced unambiguously for a given leg
-- Any task would require implementing `Wallet`, `Commission`, `OrderReturn`, or
-  `AuditLog` business logic (consume/degrade only)
-- `checklists/requirements.md` shows incomplete items (verified all 16 `[x]` on
-  2026-08-04; if not, stop and report)
+- Working tree has unrelated dirty files (currently Order / Payment on
+  `master`) and you cannot create a clean `054-tax-audit` branch without
+  mixing them — stop and ask how to isolate
+- Dropping / renaming the live indexes for T003 is ambiguous across
+  MySQL vs SQLite and no sibling migration precedent is clear
+- `TaxStage` exclusive/inclusive math appears wrong for percentage-style
+  rates (migration comment says "percentage e.g. 15.0000" while math
+  multiplies `gross × rate` directly) — **report it; do not "fix" it**
+  in this audit (hard override #6: math out of scope)
+- Any task seems to require building `TaxClass`, changing Tax CRUD, or
+  editing modules other than Tax / Pricing's `TaxStage` (+ its test)
+- `checklists/requirements.md` shows incomplete items — stop and report
 
 ## Done criteria
 
-- T001–T058 complete; T059 deferred (Postman), T060 verified; `tasks.md` boxes
-  checked; T030 reinterpreted as a backlog note, not a re-issue
-- `Modules/Refund` has: `RefundStatus` (4 cases), four models + filter,
-  `RefundServiceInterface` + `RefundService` (preview/initiate/process/settle/
-  markSucceeded/markFailed/validateAmount), concrete `RefundRepository` with
-  `whereOwnedByVendor()`, four migration files, ACL configs across three
-  surfaces, four controllers + routes + requests + resources, and written
-  (unrun) feature tests
-- **A COD refund can reach `succeeded`** via `manual_pending` → `settle()` with
-  no webhook and no gateway call (T050) — the regression test for the blocking
-  defect this amendment exists to fix
-- `SUM(refund_items.amount + tax_amount) = refunds.amount` exactly, proven by a
-  test using an amount that does not divide evenly across three lines
-- Payment's webhook job routes `refund.*` events into Refund without Payment
-  gaining a hard dependency on it
-- `documentation/modules/refund.md` no longer claims "Scaffolded"; its
-  dependency list notes `Wallet`/`Commission`/`AuditLog`/`OrderReturn` are lazy
-  ports; `refunds.status` value set agrees across `refund.md`, `database.md`,
-  and `data-model.md`
-- `specs/SPEC-KIT-BACKLOG.md` Refund row updated with what shipped + deviations
-  (product_id join not variant_id; no repository interface; Postman pending;
-  `/speckit.taskstoissues` still pending for T031+)
+- T001–T017 complete; T018 reinterpreted as backlog note (not re-issue);
+  `tasks.md` boxes checked
+- One new migration under `Modules/Tax/Database/migrations/` fixing code
+  uniqueness per tenant (with correct drop of the redundant non-unique
+  composite index + working `down()`)
+- `TaxResolverInterface` + `TaxResolverService` bound in `TaxServiceProvider`
+- `TaxStage` has **no** reference to `Modules\Tax\App\Models\Tax` and **no**
+  query against `tax_class_id`; exclusive/inclusive math unchanged
+- Written (unrun) tests: `TaxCodeUniquenessTest`, `TaxResolverTest`,
+  `TaxStageRegressionTest` (no direct Tax model ref + non-null
+  `tax_class_id` no longer errors + general-rate math byte-identical)
+- `phpunit.xml` includes the Tax testsuite
+- `documentation/modules/tax.md` no longer claims checkout tax calculation
+  is unbuilt "Future" work — documents live `TaxStage` →
+  `TaxResolverInterface` path
+- `specs/SPEC-KIT-BACKLOG.md` Tax row updated with what shipped + deviations
+  (index trap handling; Postman N/A; tests written not run; migration not run)
 - `prompt.md` uncommitted
-- No test runs, no migrate runs, no Postman regeneration, no composer changes
+- No test runs, no migrate runs, no composer changes, no Tax CRUD edits
 
 ## Suggested first actions
 
-1. Update `.specify/feature.json` → `specs/052-refund`
-2. `git status`; create branch `052-refund` from clean `master`
-3. Read `Modules/Payment`'s `GatewayCapabilities`, `PaymentGatewayInterface`,
-   `PaymentService::handleWebhook()`/`processWebhookStatus()`, and
-   `ProcessPaymentWebhookJob` — the contract you consume
-4. Read `Modules/Order`'s `OrderFilter::vendorId()` + `Vendor/OrderController`
-   for the correct vendor dual-scope shape
-5. Trace the tax/line-total question, then **stop and report**
-6. Execute T001–T002, then proceed in the merged order above
+1. Update `.specify/feature.json` → `specs/054-tax-audit`
+2. `git status`; create branch `054-tax-audit` from a clean base — **stop if
+   unrelated dirty files cannot be isolated**
+3. Read live `TaxStage.php` end-to-end and the create-taxes migration indexes
+4. Execute T001–T002, then T003 (migration index trap), then US2→US3→US4
+5. Walk through quickstart scenarios in code; Pint touched files; update
+   docs + backlog
