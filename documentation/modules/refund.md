@@ -357,48 +357,55 @@ Indexes: `INDEX(refund_id)`.
 
 ## Implementation Notes / Deviations
 
-- **This module is scaffold, not implementation.** The earlier narrative in this
-  doc (a full `RefundService`, allocation algorithm, manual-pending lifecycle,
-  commission reversal) described the *design*, not running code. It has been
-  moved into clearly-marked `> Planned:` sections above. Anything not prefixed
-  `> Planned:` in this doc is a verified fact about the scaffold/migrations.
-- **Namespace drift fixed.** The previous doc opened with
+- **`RefundStatus` is int-backed** (`1=pending`, `2=manual_pending`,
+  `3=succeeded`, `4=failed`) on an `unsignedTinyInteger` column — **not** a
+  MySQL `ENUM` with a string-backed PHP enum. This deviates from the spec pack,
+  which assumed the enum-column shape; the tinyint refactor landed in `8ef62df`.
+- **Namespace drift fixed.** An older revision of this doc opened with
   `Namespace: Modules\Payment\App\Refund` — wrong. The module lives at
   `Modules\Refund` (verified in `module.json` and the `RefundServiceProvider`).
-- **`refunds.status` has no `manual_pending`.** The planned COD/bank-transfer
-  refund lifecycle depends on a `manual_pending` status that the migration does
-  not define. The schema as built only supports the online-gateway path
-  (`pending → succeeded | failed`). Adding manual-refund support requires an
-  additive `ALTER TABLE` migration extending the enum **and** adding the
-  `settled_at` / `settled_by_*` / `failure_reason` columns.
-- **`refund_items` is missing the tax split.** No `tax_amount` column exists, so
-  the planned "last-line absorbs the rounding remainder so tax is reportable"
-  behaviour cannot be retro-fitted onto already-written refund rows — the
-  forward-compatible `tax_amount` column must be added by migration before the
-  allocation algorithm ships (this is the same point the credit-note / Invoice
-  dependency makes).
-- **Money is `DECIMAL(12,2)`** on `refunds.amount` and `refund_items.amount`,
-  matching Payment's convention (and deviating from the project-wide
-  `DECIMAL(10,2)` — see [payment.md](payment.md) § Implementation Notes).
-- **No `Modules/Refund/tests` directory and no `phpunit.xml` registration.** A
-  future IMPLEMENT spec must add the test directory *and* register the suite in
-  `phpunit.xml` (suites are explicit, not auto-discovered).
-- **`apiResource` over a web-style controller.** The registered
-  `apiResource('refunds', RefundController::class)` exposes `create` and `edit`
-  route names that make no sense for an API and whose handlers return Blade —
-  this scaffold route will be replaced, not extended, when the real API is built.
+- **No `RefundRepositoryInterface`.** The service injects the concrete
+  `RefundRepository`, per this module's spec — a deliberate divergence from
+  `051-payment`, which shipped repository interfaces.
+- **Vendor ownership joins `order_items.product_id → products.vendor_id`**, not
+  the `variant_id → product_variants → products` path `spec.md` still
+  describes. Order unified on the `product_id` hop 2026-08-03 because
+  `variant_id` is a nullable soft reference; diverging here would reintroduce
+  the exact bug that audit fixed.
+- **`whereOwnedByVendor()` uses `whereIn(subquery)`, not a real JOIN.**
+  `refunds`, `order_items`, and `products` all carry `tenant_id`, and
+  `refunds`/`order_items` both carry `order_id` — a real join makes those
+  columns ambiguous the moment a caller layers `RefundFilter` on the returned
+  Builder.
+- **Money is `DECIMAL(12,2)`** on `refunds.amount`, `refund_items.amount`, and
+  `refund_items.tax_amount`, matching Payment's convention (and deviating from
+  the project-wide `DECIMAL(10,2)` — see [payment.md](payment.md)
+  § Implementation Notes).
+- **Tax formula (human-approved override of `spec.md`).**
+  `order_items.line_total` is the customer-paid, tax-inclusive, post-discount
+  amount; `order_items.tax_amount` is **per unit**. So a line's total tax is
+  `tax_amount × quantity` and its ratio is `line_tax / line_total`, guarded
+  against division by zero.
+- **A refund item's `quantity` is derived from its own money share**
+  (`share ÷ unit gross`, with a fully-consuming share taking the whole
+  remaining quantity), not copied from the request. A line split across two
+  payment legs would otherwise write its full quantity on each leg and inflate
+  `order_items.refunded_qty`. A leg whose share is smaller than one unit
+  legitimately records `quantity = 0` with a non-zero amount.
+- **Postman regeneration (`T059`) is still pending a human run.**
 
 ---
 
-> ## Planned: Refund Allocation Algorithm (design intent — not built)
->
-> A refund request names order lines and an amount; the planned service decides
-> which `Payment` rows the money actually comes off. The algorithm runs inside
-> one transaction:
->
+## Refund Allocation Algorithm (as built)
+
+A refund request names order lines and an amount; `RefundService` decides which
+`Payment` rows the money actually comes off. Steps 1–5 run inside one
+transaction, which **closes before** any external gateway call:
+
 > 1. **Compute per-line refundable balance** — for each requested `order_item`,
->    `line_total − order_items.refunded_amount`. Lines with no balance are
->    dropped. If the requested total exceeds the sum of balances, reject before
+>    `min(line_total − refunded_amount, requested_qty × unit_gross)`. Lines with
+>    no balance or no remaining quantity are dropped. If the requested total
+>    exceeds the sum of balances, reject before
 >    any write.
 > 2. **Lock the payment set** — select the order's `paid` / `partial_refund`
 >    payments `ORDER BY id` with `lockForUpdate()`.
