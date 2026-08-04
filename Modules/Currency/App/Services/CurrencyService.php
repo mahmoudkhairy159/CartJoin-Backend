@@ -99,4 +99,15 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
             ->getAll($filters, $with, $selected, withCount: $withCount)
             ->paginate($perPage);
     }
+
+    /**
+     * Resolve a currency by preferred code, falling back to the first row if
+     * the preferred code doesn't exist. Never throws. REQ-056-002 — consumed
+     * by Modules\Cart\App\Services\CartService instead of Cart querying the
+     * Currency model directly (constitution Principle II).
+     */
+    public function findDefault(string $preferredCode): ?Currency
+    {
+        return $this->currencyRepository->findDefault($preferredCode);
+    }
 }
