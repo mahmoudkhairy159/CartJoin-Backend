@@ -83,6 +83,7 @@ abstract class CustomBaseRepository extends BaseRepository
             return $created;
         } catch (\Throwable $th) {
             DB::rollBack();
+            report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;
         }
@@ -116,6 +117,7 @@ abstract class CustomBaseRepository extends BaseRepository
             return $updated;
         } catch (\Throwable $th) {
             DB::rollBack();
+            report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;
         }
@@ -143,6 +145,7 @@ abstract class CustomBaseRepository extends BaseRepository
             return $deleted;
         } catch (\Throwable $th) {
             DB::rollBack();
+            report($th); // REQ-055-001 — observable failure logging (was silently discarded)
 
             return false;
         }

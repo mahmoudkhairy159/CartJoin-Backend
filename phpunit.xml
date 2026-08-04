@@ -110,6 +110,9 @@
         <testsuite name="Tax">
             <directory>Modules/Tax/tests</directory>
         </testsuite>
+        <testsuite name="BaseModule">
+            <directory>Modules/BaseModule/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
