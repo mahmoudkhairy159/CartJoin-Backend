@@ -7,6 +7,7 @@ namespace Modules\Payment\App\Providers;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
+use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
 use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
@@ -18,6 +19,7 @@ use Modules\Payment\App\Repositories\PaymentEventRepository;
 use Modules\Payment\App\Repositories\PaymentGatewayRepository;
 use Modules\Payment\App\Repositories\PaymentIntentRepository;
 use Modules\Payment\App\Repositories\PaymentRepository;
+use Modules\Payment\App\Services\PaymentGatewayService;
 use Modules\Payment\App\Services\PaymentService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
