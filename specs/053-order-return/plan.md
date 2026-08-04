@@ -1,52 +1,74 @@
 # Implementation Plan: OrderReturn Module — Implementation
 
-**Branch**: `053-order-return` | **Date**: 2026-07-10 | **Spec**: [spec.md](spec.md)
+**Branch**: `053-order-return` | **Date**: 2026-08-04 (rebuilt) | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/053-order-return/spec.md`
 
 ## Summary
 
-OrderReturn has models/filters/migrations but no business logic layer. Its
-own doc contains two contradictory state-machine descriptions — this plan
-builds against the schema-matching one. It implements eligibility checking,
-the documented status state machine (Tenant-Admin-authoritative per
-Clarifications — Vendor Admin input is advisory), inspection-driven
-restocking via Inventory's (049) real, already-correct
-`InventoryServiceInterface`, and refund-triggering via `Refund`'s (052)
-specced `RefundServiceInterface`. This closes out Tier 7's cross-module
-wiring end to end.
+OrderReturn has models/filters/migrations and nothing else. This plan builds
+the full stack against dependencies that are now real code, not specs:
+eligibility (delivery date from Shipping + window + returnable flag + unit
+guard), an audited status state machine, vendor-scoped advisory inspection,
+restocking through a new `InventoryServiceInterface::restock()`, and refund
+triggering that delegates every money decision to `Refund`'s already-built
+allocation engine.
 
 ## Technical Context
 
-**Language/Version**: PHP 8.1+, Laravel 12 (existing codebase — no change)
+**Language/Version**: PHP 8.1+, Laravel 12 — no change.
 
-**Primary Dependencies**: `nwidart/laravel-modules`, `prettus/laravel-repository` — no new dependency. Calls `Modules\Inventory\App\Contracts\InventoryServiceInterface` directly (real code, not a lazy port). Consumes `Modules\Refund\App\Contracts\RefundServiceInterface` (052, specced but not yet implemented — resolved lazily, `FeatureUnavailableException` on missing binding, matching this rollout's established pattern for not-yet-built producers).
+**Primary Dependencies**: no new composer package. Constructor-injects
+`Modules\Inventory\App\Contracts\InventoryServiceInterface`,
+`Modules\Refund\App\Contracts\RefundServiceInterface` and
+`Modules\Order\App\Contracts\OrderServiceInterface` — **all three are bound,
+implemented code today**, so the 2026-07-10 lazy-port/`FeatureUnavailableException`
+treatment of Refund is removed.
 
-**Storage**: MySQL/MariaDB. No new migration — `return_requests`/`return_items`/`return_shipments` already exist and match the doc's schema (main section) exactly.
+**Storage**: MySQL/MariaDB. Four migrations:
+1. edit `create_return_requests` in place — tinyint enums + audit columns;
+2. edit `create_return_items` in place — tinyint enums + inspection columns;
+3. new `create_return_status_history`;
+4. new `add_is_returnable_to_products`.
+Editing the module's own unshipped create-migrations in place follows the
+precedent set by `8ef62df` for `refunds.status`.
 
-**Testing**: PHPUnit feature tests under `Modules/OrderReturn/tests/Feature`, to be registered in `phpunit.xml`.
+**Testing**: PHPUnit feature tests under `Modules/OrderReturn/tests/Feature`,
+registered as a new suite in `phpunit.xml`. Service-level assertions plus HTTP
+guard/permission checks, mirroring `Modules/Refund/tests`.
 
-**Target Platform**: Existing Laravel API, all four guards.
+**Target Platform**: existing Laravel API, all four guards.
 
-**Performance Goals**: None targeted beyond reusing Inventory's already-correct atomic restock path unchanged.
+**Performance Goals**: none beyond reusing Inventory's atomic single-statement
+balance update and Refund's single allocation pass.
 
-**Constraints**: Zero exchange/replacement flow in this MVP (schema-ready, not built, per Assumptions). Vendor actions on their own lines are advisory only — never directly transition `ReturnRequest.status` (per Clarifications).
+**Constraints**: no exchange flow; vendor actions never write
+`ReturnRequest.status`; no bcmath anywhere in the module.
 
-**Scale/Scope**: One new backed-enum set (`ReturnStatus`, `ReturnItemCondition`, `RefundMethod`), full Controller→Service→Repository→Contract stack across 4 guards, 0 new migrations.
+**Scale/Scope**: 4 backed enums, 2 services, 2 repositories, 4 controllers,
+~9 form requests, ~12 resources, 3 ACL configs, 2 lang files, 5 test classes,
+plus two small cross-module additions (Inventory `restock()`, Refund
+interface promotion).
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+*GATE: passed before Phase 0 and re-checked after design.*
 
-- **Principle I (Tenant Isolation)** — All return tables already carry (or inherit via parent) `tenant_id`; Vendor dual-scoping (REQ-053-003) reuses `047`/`049`/`050`/`052`'s established pattern.
-- **Principle II (Module-First Architecture)** — `Controller → ServiceInterface → Service → Repository → Model` throughout; Inventory is called directly (real dependency), Refund is resolved lazily (specced-only dependency) — the distinction matches each dependency's actual current state, not a blanket lazy-everything approach.
-- **Principle III (Convention Over Invention)** — New backed enums with the standard helper set; the Tenant-Admin-authoritative approval pattern reuses Order's (050) own resolved precedent rather than inventing a new authority model.
-- **Principle IV (Layered Guards and RBAC)** — `config/acl.php`/`tenant_acl.php`/`vendor_acl.php` all needed (currently absent).
-- **Principle V (Migration Discipline)** — N/A; no migration in this plan.
-- **Principle VI (API Surface Consistency)** — Routes follow `api/{admin,tenant,vendor,user}/v1/returns...` per the doc's own documented endpoint list.
-- **Principle VII (Observability and Testability)** — Full feature-test coverage from day one, closing out this tier's testing rigor.
+- **I (Tenant Isolation)** — every table carries or inherits `tenant_id`; vendor scoping reuses the `product_id → vendor_id` subquery hop; cross-scope reads 404.
+- **II (Module-First Architecture)** — `Controller → ServiceInterface → Service → Repository → Model` throughout; both consumed interfaces are real bindings, injected normally.
+- **III (Convention Over Invention)** — int-backed enums with the standard helper set; `BaseFormRequest` (which owns the mandatory `failedValidation()` override); `CustomBaseRepository`; `ApiResponseTrait`; `{Entity}Resource`/`{Entity}Collection` per surface.
+- **IV (Layered Guards and RBAC)** — `config/acl.php`, `tenant_acl.php`, `vendor_acl.php` merged in the provider; `auth:<guard>` + `permission:`/`tenantPermission:`/`vendorPermission:` per action; `ResolveVendorTenantMiddleware` mounted on the vendor prefix.
+- **V (Migration Discipline)** — every migration has a working `down()`; the cross-module `products.is_returnable` addition drops cleanly.
+- **VI (API Surface Consistency)** — `api/{admin,tenant,vendor,user}/v1/returns…`, route names `<surface>-api.returns.<action>`.
+- **VII (Observability and Testability)** — `return_status_history` for transitions, `Log::critical` on the post-dispatch cascade, feature tests from day one.
 
-No violations requiring Complexity Tracking justification.
+**Cross-module writes justified**: this feature adds a method to Inventory and
+a column to `products`. Both are deliberate and both follow existing
+precedent (Refund added `refunded_amount`/`refunded_qty` to `order_items` and
+`refunded_total` to `orders`). The alternative — OrderReturn writing
+`inventory_movements` itself, or storing returnability in its own side table
+keyed by product — duplicates ownership of data another module owns, which
+Principle II forbids.
 
 ## Project Structure
 
@@ -54,55 +76,41 @@ No violations requiring Complexity Tracking justification.
 
 ```text
 specs/053-order-return/
-├── plan.md
-├── research.md
-├── data-model.md
-├── quickstart.md
-├── contracts/
-└── tasks.md   # /speckit.tasks — not created here
+├── spec.md, plan.md, research.md, data-model.md, quickstart.md, tasks.md
+├── contracts/api-contracts.md
+└── checklists/requirements.md
 ```
 
 ### Source Code (repository root)
 
 ```text
 Modules/OrderReturn/App/
-├── Enums/
-│   ├── ReturnStatus.php            # NEW — pending/approved/rejected/received/restocked/refunded/exchanged
-│   ├── ReturnItemCondition.php     # NEW — new/good/damaged/unusable
-│   └── RefundMethod.php            # NEW — original_payment/store_credit/exchange
-├── Contracts/
-│   ├── ReturnServiceInterface.php        # NEW
-│   └── ReturnPolicyServiceInterface.php  # NEW
-├── Exceptions/
-│   ├── ReturnIneligibleException.php             # NEW
-│   └── InvalidReturnStatusTransitionException.php # NEW
-├── Repositories/
-│   ├── ReturnRequestRepository.php  # NEW
-│   └── ReturnItemRepository.php     # NEW
-├── Services/
-│   ├── ReturnPolicyService.php      # NEW — reads orderreturn.return_window_days (REQ-053-006)
-│   └── ReturnService.php            # NEW — eligibility, state machine, restock (calls Inventory directly), refund trigger (lazy Refund port)
+├── Enums/{ReturnStatus,ReturnItemCondition,ReturnRefundMethod,VendorReturnRecommendation}.php
+├── Contracts/{ReturnServiceInterface,ReturnPolicyServiceInterface}.php
+├── Exceptions/{ReturnIneligibleException,InvalidReturnStatusTransitionException}.php
+├── Models/{ReturnRequest,ReturnItem,ReturnShipment,ReturnStatusHistory}.php
+├── Repositories/{ReturnRequestRepository,ReturnItemRepository}.php
+├── Services/{ReturnPolicyService,ReturnService}.php
+├── Filters/ (existing three + ReturnStatusHistory none)
 ├── Http/
-│   ├── Controllers/{Admin,Tenant,Vendor,User}/OrderReturnController.php   # NEW (User's replaces the stub)
-│   ├── Requests/{Tenant,User}/OrderReturn/*Request.php                    # NEW
-│   └── Resources/{Admin,Tenant,Vendor,User}/OrderReturn/{ReturnRequestResource,ReturnItemResource,ReturnRequestCollection}.php   # NEW
-└── Providers/
-    └── OrderReturnServiceProvider.php   # MODIFIED — bind ReturnServiceInterface/ReturnPolicyServiceInterface
+│   ├── Controllers/{Admin,Tenant,Vendor,User}/OrderReturnController.php
+│   ├── Requests/{Tenant,User,Vendor}/OrderReturn/*.php
+│   └── Resources/{Admin,Tenant,Vendor,User}/OrderReturn/*.php
+└── Providers/OrderReturnServiceProvider.php, RouteServiceProvider.php
 
-Modules/OrderReturn/config/
-├── acl.php          # NEW
-├── tenant_acl.php    # NEW
-└── vendor_acl.php    # NEW
+Modules/OrderReturn/{config/{config,acl,tenant_acl,vendor_acl}.php, lang/{en,ar}/app.php,
+                     routes/*.php, Database/migrations/*, tests/Feature/*}
 
-Modules/OrderReturn/tests/Feature/   # NEW — ReturnEligibilityTest, ReturnStatusTransitionTest, VendorReturnScopingTest, ReturnRestockTest
+Modules/Inventory/App/{Contracts/InventoryServiceInterface.php, Services/InventoryService.php}  # + restock()
+Modules/Refund/App/Contracts/RefundServiceInterface.php                                         # + refundableBalanceForLines()
+phpunit.xml                                                                                     # + OrderReturn suite
 ```
 
-**Structure Decision**: No new migrations. Full new Controller/Service/
-Repository/Contract stack across all four guards, three new backed enums,
-one direct real integration (Inventory), and one lazy specced-only
-integration (Refund) — the two integration styles reflect each
-dependency's actual current build state.
+**Structure Decision**: no new module, no new package, two surgical
+cross-module additions, and one new table (`return_status_history`) that
+mirrors `refund_status_history` field for field.
 
 ## Complexity Tracking
 
-*No Constitution Check violations requiring justification.*
+*No Constitution Check violations requiring justification. The two
+cross-module additions are covered above under Principle II.*

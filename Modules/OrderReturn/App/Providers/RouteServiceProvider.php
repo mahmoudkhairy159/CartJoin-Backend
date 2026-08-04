@@ -4,6 +4,7 @@ namespace Modules\OrderReturn\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -75,11 +76,16 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * ResolveVendorTenantMiddleware is mounted here rather than per-route: it
+     * validates the X-Tenant-ID workspace against an `approved` row in
+     * `tenant_vendors` (404, not 403) and merges the resolved tenant_id into
+     * the request, so no vendor route can be added later that forgets it.
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

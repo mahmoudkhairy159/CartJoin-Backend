@@ -1,6 +1,7 @@
 # OrderReturn Module — Implementation
 
-> **Status**: Draft — **amended 2026-08-03** (see Revision History)
+> **Status**: Ready to implement — **rebuilt 2026-08-04** against the now-real
+> dependency tree (see Revision History)
 > **Spec Type**: IMPLEMENT
 > **Phase**: Orders & Payments (Tier 7, per `specs/SPEC-KIT-BACKLOG.md`)
 > **Feature ID**: 053
@@ -11,269 +12,326 @@
 | Date | Change |
 |---|---|
 | 2026-07-10 | Original spec. |
-| 2026-08-03 | **Amended after a comparative review of the Edge platform's money stack.** REQ-053-005 rewritten to consume `052`'s new preview + allocation rather than passing a raw amount; added REQ-053-007 (return preview) and REQ-053-008 (non-atomic restock/refund boundary); recorded the restocking-fee policy as an explicitly deferred open decision with its prior art. Existing requirement and task IDs are unchanged apart from REQ-053-005's rewrite; new work is appended (T033+) so the issued GitHub issues (#771–#802) stay valid. |
+| 2026-08-03 | Amended after a comparative review of the Edge platform's money stack: REQ-053-005 rewritten to consume `052`'s allocation rather than a raw amount; added REQ-053-007 (preview) and REQ-053-008 (non-atomic restock/refund boundary); restocking-fee policy recorded as a deferred open decision. |
+| 2026-08-04 | **Rebuilt against the implemented codebase.** `Order` (050), `Payment` (051), `Refund` (052) and `Inventory` (049) are now real, bound code — the lazy-port treatment of Refund is dropped. Four schema-vs-spec gaps found by reading the actual tables are now resolved as explicit requirements: no `orders.delivered_at` (REQ-053-010), no product returnable flag (REQ-053-011), no vendor-recommendation column (REQ-053-003), no transition-audit table (REQ-053-002). Added REQ-053-009 (over-return quantity guard), REQ-053-012 (reverse-logistics tracking), REQ-053-013 (enum storage convention). |
 
 ## Overview
 
 OrderReturn manages the post-delivery return/RMA lifecycle — eligibility
 check, tenant approval, physical return tracking, inspection-driven
-restocking, and refund triggering. It is the final module in this tier,
-consuming `Order` (050), `Inventory` (049, already real), and `Refund` (052).
+restocking, and refund triggering. It is the last module in Tier 7 and the
+one that closes the loop between `Order` (050), `Inventory` (049),
+`Shipping` (047) and `Refund` (052).
 
-## Problem / Current State
+## Problem / Current State (verified 2026-08-04 against the working tree)
 
-`Modules/OrderReturn/` has models, filters, and migrations (matching the
-doc's schema exactly), but no Contracts/Services/Repositories/ACL/Requests/
-Resources, and only a stub `User/OrderReturnController.php` (view-returning
-placeholders). Empty Admin/Tenant/Vendor route files.
+`Modules/OrderReturn/` has three models, three filters and three migrations,
+a stub `User/OrderReturnController` returning views, empty
+`admin-api.php`/`tenant-api.php`/`vendor-api.php` route files, and nothing
+else: no Contracts, Services, Repositories, Enums, Requests, Resources, ACL
+config, lang files or tests.
 
-**Doc-internal inconsistency found and resolved**: the doc's main "Return
-Status Lifecycle" section defines `status` as
-`pending → approved → received → restocked → refunded` (with `rejected` and
-`exchanged` branches) — this matches the actual migrated `return_requests.status`
-enum exactly. The doc's own separate "Business Feature Brief" section
-describes a *different*, differently-named state machine
-(`requested → approved → in_transit → received → inspected → resolved`)
-that matches neither the schema nor the main section. This spec treats the
-main section (and the real schema) as authoritative; the Brief's state
-machine is aspirational/stale wording, not a second requirement to satisfy.
+Its dependencies, however, are no longer hypothetical:
 
-**Dependency reality**: `Order` (050) and `Refund` (052) are specced in this
-same tier but not yet implemented (per this rollout's human-run
-`/speckit.implement` rule); `Inventory` (049) is already real, audited code.
-This spec's restock step calls Inventory's real, already-correct
-`InventoryServiceInterface` directly; its refund-trigger step consumes
-`Refund`'s (052) `RefundServiceInterface` (specced, not yet built) —
-consistent with how `Refund` itself consumed `Payment`'s specced interface.
+| Dependency | State today | Consequence for this spec |
+|---|---|---|
+| `Inventory` (049) | Real, bound `InventoryServiceInterface` | Direct constructor injection — **but it exposes no restock/add-stock method**, so one must be added (REQ-053-004) |
+| `Refund` (052) | Real, bound `RefundServiceInterface` | **Direct injection, not a lazy port** — the 2026-07-10 lazy-resolve decision is obsolete |
+| `Order` (050) | Real `OrderServiceInterface`, `orders`/`order_items` tables | Order lookup + ownership scoping reuse it; **`orders` has no `delivered_at`** (REQ-053-010) |
+| `Shipping` (047) | Real `shipments` table with `order_id`, `vendor_id`, `delivered_at` | The authoritative delivery date source (REQ-053-010) |
+| `Product` (043) | Real `products` table with `vendor_id` | Vendor ownership hop; **no returnable flag exists** (REQ-053-011) |
+
+**Doc-internal inconsistency (unchanged resolution)**: `documentation/modules/return.md`'s
+main "Return Status Lifecycle" section
+(`pending → approved → received → restocked → refunded`, with `rejected` and
+`exchanged` branches) matches the migrated schema; the doc's separate
+"Business Feature Brief" describes a different, differently-named machine
+(`requested → … → resolved`) that matches neither. The main section and the
+schema are authoritative; the Brief's wording is stale.
 
 ## Outcome
 
 `Modules/OrderReturn` gains a full Controller→Service→Repository→Contract
-stack across Admin/Tenant/Vendor/User surfaces; a `ReturnServiceInterface`
-implementing eligibility checking (return window + non-returnable category),
-the documented status state machine, vendor-scoped approval/inspection on
-own order lines, inspection-driven restocking via `InventoryServiceInterface`,
-and refund-triggering via `Refund`'s `RefundServiceInterface` — refund-only
-in this MVP, per the doc's own recommendation on its exchange/replacement
-open decision.
+stack across Admin/Tenant/Vendor/User surfaces; backed enums for every value
+set; an eligibility check with specific, distinguishable reasons; an audited
+status state machine; vendor-scoped advisory inspection; inspection-driven
+restocking through Inventory's ledger; and refund triggering that delegates
+every money decision to `Refund`. Refund-only in this MVP, per the doc's own
+recommendation on its exchange open decision.
 
 ## Actors & Scopes
 
 | Actor | Guard | Capabilities | Data scope |
 |---|---|---|---|
-| Customer | `user-api` | Check eligibility, request return within window, track status | Own orders |
-| Tenant Admin | `tenant-api` | Approve/reject, mark received, restock, refund | Own tenant |
-| Vendor Admin | `vendor-api` | Approve/inspect returns on own sub-order lines, set restock decision | Own vendor + active (approved) tenant workspace |
-| Platform Admin | `admin-api` | Cross-tenant dispute oversight | All tenants |
+| Customer | `user-api` | Check eligibility, preview, request a return within the window, submit return tracking, track status | Own orders |
+| Tenant Admin | `tenant-api` | Approve/reject, mark received + record inspection, restock, trigger refund | Own tenant |
+| Vendor Admin | `vendor-api` | Inspect own lines (condition/restock/advisory recommendation) | Own vendor + active approved tenant workspace |
+| Platform Admin | `admin-api` | Cross-tenant read-only oversight | All tenants |
 
 ## User Stories
 
-- As a **Customer**, I want to see clearly whether my order is still returnable before I request one, so that I don't waste effort on an ineligible request.
-- As a **Tenant Admin**, I want approving a return to be a distinct, auditable step from receiving and inspecting it, so that fraud (approving something never actually returned) is structurally harder.
-- As a **Vendor Admin**, I want to inspect and set the restock decision for my own returned lines, so that my inventory numbers reflect reality, not a blanket assumption.
-- As a **Tenant Admin**, I want restocking and refunding to be separate, explicit actions, so that a damaged item can be written off without triggering a refund for the good ones in the same request.
+- As a **Customer**, I want to see whether my order is still returnable, and what I would get back, before I commit to a return.
+- As a **Tenant Admin**, I want approving a return to be a distinct, auditable step from receiving and inspecting it, so fraud (approving something never actually returned) is structurally harder.
+- As a **Vendor Admin**, I want to inspect and set the restock decision for my own returned lines, so my inventory reflects reality.
+- As a **Tenant Admin**, I want restocking and refunding to be separate explicit actions, so a damaged item can be written off without refunding it alongside the good ones in the same request.
 
 ## Functional Requirements
 
 ### Return Eligibility
 
-**REQ-053-001**: `ReturnServiceInterface::checkEligibility()` evaluates a
-return request against the tenant's configured return window (measured
-from `Order.delivered_at`, per REQ-053-006's resolution) and each line's
-product-level returnable flag, returning a clear eligible/ineligible result
-with a specific reason — never a generic rejection.
-- Acceptance: An order past its return window, or a line whose product is
-  flagged non-returnable, is rejected with a specific, distinguishable
-  reason before a `ReturnRequest` is ever created.
+**REQ-053-001**: `ReturnServiceInterface::checkEligibility(Order $order, array $lines)`
+evaluates, in order: order belongs to the resolved tenant and requesting
+customer; order has actually been delivered; the return window has not
+elapsed; each requested line belongs to the order; the line's product is
+returnable; the requested quantity is available to return. It returns a
+structured result carrying `eligible` plus a **specific reason code** per
+failing line — never a generic rejection.
+- Acceptance: an order past its window, a non-returnable line, and an
+  over-quantity line each produce a distinct machine-readable reason code
+  before any `ReturnRequest` row is created.
 
 ### Status State Machine
 
-**REQ-053-002**: `ReturnServiceInterface` only allows the exact transitions
-in the schema-matching state machine
-(`pending→{approved,rejected}`, `approved→received`,
-`received→{restocked,exchanged}`, `restocked→refunded`); every other
-transition is rejected before any write happens, and every allowed
-transition writes an audit record (actor, timestamp).
-- Acceptance: Attempting `pending→restocked` directly (skipping
-  approval/receipt) is rejected; every allowed transition is traceable to
-  a specific actor.
+**REQ-053-002**: `ReturnService` allows only the transitions
+`pending→{approved,rejected}`, `approved→received`,
+`received→{restocked,exchanged}`, `restocked→refunded`, plus the direct
+`received→refunded` path for a return where **nothing qualifies for restock**
+(all lines damaged/unusable or `restock=false`) — otherwise a write-off
+return could never be refunded. Every other transition is rejected with a
+422 before any write. Every allowed transition is performed under a row lock
+and writes a `return_status_history` row (from, to, actor morph, comment,
+timestamp).
+- Acceptance: `pending→restocked` is rejected; every status a return has ever
+  held is reconstructable from `return_status_history` with its actor.
 
-### Vendor-Scoped Approval and Inspection
+### Vendor-Scoped Advisory Inspection
 
-**REQ-053-003**: A Vendor Admin can inspect (set condition/restock
-decision) and record an approve/reject recommendation only for return lines
-belonging to their own products, scoped to their active (approved) tenant
-workspace. Per Clarifications, the Vendor Admin's recommendation is
-advisory and recorded, but the `ReturnRequest`'s actual status transition
-(`pending→approved`/`rejected`) only happens on Tenant Admin action — a
-Vendor Admin's own action alone never transitions the request's status,
-mirroring `050-order`'s own resolved cancellation-authority precedent
-(Tenant Admin has final say on terminal decisions).
-- Acceptance: A Vendor Admin's return-line actions return 404 for any line
-  not belonging to their own vendor in the resolved tenant, reusing the
-  dual-scoping pattern already established in `047`/`049`/`050`/`052`; a
-  Vendor Admin's recorded recommendation is visible to the Tenant Admin but
-  does not itself change `ReturnRequest.status`.
+**REQ-053-003**: A Vendor Admin may set `condition`, `restock` and a
+`vendor_recommendation` (`approve`/`reject`, new nullable column) plus
+`inspection_notes` **only** on return lines whose `order_items.product_id →
+products.vendor_id` matches their own vendor within the resolved, approved
+tenant workspace. The recommendation is advisory: a Vendor Admin action never
+writes `ReturnRequest.status`.
+- Acceptance: a vendor's action on a line they don't own 404s (never 403);
+  a shared multi-vendor return exposes only the caller's own lines; after any
+  vendor inspection call the request's `status` is unchanged.
 
 ### Inspection-Driven Restocking
 
-**REQ-053-004**: Only return items with `condition IN (new, good)` and
-`restock = true` are actually restocked; restocking calls `Inventory`'s
-(049) real `InventoryServiceInterface` to add stock, which itself writes an
-`inventory_movements` entry — `OrderReturn` does not duplicate that
-bookkeeping.
-- Acceptance: A `damaged`/`unusable` item, or one explicitly marked
-  `restock = false`, never increases `on_hand` even if the rest of the same
-  return request is restocked.
+**REQ-053-004**: Only return items with `condition IN (new, good)` AND
+`restock = true` AND `quantity_received > 0` are restocked. Restocking calls
+`Inventory`'s `InventoryServiceInterface::restock()` — **a new method added
+to Inventory in this feature**, since Inventory today exposes only
+`reserve`/`release`/`confirm`/`applyAdjustment`/`transfer` and none of them
+writes the `InventoryMovementType::RETURN` movement the module doc requires.
+`restock()` atomically increments `on_hand` and writes one `RETURN` movement
+referencing the `ReturnItem`. `OrderReturn` never touches
+`inventory_balances` or `inventory_movements` itself.
+- Acceptance: a `damaged`/`unusable`/`restock=false` line never increases
+  `on_hand` even when other lines of the same request do; each restocked line
+  produces exactly one `inventory_movements` row of type `return` referencing
+  that `ReturnItem`; re-running `restock()` on an already-restocked request is
+  a no-op (idempotent), not a double credit.
 
 ### Refund Triggering
 
-**REQ-053-005** *(rewritten 2026-08-03)*: Once a return reaches `restocked`
-(or, for non-restockable items, once inspection completes), the Tenant Admin
-can trigger a refund via `Refund`'s (052) `RefundServiceInterface::initiate()`,
-passing the **inspected order lines and quantities** — never a caller-supplied
-money amount. `ReturnService::issueRefund()` therefore takes no `$amount`
-parameter: the figure is derived by `Refund`'s own allocation and headroom
-validation (`052`'s REQ-052-001/006), which is also what decides which payments
-the money comes off and whether any leg settles manually.
-- Acceptance: A partially-damaged return (some lines restocked, some written
-  off) triggers a refund for exactly the inspected quantities that qualify.
-  `ReturnService` performs no money arithmetic of its own — a grep of the
-  module for refund-amount computation returns nothing, and `issueRefund()`'s
-  signature exposes no way to pass an arbitrary amount. A returned quantity
-  greater than the line's remaining refundable quantity is rejected by
-  `052`'s validation, not by a duplicate check here. A return against an order
-  paid by a manual gateway produces a `manual_pending` refund and the return
-  still reaches `refunded` only once that refund is settled.
+**REQ-053-005**: `ReturnService::issueRefund(ReturnRequest $return, ReturnRefundMethod $method, object $actor)`
+takes **no money amount**. It builds `{order_item_id, quantity}` pairs from
+the *inspected* (`quantity_received`) quantities of accepted lines, asks
+`Refund` for those lines' refundable balance
+(`RefundServiceInterface::refundableBalanceForLines()` — promoted onto the
+interface in this feature; it is already a public method of `RefundService`),
+and passes that figure straight back into
+`RefundServiceInterface::initiate()`. Allocation across payment legs,
+tax split, headroom validation and manual-gateway handling stay entirely in
+`052`.
+- Acceptance: `grep -rn "bcadd\|bcmul\|bcsub\|bcdiv" Modules/OrderReturn` returns
+  nothing; `issueRefund()`'s signature exposes no way to pass an amount; a
+  partially-damaged return refunds exactly the accepted inspected quantities;
+  a quantity beyond the line's remaining refundable quantity is capped/rejected
+  by `052`'s own validation, not by a duplicate check here.
 
 ### Return Preview
 
-**REQ-053-007**: `ReturnServiceInterface::preview()` composes
-`checkEligibility()` with `Refund`'s `RefundServiceInterface::preview()`
-(`052`'s REQ-052-008) and is exposed at
-`POST /api/user/v1/orders/{order}/returns/preview` — so a customer sees the
-eligibility verdict *and* the money they would get back before committing,
-from the same code path that will later execute.
-- Acceptance: The endpoint mutates nothing and creates no `ReturnRequest`.
-  The refund figure it shows equals what `issueRefund()` later produces for the
-  same lines and quantities. `OrderReturn` contains no second implementation of
-  refund math — it calls `052`'s preview.
+**REQ-053-007**: `ReturnServiceInterface::preview(Order $order, array $lines)`
+composes `checkEligibility()` with `Refund`'s `preview()` and is exposed at
+`POST /api/user/v1/orders/{order}/returns/preview`. It writes nothing.
+- Acceptance: the endpoint creates no `ReturnRequest` and no refund; its
+  refund figure equals what `issueRefund()` produces for the same lines and
+  quantities; an ineligible request returns the eligibility verdict with its
+  reason codes and no money section.
 
 ### Non-Atomic Restock and Refund
 
-**REQ-053-008**: Restocking and refund dispatch are not wrapped in one
-transaction spanning the external call, for the same reason as `052`'s
-REQ-052-009: once a refund is dispatched (or, for a manual gateway, committed
-as owed), it cannot be undone by a local rollback. A failure in the
-post-dispatch cascade raises a `Log::critical` reconciliation incident carrying
-the return id and refund id.
-- Acceptance: A forced failure after a successful refund dispatch leaves both
-  the refund and the inventory movement intact and emits a `critical` log
-  entry; it does not reverse the refund and does not silently un-restock.
-  Restocking (REQ-053-004) and refunding remain **separate explicit actions**,
-  so a damaged item can be written off without triggering a refund for the good
-  ones in the same request.
+**REQ-053-008**: Restock and refund are separate explicit actions and neither
+wraps `Refund`'s external dispatch in a local transaction. The status write
+that follows a successful `initiate()` happens after that call returns; if it
+fails, a `Log::critical` reconciliation incident carrying the return id and
+the refund ids is raised — the refund is never reversed and inventory is
+never silently un-restocked.
+- Acceptance: a forced failure after a successful dispatch leaves the refund
+  rows and inventory movements intact and emits one `critical` log entry.
+
+### Over-Return Quantity Guard
+
+**REQ-053-009** *(new 2026-08-04)*: A line may never be returned for more
+units than `order_items.quantity` minus the units already claimed by that
+line's other **non-rejected** return requests. This is a *unit* guard, not a
+money guard — `052` validates money, and money alone cannot stop a customer
+opening three separate returns for the same single unit before any of them
+refunds.
+- Acceptance: two sequential return requests for the same line cannot together
+  exceed the line's ordered quantity; a rejected earlier request frees its
+  units again.
+
+### Delivery Date Resolution
+
+**REQ-053-010** *(new 2026-08-04)*: `orders` has no `delivered_at`. The return
+window is measured from the delivery date resolved, in order, from:
+(1) the latest `shipments.delivered_at` for the order (Shipping, 047);
+(2) the `order_status_history` row transitioning the order to `delivered`;
+(3) otherwise the order is **not** delivered and is ineligible with reason
+`order_not_delivered`. The resolution lives in one
+`ReturnPolicyService::resolveDeliveredAt(Order): ?CarbonInterface` method.
+- Acceptance: an order with a delivered shipment is eligible; an order marked
+  delivered only via status history is eligible from that timestamp; an
+  undelivered order is rejected with `order_not_delivered`, never with a
+  window-expiry reason.
+
+### Product Returnability
+
+**REQ-053-011** *(new 2026-08-04)*: No returnable flag exists anywhere in the
+catalogue today. This feature adds `products.is_returnable`
+(boolean, default `true`, indexed with nothing — read by id) via an
+OrderReturn-owned migration, mirroring the precedent of `Refund` adding its
+own cache columns to `orders`/`order_items`. `checkEligibility()` rejects a
+line whose product is flagged non-returnable with reason
+`product_not_returnable`.
+- Acceptance: flipping `is_returnable` to false on a product makes exactly
+  that line ineligible, leaving the order's other lines returnable.
+
+### Reverse-Logistics Tracking
+
+**REQ-053-012** *(new 2026-08-04)*: The customer records how they shipped the
+goods back via `POST /api/user/v1/returns/{return}/shipment`
+(`carrier`, `tracking_number`, `tracking_url`, `shipped_at`), allowed only
+while the return is `approved`. Marking a return `received` stamps
+`return_shipments.received_at` and `return_requests.received_at`.
+- Acceptance: a shipment cannot be attached to a `pending` or `rejected`
+  return; `mark-received` on a return with no shipment still succeeds (the
+  customer may have handed the goods back in person).
 
 ### Return Window Configuration
 
-**REQ-053-006**: The return window (in days from delivery) is a per-tenant
-configurable value; since no Settings-module-backed per-tenant value exists
-yet in this rollout, this spec reads a module-level config default
-(`orderreturn.return_window_days`) as an interim source, structured so a
-future per-tenant override (once `Settings`, 032, is implemented) can
-replace the config read without changing `checkEligibility()`'s own
-signature.
-- Acceptance: The default value is used consistently by every eligibility
-  check; the read is isolated to one method so wiring a real per-tenant
-  source later is a one-method change, not a spec-wide rewrite.
+**REQ-053-006**: The return window in days is read through
+`ReturnPolicyServiceInterface::getReturnWindowDays(int $tenantId): int`,
+which today returns `config('orderreturn.return_window_days', 14)` and
+ignores `$tenantId`. The parameter exists so a per-tenant `Settings` (032)
+value can replace the config read later without touching a single caller.
+- Acceptance: every eligibility check reads the window through that one
+  method; no other file reads the config key.
 
-## Compliance Gaps
+### Enum Storage Convention
 
-> IMPLEMENT spec — no code exists yet beyond models/migrations; this
-> section lists doc-internal inconsistencies found while speccing.
-
-| Gap | Source | Severity |
-|---|---|---|
-| Doc's Business Feature Brief describes a different, non-schema-matching state machine than the doc's own main section and the actual migration | `documentation/modules/return.md` internal inconsistency | Resolved — main section/schema treated as authoritative |
-| No `ReturnStatus`/`ReturnItemCondition`/`RefundMethod` backed enums exist despite the doc defining exact value sets | Constitution Principle III | Medium |
+**REQ-053-013** *(new 2026-08-04)*: `return_requests.status`,
+`return_requests.refund_method`, `return_items.condition` and
+`return_items.vendor_recommendation` are stored as `unsignedTinyInteger`
+columns backed by int-backed PHP enums, matching the project's most recent
+decision (`8ef62df ♻️ refactor(refund): store RefundStatus as tinyint 1-4`)
+and the dominant convention across the codebase (Inventory, Shipping,
+Product, Cms, Promotion). The module's migrations are edited in place — the
+tables have never shipped — exactly as `Refund`'s create-migration was.
+- Acceptance: no `enum(...)` string column remains in the module; API
+  responses expose both the raw value and a translated `*_label`.
 
 ## Success Criteria
 
-- An ineligible return request is rejected with a specific reason before any `ReturnRequest` row is created.
-- No return status transition outside the documented graph ever succeeds.
-- Restocking only ever increases stock for genuinely restockable, inspected-good items.
-- A Vendor Admin's return visibility and actions never cross vendor or tenant boundaries.
-- No refund can ever exceed what was actually inspected and accepted — `OrderReturn` has no code path that computes or accepts a refund amount.
-- What a customer is shown in a return preview is what they actually get back.
+- An ineligible return is rejected with a specific reason code before any row is created.
+- No status transition outside the documented graph ever succeeds, and every one that does is attributable to an actor.
+- Restocking only ever increases stock for genuinely restockable inspected items, exactly once.
+- A Vendor Admin's visibility and actions never cross vendor or tenant boundaries, and never move a request's status.
+- `OrderReturn` contains no money arithmetic at all.
+- The same units can never be returned twice.
+- What a customer is shown in a preview is what they get back.
 
 ## Tenant Isolation Rules
 
-- `return_requests`, `return_items`, `return_shipments` are all scoped to a
-  single tenant via `return_requests.tenant_id` (`return_items`/
-  `return_shipments` scope via their parent); `tenant_id` is always resolved
-  from context, never the request body.
-- Vendor-guard return actions are dual-scoped (`vendor_id` derived via join
-  through `return_items.order_item_id → order_items.variant_id →
-  product_variants.product_id → products.vendor_id`, + resolved `tenant_id`
-  + the tenant–vendor `approved` link), mirroring the pattern established in
-  `047`/`049`/`050`/`052` rather than reinventing it.
+- `return_requests.tenant_id` is always resolved from context (authenticated claim for tenant/user surfaces; validated `X-Tenant-ID` for vendor) — never from the body. `return_items`/`return_shipments`/`return_status_history` scope through the parent.
+- Cross-tenant and cross-vendor access returns **404, not 403**.
+- Vendor scoping is the established `whereIn(subquery)` hop
+  `return_items.order_item_id → order_items.product_id → products.vendor_id`
+  (the `product_id` hop, per Order's 2026-08-03 unification — `variant_id` is
+  nullable), combined with the middleware-resolved tenant.
+- `return_number` is unique per tenant: `{TENANT_CODE}-RTN-{YYYYMM}-{SEQ}`,
+  generated inside the creating transaction and retried once on the unique
+  index collision.
 
 ## Key Entities
 
 | Entity | Description | Tenant-Scoped? |
 |--------|-------------|----------------|
 | `ReturnRequest` | A return/RMA authorization against an order | Yes |
-| `ReturnItem` | Per-order-item return allocation, inspection result | Yes (via parent) |
-| `ReturnShipment` | Reverse-logistics tracking for the physical return | Yes (via parent) |
+| `ReturnItem` | Per-order-line return allocation + inspection result | Via parent |
+| `ReturnShipment` | Reverse-logistics tracking for the physical return | Via parent |
+| `ReturnStatusHistory` | Append-only transition audit (new table) | Yes |
 
 ## Reference Modules
 
-- `Refund` (`052-refund`) — the `RefundServiceInterface::initiate()` contract this spec's refund-trigger step consumes, and its own amount-validation this spec reuses rather than duplicating.
-- `Inventory` (`049-inventory-audit`) — the real, already-correct `InventoryServiceInterface` this spec's restock step calls directly (not a lazy port — Inventory genuinely exists today).
-- `Order` (`050-order`) / `Shipping` (`047-shipping-audit`) — the Vendor dual-scoping pattern REQ-053-003 reuses.
+- `Refund` (`052-refund`) — allocation, preview, headroom. Directly injected; its `RefundServiceInterface`, its controller/resource shape, its `RefundStatusHistory` table and its tinyint enum convention are all copied rather than re-invented.
+- `Inventory` (`049-inventory-audit`) — the stock ledger; gains `restock()` here.
+- `Order` (`050-order`) / `Shipping` (`047-shipping-audit`) — order lookup, delivery date, and the vendor dual-scoping pattern.
 
 ## Documentation Sources
 
-- `documentation/modules/return.md`
+- `documentation/modules/return.md`, `documentation/business-rules.md`, `documentation/planning/14-reviews-returns.md`
 - `.specify/memory/constitution.md`
-- `specs/052-refund/spec.md` (the refund-trigger contract this spec consumes)
-- `specs/049-inventory-audit/spec.md` (the real restock contract this spec consumes)
+- `specs/052-refund/spec.md`, `specs/049-inventory-audit/spec.md`
 
 ## Edge Cases
 
-- A cross-vendor return request (lines from multiple vendors) — per the doc's own Marketplace scenario, each vendor only ever sees and acts on their own lines within the one `ReturnRequest`, not the whole request; the request itself is not split into separate rows (no schema supports that, and none is added here — matches this tier's established "no new sub-entity, scope via join" pattern from Order 050).
-- An item is received but never inspected (stuck in `received`) — out of scope for this pass; a stuck-return reconciliation job would be a natural follow-up, mirroring Refund's own deferred reconciliation-job note.
-- Exchange (`exchanged` status, `exchange_order_id`) — the schema already supports it, but per the doc's own recommended resolution to its exchange-vs-refund-only open decision, this MVP does not implement the exchange-order-creation flow; the status value and column exist for forward-compatibility only.
+- **Cross-vendor return**: one `ReturnRequest` spans several vendors' lines; each vendor sees and inspects only their own. The request is not split into per-vendor rows (no schema supports it, none is added — the Order/Refund precedent).
+- **Nothing restockable**: all lines damaged → `received→refunded` directly (REQ-053-002), with no inventory movement at all.
+- **Received but never inspected**: stays in `received`; a reconciliation sweep is a deliberate follow-up, matching Refund's own deferred stuck-refund job.
+- **Exchange**: `exchanged` status and `exchange_order_id` remain schema-only, forward-compatible, unimplemented.
+- **Manual-gateway refund**: `initiate()` may return `manual_pending` legs; the return reaches `refunded` only when every leg is settled, and the pending settlement is visible on the tenant resource, never silent.
 
 ## Assumptions
 
-- Per the doc's own recommendation on its Open Decision #2, this MVP is refund-only — no exchange/replacement order creation flow, even though the schema already has `exchanged`/`exchange_order_id` for future use.
-- **No restocking or cancellation fee** is applied: the refund is the full inspected line value including tax. A fee policy is a real e-commerce need and is recorded as a deferred open decision in `documentation/modules/return.md` (Open decision #3), with the Edge platform's tiered working-days `CancellationPolicy` named as prior art. It is not encoded here because three product questions block it — whether the fee is per tenant, per category or per reason code; whether the reference date is delivery or request; and whether it reduces the refund or becomes a separate charge line (the latter needs the planned `Invoice` module). Building the pipeline fee-free now does not preclude it: a policy that returns a `refundable_ratio` scales the amount handed to `052`'s `initiate()` without changing any signature in this spec.
-- The doc's Open Decision #1 (who pays return shipping per reason) doesn't block this spec's scope — `ReturnShipment` already records `carrier`/`tracking_number` regardless of who arranged/paid for it; the payment-liability policy itself is an unresolved product decision this spec doesn't need to encode in order to build the tracking/inspection/restock/refund pipeline.
-- REQ-053-006's config-based return window is an interim source, explicitly structured to be swapped for a real per-tenant `Settings` value later without a signature change — not a permanent design decision.
+- Refund-only MVP — no exchange/replacement order creation.
+- **No restocking or cancellation fee**: the refund is the full inspected line value including tax. Deferred, not rejected — recorded as Open decision #3 in `documentation/modules/return.md` with the Edge platform's tiered working-days `CancellationPolicy` as prior art. Three product questions block it (per tenant / category / reason code; reference date = delivery or request; reduces the refund or becomes a separate charge line needing `Invoice`). A future policy returning a `refundable_ratio` scales the amount handed to `initiate()` without changing any signature defined here.
+- Return-shipping cost liability (Open decision #1) is not encoded; `ReturnShipment` records the carrier/tracking regardless of who paid.
+- The eligibility/preview results are plain typed arrays, not DTO classes — matching `RefundService::preview()`'s established shape rather than introducing a DTO convention this codebase does not use for service results.
 
 ## Dependencies
 
-- **Requires**: `Order` (050, this same tier), `Inventory` (049, already real), `Refund` (052, this same tier — supplies `RefundServiceInterface`).
-- **Enables**: This is the final module in Tier 7; Tier 8 (Finance: Tax, BaseModule, Currency, Commission, SettlementPayout, Wallet, GiftCard, Loyalty) is next.
+- **Requires**: `Order` (050), `Payment` (051), `Refund` (052), `Inventory` (049), `Shipping` (047), `Product` (043) — all implemented.
+- **Modifies (cross-module, deliberate)**: `Inventory` gains `restock()`; `Refund`'s interface gains the already-public `refundableBalanceForLines()`; `products` gains `is_returnable`.
+- **Enables**: closes Tier 7.
 
 ## Out of Scope
 
-- Exchange/replacement order creation — schema-ready but not built, per the doc's own recommended MVP resolution.
-- A real per-tenant return-window setting sourced from `Settings` (032, not yet implemented) — this spec uses a module-level config default instead, per REQ-053-006's interim design.
-- Return-shipping cost liability policy (doc's own Open Decision #1) — not resolved or encoded here.
-- **Restocking / cancellation fee policy** (doc's Open Decision #3) — deferred per Assumptions; the pipeline is built fee-free and a ratio can be applied later without a signature change.
-- Fraud detection (photo evidence, serial number checks) — explicitly Phase 2 per the doc's own Risks section.
-- Refund allocation, headroom validation, payment selection and tax splitting — entirely `052-refund`'s scope. This module supplies inspected lines and quantities, nothing more.
+- Exchange/replacement order creation.
+- Per-tenant return window from `Settings` (032, unbuilt).
+- Return-shipping cost liability policy.
+- Restocking / cancellation fee policy.
+- Fraud detection (photo evidence, serial checks) — Phase 2.
+- Refund allocation, headroom, payment selection, tax splitting — all `052`.
 
 ## Clarifications
 
 ### Session 2026-07-10
 
-- Q: Does a Vendor Admin's approve/reject action on their own return lines require Tenant Admin approval to take effect, or is it binding on its own? → A: Tenant Admin approval is authoritative and final; a Vendor Admin's action on their own lines is advisory (recorded, visible, but the request only actually transitions status on Tenant Admin approval)
+- Q: Is a Vendor Admin's approve/reject on their own lines binding? → A: No — Tenant Admin approval is authoritative; vendor input is advisory, recorded and visible.
 
 ### Session 2026-08-03 (amendment)
 
-- Q: `issueRefund()` originally took a `$method` and an `$amount`. Should this module ever compute or accept a refund amount? → A: No. It passes inspected lines and quantities to `052`'s `initiate()`; `Refund` derives the money. A caller-suppliable amount is how a return refunds more than the customer sent back, and duplicating the math here guarantees eventual drift from `052`.
-- Q: Should the customer see the refund figure before committing to a return? → A: Yes — REQ-053-007's preview, composed from `052`'s preview so the two can never disagree.
-- Q: Should restock and refund share one transaction? → A: No — same reasoning as `052`'s REQ-052-009. They also remain separate explicit *actions*, so damaged and good lines in one request can be resolved differently.
+- Q: Should this module ever compute or accept a refund amount? → A: No. It passes inspected lines and quantities; `Refund` derives the money.
+- Q: Should the customer see the refund figure before committing? → A: Yes — REQ-053-007's preview, composed from `052`'s preview.
+- Q: Should restock and refund share one transaction? → A: No — same reasoning as `052`'s REQ-052-009.
+
+### Session 2026-08-04 (rebuild)
+
+- Q: `Refund`'s real `initiate()` requires a `string $amount`, but REQ-053-005 forbids this module computing money. How is the amount produced without either duplicating math or accepting a caller-supplied figure? → A: Promote `RefundService::refundableBalanceForLines()` (already public, already the exact function `preview()` and `initiate()` use internally) onto `RefundServiceInterface`, and let `OrderReturn` pass its `total_balance` straight back into `initiate()`. The number is computed by `052`, in `052`, once.
+- Q: `Inventory` has no add-stock method and the doc demands a `type = return` movement. Add one to Inventory, or write the movement from OrderReturn? → A: Add `restock()` to Inventory. The ledger belongs to Inventory; a second module writing `inventory_movements` is exactly the duplicated-bookkeeping REQ-053-004 forbids.
+- Q: There is no `orders.delivered_at` and no product returnable flag. → A: Resolve delivery from Shipping with a status-history fallback (REQ-053-010); add `products.is_returnable` in an OrderReturn-owned migration (REQ-053-011), following Refund's precedent for cross-module cache/flag columns.
+- Q: What stops a customer returning the same unit via three separate requests? → A: REQ-053-009's unit guard. Money headroom in `052` is not sufficient — it only binds once a refund exists.

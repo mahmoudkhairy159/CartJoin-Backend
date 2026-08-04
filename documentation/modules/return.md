@@ -159,30 +159,55 @@ return_policy.manage
 
 ## API Endpoints
 
-```
-// user surface
-GET   /api/user/orders/{order}/return-eligibility
-POST  /api/user/orders/{order}/returns/preview     { items[] } → eligibility + refund preview, no mutation
-POST  /api/user/orders/{order}/returns
-GET   /api/user/returns
-GET   /api/user/returns/{return}
+All surfaces are versioned under `/v1`. Cross-tenant, cross-vendor and
+cross-customer reads return **404, not 403**.
 
-// Tenant admin surface
-GET              /api/tenant/returns
-GET|PUT          /api/tenant/returns/{return}
-POST             /api/tenant/returns/{return}/approve
-POST             /api/tenant/returns/{return}/reject   { reason }
-POST             /api/tenant/returns/{return}/mark-received
-POST             /api/tenant/returns/{return}/restock
-POST             /api/tenant/returns/{return}/refund   { method, amount }
-GET              /api/tenant/returns/export
-GET|PUT          /api/tenant/return-policy
-
-// Admin surface
-GET              /api/admin/returns
 ```
+// User surface — auth:user-api
+GET   /api/user/v1/orders/{order}/return-eligibility
+POST  /api/user/v1/orders/{order}/returns/preview   { lines[] } → eligibility + refund preview, no mutation
+POST  /api/user/v1/orders/{order}/returns           { lines[], reason?, notes? }
+GET   /api/user/v1/returns
+GET   /api/user/v1/returns/{return}
+POST  /api/user/v1/returns/{return}/shipment        { carrier, tracking_number, tracking_url?, shipped_at? }
+                                                    reverse logistics; only while `approved`
+
+// Tenant admin surface — auth:tenant-api, per-action tenantPermission
+GET   /api/tenant/v1/returns                              returns.show
+GET   /api/tenant/v1/returns/{return}                     returns.show
+PUT   /api/tenant/v1/returns/{return}    { notes }        returns.update   — notes only; `status` is rejected
+POST  /api/tenant/v1/returns/{return}/approve             returns.approve
+POST  /api/tenant/v1/returns/{return}/reject  { reason }  returns.reject
+POST  /api/tenant/v1/returns/{return}/mark-received       returns.mark_received
+      { items:[{return_item_id, quantity_received, condition, restock}] }
+POST  /api/tenant/v1/returns/{return}/restock             returns.restock  — idempotent
+POST  /api/tenant/v1/returns/{return}/refund  { method }  returns.refund
+      no `amount` — an `amount` key is REJECTED (`prohibited`), not ignored
+GET   /api/tenant/v1/return-policy                        return_policy.manage
+
+// Vendor surface — auth:vendor-api + ResolveVendorTenantMiddleware
+GET   /api/vendor/v1/returns                              returns.show     — own lines only
+GET   /api/vendor/v1/returns/{return}                     returns.show     — own lines only
+POST  /api/vendor/v1/returns/{return}/inspect             returns.inspect  — advisory; never writes status
+      { items:[{return_item_id, condition?, restock?, vendor_recommendation?, inspection_notes?}] }
+
+// Admin surface — auth:admin-api, read-only and cross-tenant
+GET   /api/admin/v1/returns                               returns.show
+GET   /api/admin/v1/returns/{return}                      returns.show
+```
+
+**Not implemented:** there is no returns export endpoint and no
+`returns.export` permission — the ACL key listed above is aspirational.
+`return-policy` is **GET only**; the window is module config today
+(`orderreturn.return_window_days`, default 14) and becomes a per-tenant
+Settings (032) lookup behind the same endpoint without a contract change.
 
 ## Events
+
+> **Planned, not built.** The module ships an `EventServiceProvider` but no
+> `App/Events/` classes and no listeners; none of the rows below fire today.
+> The status-change audit that *is* live is the `return_status_history`
+> table, written on every transition by `ReturnService::transition()`.
 
 | Event | Trigger | Listener Action |
 |---|---|---|

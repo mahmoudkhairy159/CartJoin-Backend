@@ -1,104 +1,144 @@
 # Research: OrderReturn Module Implementation
 
-No `NEEDS CLARIFICATION` markers remain — the one ambiguity (vendor
-approval authority) was resolved in `/speckit.clarify`. This file documents
-the remaining implementation-pattern decisions.
+> **Rebuilt 2026-08-04.** The 2026-07-10 file's central decision (treat
+> `Refund` as a not-yet-built lazy port) was correct when written and is now
+> false: `Modules/Refund` is implemented and bound. Every decision below was
+> re-derived by reading the current working tree, not the sibling specs.
 
-## Decision: State machine authority table
+## Decision: Refund is a hard dependency, injected directly
 
-**Decision**: `ReturnService::updateStatus()` uses a single declarative
-transition table (mirroring Order's 050 own `OrderService::updateStatus()`
-pattern) with an actor-restriction column: `pending→approved`/`rejected`
-requires `tenant-api`/`admin-api`; `approved→received` and
-`received→{restocked,exchanged}` may be driven by either Tenant Admin
-action or a Vendor Admin's advisory recommendation *recorded and surfaced*,
-but the actual status write always executes as a Tenant Admin action per
-Clarifications — a Vendor Admin's own API call updates only
-`ReturnItem.condition`/`restock` and a recommendation field, never
-`ReturnRequest.status` directly.
+**Decision**: `ReturnService` constructor-injects `RefundServiceInterface`.
+No `try/catch (BindingResolutionException)`, no `FeatureUnavailableException`.
 
-**Rationale**: Directly reuses the declarative-transition-table pattern
-already validated for Order's (050) state machine, and encodes this spec's
-Clarifications answer (Vendor input advisory, Tenant Admin authoritative)
-the same way Order encoded its own Tenant-only-cancellation rule — in the
-Service's transition table, not scattered controller-level checks.
+**Rationale**: `RefundServiceProvider::registerServices()` binds
+`RefundServiceInterface → RefundService` unconditionally, and the module is
+enabled in `modules_statuses.json`. Defensive lazy resolution around a
+binding that always exists is noise that hides a genuine misconfiguration.
 
-**Alternatives considered**: Letting a Vendor Admin's approval on their own
-lines directly flip a per-vendor sub-status while the parent stays separate
-— rejected: the schema has one `status` column on `ReturnRequest`, no
-per-vendor sub-status column exists or is being added (per this spec's own
-Assumptions, consistent with Order's 050 no-new-vendor-schema resolution).
+**Alternatives considered**: keeping the lazy port "for symmetry with the
+older spec" — rejected; a spec's job is to describe the system as it is.
 
-## Decision: Inventory restock call — direct, not lazy
+## Decision: the refund amount is computed by Refund, in Refund
 
-**Decision**: `ReturnService::restock()` calls
-`Modules\Inventory\App\Contracts\InventoryServiceInterface` directly via
-constructor injection (no try/catch lazy-resolve wrapper) — Inventory is
-real, audited, already-bound code (049), not a not-yet-built dependency.
+**Decision**: promote `RefundService::refundableBalanceForLines(Order, array $lines, bool $lock = false): array`
+onto `RefundServiceInterface`, and have `ReturnService::issueRefund()` call it
+and hand `['total_balance']` straight to `initiate()`.
 
-**Rationale**: The lazy-port pattern (`FeatureUnavailableException`) exists
-specifically for producers that don't exist yet or are genuinely optional.
-Inventory is neither — it's a hard, already-satisfied dependency, so a
-normal constructor-injected interface is the correct, simpler choice,
-avoiding unneeded defensive code around a binding that reliably exists.
+**Rationale**: `initiate(Order $order, array $lines, string $amount, …)` needs
+an amount — that is the real, shipped signature. REQ-053-005 forbids
+`OrderReturn` computing one. The only way to satisfy both without changing
+`052`'s semantics is to ask `052` for the number. `refundableBalanceForLines()`
+is already public, already the exact routine `preview()` and `initiate()` use
+internally, and already applies per-line quantity caps and remaining-balance
+logic. Promoting it onto the interface is a pure widening — no implementation
+changes, no behavioural change to `Refund`.
 
-**Alternatives considered**: Wrapping the Inventory call in the same
-lazy-resolve pattern used for Refund, "just in case" — rejected as
-inconsistent over-defensiveness; Inventory's `InventoryServiceInterface` is
-bound in its own always-loaded `InventoryServiceProvider`, not an optional
-integration.
+**Alternatives considered**:
+- Adding an `initiateForLines()` overload to `Refund` that derives its own
+  amount — a larger change to a module that was just audited and stabilised.
+- Summing `line_total − refunded_amount` inside `OrderReturn` — the exact
+  duplication REQ-053-005 exists to prevent; it would drift from `052`'s
+  quantity-cap and tax-ratio rules within one release.
 
-## Decision: Refund trigger — lazy, matching Refund's own current build state
+## Decision: Inventory gains `restock()`
 
-**Decision**: `ReturnService::triggerRefund()` resolves
-`Modules\Refund\App\Contracts\RefundServiceInterface` via the container
-inside a try/catch, wrapping `BindingResolutionException` in
-`FeatureUnavailableException` — identical to how `Refund` (052) itself
-treats `Wallet`/`Commission`, since `Refund`'s own concrete implementation
-is specced in this same tier but not yet built by a human running
-`/speckit.implement`.
+**Decision**: add
+`restock(int $variantId, int $qty, Model $referenceable, int $tenantId, ?int $locationId = null, ?string $reason = null): void`
+to `InventoryServiceInterface`/`InventoryService`. It increments `on_hand` in
+one atomic statement and writes a single `InventoryMovementType::RETURN`
+movement referencing the passed model.
 
-**Rationale**: Consistent with this rollout's convention: a dependency that
-is *specced* but not yet *implemented* is treated the same as one that
-doesn't exist at all, from the consuming module's perspective, until a
-human actually runs `/speckit.implement` for it.
+**Rationale**: `documentation/modules/return.md` requires restocking to fire an
+`inventory_movements` row of type `return`. Inventory's existing surface has
+no path that produces one: `applyAdjustment()` writes `ADJUSTMENT_IN` and
+requires an `InventoryAdjustment` aggregate; `releaseReservation()` moves
+`reserved`, not `on_hand`. Writing the movement from `OrderReturn` would put
+two modules in charge of one ledger.
 
-**Alternatives considered**: Treating Refund as a hard dependency since its
-spec already exists — rejected: a spec is not code; this rollout's own
-constitution keeps `/speckit.implement` human-run and deliberate, so no
-module can assume a sibling's specced-but-unbuilt interface is actually
-bound at runtime.
+**Alternatives considered**: modelling each restock as an
+`InventoryAdjustment` — semantically wrong (an adjustment is a manual
+correction, a return is a business event) and it mislabels every returned unit
+in inventory reporting.
 
-## Decision: `orderreturn.return_window_days` config shape
+## Decision: delivery date resolution order
 
-**Decision**: `ReturnPolicyService::getReturnWindowDays(int $tenantId): int`
-reads `config('orderreturn.return_window_days', 14)` today, ignoring
-`$tenantId` — the parameter is kept in the method signature from day one so
-a future per-tenant `Settings` lookup can replace the config read without
-changing any caller.
+**Decision**: `shipments.delivered_at` (latest for the order) →
+`order_status_history` row transitioning to `delivered` → not delivered.
+Isolated in `ReturnPolicyService::resolveDeliveredAt()`.
 
-**Rationale**: Per REQ-053-006, this is explicitly an interim source. Naming
-the parameter in the signature now (even though unused today) means no
-future caller needs to change when the real per-tenant value is wired in.
+**Rationale**: `orders` has no `delivered_at` column; `shipments` does, and
+Shipping's `ShipmentService` stamps it on the `delivered` transition. The
+status-history fallback covers orders marked delivered without a shipment row
+(digital goods, in-person handover, back-office correction). Returning `null`
+— rather than falling back to `placed_at` — keeps "not delivered yet" a
+distinct, honest reason code instead of silently starting the clock at
+purchase.
 
-**Alternatives considered**: A zero-argument config helper with no
-`$tenantId` parameter at all — rejected: every caller would need updating
-later to pass tenant context once `Settings` exists; keeping the parameter
-now is a no-cost forward-compatibility measure.
+**Alternatives considered**: adding `orders.delivered_at` as a cache column —
+a bigger cross-module write than this feature needs, and it would need
+backfilling plus a new write path in Shipping to stay true.
 
-## Decision: Test coverage scope
+## Decision: `products.is_returnable`, not a category blocklist
 
-**Decision**: `ReturnEligibilityTest.php` (window expired, non-returnable
-category, happy path), `ReturnStatusTransitionTest.php` (every allowed/
-disallowed transition, Vendor advisory-only enforcement),
-`VendorReturnScopingTest.php` (404 on cross-vendor/cross-tenant),
-`ReturnRestockTest.php` (only `condition IN (new,good)` + `restock=true`
-items increase `on_hand`, verified against Inventory's real balance).
+**Decision**: add a boolean `is_returnable` (default `true`) to `products` via
+an OrderReturn-owned migration.
 
-**Rationale**: Matches this tier's established test-scope pattern (Order
-050, Payment 051, Refund 052); the restock test is weighted specifically
-because it's this spec's one direct integration with real, already-shipped
-code (Inventory) and must not regress it.
+**Rationale**: the doc phrases the rule as "non-returnable categories", but
+the enforcement point in every real catalogue is the product (hygiene items,
+perishables, personalised goods sit inside otherwise-returnable categories).
+A product flag is also the cheaper read — the eligibility check already loads
+the order item's product for the vendor hop. Category-level defaults can later
+populate the flag without changing this contract.
 
-**Alternatives considered**: None — baseline expected, closing out this
-tier's testing rigor.
+**Alternatives considered**: a `non_returnable_category_ids` config array —
+untenanted, unmanageable from the admin UI, and wrong at line granularity.
+
+## Decision: unit guard lives here, money guard lives in Refund
+
+**Decision**: `ReturnService` enforces
+`SUM(quantity_requested) over non-rejected returns + requested ≤ order_items.quantity`;
+it never checks money.
+
+**Rationale**: `052` binds money only once a refund row exists. Three return
+requests for the same unit, none yet refunded, all pass every check `052`
+makes. Units are `OrderReturn`'s own domain object and this is not money
+arithmetic — it is integer counting of a thing this module owns.
+
+## Decision: tinyint enum storage, migrations edited in place
+
+**Decision**: int-backed enums stored as `unsignedTinyInteger`; the module's
+own create-migrations are edited rather than amended.
+
+**Rationale**: `8ef62df` made exactly this change to `refunds.status` and is
+the most recent precedent; int-backed enums dominate the codebase (Inventory,
+Shipping, Product, Cms, Promotion, SupportTicket…). The three return tables
+have never been deployed, so an in-place edit is honest and leaves no
+archaeology — the same call `Refund` made.
+
+**Alternatives considered**: keeping the string `enum(...)` columns the doc
+lists — they would be the only new string-enum columns in the tier and would
+need a conversion migration the first time anyone noticed.
+
+## Decision: plain arrays for service results, not DTO classes
+
+**Decision**: `checkEligibility()` and `preview()` return typed arrays
+(`array{eligible: bool, reasons: list<…>, …}`), wrapped by a Resource at the
+edge.
+
+**Rationale**: `RefundService::preview()` already returns an array wrapped by
+`RefundPreviewResource`; the module layout lists a `DTOs/` folder but no
+service in the commerce tier returns one. Matching the tier's actual shape
+beats matching the folder listing.
+
+## Decision: test scope
+
+**Decision**: `ReturnEligibilityTest` (window, undelivered, non-returnable,
+over-quantity, happy path), `ReturnStatusTransitionTest` (every allowed and
+disallowed edge, history rows, write-off shortcut), `VendorReturnScopingTest`
+(cross-vendor/cross-tenant 404, own-lines-only, advisory-only),
+`ReturnRestockTest` (qualifying vs non-qualifying lines, movement type,
+idempotency), `ReturnRefundTest` (delegation, inspected quantities, no local
+math, manual-gateway pending).
+
+**Rationale**: mirrors `Modules/Refund/tests`' shape; each class maps to one
+requirement cluster so a failure names its requirement.

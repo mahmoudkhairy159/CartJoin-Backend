@@ -1,47 +1,62 @@
 # API Contract: OrderReturn Module — Implementation
 
-> **Amended 2026-08-03** (see `spec.md` § Revision History): return preview
-> added; the refund action no longer accepts an `amount`.
+> **Rebuilt 2026-08-04.** Adds the reverse-logistics endpoint (REQ-053-012),
+> the inspection payload on `mark-received`, and pins every permission key.
 
-## User surface (`api/user/v1`) — NEW
+Envelope is always `App\Traits\ApiResponseTrait`'s
+`{data, success, statusCode, message}`. Cross-tenant / cross-vendor reads
+return **404**.
 
-| Route | Description |
-|---|---|
-| `GET /orders/{order}/return-eligibility` | Eligibility check with specific reason |
-| `POST /orders/{order}/returns/preview` | **NEW** — `{items[]}` → eligibility verdict + the refund that would result, composed from `052`'s `RefundServiceInterface::preview()`. No mutation, creates no `ReturnRequest` |
-| `POST /orders/{order}/returns` | Create a return request |
-| `GET /returns` | List own returns |
-| `GET /returns/{return}` | Show own return |
+## User surface (`api/user/v1`) — guard `auth:user-api`
 
-## Tenant surface (`api/tenant/v1`) — NEW
-
-| Route | Guard/Permission | Description |
+| Route | Body | Description |
 |---|---|---|
-| `GET /returns` | `tenantPermission:returns.show` | List all tenant returns |
-| `GET\|PUT /returns/{return}` | `tenantPermission:returns.show` | View/update — 404 if cross-tenant |
-| `POST /returns/{return}/approve` | `tenantPermission:returns.approve` | Authoritative — the only action that writes `status = approved` |
-| `POST /returns/{return}/reject` | `tenantPermission:returns.reject` | `{reason}` |
-| `POST /returns/{return}/mark-received` | `tenantPermission:returns.mark_received` | — |
-| `POST /returns/{return}/restock` | `tenantPermission:returns.restock` | Calls Inventory directly |
-| `POST /returns/{return}/refund` | `tenantPermission:returns.refund` | `{method}` **only — no `amount`** (REQ-053-005, rewritten). Passes the inspected lines and quantities to `052`'s `RefundServiceInterface::initiate()`, which derives the money, selects the payments, and validates headroom. May yield a `manual_pending` refund when the order was paid by a manual gateway — the return then reaches `refunded` only once that refund is settled |
-| `GET\|PUT /return-policy` | `tenantPermission:return_policy.manage` | Manage `return_window_days` (interim config, per REQ-053-006) |
+| `GET /orders/{order}/return-eligibility` | — | Eligibility verdict for the whole order, per-line reason codes |
+| `POST /orders/{order}/returns/preview` | `{lines:[{order_item_id, quantity}]}` | Eligibility + the refund that would result. No writes |
+| `POST /orders/{order}/returns` | `{lines:[…], reason?, notes?}` | Create a `pending` return |
+| `GET /returns` | — | Own returns |
+| `GET /returns/{return}` | — | Own return with items + shipments |
+| `POST /returns/{return}/shipment` | `{carrier, tracking_number, tracking_url?, shipped_at?}` | Reverse-logistics tracking; only while `approved` |
 
-## Vendor surface (`api/vendor/v1`) — NEW
+Order ownership is checked through `OrderServiceInterface::findOneForUser()`;
+`tenant_id` and `user_id` come from the JWT claim, never the body.
 
-| Route | Guard/Permission | Description |
+## Tenant surface (`api/tenant/v1`) — guard `auth:tenant-api`
+
+| Route | Permission | Body | Description |
+|---|---|---|---|
+| `GET /returns` | `returns.show` | — | All tenant returns, filterable |
+| `GET /returns/{return}` | `returns.show` | — | Detail incl. items, shipments, status history |
+| `PUT /returns/{return}` | `returns.update` | `{notes?}` | Internal notes only — never status |
+| `POST /returns/{return}/approve` | `returns.approve` | `{comment?}` | The only path to `approved` |
+| `POST /returns/{return}/reject` | `returns.reject` | `{reason}` | required reason |
+| `POST /returns/{return}/mark-received` | `returns.mark_received` | `{items:[{return_item_id, quantity_received, condition, restock}]}` | Records inspection and moves to `received` |
+| `POST /returns/{return}/restock` | `returns.restock` | — | Restocks qualifying lines via Inventory; idempotent |
+| `POST /returns/{return}/refund` | `returns.refund` | `{method}` **only — no `amount`** | Delegates to `052`; may produce `manual_pending` legs, surfaced on the resource |
+| `GET /return-policy` | `return_policy.manage` | — | Current `return_window_days` |
+
+An `amount` key on the refund request is **rejected** (`prohibited`), not
+ignored — silence would let a client believe it was honoured.
+
+## Vendor surface (`api/vendor/v1`) — guard `auth:vendor-api` + `ResolveVendorTenantMiddleware`
+
+| Route | Permission | Body | Description |
+|---|---|---|---|
+| `GET /returns` | `returns.show` | — | Returns touching own lines only |
+| `GET /returns/{return}` | `returns.show` | — | Own lines only, never a competitor's |
+| `POST /returns/{return}/inspect` | `returns.inspect` | `{items:[{return_item_id, condition, restock, vendor_recommendation?, inspection_notes?}]}` | Advisory — never writes `ReturnRequest.status` |
+
+## Admin surface (`api/admin/v1`) — guard `auth:admin-api`
+
+| Route | Permission | Description |
 |---|---|---|
-| `GET /returns` | `vendorPermission:returns.show` | Own order items only |
-| `POST /returns/{return}/inspect` | `vendorPermission:returns.inspect` | Sets `ReturnItem.condition`/`restock` + advisory recommendation — never `ReturnRequest.status` directly (per Clarifications) |
+| `GET /returns` | `returns.show` | Cross-tenant read-only |
+| `GET /returns/{return}` | `returns.show` | Cross-tenant read-only detail |
 
-## Admin surface (`api/admin/v1`) — NEW
+## Response shapes
 
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `GET /returns` | `permission:returns.show` | Cross-tenant read-only oversight |
-
-## Response shape
-
-`ReturnRequestResource` exposes `status`/`reason`/`refund_method`/
-timestamps and nested `items[]`/`shipment`. Vendor's resource additionally
-exposes the advisory recommendation field so the Tenant Admin's own view
-(and the vendor's own view of their own recommendation) stays consistent.
+- `ReturnRequestResource` — `id, return_number, order_id, status, status_label, reason, notes, refund_method, refund_method_label, approved_at, rejected_at, rejection_reason, received_at, restocked_at, refunded_at, items[], shipments[], status_history[]` (history on Tenant/Admin only).
+- `ReturnItemResource` — `order_item_id, variant_id, quantity_requested, quantity_received, condition(+label), restock, vendor_recommendation(+label), inspection_notes, inspected_at, restocked_at`.
+- `ReturnEligibilityResource` — `{eligible, delivered_at, window_days, expires_at, lines:[{order_item_id, eligible, reason}]}` with reason codes `order_not_delivered`, `window_expired`, `product_not_returnable`, `line_not_in_order`, `quantity_exceeds_available`, `order_not_paid`.
+- `ReturnPreviewResource` — `{eligibility: …, refund: <052's preview payload>}`; the `refund` key is absent when ineligible.
+- Vendor resources omit customer PII and expose only the caller's own lines.

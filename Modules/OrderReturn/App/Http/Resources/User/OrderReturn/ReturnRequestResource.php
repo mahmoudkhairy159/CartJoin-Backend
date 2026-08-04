@@ -1,0 +1,50 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\OrderReturn\App\Http\Resources\User\OrderReturn;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\OrderReturn\App\Http\Resources\Tenant\OrderReturn\ReturnShipmentResource;
+
+/**
+ * The customer's view of their own return.
+ *
+ * Structurally omits the internal deliberation: no `notes` (tenant-internal),
+ * no `approved_by_*`, no status history, and no vendor recommendation or
+ * inspection notes on the lines. `rejection_reason` IS included — a customer
+ * whose request was turned down is owed the explanation.
+ */
+class ReturnRequestResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'order_id' => $this->order_id,
+            'return_number' => $this->return_number,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
+            'reason' => $this->reason,
+            'refund_method' => $this->refund_method?->value,
+            'refund_method_label' => $this->refund_method?->label(),
+            'approved_at' => $this->approved_at,
+            'rejected_at' => $this->rejected_at,
+            'rejection_reason' => $this->rejection_reason,
+            'received_at' => $this->received_at,
+            'refunded_at' => $this->refunded_at,
+            'items' => $this->whenLoaded('items', fn () => $this->items->map(static fn ($item): array => [
+                'id' => $item->id,
+                'order_item_id' => $item->order_item_id,
+                'variant_id' => $item->variant_id,
+                'quantity_requested' => $item->quantity_requested,
+                'quantity_received' => $item->quantity_received,
+                'condition' => $item->condition?->value,
+                'condition_label' => $item->condition?->label(),
+            ])),
+            'shipments' => ReturnShipmentResource::collection($this->whenLoaded('shipments')),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

@@ -104,6 +104,9 @@
         <testsuite name="Refund">
             <directory>Modules/Refund/tests</directory>
         </testsuite>
+        <testsuite name="OrderReturn">
+            <directory>Modules/OrderReturn/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

@@ -1,0 +1,27 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\OrderReturn\App\Http\Requests\User\OrderReturn;
+
+use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+
+/**
+ * Reverse-logistics tracking supplied by the customer (REQ-053-012).
+ *
+ * `received_at` is deliberately absent: only the tenant's inspection step
+ * may declare that goods arrived, so a customer cannot close their own
+ * return by asserting delivery.
+ */
+class StoreReturnShipmentRequest extends BaseFormRequest
+{
+    public function rules(): array
+    {
+        return [
+            'carrier' => ['required', 'string', 'max:255'],
+            'tracking_number' => ['required', 'string', 'max:255'],
+            'tracking_url' => ['nullable', 'url', 'max:2048'],
+            'shipped_at' => ['nullable', 'date'],
+        ];
+    }
+}

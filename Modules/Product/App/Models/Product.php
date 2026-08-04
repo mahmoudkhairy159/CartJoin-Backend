@@ -59,6 +59,7 @@ class Product extends Model implements TranslatableContract
         'image',
         'sort_order',
         'is_featured',
+        'is_returnable',
         'weight',
         'weight_unit',
         'width',
@@ -77,6 +78,8 @@ class Product extends Model implements TranslatableContract
         'weight_unit' => WeightUnit::class,
         'sort_order' => 'integer',
         'is_featured' => 'boolean',
+        // Owned by OrderReturn (053) — gates return eligibility per line.
+        'is_returnable' => 'boolean',
         'weight' => 'decimal:3',
         'width' => 'decimal:3',
         'height' => 'decimal:3',

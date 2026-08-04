@@ -264,6 +264,57 @@ class InventoryService implements InventoryServiceInterface
         });
     }
 
+    /**
+     * Put returned goods back on the shelf (OrderReturn 053, REQ-053-004).
+     *
+     * on_hand rises; reserved is untouched — returned stock is immediately
+     * available. One RETURN movement is written per call, referencing the
+     * caller's model (a ReturnItem), so the ledger names the business event
+     * rather than an anonymous adjustment.
+     *
+     * Idempotency is the caller's: OrderReturn stamps `return_items.restocked_at`
+     * and skips already-restocked lines. Doing it here would require this
+     * module to know what a "return line" is.
+     */
+    public function restock(
+        int $variantId,
+        int $qty,
+        Model $referenceable,
+        int $tenantId,
+        ?int $locationId = null,
+        ?string $reason = null,
+    ): void {
+        if ($qty <= 0) {
+            throw new \InvalidArgumentException('Restock quantity must be positive.');
+        }
+
+        DB::transaction(function () use ($variantId, $qty, $referenceable, $tenantId, $locationId, $reason) {
+            $location = $this->getDefaultLocation($tenantId, $locationId);
+            $balance = $this->getOrCreateBalance($variantId, $location->id, $tenantId);
+
+            // Single-statement increment — same concurrency posture as
+            // reserve()/confirmReservation(), no read-modify-write race.
+            DB::table('inventory_balances')
+                ->where('id', $balance->id)
+                ->update([
+                    'on_hand' => DB::raw('on_hand + '.(int) $qty),
+                ]);
+
+            InventoryMovement::create([
+                'tenant_id' => $tenantId,
+                'variant_id' => $variantId,
+                'location_id' => $location->id,
+                'type' => InventoryMovementType::RETURN,
+                // Signed ledger convention: RETURN increases stock, so the
+                // recorded quantity is positive.
+                'quantity' => InventoryMovementType::RETURN->sign($qty),
+                'reason' => $reason ?? 'return_restocked',
+                'reference_type' => $referenceable->getMorphClass(),
+                'reference_id' => $referenceable->getKey(),
+            ]);
+        });
+    }
+
     public function applyAdjustment(InventoryAdjustment $adjustment): void
     {
         DB::transaction(function () use ($adjustment) {

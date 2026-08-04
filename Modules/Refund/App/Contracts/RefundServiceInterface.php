@@ -10,6 +10,19 @@ use Modules\Refund\App\Models\Refund;
 interface RefundServiceInterface
 {
     /**
+     * Resolve each requested line to its remaining refundable balance.
+     *
+     * Promoted onto the interface for OrderReturn (053): a consumer that must
+     * not compute money itself still needs the amount `initiate()` requires.
+     * This is the exact routine preview() and initiate() use internally, so
+     * asking for the figure here can never disagree with what they allocate.
+     *
+     * @param  list<array{order_item_id:int, quantity?:int}>  $lines
+     * @return array{lines: list<array<string, mixed>>, total_balance: string}
+     */
+    public function refundableBalanceForLines(Order $order, array $lines, bool $lockForUpdate = false): array;
+
+    /**
      * Preview allocation without writes or retained locks.
      *
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines

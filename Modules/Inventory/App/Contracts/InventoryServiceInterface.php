@@ -56,6 +56,27 @@ interface InventoryServiceInterface
      */
     public function confirmReservation(InventoryReservation $reservation): void;
 
+    /**
+     * Put returned goods back on the shelf.
+     *
+     * Increments on_hand atomically and writes exactly one
+     * InventoryMovementType::RETURN movement referencing $referenceable (a
+     * ReturnItem, for OrderReturn's restock step). Distinct from
+     * applyAdjustment(): an adjustment is a manual correction and writes
+     * ADJUSTMENT_IN, which would mislabel every returned unit in reporting.
+     *
+     * Callers own idempotency — this method credits stock every time it is
+     * invoked.
+     */
+    public function restock(
+        int $variantId,
+        int $qty,
+        Model $referenceable,
+        int $tenantId,
+        ?int $locationId = null,
+        ?string $reason = null,
+    ): void;
+
     public function applyAdjustment(InventoryAdjustment $adjustment): void;
 
     /**
