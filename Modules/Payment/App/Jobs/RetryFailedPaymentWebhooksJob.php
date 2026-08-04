@@ -34,8 +34,6 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
 
     public int $timeout = 300;
 
-    public string $queue = 'maintenance';
-
     /**
      * Events younger than this are still in the hands of the original job's
      * own retry/backoff cycle; re-dispatching them would double-process.
@@ -43,6 +41,11 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
     protected const MIN_AGE_MINUTES = 10;
 
     protected const BATCH_SIZE = 200;
+
+    public function __construct()
+    {
+        $this->onQueue('maintenance');
+    }
 
     public function handle(): void
     {
