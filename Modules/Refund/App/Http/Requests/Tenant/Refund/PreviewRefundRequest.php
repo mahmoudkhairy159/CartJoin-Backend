@@ -12,7 +12,7 @@ class PreviewRefundRequest extends BaseFormRequest
     {
         return [
             'lines' => ['required', 'array', 'min:1'],
-            'lines.*.order_item_id' => ['required', 'integer'],
+            'lines.*.order_item_id' => ['required', 'integer', 'distinct:strict'],
             'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
             'amount' => ['required', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
         ];

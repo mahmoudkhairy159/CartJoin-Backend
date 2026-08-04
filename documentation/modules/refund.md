@@ -189,6 +189,10 @@ duplicated here.
   never exceed the line's own quantity. On a split-tender order the per-leg
   quantity is derived from that leg's money share, so a line spanning two legs
   is counted once, not twice.
+- An `order_item_id` may appear **at most once** per request. The Form Requests
+  reject duplicates (`distinct:strict` → 422) and `RefundService` additionally
+  collapses them before computing balances, so a repeated line can never
+  double-count its own refundable balance.
 - Payment selection, locking, pro-rata split, and tax split live in
   `RefundService` — no surface reimplements them; `preview()` and `initiate()`
   share the same `planAllocation()` path so they cannot disagree.
@@ -240,6 +244,14 @@ waits on a human by design).
 - [x] Tests written under `Modules/Refund/tests`, registered in `phpunit.xml`
 - [ ] Postman regeneration (`T059`) — pending a human run
 - [ ] Reconciliation sweeper for stuck online `pending` refunds — deferred
+- [ ] `Base{Surface}RefundResource` — the four `RefundCollection` classes still
+      use the full `RefundResource`, deviating from the project's
+      Resource/BaseResource convention. Harmless today (`items` is not
+      eager-loaded on `index()`) but will bloat every list response the moment
+      a relation is added to `RefundResource`.
+- [ ] `RefundFilter::tenantId()` — dead surface area. Inert only because every
+      repository method scopes by `tenant_id` before the filter is layered on;
+      remove it or document why it cannot widen a query.
 
 ## 15. Acceptance Criteria
 
@@ -255,6 +267,10 @@ waits on a human by design).
   exactly, including when the amount does not divide evenly across lines.
 - A replayed gateway webhook does not double-process a refund.
 - A vendor never sees another vendor's lines on a shared refund header.
+- A request naming the same `order_item_id` twice is rejected **422** and, even
+  if it reached the service, cannot release more than that line's single
+  balance or collide on `UNIQUE(refund_id, order_item_id)`.
+- The customer surface never returns `provider_refund_id` or `failure_reason`.
 
 ## 16. Related Docs
 
@@ -392,6 +408,22 @@ Indexes: `INDEX(refund_id)`.
   payment legs would otherwise write its full quantity on each leg and inflate
   `order_items.refunded_qty`. A leg whose share is smaller than one unit
   legitimately records `quantity = 0` with a non-zero amount.
+- **Gateway internals are redacted on both low-trust surfaces.** The vendor and
+  customer resources structurally omit `provider_refund_id` and
+  `failure_reason` — raw gateway/dispute detail. The customer resource keeps
+  `reason` (tenant-authored, written for the buyer); the vendor one drops it
+  too. Admin and Tenant resources carry the full set. The customer-side
+  omission is a **breaking change** to `/api/user/v1/refunds` against the
+  module's first release, which returned both fields.
+- **Duplicate refund lines are rejected and deduplicated.**
+  `lines.*.order_item_id` carries `distinct:strict` in both
+  `StoreRefundRequest` and `PreviewRefundRequest`, and
+  `RefundService::mergeDuplicateLines()` collapses repeats before balances are
+  computed. Without both, a line named twice contributed its balance twice to
+  the ceiling `validateAmount()` trusts (a genuine over-refund path) and
+  violated `UNIQUE(refund_id, order_item_id)` when both entries landed in the
+  same payment leg. Regression cover:
+  `Modules/Refund/tests/Feature/RefundDuplicateLineTest.php`.
 - **Postman regeneration (`T059`) is still pending a human run.**
 
 ---
@@ -402,7 +434,10 @@ A refund request names order lines and an amount; `RefundService` decides which
 `Payment` rows the money actually comes off. Steps 1–5 run inside one
 transaction, which **closes before** any external gateway call:
 
-> 1. **Compute per-line refundable balance** — for each requested `order_item`,
+> 1. **Compute per-line refundable balance** — repeated `order_item_id` entries
+>    are first collapsed into one (the widest requested quantity wins; an entry
+>    with no `quantity` means "all remaining units" and wins outright). Then for
+>    each requested `order_item`,
 >    `min(line_total − refunded_amount, requested_qty × unit_gross)`. Lines with
 >    no balance or no remaining quantity are dropped. If the requested total
 >    exceeds the sum of balances, reject before

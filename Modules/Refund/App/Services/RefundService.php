@@ -61,6 +61,8 @@ class RefundService implements RefundServiceInterface
      */
     public function refundableBalanceForLines(Order $order, array $lines, bool $lockForUpdate = false): array
     {
+        $lines = $this->mergeDuplicateLines($lines);
+
         $orderItemIds = array_map(static fn (array $line): int => (int) $line['order_item_id'], $lines);
 
         $query = OrderItem::where('order_id', $order->id)
@@ -132,6 +134,55 @@ class RefundService implements RefundServiceInterface
         }
 
         return ['lines' => $result, 'total_balance' => $totalBalance];
+    }
+
+    /**
+     * Collapse repeated order_item_id entries into one.
+     *
+     * Each line's balance is computed against the same unmodified
+     * order_items.refunded_amount, so a line named twice would contribute its
+     * balance to the total twice — inflating the ceiling that planAllocation()
+     * and validateAmount() trust, and colliding on the
+     * UNIQUE(refund_id, order_item_id) index when both entries land in the same
+     * payment leg. The surviving entry takes the widest requested quantity: an
+     * entry with no quantity means "all remaining units" and therefore wins
+     * outright.
+     *
+     * @param  list<array{order_item_id:int, quantity?:int}>  $lines
+     * @return list<array{order_item_id:int, quantity?:int}>
+     */
+    private function mergeDuplicateLines(array $lines): array
+    {
+        $merged = [];
+
+        foreach ($lines as $line) {
+            $id = (int) $line['order_item_id'];
+
+            if (! isset($merged[$id])) {
+                $merged[$id] = ['order_item_id' => $id];
+
+                if (isset($line['quantity'])) {
+                    $merged[$id]['quantity'] = (int) $line['quantity'];
+                }
+
+                continue;
+            }
+
+            // Already unbounded — nothing can widen it further.
+            if (! isset($merged[$id]['quantity'])) {
+                continue;
+            }
+
+            if (! isset($line['quantity'])) {
+                unset($merged[$id]['quantity']);
+
+                continue;
+            }
+
+            $merged[$id]['quantity'] = max($merged[$id]['quantity'], (int) $line['quantity']);
+        }
+
+        return array_values($merged);
     }
 
     /**
