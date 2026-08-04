@@ -16,14 +16,14 @@ return new class extends Migration
         // Extend orders.payment_status enum with awaiting_confirmation and
         // pending_approval.  SQLite test env does not support ALTER COLUMN on
         // enums, so the statement is skipped there.
-        if (DB::getConnection()->getDriverName() !== 'sqlite') {
+        if (Schema::getConnection()->getDriverName() !== 'sqlite') {
             DB::statement("ALTER TABLE orders MODIFY COLUMN payment_status ENUM('pending','awaiting_confirmation','pending_approval','paid','failed','refunded','partial_refund') NOT NULL DEFAULT 'pending'");
         }
     }
 
     public function down(): void
     {
-        if (DB::getConnection()->getDriverName() !== 'sqlite') {
+        if (Schema::getConnection()->getDriverName() !== 'sqlite') {
             DB::statement("ALTER TABLE orders MODIFY COLUMN payment_status ENUM('pending','paid','failed','refunded','partial_refund') NOT NULL DEFAULT 'pending'");
         }
 

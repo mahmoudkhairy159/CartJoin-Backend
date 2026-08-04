@@ -9,7 +9,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        $driver = DB::getConnection()->getDriverName();
+        $driver = Schema::getConnection()->getDriverName();
 
         // 1. Extend the status enum to include awaiting_confirmation and
         //    pending_approval. MySQL needs an explicit MODIFY COLUMN; SQLite
@@ -42,7 +42,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        $driver = DB::getConnection()->getDriverName();
+        $driver = Schema::getConnection()->getDriverName();
 
         // Rows written since `up()` may hold a NULL provider_transaction_id or
         // one of the two new statuses; both would break the tightened schema,
