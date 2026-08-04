@@ -838,15 +838,31 @@ and [modules/return.md](modules/return.md).
 
 ### Refund — `052`
 
+> **Scaffolded.** No refund business logic exists — only the 4-table storage
+> schema and a `nwidart/modules` scaffold route. The single registered route is
+> the scaffold `apiResource('refunds', …)` under `user-api`, whose
+> `store`/`update`/`destroy` are empty bodies and whose `index`/`show` return
+> Blade views — it is **not a usable refund API**. The tenant/vendor/admin
+> route files and the webhook confirmation route below are **Planned**, not
+> registered. Full detail in [modules/refund.md](modules/refund.md).
+
+**Actual (registered today):**
+
 | Method | Path | Guard | Notes |
 |---|---|---|---|
-| POST | `/api/tenant/v1/orders/{order}/refunds/preview` | `tenant-api` | `{ items[] }` → canonical refundable math, **no mutation** |
-| POST | `/api/tenant/v1/orders/{order}/refunds` | `tenant-api` | `{ items[], reason, method }`; validated against remaining headroom |
-| GET | `/api/tenant/v1/refunds` · `/{refund}` | `tenant-api` | `tenantPermission:refunds.show` |
-| POST | `/api/tenant/v1/refunds/{refund}/settle` | `tenant-api` | `tenantPermission:refunds.settle`; `manual_pending` → `succeeded`, records `settled_by` |
-| GET | `/api/vendor/v1/refunds` | `vendor-api` | Own order items in active workspace only; 404 otherwise |
-| GET | `/api/user/v1/orders/{order}/refunds` | `user-api` | Own refunds, read-only |
-| POST | `/api/webhooks/payments/{gateway}/refund` | none | Signed; confirms/fails an **online** refund only |
+| GET\|POST\|PUT\|DELETE | `/api/user/v1/refunds(/{refund})` | `user-api` | Scaffold `apiResource` only — empty handlers / Blade views; no `permission`/`tenantPermission` middleware |
+
+**Planned (no routes registered — design intent from [modules/refund.md](modules/refund.md)):**
+
+| Method | Path | Guard | Notes |
+|---|---|---|---|
+| POST | `/api/tenant/v1/orders/{order}/refunds/preview` | `tenant-api` | *Planned* — `{ items[] }` → canonical refundable math, no mutation |
+| POST | `/api/tenant/v1/orders/{order}/refunds` | `tenant-api` | *Planned* — `{ items[], reason, method }`; validated against remaining headroom |
+| GET | `/api/tenant/v1/refunds` · `/{refund}` | `tenant-api` | *Planned* — `tenantPermission:refunds.show` |
+| POST | `/api/tenant/v1/refunds/{refund}/settle` | `tenant-api` | *Planned* — `manual_pending` → `succeeded`, records `settled_by` |
+| GET | `/api/vendor/v1/refunds` | `vendor-api` | *Planned* — own order items in active workspace only; 404 otherwise |
+| GET | `/api/user/v1/orders/{order}/refunds` | `user-api` | *Planned* — own refunds, read-only |
+| POST | `/api/webhooks/payments/{gateway}/refund` | none | *Planned* — signed; confirms/fails an online refund. **No such route is registered** in `Modules/Payment/routes/webhook.php` or `Modules/Refund/` today. |
 
 ### OrderReturn — `053`
 
