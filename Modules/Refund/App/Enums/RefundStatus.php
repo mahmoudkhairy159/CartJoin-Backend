@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Enums;
 
-enum RefundStatus: string
+enum RefundStatus: int
 {
-    case PENDING = 'pending';
-    case MANUAL_PENDING = 'manual_pending';
-    case SUCCEEDED = 'succeeded';
-    case FAILED = 'failed';
+    case PENDING = 1;
+    case MANUAL_PENDING = 2;
+    case SUCCEEDED = 3;
+    case FAILED = 4;
 
     public function label(): string
     {
@@ -41,7 +41,11 @@ enum RefundStatus: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool
@@ -62,7 +66,7 @@ enum RefundStatus: string
     /**
      * Statuses that reserve payment headroom (in-flight + completed).
      *
-     * @return list<string>
+     * @return list<int>
      */
     public static function headroomReservingValues(): array
     {

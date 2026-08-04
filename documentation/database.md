@@ -128,7 +128,8 @@ Notable columns beyond the base scaffold:
   partial_refund`. `provider_transaction_id` is nullable — manual and
   zero-total system captures have no provider reference — so the
   `(provider, provider_transaction_id)` unique must tolerate nulls.
-- `refunds`: `status` covers `pending, manual_pending, succeeded, failed`;
+- `refunds`: `status` is `unsignedTinyInteger` / `RefundStatus`
+  (`1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed`);
   `settled_at`, `settled_by_id`/`settled_by_type` for offline settlement;
   `failure_reason`. Index `(payment_id, status)` backs the refundable-headroom
   aggregate.

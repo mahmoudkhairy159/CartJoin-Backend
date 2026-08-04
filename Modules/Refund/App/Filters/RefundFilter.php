@@ -12,7 +12,7 @@ class RefundFilter extends ModelFilter
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('status', (int) $status);
     }
 
     public function orderId($orderId)

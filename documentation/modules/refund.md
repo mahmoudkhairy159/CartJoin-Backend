@@ -3,8 +3,8 @@
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Status:** **Implemented** (spec `052-refund`, branch `052-refund`) — full
-> domain layer shipped: `RefundStatus` (pending / manual_pending / succeeded /
-> failed), four Eloquent models + filter, concrete `RefundRepository` (no
+> domain layer shipped: `RefundStatus` int-backed (`1=pending`,
+> `2=manual_pending`, `3=succeeded`, `4=failed`), four Eloquent models + filter, concrete `RefundRepository` (no
 > repository interface), `RefundServiceInterface` → `RefundService` with
 > preview / initiate / process / settle / markSucceeded / markFailed /
 > allocation under `lockForUpdate()`, Admin/Tenant/Vendor/User surfaces + ACL,
@@ -110,7 +110,7 @@ describes the design that will be built on top of that scaffold.
 
 | Column | Backing | Actual values (from migration) |
 |---|---|---|
-| `refunds.status` | MySQL `enum` (string) | `pending`, `succeeded`, `failed` |
+| `refunds.status` | `unsignedTinyInteger` (`RefundStatus`) | `1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed` |
 
 > **Planned:** a PHP `RefundStatus` string-backed enum with the standard helper
 > set, and an **additional `manual_pending`** value (for COD/bank-transfer
@@ -305,7 +305,7 @@ mutations) and is **not usable as a refund API**.
 | `amount` | **decimal(12,2)** | — |
 | `currency_id` | bigint unsigned | FK → currencies, restrict |
 | `reason` | varchar | nullable |
-| `status` | enum(`pending`,`succeeded`,`failed`) | default `pending`. **No `manual_pending`** (see Implementation Notes). |
+| `status` | `unsignedTinyInteger` | default `1` (`RefundStatus::PENDING`). Values: `1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed`. |
 | `initiated_by_id` | bigint unsigned | nullable (`nullableMorphs`) |
 | `initiated_by_type` | varchar | nullable (`nullableMorphs`) |
 | `created_at` / `updated_at` | timestamp | — |
@@ -359,8 +359,8 @@ Indexes: `INDEX(refund_id)`.
 | `id` | bigint unsigned | PK |
 | `refund_id` | bigint unsigned | FK → refunds, cascade |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `from_status` | varchar | nullable |
-| `to_status` | varchar | — |
+| `from_status` | `unsignedTinyInteger` | nullable (`RefundStatus` int) |
+| `to_status` | `unsignedTinyInteger` | `RefundStatus` int |
 | `comment` | text | nullable |
 | `changed_by_id` | bigint unsigned | nullable (`nullableMorphs`) |
 | `changed_by_type` | varchar | nullable (`nullableMorphs`) |

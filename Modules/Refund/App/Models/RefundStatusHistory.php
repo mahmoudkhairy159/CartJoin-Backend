@@ -7,6 +7,7 @@ namespace Modules\Refund\App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Tenant\App\Models\Tenant;
 
 class RefundStatusHistory extends Model
@@ -27,6 +28,8 @@ class RefundStatusHistory extends Model
     ];
 
     protected $casts = [
+        'from_status' => RefundStatus::class,
+        'to_status' => RefundStatus::class,
         'created_at' => 'datetime',
     ];
 

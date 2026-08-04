@@ -32,7 +32,7 @@ All migrations need a working `down()`.
 | `payment_id` | nullable bigint | Soft ref to `Modules\Payment`'s `Payment`. One refund row per **payment leg** — a refund spanning two payments is two rows (REQ-052-006 step 4) |
 | `order_id` | bigint unsigned | Soft ref to `Modules\Order`'s `Order` |
 | `amount` | decimal(12,2) | Validated against remaining headroom (REQ-052-001/006) |
-| `status` | enum → **new `RefundStatus` backed enum cast** | `pending`, `manual_pending`, `succeeded`, `failed` |
+| `status` | `unsignedTinyInteger` → **`RefundStatus` int-backed enum cast** | `1=pending`, `2=manual_pending`, `3=succeeded`, `4=failed` |
 | `settled_at` | nullable timestamp | Set on `manual_pending → succeeded` |
 | `settled_by` | `nullableMorphs` | **Mandatory** on manual settlement — the audit substitute for a gateway refund reference |
 | `failure_reason` | nullable text | Gateway error text, or an admin withdrawal note |
@@ -75,7 +75,7 @@ cache value must be reproducible by re-aggregating it.
 
 ## New Backed Enum
 
-- **`RefundStatus`**: `Pending`, `ManualPending`, `Succeeded`, `Failed` — standard helper set. Value set must stay identical to `documentation/modules/refund.md` § Refund Status Lifecycle and `documentation/database.md`.
+- **`RefundStatus`**: int-backed (`PENDING=1`, `MANUAL_PENDING=2`, `SUCCEEDED=3`, `FAILED=4`) — standard helper set. Value set must stay identical to `documentation/modules/refund.md` and `documentation/database.md`.
 
 ## New Contract
 

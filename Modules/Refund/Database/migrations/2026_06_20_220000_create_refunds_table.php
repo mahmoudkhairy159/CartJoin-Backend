@@ -18,7 +18,8 @@ return new class extends Migration
             $table->unsignedBigInteger('currency_id');
             $table->foreign('currency_id')->references('id')->on('currencies')->onDelete('restrict');
             $table->string('reason')->nullable();
-            $table->enum('status', ['pending', 'succeeded', 'failed'])->default('pending');
+            // RefundStatus int-backed enum: 1=pending, 2=manual_pending, 3=succeeded, 4=failed
+            $table->unsignedTinyInteger('status')->default(1);
             $table->nullableMorphs('initiated_by');
             $table->timestamps();
 

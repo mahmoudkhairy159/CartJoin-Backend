@@ -12,8 +12,9 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('refund_id');
             $table->unsignedBigInteger('tenant_id');
-            $table->string('from_status')->nullable();
-            $table->string('to_status');
+            // RefundStatus int values (nullable from_status on first transition)
+            $table->unsignedTinyInteger('from_status')->nullable();
+            $table->unsignedTinyInteger('to_status');
             $table->text('comment')->nullable();
             $table->nullableMorphs('changed_by');
             $table->timestamp('created_at')->useCurrent();
