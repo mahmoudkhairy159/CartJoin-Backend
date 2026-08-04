@@ -819,17 +819,22 @@ and [modules/return.md](modules/return.md).
 
 ### Payment — `051`
 
+> Implemented. Vendor surface is not wired (no vendor routes/controllers).
+> Full detail in [modules/payment.md](modules/payment.md).
+
 | Method | Path | Guard | Notes |
 |---|---|---|---|
 | GET | `/api/user/v1/payment/methods` | `user-api` | Active gateways for the resolved tenant |
-| POST | `/api/user/v1/orders/{order}/pay` | `user-api` | `{ payment_gateway }`; online → redirect URL, manual → `awaiting_confirmation` |
-| POST | `/api/user/v1/payments/{payment}/proof` | `user-api` | Bank transfer only, multipart; → `pending_approval` |
-| GET | `/api/tenant/v1/payments` · `/{payment}` | `tenant-api` | `tenantPermission:payments.transactions.show` |
+| POST | `/api/user/v1/orders/{order}/pay` | `user-api` | `{ payment_gateway }` (optional; omitted = lowest `sort_order`); online → redirect URL, manual → `awaiting_confirmation` |
+| GET | `/api/user/v1/payments` · `/{payment}` | `user-api` | Own payments only (scoped via `order.user_id`) |
+| POST | `/api/user/v1/payments/{payment}/proof` | `user-api` | Bank transfer only, multipart `proof` (jpg/jpeg/png/webp/pdf, max 5120 KB); → `pending_approval` |
+| GET | `/api/tenant/v1/payments` · `/{payment}` | `tenant-api` | `tenantPermission:payments.show` |
 | POST | `/api/tenant/v1/payments/{payment}/approve` | `tenant-api` | `tenantPermission:payments.capture.confirm`; manual capture → `paid`, records `confirmed_by` |
-| POST | `/api/tenant/v1/payments/{payment}/reject` | `tenant-api` | `{ reason }`; → back to `awaiting_confirmation` |
-| GET\|POST | `/api/tenant/v1/payment-gateways` | `tenant-api` | `tenantPermission:payments.gateways.manage`; credentials never echoed |
-| GET | `/api/admin/v1/payments` · `/{payment}` | `admin-api` | Cross-tenant, read-only |
-| POST | `/api/webhooks/payments/paymob` | none | Signature-verified (HMAC); trust boundary is the signature, not a JWT |
+| POST | `/api/tenant/v1/payments/{payment}/reject` | `tenant-api` | `tenantPermission:payments.capture.confirm`; `{ reason }` (required); → back to `awaiting_confirmation` |
+| GET\|POST | `/api/tenant/v1/payment-gateways` | `tenant-api` | apiResource; `tenantPermission:payment-gateways.show` / `.create` |
+| GET\|PUT\|DELETE | `/api/tenant/v1/payment-gateways/{gateway}` | `tenant-api` | `tenantPermission:payment-gateways.show` / `.update` / `.destroy`; credentials never echoed |
+| GET | `/api/admin/v1/payments` · `/{payment}` | `admin-api` | `permission:payments.transactions.show`; cross-tenant, read-only |
+| POST | `/api/webhooks/payments/{provider}` | none | `throttle:500,1`; HMAC signature verified by the resolved driver (`payment-gateway.{provider}` binding); trust boundary is the signature, not a JWT |
 
 ### Refund — `052`
 
