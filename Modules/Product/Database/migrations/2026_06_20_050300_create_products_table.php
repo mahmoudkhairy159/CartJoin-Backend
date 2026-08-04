@@ -29,6 +29,12 @@ return new class extends Migration
             $table->decimal('height', 10, 3)->nullable();
             $table->decimal('depth', 10, 3)->nullable();
             $table->string('dimension_unit', 10)->nullable();
+            // Dormant (054-tax-audit): schema-ready for a future tax-class
+            // feature. No TaxClass entity exists today and no code path reads
+            // this column for rate resolution — Pricing's TaxStage resolves
+            // the general rate through Modules\Tax\App\Contracts\
+            // TaxResolverInterface instead. Kept nullable and unused until a
+            // real tax-class feature is built (spec 054 Clarifications).
             $table->unsignedBigInteger('tax_class_id')->nullable();
             $table->string('meta_title')->nullable();
             $table->text('meta_description')->nullable();

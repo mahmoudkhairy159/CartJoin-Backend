@@ -7,10 +7,14 @@
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
 **Priority**: P1 — integrate into checkout before launch
 
-> **Status: Implemented (CRUD foundation).** Tax rate CRUD, translations,
-> dropdown, export, and toggle-active are live across all four guards. The
-> checkout-time `TaxCalculationService` described below is **not yet built** —
-> see "Future" note.
+> **Status: Implemented (CRUD foundation + checkout integration).** Tax rate
+> CRUD, translations, dropdown, export, and toggle-active are live across all
+> four guards. Checkout-time tax calculation is **live today** through
+> `Modules\Pricing\App\Services\Stages\TaxStage`, which resolves the active
+> rate via Tax's own `TaxResolverInterface` (see Services & Contracts below)
+> — the old "not yet built / Future" framing is obsolete. The broader
+> tax-class / tax-zone / compound-rate engine remains deferred (see
+> `planning/15-tax-strategy.md`).
 
 ## Responsibility
 
@@ -18,19 +22,25 @@ Stores tenant-scoped tax rates keyed by a human-readable code (e.g. `VAT`, `GST`
 `SALES_US`) and optionally scoped to a country. Each tax has a translatable
 `name` (via `tax_translations`) and a percentage `rate`.
 
-This is the **Phase-1 CRUD foundation**. The full tax engine — tax classes per
-product, tax zones per geographic region, compound/priority rates, and B2B
-exemptions — is deferred to a later phase (see `planning/15-tax-strategy.md` for
-the original multi-table design that this consolidated model supersedes). The
-`TaxCalculationService` consumed by Cart/Checkout will be added when those
-features land; until then this module exposes CRUD + dropdown + export surfaces
-across all four guards.
+This is the **Phase-1 CRUD foundation + checkout rate resolution**. The full
+tax engine — tax classes per product, tax zones per geographic region,
+compound/priority rates, and B2B exemptions — is deferred to a later phase
+(see `planning/15-tax-strategy.md` for the original multi-table design that
+this consolidated model supersedes). Checkout-time rate resolution, however,
+is **already live**: `Modules\Pricing\App\Services\Stages\TaxStage` resolves
+the active general rate per tenant through the producer-owned
+`TaxResolverInterface` (constitution Principle II), so Tax owns the contract
+its consumer calls rather than Pricing reaching into Tax's Eloquent model
+directly. The `tax_class_id` column on `products` is a dormant,
+schema-ready placeholder for a future tax-class feature — no code path reads
+it for rate resolution today (it is documented as such, not silently
+ignored).
 
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Tax` | `taxes` | `tenant_id`, `code` (unique), `rate` (decimal 8,4), `country_id` (nullable FK → countries), `is_active` (unsignedTinyInteger, default 1), polymorphic `created_by`/`updated_by` |
+| `Tax` | `taxes` | `tenant_id`, `code` (unique per tenant), `rate` (decimal 8,4), `country_id` (nullable FK → countries), `is_active` (unsignedTinyInteger, default 1), polymorphic `created_by`/`updated_by` |
 | `TaxTranslation` | `tax_translations` | `tax_id`, `locale`, `name` |
 
 ### Traits used by `Tax`
@@ -42,9 +52,10 @@ across all four guards.
 
 ## Services & Contracts
 
-| Interface | Implementation |
-|---|---|
-| `TaxServiceInterface` | `TaxService` |
+| Interface | Implementation | Purpose |
+|---|---|---|
+| `TaxServiceInterface` | `TaxService` | CRUD + export + toggle (Tax's own four-guard surface) |
+| `TaxResolverInterface` | `TaxResolverService` | Cross-module rate resolution for checkout (consumed by `Modules\Pricing\TaxStage`) |
 
 `TaxService` extends `BaseService` (BaseModule) and adds:
 - `toggleIsActive(int $id): bool`
@@ -54,8 +65,24 @@ across all four guards.
   authenticated user; only the platform admin trusts a request-supplied
   `tenant_id`.
 
-> **Future**: `TaxCalculationServiceInterface` / `TaxCalculationService` will be
-> added when the checkout-integration phase ships.
+`TaxResolverInterface` is the **producer-owned** contract (constitution
+Principle II) that `Modules\Pricing\App\Services\Stages\TaxStage` consumes at
+checkout time instead of importing Tax's Eloquent model directly — the same
+pattern as `CouponPriceResolverInterface` and Shipping's rate interfaces. It
+exposes a single tenant-scoped method:
+
+```php
+public function resolveRate(int $tenantId): ?string;
+```
+
+`TaxResolverService` runs the "most recent active row" selection
+(`where('tenant_id', $tenantId)->where('is_active', true)->orderByDesc('id')->first()`)
+and returns the rate as a decimal string (matching `Tax.rate`'s `decimal:4`
+cast) for bcmath-safe math in the consumer, or `null` when no active row
+exists (zero-rated). Scope is general per-tenant rate only; a tax-class
+parameter is intentionally omitted until a real tax-class feature exists
+(see spec `054-tax-audit` Clarifications / research.md R4). Bound in
+`TaxServiceProvider::registerServices()` next to `TaxServiceInterface`.
 
 ## Tax Modes (planned, driven by `tenant_settings.tax_mode`)
 
@@ -120,7 +147,7 @@ GET              /api/user/v1/taxes/{id}
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `code` | varchar(50) | unique; e.g. `VAT`, `GST`, `SALES_US` |
+| `code` | varchar(50) | unique **per tenant** (`UNIQUE(tenant_id, code)`); e.g. `VAT`, `GST`, `SALES_US` — two tenants can each use the same code (054-tax-audit, REQ-054-001) |
 | `rate` | decimal(8,4) | percentage, e.g. `15.0000` |
 | `country_id` | bigint unsigned | nullable, FK → countries, cascade |
 | `is_active` | tinyint unsigned | default `1`; `0=Inactive, 1=Active` |
@@ -129,9 +156,11 @@ GET              /api/user/v1/taxes/{id}
 | `updated_by_type` / `updated_by_id` | morph | nullable; last editor |
 
 Indexes:
-`UNIQUE(code)`, `INDEX(tenant_id)`, `INDEX(tenant_id, code)`,
-`INDEX(tenant_id, country_id)`, `INDEX(tenant_id, is_active)`,
-`INDEX(tenant_id, country_id, is_active)`,
+`UNIQUE(tenant_id, code)` (per-tenant since 054-tax-audit; previously a global
+`UNIQUE(code)` plus a redundant non-unique `INDEX(tenant_id, code)`, both
+replaced by the composite unique),
+`INDEX(tenant_id)`, `INDEX(tenant_id, country_id)`,
+`INDEX(tenant_id, is_active)`, `INDEX(tenant_id, country_id, is_active)`,
 `INDEX(created_by_type, created_by_id)`, `INDEX(updated_by_type, updated_by_id)`
 
 ---
@@ -184,4 +213,11 @@ Order resources will eventually expose:
 ## Dependencies
 
 `Core`, `Tenant`, `Area` (for the optional `country_id` FK), `User`.
-Future checkout integration will add `Product`, `Order`, `Cart`.
+
+Tax exposes the `TaxResolverInterface` consumed by `Pricing` (specifically
+`Modules\Pricing\App\Services\Stages\TaxStage`); Pricing depends on the
+interface only — never on Tax's Eloquent model — so the dependency direction
+is correct (producer owns the contract). `Cart` and `Order` consume Tax
+transitively through Pricing's quote. A future tax-class feature would add a
+direct `Product` dependency (rates keyed by `products.tax_class_id`, which is
+a dormant column today).

@@ -2,7 +2,9 @@
 
 namespace Modules\Tax\App\Providers;
 
+use Modules\Tax\App\Contracts\TaxResolverInterface;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
+use Modules\Tax\App\Services\TaxResolverService;
 use Modules\Tax\App\Services\TaxService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -44,6 +46,12 @@ class TaxServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(TaxServiceInterface::class, TaxService::class);
+
+        // REQ-054-002 — producer-owned rate-resolution contract consumed by
+        // Modules\Pricing's TaxStage (constitution Principle II). Bound next
+        // to the CRUD service binding, same pattern as Coupon's
+        // CouponPriceResolverInterface.
+        $this->app->bind(TaxResolverInterface::class, TaxResolverService::class);
     }
 
     /**
