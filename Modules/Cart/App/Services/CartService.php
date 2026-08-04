@@ -22,7 +22,7 @@ use Modules\Cart\App\Models\Cart;
 use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
-use Modules\Currency\App\Models\Currency;
+use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
@@ -48,6 +48,7 @@ class CartService extends BaseService implements CartServiceInterface
         protected readonly CartItemRepository $cartItemRepository,
         protected readonly PriceResolverInterface $priceResolver,
         protected readonly InventoryServiceInterface $inventoryService,
+        protected readonly CurrencyServiceInterface $currencyService,
         protected readonly Container $container,
     ) {}
 
@@ -93,13 +94,17 @@ class CartService extends BaseService implements CartServiceInterface
     /**
      * Resolve the currency id for a new cart. Uses the configured default
      * currency code; falls back to the first row in the currencies table.
+     *
+     * REQ-056-001: routed through CurrencyServiceInterface::findDefault()
+     * (the producer-owned contract) rather than querying the Currency model
+     * directly — Currency owns the fallback semantics now, not Cart
+     * (constitution Principle II).
      */
     protected function resolveCurrencyId(): int
     {
         $code = (string) config('cart.default_currency', 'USD');
 
-        $currency = Currency::where('code', $code)->first()
-            ?? Currency::query()->orderBy('id')->first();
+        $currency = $this->currencyService->findDefault($code);
 
         if (! $currency) {
             throw new \RuntimeException('No currency is configured. Seed the currencies table.');

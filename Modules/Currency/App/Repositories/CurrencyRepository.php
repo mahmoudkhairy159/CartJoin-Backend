@@ -28,6 +28,21 @@ class CurrencyRepository extends CustomBaseRepository
         return $this->model->where('code', $code)->first();
     }
 
+    /**
+     * Resolve a currency by preferred code, falling back to the first row by
+     * id when the preferred code doesn't exist. No is_active filtering —
+     * matches Cart's existing fallback semantics exactly (research.md R3:
+     * introducing an is_active filter here would be a scope-creeping behavior
+     * change, not part of this architecture-compliance audit).
+     *
+     * Returns null only when the table is entirely empty.
+     */
+    public function findDefault(string $preferredCode): ?Currency
+    {
+        return $this->model->where('code', $preferredCode)->first()
+            ?? $this->model->query()->orderBy('id')->first();
+    }
+
     public function activate(int $id): bool
     {
         $currency = $this->model->findOrFail($id);

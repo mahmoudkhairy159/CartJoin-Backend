@@ -8,8 +8,13 @@
 **Priority**: P0 — foundational; must run before Cart, Order, Payment, PriceList, GiftCard, Wallet, SettlementPayout, ShippingProvider
 
 > **Status: Implemented.** Full admin CRUD (activate/deactivate) plus
-> read-only Tenant/Vendor/User surfaces are live. Modules that will reference
-> `currency_id` (Cart, Order, Payment, PriceList, GiftCard, Wallet,
+> read-only Tenant/Vendor/User surfaces are live. **Cart is a live consumer**:
+> `Modules\Cart\App\Services\CartService::resolveCurrencyId()` resolves a new
+> cart's currency via the producer-owned
+> `CurrencyServiceInterface::findDefault()` contract (constitution Principle
+> II — 056-currency-audit), preferring `config('cart.default_currency')` and
+> falling back to the first currency row. The remaining modules that will
+> reference `currency_id` (Order, Payment, PriceList, GiftCard, Wallet,
 > SettlementPayout, ShippingProvider) are still planned.
 
 ## Responsibility
@@ -60,7 +65,13 @@ Models/Currency, Models/CurrencyTranslation   ← Translatable + Filterable + Ha
   `createdMessage`, …) and its guard-specific permission middleware.
 - `CurrencyServiceProvider` binds `CurrencyServiceInterface → CurrencyService`
   and merges `config/acl.php` into the global `acl` config key (same pattern as
-  the `Vendor` and `Core` modules).
+  the `Vendor` and `Core` modules). `CurrencyServiceInterface` exposes
+  `findByCode(string $code)` (throws on miss) for the admin/tenant CRUD surface
+  and `findDefault(string $preferredCode): ?Currency` (never throws; returns
+  null only on an empty table) for cross-module consumers — `Modules\Cart\App\
+  Services\CartService::resolveCurrencyId()` uses `findDefault()` to resolve a
+  new cart's currency with graceful fallback to the first currency row
+  (REQ-056-002, 056-currency-audit, constitution Principle II).
 - RBAC is the project's custom config-driven middleware, NOT spatie:
   - Admin:    `permission:currencies.{show|create|update|destroy}`
   - Tenant:   `tenantPermission:currencies.show`
