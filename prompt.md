@@ -82,6 +82,10 @@ writing any code.**
 11. **Migration path casing.** Live Tax migrations live under
     `Modules/Tax/Database/migrations/` (capital `D`). Plan/tasks write
     `database/` lowercase — **use the live capital-`D` path**.
+12. **If any spec artifact under §Precedence #4 is missing, STOP and ask.**
+    Do not infer its contents or skip the gate silently.
+13. **Commit policy.** Stage all in-scope changes on `054-tax-audit` but DO
+    NOT commit `prompt.md`. Do not push or open a PR unless the human asks.
 
 ## Precedence & memory (read first)
 
@@ -167,7 +171,11 @@ Do **not** use partial / filtered unique indexes. If `dropUnique` /
 `dropIndex` fail on SQLite vs MySQL naming differences, name the indexes
 explicitly in both `up()` and `down()` rather than guessing — but **do not
 run** the migration to discover names; read Laravel's default naming from
-the create migration and match sibling migrations in the repo.
+the create migration and match sibling migrations in the repo. Laravel's
+convention: `{table}_{cols_joined_by_underscore}_{type}`
+(e.g. `taxes_tenant_id_code_unique`, `taxes_code_unique`,
+`taxes_tenant_id_code_index`). Verify by reading the create migration's
+column order, never by querying the DB.
 
 ## Requirement map → tasks
 
@@ -237,6 +245,8 @@ one already injects contracts.
 
 ## Stop conditions (ask the human — do not guess)
 
+- Any file under §Precedence #4 (spec pack) or the live-precedent list is
+  missing or unreadable when first opened — stop and ask; do not infer.
 - Working tree has unrelated dirty files (currently Order / Payment on
   `master`) and you cannot create a clean `054-tax-audit` branch without
   mixing them — stop and ask how to isolate
