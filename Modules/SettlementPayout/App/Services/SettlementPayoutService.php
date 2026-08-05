@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
@@ -28,6 +27,7 @@ use Modules\SettlementPayout\App\Repositories\PayoutRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
 use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
+use Modules\SettlementPayout\App\Support\SourceEventKeyBuilder;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 
 /**
@@ -160,7 +160,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
 
     public function resolveDispute(int $tenantId, int $settlementId, ?int $actorId, ?string $actorType): Settlement
     {
-        return DB::transaction(function () use ($tenantId, $settlementId, $actorId, $actorType): Settlement {
+        return DB::transaction(function () use ($tenantId, $settlementId): Settlement {
             $statement = $this->settlements->lockScoped($tenantId, $settlementId);
             if ($statement === null) {
                 abort(404, __('settlementpayout::app.errors.settlement-not-found'));
@@ -306,9 +306,9 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         });
     }
 
-    public function hold(int $tenantId, int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout
+    public function hold(int $tenantId, int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
     {
-        return DB::transaction(function () use ($tenantId, $payoutId, $reason, $actorId, $actorType): Payout {
+        return DB::transaction(function () use ($tenantId, $payoutId, $reason, $idempotencyKey, $actorId, $actorType): Payout {
             $payout = $this->payouts->lockScoped($tenantId, $payoutId);
             if ($payout === null) {
                 abort(404, __('settlementpayout::app.errors.payout-not-found'));
@@ -323,7 +323,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             $payout->held_by_type = $actorType;
             $payout->save();
 
-            $this->recordEvent($payout, PayoutEventType::HELD, 'hold-'.$payoutId.'-'.time(), [
+            $this->recordEvent($payout, PayoutEventType::HELD, $idempotencyKey, [
                 'reason' => $reason,
                 'actor_id' => $actorId,
             ]);
@@ -374,7 +374,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         });
     }
 
-    public function holdForAdmin(int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout
+    public function holdForAdmin(int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
     {
         $payout = $this->payouts->findAny($payoutId);
 
@@ -386,6 +386,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             (int) $payout->tenant_id,
             (int) $payout->id,
             $reason,
+            $idempotencyKey,
             $actorId,
             $actorType,
         );
@@ -532,7 +533,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             'line_type' => $l->line_type?->value,
             'amount' => (string) $l->amount,
         ])->all();
-        $recomputed = \Modules\SettlementPayout\App\Support\SourceEventKeyBuilder::calculationHash($hashLines);
+        $recomputed = SourceEventKeyBuilder::calculationHash($hashLines);
         if ($statement->calculation_hash !== null && $recomputed !== $statement->calculation_hash) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.checksum-mismatch')
@@ -629,6 +630,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         if ($value === null) {
             return null;
         }
+
         return mb_substr(trim($value), 0, 65000);
     }
 

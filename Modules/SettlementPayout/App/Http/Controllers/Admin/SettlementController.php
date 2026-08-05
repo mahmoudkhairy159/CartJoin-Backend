@@ -10,7 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
-use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Settlement\SettlementCollection;
 
 /**
  * Platform-admin cross-tenant settlement reads (REQ-058-018). Access is

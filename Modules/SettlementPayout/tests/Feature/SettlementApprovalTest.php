@@ -31,11 +31,15 @@ class SettlementApprovalTest extends TestCase
     use RefreshDatabase;
 
     private SettlementPayoutServiceInterface $service;
+
     private SettlementGenerationServiceInterface $generation;
 
     private Tenant $tenant;
+
     private Vendor $vendor;
+
     private Currency $currency;
+
     private int $accountId;
 
     protected function setUp(): void
@@ -132,7 +136,7 @@ class SettlementApprovalTest extends TestCase
 
     private function seedCommission(string $amount): OrderItemCommission
     {
-        $commission = new OrderItemCommission();
+        $commission = new OrderItemCommission;
         $commission->tenant_id = $this->tenant->id;
         $commission->vendor_id = $this->vendor->id;
         $commission->currency_id = $this->currency->id;

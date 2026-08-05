@@ -6,6 +6,10 @@ namespace Modules\SettlementPayout\App\Contracts;
 
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
+use Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException;
+use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
+use Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException;
+use Modules\SettlementPayout\App\Exceptions\InvalidSettlementTransitionException;
 use Modules\SettlementPayout\App\Models\Payout;
 use Modules\SettlementPayout\App\Models\Settlement;
 
@@ -32,8 +36,8 @@ interface SettlementPayoutServiceInterface
      * Approve a closed statement and atomically create one payout bound to a
      * verified same-scope payout account. Idempotent.
      *
-     * @throws \Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException
-     * @throws \Modules\SettlementPayout\App\Exceptions\InvalidSettlementTransitionException
+     * @throws IneligibleApprovalException
+     * @throws InvalidSettlementTransitionException
      */
     public function approve(SettlementApprovalData $data): Payout;
 
@@ -63,8 +67,8 @@ interface SettlementPayoutServiceInterface
      * Record a successful manual transfer. Atomic payout + settlement paid
      * transition. Reference must be unique in tenant/provider scope.
      *
-     * @throws \Modules\SettlementPayout\App\Exceptions\DuplicatePayoutReferenceException
-     * @throws \Modules\SettlementPayout\App\Exceptions\InvalidPayoutTransitionException
+     * @throws DuplicatePayoutReferenceException
+     * @throws InvalidPayoutTransitionException
      */
     public function recordPaid(ManualPayoutData $data): Payout;
 
@@ -72,13 +76,13 @@ interface SettlementPayoutServiceInterface
 
     public function retry(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
-    public function hold(int $tenantId, int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout;
+    public function hold(int $tenantId, int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
     public function release(int $tenantId, int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
     public function cancel(int $tenantId, int $payoutId, string $idempotencyKey, ?string $reason, ?int $actorId, ?string $actorType): Payout;
 
-    public function holdForAdmin(int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout;
+    public function holdForAdmin(int $payoutId, string $reason, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 
     public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
 

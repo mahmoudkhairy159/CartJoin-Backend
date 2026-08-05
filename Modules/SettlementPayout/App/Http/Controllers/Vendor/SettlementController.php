@@ -13,6 +13,7 @@ use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Vendor\Settlement\ExportSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementResource;
+use Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob;
 
 /**
  * Read-only vendor settlement reads (US5 / REQ-058-017). Every query is
@@ -88,7 +89,7 @@ class SettlementController extends Controller
         $vendorId = $this->resolvedVendorId();
         $user = Auth::guard('vendor-api')->user();
 
-        \Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob::dispatch(
+        ExportSettlementStatementJob::dispatch(
             $this->resolvedTenantId(),
             $vendorId,
             (int) $validated['currency_id'],

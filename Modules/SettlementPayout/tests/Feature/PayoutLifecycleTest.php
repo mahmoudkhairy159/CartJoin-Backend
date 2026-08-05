@@ -33,9 +33,13 @@ class PayoutLifecycleTest extends TestCase
     use RefreshDatabase;
 
     private SettlementPayoutServiceInterface $service;
+
     private Tenant $tenant;
+
     private Vendor $vendor;
+
     private Currency $currency;
+
     private Payout $payout;
 
     protected function setUp(): void
@@ -96,7 +100,7 @@ class PayoutLifecycleTest extends TestCase
 
     public function test_hold_and_release(): void
     {
-        $held = $this->service->hold($this->tenant->id, $this->payout->id, 'suspicious activity', 1, 'TenantAdmin');
+        $held = $this->service->hold($this->tenant->id, $this->payout->id, 'suspicious activity', 'hold-k', 1, 'TenantAdmin');
         $this->assertSame(PayoutStatus::HELD, $held->status);
 
         $released = $this->service->release($this->tenant->id, $this->payout->id, 'release-k', 1, 'TenantAdmin');
@@ -125,7 +129,7 @@ class PayoutLifecycleTest extends TestCase
 
     private function createApprovedPayout(): Payout
     {
-        $commission = new OrderItemCommission();
+        $commission = new OrderItemCommission;
         $commission->tenant_id = $this->tenant->id;
         $commission->vendor_id = $this->vendor->id;
         $commission->currency_id = $this->currency->id;
@@ -163,6 +167,7 @@ class PayoutLifecycleTest extends TestCase
         ]);
 
         $service = $this->app->make(SettlementPayoutServiceInterface::class);
+
         return $service->approve(new SettlementApprovalData(
             tenantId: $this->tenant->id,
             settlementId: $result->settlement->id,

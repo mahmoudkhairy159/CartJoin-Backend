@@ -21,7 +21,7 @@ class SettlementPeriodResolverTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->resolver = new SettlementPeriodResolver();
+        $this->resolver = new SettlementPeriodResolver;
     }
 
     public function test_manual_cadence_returns_null_due_period(): void
@@ -83,7 +83,7 @@ class SettlementPeriodResolverTest extends TestCase
 
     private function makeSetting(SettlementCadence $cadence, ?int $closingDay): TenantVendorSettlementSetting
     {
-        $setting = new TenantVendorSettlementSetting();
+        $setting = new TenantVendorSettlementSetting;
         $setting->timezone = 'UTC';
         $setting->cadence = $cadence;
         $setting->closing_day = $closingDay;

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Repositories;
 
-use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Settlement;

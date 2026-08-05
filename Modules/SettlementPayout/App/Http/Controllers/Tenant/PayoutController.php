@@ -159,6 +159,7 @@ class PayoutController extends Controller
             $this->resolvedTenantId(),
             $payout,
             $request->validated('reason'),
+            'hold:'.$payout.':'.Str::uuid()->toString(),
             $actorId,
             $actorType,
         );

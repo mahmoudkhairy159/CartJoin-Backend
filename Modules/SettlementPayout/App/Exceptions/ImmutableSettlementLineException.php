@@ -17,4 +17,9 @@ class ImmutableSettlementLineException extends SettlementPayoutException
             $line->id ?? 0,
         ));
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
 }

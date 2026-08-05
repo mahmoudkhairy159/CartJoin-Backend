@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Services;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Modules\Commission\App\Contracts\CommissionServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
@@ -39,7 +39,51 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
 
     public function generate(SettlementGenerationData $data): SettlementGenerationResult
     {
-        // Exact-duplicate idempotency: a statement already exists for this period.
+        // Fast-path check outside the lock so a routine repeat request (the
+        // common case) doesn't pay for a row lock at all.
+        $existing = $this->findExistingOrOverlap($data);
+        if ($existing !== null) {
+            return SettlementGenerationResult::existing($existing);
+        }
+
+        try {
+            return DB::transaction(function () use ($data): SettlementGenerationResult {
+                // Serialize concurrent generate() calls for the same tenant-vendor
+                // relationship: lock the settings row (or the whole table if no
+                // settings row exists yet) so two racing requests for the same
+                // period can never both pass the duplicate/overlap check below.
+                $this->settings->lockForRelationship($data->tenantId, $data->vendorId);
+
+                $this->assertApprovedRelationship($data->tenantId, $data->vendorId);
+
+                // Re-check inside the lock: another request may have just
+                // committed the same period while we were waiting for it.
+                $raced = $this->findExistingOrOverlap($data);
+                if ($raced !== null) {
+                    return SettlementGenerationResult::existing($raced);
+                }
+
+                return $this->generateLocked($data);
+            });
+        } catch (QueryException $e) {
+            // Last-resort safety net: a duplicate period or settlement/payout
+            // number slipped past the lock (e.g. a concurrent transaction that
+            // started before ours acquired the row lock). The unique index is
+            // the real guarantee; recover gracefully instead of surfacing a 500.
+            if (! $this->isUniqueConstraintViolation($e)) {
+                throw $e;
+            }
+
+            $existing = $this->findExistingOrOverlap($data);
+
+            return $existing !== null
+                ? SettlementGenerationResult::existing($existing)
+                : throw $e;
+        }
+    }
+
+    private function findExistingOrOverlap(SettlementGenerationData $data): ?Settlement
+    {
         $existing = Settlement::where('tenant_id', $data->tenantId)
             ->where('vendor_id', $data->vendorId)
             ->where('currency_id', $data->currencyId)
@@ -47,152 +91,174 @@ class SettlementGenerationService implements SettlementGenerationServiceInterfac
             ->where('period_end', $data->period->end)
             ->first();
         if ($existing !== null) {
-            return SettlementGenerationResult::existing($existing);
+            return $existing;
         }
 
         // Overlap rejection (REQ-058-002).
-        $overlap = $this->settlements->findOverlap(
+        return $this->settlements->findOverlap(
             $data->tenantId,
             $data->vendorId,
             $data->currencyId,
             $data->period->start,
             $data->period->end,
         );
-        if ($overlap !== null) {
-            return SettlementGenerationResult::existing($overlap);
+    }
+
+    private function isUniqueConstraintViolation(QueryException $e): bool
+    {
+        // SQLSTATE 23000 (integrity constraint violation) covers MySQL 1062
+        // (duplicate entry) and SQLite's unique constraint failure alike.
+        return $e->getCode() === '23000';
+    }
+
+    private function assertApprovedRelationship(int $tenantId, int $vendorId): void
+    {
+        $approved = DB::table('tenant_vendors')
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->where('status', 2) // APPROVED
+            ->exists();
+
+        if (! $approved) {
+            throw new \InvalidArgumentException(
+                __('settlementpayout::app.errors.unapproved-relationship')
+            );
+        }
+    }
+
+    private function generateLocked(SettlementGenerationData $data): SettlementGenerationResult
+    {
+
+        $sources = $this->commission->settlementSources(
+            $data->tenantId,
+            $data->vendorId,
+            $data->currencyId,
+            $data->period->start,
+            $data->period->end,
+        );
+
+        // Carry-forward: a pending signed carry line from a prior negative/
+        // below-minimum settlement for the same scope is included exactly once.
+        $carryLine = $this->lines->findCarryForwardForConsumption(
+            $data->tenantId,
+            $data->vendorId,
+            $data->currencyId,
+        );
+        $carryAmount = $carryLine?->amount ?? null;
+
+        $hasActivity = ! empty($sources) || $carryLine !== null;
+
+        // Ad-hoc empty request returns a no-activity result (no statement).
+        if (! $hasActivity && ! $data->scheduled) {
+            return SettlementGenerationResult::noActivity();
         }
 
-        return DB::transaction(function () use ($data): SettlementGenerationResult {
-            $sources = $this->commission->settlementSources(
-                $data->tenantId,
-                $data->vendorId,
-                $data->currencyId,
-                $data->period->start,
-                $data->period->end,
-            );
+        $statement = $this->createGeneratingStatement($data);
+        $net = '0.00';
+        $gross = '0.00';
+        $commissionDeduction = '0.00';
+        $hashLines = [];
 
-            // Carry-forward: a pending signed carry line from a prior negative/
-            // below-minimum settlement for the same scope is included exactly once.
-            $carryLine = $this->lines->findCarryForwardForConsumption(
-                $data->tenantId,
-                $data->vendorId,
-                $data->currencyId,
-            );
-            $carryAmount = $carryLine?->amount ?? null;
+        foreach ($sources as $source) {
+            // Sign: commission source rows are vendor credits (positive);
+            // adjustments may be negative (clawbacks). The amount already
+            // carries the correct sign from Commission.
+            $amount = SettlementMath::normalizeScale($source['amount']);
+            $lineType = $source['kind'] === 'adjustment'
+                ? SettlementLineType::MANUAL_ADJUSTMENT
+                : SettlementLineType::COMMISSION;
+            $key = $source['kind'] === 'adjustment'
+                ? SourceEventKeyBuilder::forAdjustment($data->tenantId, (int) $source['id'])
+                : SourceEventKeyBuilder::forCommission($data->tenantId, (int) $source['id']);
 
-            $hasActivity = ! empty($sources) || $carryLine !== null;
-
-            // Ad-hoc empty request returns a no-activity result (no statement).
-            if (! $hasActivity && ! $data->scheduled) {
-                return SettlementGenerationResult::noActivity();
+            // Skip any source whose key already has a line (race safety).
+            if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
+                continue;
             }
 
-            $statement = $this->createGeneratingStatement($data);
-            $net = '0.00';
-            $gross = '0.00';
-            $commissionDeduction = '0.00';
-            $hashLines = [];
+            $this->writeLine(
+                statement: $statement,
+                data: $data,
+                amount: $amount,
+                lineType: $lineType,
+                sourceEventKey: $key,
+                sourceKind: $source['kind'],
+                sourceId: (int) $source['id'],
+                effectiveAt: $source['effective_at'],
+            );
 
-            foreach ($sources as $source) {
-                // Sign: commission source rows are vendor credits (positive);
-                // adjustments may be negative (clawbacks). The amount already
-                // carries the correct sign from Commission.
-                $amount = SettlementMath::normalizeScale($source['amount']);
-                $lineType = $source['kind'] === 'adjustment'
-                    ? SettlementLineType::MANUAL_ADJUSTMENT
-                    : SettlementLineType::COMMISSION;
-                $key = $source['kind'] === 'adjustment'
-                    ? SourceEventKeyBuilder::forAdjustment($data->tenantId, (int) $source['id'])
-                    : SourceEventKeyBuilder::forCommission($data->tenantId, (int) $source['id']);
+            $net = SettlementMath::add($net, $amount);
+            $gross = SettlementMath::add($gross, $amount);
+            if ($source['kind'] === 'commission') {
+                $commissionDeduction = SettlementMath::add($commissionDeduction, $amount);
+            }
+            $hashLines[] = [
+                'source_event_key' => $key,
+                'line_type' => $lineType->value,
+                'amount' => $amount,
+            ];
+        }
 
-                // Skip any source whose key already has a line (race safety).
-                if ($this->lines->existsForSourceKey($data->tenantId, $key)) {
-                    continue;
-                }
-
+        // Consume carry-forward once.
+        if ($carryLine !== null) {
+            $amount = SettlementMath::normalizeScale($carryLine->amount);
+            $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carryLine->settlement_id);
+            if (! $this->lines->existsForSourceKey($data->tenantId, $key)) {
                 $this->writeLine(
                     statement: $statement,
                     data: $data,
                     amount: $amount,
-                    lineType: $lineType,
+                    lineType: SettlementLineType::CARRY_FORWARD,
                     sourceEventKey: $key,
-                    sourceKind: $source['kind'],
-                    sourceId: (int) $source['id'],
-                    effectiveAt: $source['effective_at'],
+                    sourceKind: 'carry_forward',
+                    sourceId: (int) $carryLine->settlement_id,
+                    effectiveAt: (string) $carryLine->effective_at,
+                    originalLineId: $carryLine->id,
                 );
-
                 $net = SettlementMath::add($net, $amount);
-                $gross = SettlementMath::add($gross, $amount);
-                if ($source['kind'] === 'commission') {
-                    $commissionDeduction = SettlementMath::add($commissionDeduction, $amount);
-                }
                 $hashLines[] = [
                     'source_event_key' => $key,
-                    'line_type' => $lineType->value,
+                    'line_type' => SettlementLineType::CARRY_FORWARD->value,
                     'amount' => $amount,
                 ];
             }
+        }
 
-            // Consume carry-forward once.
-            if ($carryLine !== null) {
-                $amount = SettlementMath::normalizeScale($carryLine->amount);
-                $key = SourceEventKeyBuilder::forCarryForward($data->tenantId, (int) $carryLine->settlement_id);
-                if (! $this->lines->existsForSourceKey($data->tenantId, $key)) {
-                    $this->writeLine(
-                        statement: $statement,
-                        data: $data,
-                        amount: $amount,
-                        lineType: SettlementLineType::CARRY_FORWARD,
-                        sourceEventKey: $key,
-                        sourceKind: 'carry_forward',
-                        sourceId: (int) $carryLine->settlement_id,
-                        effectiveAt: (string) $carryLine->effective_at,
-                        originalLineId: $carryLine->id,
-                    );
-                    $net = SettlementMath::add($net, $amount);
-                    $hashLines[] = [
-                        'source_event_key' => $key,
-                        'line_type' => SettlementLineType::CARRY_FORWARD->value,
-                        'amount' => $amount,
-                    ];
-                }
-            }
+        $hash = SourceEventKeyBuilder::calculationHash($hashLines);
+        $totals = $this->commission->settlementTotals(
+            $data->tenantId,
+            $data->vendorId,
+            $data->currencyId,
+            $data->period->start,
+            $data->period->end,
+        );
 
-            $hash = SourceEventKeyBuilder::calculationHash($hashLines);
-            $totals = $this->commission->settlementTotals(
-                $data->tenantId,
-                $data->vendorId,
-                $data->currencyId,
-                $data->period->start,
-                $data->period->end,
-            );
+        $statement->gross_amount = $gross;
+        $statement->commission_amount = SettlementMath::normalizeScale((string) $totals['gross_commission']);
+        $statement->net_amount = $net;
+        $statement->calculation_hash = $hash;
+        $statement->settings_snapshot = $this->snapshotSettings($data);
+        $statement->closed_at = now();
+        $statement->status = SettlementStatus::CLOSED;
+        $statement->save();
 
-            $statement->gross_amount = $gross;
-            $statement->commission_amount = SettlementMath::normalizeScale((string) $totals['gross_commission']);
-            $statement->net_amount = $net;
-            $statement->calculation_hash = $hash;
-            $statement->settings_snapshot = $this->snapshotSettings($data);
-            $statement->closed_at = now();
-            $statement->status = SettlementStatus::CLOSED;
-            $statement->save();
+        // Mark Commission sources settled — failure rolls the whole tx back.
+        $this->commission->markSettled(
+            $data->tenantId,
+            $data->vendorId,
+            $data->currencyId,
+            $data->period->start,
+            $data->period->end,
+        );
 
-            // Mark Commission sources settled — failure rolls the whole tx back.
-            $this->commission->markSettled(
-                $data->tenantId,
-                $data->vendorId,
-                $data->currencyId,
-                $data->period->start,
-                $data->period->end,
-            );
+        // Below-minimum / negative balance: record a carry-forward for the
+        // next settlement and create no payout (REQ-058-008).
+        $this->maybeRecordCarryForward($statement, $data);
 
-            // Below-minimum / negative balance: record a carry-forward for the
-            // next settlement and create no payout (REQ-058-008).
-            $this->maybeRecordCarryForward($statement, $data);
+        return $hasActivity
+            ? SettlementGenerationResult::created($statement->fresh())
+            : SettlementGenerationResult::zero($statement->fresh());
 
-            return $hasActivity
-                ? SettlementGenerationResult::created($statement->fresh())
-                : SettlementGenerationResult::zero($statement->fresh());
-        });
     }
 
     private function createGeneratingStatement(SettlementGenerationData $data): Settlement

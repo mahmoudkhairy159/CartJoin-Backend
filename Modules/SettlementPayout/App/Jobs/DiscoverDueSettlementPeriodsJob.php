@@ -12,9 +12,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
-use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
-use Modules\SettlementPayout\App\Jobs\GenerateSettlementJob;
 
 /**
  * Discover relationships whose settlement period is due and dispatch one

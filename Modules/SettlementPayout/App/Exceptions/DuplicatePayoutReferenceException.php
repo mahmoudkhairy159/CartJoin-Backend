@@ -15,4 +15,9 @@ class DuplicatePayoutReferenceException extends SettlementPayoutException
             $reference,
         ));
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
 }

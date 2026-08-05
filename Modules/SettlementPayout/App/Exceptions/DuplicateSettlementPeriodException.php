@@ -16,4 +16,9 @@ class DuplicateSettlementPeriodException extends SettlementPayoutException
             $end,
         ));
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
 }

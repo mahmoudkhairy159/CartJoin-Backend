@@ -12,8 +12,8 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Http\Requests\Admin\Payout\HoldPayoutRequest;
-use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutCollection;
-use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutCollection;
+use Modules\SettlementPayout\App\Http\Resources\Admin\Payout\PayoutResource;
 
 /**
  * Platform-admin payout operations: reconciliation filters and explicit
@@ -52,6 +52,7 @@ class PayoutController extends Controller
         $updated = $this->service->holdForAdmin(
             $payout,
             $request->validated('reason'),
+            'hold:'.$payout.':'.Str::uuid()->toString(),
             $user?->id,
             $user ? get_class($user) : null,
         );

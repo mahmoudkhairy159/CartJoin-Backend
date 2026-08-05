@@ -18,4 +18,9 @@ class InvalidPayoutTransitionException extends SettlementPayoutException
             $action,
         ));
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
 }

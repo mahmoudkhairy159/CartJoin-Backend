@@ -8,9 +8,9 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Enums\SettlementCadence;
 use Modules\SettlementPayout\App\Filters\TenantVendorSettlementSettingFilter;
-use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 
 /**

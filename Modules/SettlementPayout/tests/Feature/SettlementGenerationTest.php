@@ -10,9 +10,9 @@ use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Currency\App\Models\Currency;
 use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
-use Modules\SettlementPayout\App\DTOs\SettlementGenerationResult;
 use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
 use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\ImmutableSettlementLineException;
 use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 use Modules\SettlementPayout\App\Support\SettlementMath;
@@ -32,7 +32,9 @@ class SettlementGenerationTest extends TestCase
     private SettlementGenerationServiceInterface $generation;
 
     private Tenant $tenant;
+
     private Vendor $vendor;
+
     private Currency $currency;
 
     protected function setUp(): void
@@ -141,7 +143,7 @@ class SettlementGenerationTest extends TestCase
 
         $line = SettlementLine::where('settlement_id', $result->settlement->id)->first();
 
-        $this->expectException(\Modules\SettlementPayout\App\Exceptions\ImmutableSettlementLineException::class);
+        $this->expectException(ImmutableSettlementLineException::class);
         $line->guardMutable();
     }
 
@@ -170,7 +172,7 @@ class SettlementGenerationTest extends TestCase
 
     private function seedCommission(string $amount): OrderItemCommission
     {
-        $commission = new OrderItemCommission();
+        $commission = new OrderItemCommission;
         $commission->tenant_id = $this->tenant->id;
         $commission->vendor_id = $this->vendor->id;
         $commission->currency_id = $this->currency->id;

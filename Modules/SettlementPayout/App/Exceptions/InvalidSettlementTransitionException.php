@@ -42,4 +42,9 @@ class InvalidSettlementTransitionException extends SettlementPayoutException
 
         return $instance;
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
 }

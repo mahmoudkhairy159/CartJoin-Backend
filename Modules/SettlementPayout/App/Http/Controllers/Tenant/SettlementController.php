@@ -14,13 +14,16 @@ use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
 use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
+use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\AdjustSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ApproveSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\DisputeSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ExportSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\GenerateSettlementRequest;
+use Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementResource;
+use Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob;
 
 class SettlementController extends Controller
 {
@@ -86,7 +89,7 @@ class SettlementController extends Controller
         );
 
         $result = $this->generation->generate(
-            new \Modules\SettlementPayout\App\DTOs\SettlementGenerationData(
+            new SettlementGenerationData(
                 tenantId: $tenantId,
                 vendorId: (int) $request->validated('vendor_id'),
                 currencyId: (int) $request->validated('currency_id'),
@@ -125,7 +128,7 @@ class SettlementController extends Controller
         ));
 
         return $this->successResponse(
-            (new \Modules\SettlementPayout\App\Http\Resources\Tenant\Payout\PayoutResource($payout)),
+            (new PayoutResource($payout)),
             __('settlementpayout::app.settlements.approved'),
         );
     }
@@ -165,6 +168,18 @@ class SettlementController extends Controller
 
     public function adjust(int $settlement, AdjustSettlementRequest $request): JsonResponse
     {
+        // The adjustment itself is vendor/currency-scoped, not settlement-scoped
+        // — a late correction never rewrites a closed statement, it lands in a
+        // future period (BR-SP-005). The path parameter still identifies which
+        // statement the finance admin was reviewing when they made the call, so
+        // it must resolve within the tenant's own scope like every other
+        // settlement resource — otherwise a settlement id belonging to another
+        // tenant could be supplied here with no isolation check at all.
+        $found = $this->service->findSettlement($this->resolvedTenantId(), $settlement);
+        if (! $found) {
+            abort(404, __('settlementpayout::app.errors.settlement-not-found'));
+        }
+
         $user = Auth::guard('tenant-api')->user();
 
         $adjustment = $this->service->adjust(
@@ -189,7 +204,7 @@ class SettlementController extends Controller
         $validated = $request->validated();
 
         $user = Auth::guard('tenant-api')->user();
-        \Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob::dispatch(
+        ExportSettlementStatementJob::dispatch(
             $this->resolvedTenantId(),
             (int) $validated['vendor_id'],
             (int) $validated['currency_id'],

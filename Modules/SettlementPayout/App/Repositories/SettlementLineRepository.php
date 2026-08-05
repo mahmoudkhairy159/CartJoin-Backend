@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Enums\SettlementLineType;
 use Modules\SettlementPayout\App\Models\SettlementLine;
 
 class SettlementLineRepository extends CustomBaseRepository

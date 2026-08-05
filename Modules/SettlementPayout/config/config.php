@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
 
 return [
     'name' => 'SettlementPayout',
@@ -54,7 +55,7 @@ return [
     | Resolved lazily; core writes succeed when these are unbound.
     */
     'integrations' => [
-        'notification' => \Modules\Notification\App\Contracts\NotificationServiceInterface::class ?? null,
+        'notification' => NotificationServiceInterface::class ?? null,
         'audit_log' => null,
         'media_upload' => null,
     ],
