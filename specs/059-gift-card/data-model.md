@@ -1,59 +1,80 @@
-# Data Model: GiftCard Module Implementation
+# Data Model: Secure Tenant Gift Cards
 
-No new migrations. Existing schema is sufficient.
+All money columns are `DECIMAL(10,2)` and handled as bcmath strings. Every tenant-owned table has direct `tenant_id`. Financial history is append-only/retained subject to the platform offboarding policy.
 
-## Entities (existing schema, enum casts added)
+## GiftCard (`gift_cards`)
 
-### GiftCard (`gift_cards` table)
+Key fields: `id`, `tenant_id`, `public_id`, `type` (`purchased|compensatory`), `code_digest`, `code_prefix`, `code_last_four`, nullable `owner_user_id`, nullable `purchaser_user_id`, nullable `purchase_order_id`, `initial_balance`, `current_balance`, `currency_id`, `status`, delivery fields, `policy_snapshot`, `idempotency_key`, lifecycle timestamps, `lock_version`, non-sensitive metadata, timestamps.
 
-| Field | Type | Notes |
-|---|---|---|
-| `type` | enum → **new `GiftCardType` backed enum cast** | purchased/store_credit/promotional |
-| `status` | enum → **new `GiftCardStatus` backed enum cast** | active/depleted/expired/cancelled |
-| `code` | varchar, `unique(['tenant_id','code'])` | Already correct — confirmed, no change |
-| `current_balance` | decimal(12,2) | Debited only via `redeem()`, credited via `issueStoreCredit()`/manual grant |
+Constraints/indexes:
 
-### GiftCardTransaction (`gift_card_transactions` table)
+- unique `(tenant_id, public_id)`, `(tenant_id, code_digest)`, `(tenant_id, idempotency_key)`;
+- unique tenant purchase source where present;
+- non-negative initial/current balance;
+- indexes for tenant/status/currency/owner/expiry;
+- no raw redeemable `code` after transition.
 
-| Field | Type | Notes |
-|---|---|---|
-| `type` | enum → **new `GiftCardTransactionType` backed enum cast** | credit/debit/expiry_debit |
-| `reference` (`nullableMorphs`) | — | Links to the triggering Order/Refund/manual-grant record |
+## GiftCardTransaction (`gift_card_transactions`)
 
-Append-only by convention (no `updated_at` usage after creation;
-`created_at` uses `useCurrent()`).
+Fields: `id`, `tenant_id`, `gift_card_id`, `currency_id`, `type`, signed `amount`, `balance_before`, `balance_after`, `idempotency_key`, `source_event_key`, actor morph, reference morph, nullable `reverses_transaction_id`, `effective_at`, masked/non-sensitive metadata, `created_at`; no `updated_at`.
 
-### OrderGiftCardRedemption (`order_gift_card_redemptions` table — unchanged)
+Types: `activation_credit`, `compensatory_credit`, `redemption_debit`, `restoration_credit`, `adjustment_credit`, `adjustment_debit`, `expiry_debit`, `cancellation_debit`.
 
-`unique(['order_id', 'gift_card_id'])` already prevents a duplicate
-redemption row for the same order/card pair — confirmed correct, no change.
+Constraints: unique tenant idempotency/source keys; currency matches parent in service/validation; balance equation; no update/delete through application contracts.
 
-## New Backed Enums
+## GiftCardReservation (`gift_card_reservations`)
 
-- **`GiftCardType`**, **`GiftCardStatus`**, **`GiftCardTransactionType`** — all with the standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`, `label()`).
+Fields: `id`, `tenant_id`, `gift_card_id`, `currency_id`, nullable `cart_id`, nullable `order_id`, `amount`, `status`, `idempotency_key`, nullable `consumption_transaction_id`, `expires_at`, `consumed_at`, `released_at`, timestamps.
 
-## New Contracts (no schema)
+Statuses: `active`, `consumed`, `released`, `expired`.
 
-- **`GiftCardServiceInterface`**:
-  - `generate(array $data): GiftCard` — unique code generation (`GC-{TENANT_CODE}-{16_CHAR_ALPHANUMERIC}`).
-  - `validate(string $code, int $tenantId): GiftCard` — active + positive-balance check, rate-limited.
-  - `getBalance(string $code, int $tenantId): string` — read-only balance lookup.
-  - `redeem(GiftCard $giftCard, string $amount, int $orderId): GiftCardTransaction` — atomic, concurrency-safe debit (REQ-059-002).
-  - `issueStoreCredit(int $userId, string $amount, string $notes, $actor): GiftCard` — creates/credits a `store_credit` card.
-  - `cancel(int $giftCardId): GiftCard` — sets `status = cancelled`.
+Constraints: unique `(tenant_id,idempotency_key)`; positive amount; indexes on tenant/card/status and tenant/status/expiry. Only `active` rows reduce available balance.
 
-## Pricing Integration (no schema — new file only)
+## OrderGiftCardRedemption (`order_gift_card_redemptions`)
 
-- **`Pricing\App\Services\Stages\GiftCardStage`**: reads any gift-card codes
-  applied to the current cart (via a small addition to `PriceContext`, e.g.
-  `giftCardCodes: array`), calls `GiftCardServiceInterface::validate()`/
-  `getBalance()` for each, sums the usable discount (capped at the
-  outstanding total after prior stages), and calls
-  `$quote->withAmounts(...)` — no database write.
+Fields: `id`, `tenant_id`, `order_id`, `gift_card_id`, `currency_id`, `gift_card_transaction_id`, `amount_used`, `restored_amount`, deterministic `allocation_metadata`, timestamps.
 
-## State / Lifecycle
+Constraints: unique consumption transaction; unique intended allocation identity; `0 <= restored_amount <= amount_used`; direct tenant/currency indexes.
 
-`GiftCard.status`: `active` → `depleted` (balance reaches 0 via `redeem()`)
-or `expired` (via a scheduled job checking `expires_at`, out of this spec's
-build scope but the status value exists) or `cancelled` (manual, via
-`cancel()`). No transition out of a terminal state.
+## GiftCardPolicy (`gift_card_policies`)
+
+Fields: `id`, `tenant_id`, `card_type`, enabled denominations/min/max, `expiry_days` nullable, purchase refundability, stacking/card limit, reservation TTL, notification flags, `status`, actor tracking, timestamps.
+
+Constraint: one active policy per tenant/type/version strategy. `expiry_days = null` means no expiry.
+
+## State Transitions
+
+```text
+pending_payment → pending_activation → active → depleted
+                                      ↘ suspended → active|cancelled
+                                      ↘ expired
+                                      ↘ cancelled
+```
+
+Terminal states cannot be overwritten. Restoration may move `depleted` back to `active` when policy permits and must be represented by a ledger credit.
+
+```text
+reservation: active → consumed | released | expired
+```
+
+Every transition is idempotent and rejects incompatible late events.
+
+## Balance Equations
+
+```text
+ledger_balance = SUM(signed transaction amounts)
+current_balance = latest transaction.balance_after = ledger_balance
+reserved_balance = SUM(active reservation amounts)
+available_balance = current_balance - reserved_balance
+```
+
+All quantities must remain non-negative; active reservations cannot exceed current balance.
+
+## Legacy Transition
+
+1. Inventory existing rows without emitting raw codes.
+2. Generate public IDs and digests in a controlled migration/command path.
+3. Map valid purchased rows; quarantine or explicitly route legacy store-credit/promotional rows after Wallet/Promotion ownership review.
+4. Backfill ledger opening entries and tenant/currency links where evidence is sufficient.
+5. Verify reconciliation before disabling/removing plaintext lookup.
+6. Rollback preserves original columns until verification; destructive cleanup is a later approved migration.

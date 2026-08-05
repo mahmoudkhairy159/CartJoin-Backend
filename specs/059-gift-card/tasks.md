@@ -1,124 +1,101 @@
-# Tasks: GiftCard Module — Implementation
+# Tasks: Secure Tenant Gift Cards
 
-**Input**: Design documents from `/specs/059-gift-card/`
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
+**Input:** [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [contracts](contracts/api-contracts.md)<br>
+**Tests:** Required by the specification; do not run without explicit user approval.<br>
+**Human boundary:** These tasks are issued for review/implementation. The agent does not run `/speckit.implement` or `/speckit.converge`.
 
-**Tests**: Included — net-new business logic; Constitution Principle VII requires coverage from day one.
+## Phase 1 — Safety and schema setup
 
-**Organization**: US1 = Code Generation and Validation, US2 = Atomic Redemption, US3 = Checkout Preview (Cart Integration), US4 = Store Credit Issuance, US5 = Liability Reporting.
+- [ ] T001 Document legacy row inventory/quarantine rules in `Modules/GiftCard/Database/migrations/README.md`
+- [ ] T002 Create additive secure-identity/lifecycle migration for `gift_cards` in `Modules/GiftCard/Database/migrations/`
+- [ ] T003 [P] Create additive immutable-ledger migration for `gift_card_transactions` in `Modules/GiftCard/Database/migrations/`
+- [ ] T004 [P] Create `gift_card_reservations` migration in `Modules/GiftCard/Database/migrations/`
+- [ ] T005 [P] Create `gift_card_policies` migration in `Modules/GiftCard/Database/migrations/`
+- [ ] T006 Create additive tenant/currency/transaction/restoration migration for `order_gift_card_redemptions` in `Modules/GiftCard/Database/migrations/`
+- [ ] T007 Create controlled plaintext-code/legacy-type backfill and quarantine command in `Modules/GiftCard/App/Console/Commands/MigrateLegacyGiftCardsCommand.php`
+- [ ] T008 Register GiftCard PHPUnit suites in `phpunit.xml`
 
-## Format: `[ID] [P?] [Story] Description`
+## Phase 2 — Foundational domain and isolation
 
-## Phase 1: Setup
+- [ ] T009 [P] Create card/type/status/transaction/reservation backed enums in `Modules/GiftCard/App/Enums/`
+- [ ] T010 [P] Create money-safe command/result DTOs in `Modules/GiftCard/App/DTOs/`
+- [ ] T011 Refactor GiftCard models/casts/relationships/fillable fields in `Modules/GiftCard/App/Models/`
+- [ ] T012 Refactor filters to remove secret search and enforce safe fields in `Modules/GiftCard/App/Filters/`
+- [ ] T013 [P] Create repository interfaces in `Modules/GiftCard/App/Contracts/`
+- [ ] T014 Create tenant-scoped repositories in `Modules/GiftCard/App/Repositories/`
+- [ ] T015 Create `GiftCardServiceInterface` and integration contracts in `Modules/GiftCard/App/Contracts/`
+- [ ] T016 Create append-only ledger/state-machine foundations in `Modules/GiftCard/App/Services/`
+- [ ] T017 Bind interfaces and register config/routes/schedules in `Modules/GiftCard/App/Providers/GiftCardServiceProvider.php`
+- [ ] T018 [P] Define admin/tenant ACL catalogs in `Modules/GiftCard/config/acl.php` and `Modules/GiftCard/config/tenant_acl.php`
+- [ ] T019 [P] Add factories/builders for all financial states in `Modules/GiftCard/Database/Factories/`
 
-- [ ] T001 Confirm current branch is `059-gift-card` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/GiftCard/tests` test suite entry to `phpunit.xml`
-- [ ] T003 Create `Modules/GiftCard/App/Enums/{GiftCardType,GiftCardStatus,GiftCardTransactionType}.php` — backed enums with the standard helper set
-- [ ] T004 Add enum casts to `GiftCard`/`GiftCardTransaction` models
+## Phase 3 — User Story 1: Purchase, activation, delivery, claim
 
----
+- [ ] T020 [P] [US1] Write activation/idempotency/code-redaction tests in `Modules/GiftCard/tests/Feature/PurchasedGiftCardActivationTest.php`
+- [ ] T021 [P] [US1] Write tenant claim/ownership tests in `Modules/GiftCard/tests/Feature/GiftCardClaimTest.php`
+- [ ] T022 [US1] Implement CSPRNG generation, normalization, digest, masking, and proof throttling in `Modules/GiftCard/App/Services/GiftCardCodeService.php`
+- [ ] T023 [US1] Implement pending purchased-card issuance and idempotent activation in `Modules/GiftCard/App/Services/GiftCardIssuanceService.php`
+- [ ] T024 [US1] Implement Payment activation listener/event mapping in `Modules/GiftCard/App/Listeners/ActivatePurchasedGiftCard.php`
+- [ ] T025 [P] [US1] Implement after-commit delivery job/notification with secret-safe payloads in `Modules/GiftCard/App/Jobs/DeliverGiftCardJob.php`
+- [ ] T026 [US1] Implement claim request/controller/resource/routes in `Modules/GiftCard/App/Http/` and `Modules/GiftCard/routes/user-api.php`
 
-## Phase 2: US1 — Code Generation and Validation
+## Phase 4 — User Story 2: Apply and reserve at checkout
 
-**Goal**: A gift card gets a unique, correctly-formatted code; balance checks are rate-limited and non-enumerable.
+- [ ] T027 [P] [US2] Write validation/throttling/tenant-isolation tests in `Modules/GiftCard/tests/Feature/GiftCardValidationTest.php`
+- [ ] T028 [P] [US2] Write reservation concurrency tests in `Modules/GiftCard/tests/Feature/GiftCardReservationConcurrencyTest.php`
+- [ ] T029 [US2] Implement safe validate/preview result in `Modules/GiftCard/App/Services/GiftCardValidationService.php`
+- [ ] T030 [US2] Implement atomic multi-card reservation and availability math in `Modules/GiftCard/App/Services/GiftCardReservationService.php`
+- [ ] T031 [US2] Implement validate/list/detail requests/resources/controller methods in `Modules/GiftCard/App/Http/`
+- [ ] T032 [US2] Replace broad resource routes with explicit customer routes in `Modules/GiftCard/routes/user-api.php`
+- [ ] T033 [US2] Integrate Cart safe application references without raw codes in `Modules/Cart/App/Services/`
+- [ ] T034 [US2] Integrate Order placement reservation after payable-total calculation in `Modules/Order/App/Services/`
 
-- [ ] T005 [US1] Create `Modules/GiftCard/App/Contracts/GiftCardServiceInterface.php`
-- [ ] T006 [US1] Create `Modules/GiftCard/App/Repositories/GiftCardRepository.php` extending `CustomBaseRepository`
-- [ ] T007 [US1] Implement `GiftCardService::generate()` (`GC-{TENANT_CODE}-{16_CHAR_ALPHANUMERIC}` via `Str::upper(Str::random(16))`, retrying on collision) and `validate()` (active + positive-balance check, requires full code)
-- [ ] T008 [US1] Add rate limiting to the balance-check endpoint (5 failed checks per IP per hour → 429) via Laravel's `RateLimiter`
-- [ ] T009 [US1] Feature test: unique code format; expired/cancelled cards fail validation with a specific reason; a 6th failed balance check from the same IP within an hour returns 429, in `Modules/GiftCard/tests/Feature/CodeGenerationTest.php` (depends on T005-T008)
+## Phase 5 — User Story 3: Consume, release, expire
 
-**Checkpoint**: US1 complete.
+- [ ] T035 [P] [US3] Write consume/release/expiry race tests in `Modules/GiftCard/tests/Feature/GiftCardReservationLifecycleTest.php`
+- [ ] T036 [US3] Implement idempotent reservation consume and redemption ledger allocation in `Modules/GiftCard/App/Services/GiftCardRedemptionService.php`
+- [ ] T037 [US3] Implement idempotent release and stale-reservation expiry in `Modules/GiftCard/App/Services/GiftCardReservationService.php`
+- [ ] T038 [US3] Create expiry job and schedule registration in `Modules/GiftCard/App/Jobs/ExpireGiftCardReservationsJob.php`
+- [ ] T039 [US3] Wire Order confirmation/failure/cancellation consumers in `Modules/Order/App/Services/`
+- [ ] T040 [US3] Wire Payment `system_credit` path for zero external remainder in `Modules/Payment/App/Services/`
 
----
+## Phase 6 — User Story 4: Refund restoration
 
-## Phase 3: US2 — Atomic Redemption
+- [ ] T041 [P] [US4] Write mixed-tender restoration/idempotency tests in `Modules/GiftCard/tests/Feature/GiftCardRestorationTest.php`
+- [ ] T042 [US4] Implement bounded original-instrument restoration in `Modules/GiftCard/App/Services/GiftCardRestorationService.php`
+- [ ] T043 [US4] Wire Refund allocation consumer to GiftCard restoration in `Modules/Refund/App/Services/`
+- [ ] T044 [US4] Verify generic refund-credit delegation remains Wallet-owned in `Modules/Refund/App/Services/`
 
-**Goal**: No concurrent redemption attempt can ever overdraw a gift card's balance.
+## Phase 7 — User Story 5: Administration and policy
 
-- [ ] T010 [US2] Create `Modules/GiftCard/App/Repositories/GiftCardTransactionRepository.php`
-- [ ] T011 [US2] Implement `GiftCardService::redeem()`: `DB::transaction()` + `lockForUpdate()` on the `GiftCard` row, `bcmath` decrement capped at the available balance (partial redemption, never negative), writes a `debit` `GiftCardTransaction` + `OrderGiftCardRedemption` row
-- [ ] T012 [US2] Feature test: two concurrent redemption requests exceeding the combined balance result in exactly one full success and the other partial/failed, never both succeeding fully; `current_balance` never goes negative, in `Modules/GiftCard/tests/Feature/AtomicRedemptionTest.php` (depends on T010-T011)
+- [ ] T045 [P] [US5] Write guard/ACL/wrong-tenant/state tests in `Modules/GiftCard/tests/Feature/GiftCardAdministrationTest.php`
+- [ ] T046 [US5] Implement compensatory issuance, suspend/cancel/adjust commands in `Modules/GiftCard/App/Services/`
+- [ ] T047 [US5] Implement policy CRUD/snapshot service in `Modules/GiftCard/App/Services/GiftCardPolicyService.php`
+- [ ] T048 [P] [US5] Create tenant/admin Form Requests with `failedValidation()` in `Modules/GiftCard/App/Http/Requests/`
+- [ ] T049 [P] [US5] Create masked tenant/admin Resources/Collections in `Modules/GiftCard/App/Http/Resources/`
+- [ ] T050 [US5] Implement tenant/admin controllers and explicit guarded routes in `Modules/GiftCard/App/Http/Controllers/` and `Modules/GiftCard/routes/`
 
-**Checkpoint**: US2 complete.
+## Phase 8 — User Story 6: Liability and reconciliation
 
----
+- [ ] T051 [P] [US6] Write liability/reconciliation/export-security tests in `Modules/GiftCard/tests/Feature/GiftCardLiabilityTest.php`
+- [ ] T052 [US6] Implement per-tenant/currency liability and aging queries in `Modules/GiftCard/App/Services/GiftCardLiabilityService.php`
+- [ ] T053 [US6] Implement ledger/cache/reservation/redemption reconciliation in `Modules/GiftCard/App/Services/GiftCardReconciliationService.php`
+- [ ] T054 [US6] Create queued reconciliation/export jobs in `Modules/GiftCard/App/Jobs/`
+- [ ] T055 [US6] Implement masked platform overview/exceptions/security endpoints in `Modules/GiftCard/App/Http/Controllers/Admin/`
 
-## Phase 4: US3 — Checkout Preview (Cart Integration)
+## Phase 9 — Polish and cross-cutting verification
 
-**Goal**: A customer sees an accurate total reduction when applying a gift card to their cart, with no permanent debit until order placement.
+- [ ] T056 [P] Add audit/event coverage and ensure all payloads are code-safe in `Modules/GiftCard/App/Events/` and `Modules/GiftCard/App/Listeners/`
+- [ ] T057 [P] Add unit tests for code, state, allocation, and ledger invariants in `Modules/GiftCard/tests/Unit/`
+- [ ] T058 Review financial indexes/query plans and document findings in `Modules/GiftCard/README.md`
+- [ ] T059 Update GiftCard API entries/build scripts in `documentation/postman/`
+- [ ] T060 Update operational schedules, queues, recovery, and retention notes in `documentation/modules/gift-card.md`
+- [ ] T061 Perform approved static/style/test validation from `specs/059-gift-card/quickstart.md`
 
-- [ ] T013 [US3] Add `giftCardCodes: array` to `Modules/Pricing/App/DTOs/PriceContext.php`
-- [ ] T014 [US3] Create `Modules/Pricing/App/Services/Stages/GiftCardStage.php`: for each code, calls `GiftCardServiceInterface::validate()`/`getBalance()`, sums the usable discount (capped at the outstanding total after prior stages), applies via `$quote->withAmounts(...)` — no database write
-- [ ] T015 [US3] Register `GiftCardStage` in `Modules/Pricing/App/Services/PriceResolver.php`'s pipeline, positioned after `CouponStage`, before `TaxStage`
-- [ ] T016 [US3] Add `POST /cart/gift-cards {code}` / `DELETE /cart/gift-cards/{code}` to Cart's User controller (or a small addition to `CartService` storing applied codes on the `Cart` model) — real implementation, not a stub
-- [ ] T017 [US3] Feature test: applying a valid code reduces the cart's quoted `grand_total` by the lesser of balance or outstanding total; zero `GiftCardTransaction` rows exist after preview-only application, in `Modules/Pricing/tests/Feature/GiftCardStageTest.php` (depends on T013-T016)
+## Dependencies and MVP
 
-**Checkpoint**: US3 complete — GiftCard's core MVP story is now testable end-to-end.
+Phase 1 → Phase 2 → US1. US2 depends on foundations; US3 depends on US2; US4 depends on US3/order allocations. US5 can proceed after Phase 2 in parallel with US2–US4. US6 depends on ledger/reservation schema and can start after US3.
 
----
+Suggested MVP is US1–US4 plus the minimum US5 policy/authorization needed to issue and operate safely. Liability/reconciliation is required before production release even though it is P2 user-facing scope.
 
-## Phase 5: US4 — Store Credit Issuance
-
-**Goal**: A Tenant Admin can grant store credit directly; Refund can trigger it once implemented.
-
-- [ ] T018 [US4] Implement `GiftCardService::issueStoreCredit()` — creates/credits a `store_credit`-type `GiftCard`, requires `notes`, attributes the issuing actor
-- [ ] T019 [US4] Create `Modules/GiftCard/App/Http/Requests/Tenant/GiftCard/StoreCreditRequest.php` with `failedValidation()` override, `notes` required
-- [ ] T020 [US4] Feature test: a manual store-credit grant without `notes` is rejected (422); a valid grant is immediately usable at checkout via `validate()`, in `Modules/GiftCard/tests/Feature/StoreCreditTest.php` (depends on T018-T019)
-
-**Checkpoint**: US4 complete.
-
----
-
-## Phase 6: US5 — Liability Reporting
-
-**Goal**: A tenant's outstanding gift card liability is always exactly reproducible.
-
-- [ ] T021 [US5] Implement `GiftCardService::liabilityReport()` (or equivalent on the repository) — `SUM(current_balance) WHERE tenant_id = ? AND status = 'active'`
-- [ ] T022 [US5] Add `export()` override to `GiftCardService` (xlsx, matching the `Tax`/other modules' export convention)
-- [ ] T023 [US5] Feature test: the reported liability total matches a direct DB sum for the same filter, in `Modules/GiftCard/tests/Feature/LiabilityReportTest.php` (depends on T021)
-
-**Checkpoint**: US5 complete.
-
----
-
-## Phase 7: RBAC and Surfaces (cross-cutting)
-
-- [ ] T024 Create `Modules/GiftCard/config/{acl,tenant_acl}.php` registering the doc's permission keys (`gift_cards.show/create/cancel/grant_store_credit/export`); confirm no `vendor_acl.php` is needed (correctly out of scope)
-- [ ] T025 Register configs + bind `GiftCardServiceInterface` in `GiftCardServiceProvider`
-- [ ] T026 Create `Modules/GiftCard/App/Http/Controllers/{Admin,Tenant}/GiftCardController.php` and replace the `User/GiftCardController` stub with real balance/store-credit endpoints; wire `admin-api.php`/`tenant-api.php`/`user-api.php`
-- [ ] T027 Create `Modules/GiftCard/App/Http/Requests/Tenant/GiftCard/{Store,Cancel}GiftCardRequest.php` with `failedValidation()` overrides
-- [ ] T028 Create `Modules/GiftCard/App/resources/{Admin,Tenant,User}/GiftCard/*Resource*.php` (masked `code` in list views per doc's UI risk note)
-- [ ] T029 Feature test: guard + permission matrix (401/403) across all three surfaces, in `Modules/GiftCard/tests/Feature/GiftCardControllerTest.php` (depends on T024-T028)
-
----
-
-## Phase 8: Polish & Cross-Cutting Concerns
-
-- [ ] T030 [P] Run `./vendor/bin/pint` against all new `Modules/GiftCard` and `Modules/Pricing` files
-- [ ] T031 Run `specs/059-gift-card/quickstart.md` scenarios end-to-end
-- [ ] T032 Run `Modules/Pricing/tests/Feature/` in full to confirm the new `GiftCardStage` doesn't regress `CouponStage`/`FlashSaleStage`/`PromotionStage`/`TaxStage`
-- [ ] T033 Update `documentation/modules/gift-card.md`'s stale "Scaffolded" status banner; note the resolved admin-issued-only MVP scope decision
-- [ ] T034 Update `specs/SPEC-KIT-BACKLOG.md` row for `059-gift-card` (formerly planned as `060-gift-card`; renumbered per auto-assignment) to `issued` once GitHub issues are created
-
----
-
-## Dependencies & Execution Order
-
-- **Setup (Phase 1)**: No dependencies.
-- **US1 (Phase 2)**: Foundational — code generation/validation underlies redemption.
-- **US2 (Phase 3)**: Depends on US1.
-- **US3 (Phase 4)**: Depends on US1/US2 (preview calls `validate()`/`getBalance()`, not `redeem()`, but needs both to exist for the full contract).
-- **US4 (Phase 5)**: Independent of US2/US3, can run in parallel after US1.
-- **US5 (Phase 6)**: Independent, can run any time after Setup.
-- **RBAC/Surfaces (Phase 7)**: Depends on US1-US5.
-- **Polish (Phase 8)**: Depends on all desired stories being complete.
-
-## Implementation Strategy
-
-### MVP First
-
-1. Setup → US1 (code generation/validation) → US2 (atomic redemption) — the core: a gift card can be safely validated and redeemed.
-2. **STOP and VALIDATE** with quickstart.md scenarios 1–2.
-3. US3 (Cart checkout preview) — validate with quickstart.md scenario 3; this makes the module's core MVP story end-to-end testable.
-4. US4 (store credit) → US5 (liability reporting) → RBAC/Surfaces — validate with quickstart.md scenarios 4–5; this closes out GiftCard end to end.
+Parallel tasks are marked `[P]`; implementation must still coordinate shared migrations/providers/routes. All 61 tasks follow the required checkbox/ID/story/path format.

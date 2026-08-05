@@ -1,84 +1,87 @@
-# Research: GiftCard Module Implementation
+# Research Decisions: Secure Tenant Gift Cards
 
-## R1 — Confirming `code` uniqueness is already correct
+## R1 — Store-credit ownership
 
-**Decision**: No fix needed for `gift_cards.code`.
+**Decision:** Wallet owns generic store/refund credit, goodwill adjustments, loyalty conversion, user account balances, and wallet holds. GiftCard owns card instruments and restoration to original cards.
 
-**Evidence**: `Modules/GiftCard/Database/migrations/2026_06_20_294000_create_gift_cards_table.php`
-declares `$table->unique(['tenant_id', 'code']);` — already the correct
-per-tenant pattern, unlike Tax's (054) bare global `unique()` finding.
+**Rationale:** `documentation/modules/wallet.md` defines Wallet as the canonical per-user ledger. Duplicating it under `gift_cards.type=store_credit` creates competing balances, refund routing, and liability.
 
-**Rationale**: Worth explicitly confirming given the pattern-matching risk
-(seeing a `code` column and assuming the same Tax-054 bug) — checked and
-confirmed correct.
+**Alternatives rejected:** Keep both representations; make GiftCard the Wallet backend. Both contradict current module boundaries and create migration/ownership ambiguity.
 
-## R2 — Adding `GiftCardStage` to Pricing
+## R2 — Gift-card code storage
 
-**Decision**: Add a new `GiftCardStage` to `Modules/Pricing/App/Services/Stages/`,
-positioned in the pipeline after `CouponStage` and before `TaxStage`,
-matching the doc's own stated checkout formula ordering.
+**Decision:** Generate with CSPRNG; normalize and look up by tenant-scoped keyed digest; store prefix/last-four for display; transmit raw code only through a controlled initial delivery/proof flow.
 
-**Evidence**: `Modules/Pricing/App/Services/Stages/` already contains
-`CouponStage.php`, `FlashSaleStage.php`, `PromotionStage.php`, `TaxStage.php`
-— an established, repeatable pattern for "a pluggable stage that adjusts a
-`PriceQuote`." `documentation/modules/gift-card.md`'s own formula:
-`grand_total = subtotal - flash_sale_savings - coupon_discount -
-gift_card_redemption_total + tax + shipping`.
+**Rationale:** A gift card is bearer value. Plaintext storage, URL queries, searchable code filters, and code route parameters expose monetary secrets.
 
-**Rationale**: Without this stage, GiftCard's core MVP user story ("buyer
-applies a card at checkout") has no way to actually affect a cart's quoted
-total — the module would be built but functionally invisible to a customer
-until Order (050) exists, which could be a long wait given this rollout's
-human-only `/speckit.implement` rule. Since Cart is already real (audited in
-`045-cart-audit`), adding the one missing sibling stage is a small,
-consistent, immediately-testable addition — not scope creep, but the
-minimum needed for this spec's own MVP story to be verifiable at all.
+**Alternatives rejected:** Plaintext with rate limiting; reversible permanent encryption. Rate limiting does not protect database/log leakage, and permanent recovery expands secret exposure without a stated requirement.
 
-**Alternatives considered**: Skip Cart integration entirely and only build
-GiftCard's own CRUD/issuance surface, leaving redemption preview for a
-future Cart-focused spec — rejected; this would leave "apply a gift card at
-checkout" (the doc's own stated MVP acceptance criterion) unbuildable and
-untestable in this spec, which fails Constitution Principle VII's
-day-one-testability expectation for MVP stories.
+## R3 — Tender ordering
 
-## R3 — Read-only preview vs. write-through debit at cart time
+**Decision:** Compute discounts, tax, and shipping first; then apply gift-card tender to the payable total.
 
-**Decision**: `GiftCardStage` only previews (via `validate()`/`getBalance()`,
-no mutation); the actual `redeem()` debit happens only at order placement.
+**Rationale:** Gift cards are payment instruments, not discounts. This preserves tax bases and makes vendor settlement independent of tender type.
 
-**Rationale**: A cart is ephemeral and can be abandoned; permanently
-debiting a gift card's balance the moment a code is applied to a cart
-(before the order is ever placed) would let an abandoned cart silently lock
-away a customer's balance, or let a customer accidentally spend a card on a
-cart they never complete. Deferring the actual debit to order placement
-(mirroring how Coupon's own "frozen allocation" only finalizes at order
-placement, per Commission's 057 doc notes) avoids this failure mode
-entirely.
+**Alternatives rejected:** A Pricing `GiftCardStage` before tax. That changes taxable totals and conflates quote pricing with payment funding.
 
-**Alternatives considered**: Debit immediately on cart-application with a
-"hold" that expires and refunds automatically after cart expiry — rejected
-as unnecessary complexity for an MVP; a read-only preview with a final debit
-at placement achieves the same user-facing behavior (accurate quoted total)
-without needing a hold/expiry/auto-refund subsystem.
+## R4 — Reservations
 
-## R4 — Atomic redemption under concurrency
+**Decision:** Use durable `gift_card_reservations` with active/consumed/released/expired states, TTL, idempotency key, and row locking.
 
-**Decision**: `redeem()` wraps the balance check + debit in
-`DB::transaction()` with `lockForUpdate()` on the `GiftCard` row.
+**Rationale:** Read-only preview cannot prevent two order placements spending the same balance. Wallet already establishes a project precedent for holds, while GiftCard needs per-instrument holds.
 
-**Rationale**: Matches the established money-safety convention already used
-in this rollout (e.g. `052-refund`'s amount validation via `bcmath` inside
-`DB::transaction()` + `lockForUpdate()`) — the standard pattern for
-preventing a race condition on a shared balance.
+**Alternatives rejected:** Debit at cart apply; debit only after payment. The first strands funds in abandoned carts; the second permits overcommit.
 
-## R5 — MVP scope: admin-issued vs. purchasable product
+## R5 — Monetary representation
 
-**Decision**: Admin-issued (manual Tenant Admin grant) and refund-triggered
-store credit only; no "purchase a gift card as a cart line item" flow.
+**Decision:** `DECIMAL(10,2)` columns, string DTOs, and bcmath operations.
 
-**Rationale**: Per Clarifications — the doc's own Business Feature Brief
-already frames "issue" (not "purchase") as the Tenant Admin's primary MVP
-capability; building a full purchasable-gift-card-as-product flow would
-require Product/Cart changes (a new product type, a checkout line item type)
-well beyond a gap-closing IMPLEMENT spec's natural scope. The `purchased`
-type value remains in the schema/enum for that future flow.
+**Rationale:** This is the repository’s explicit money convention.
+
+**Alternatives rejected:** floats and minor-unit integers. Floats are unsafe; integers conflict with current project convention and currency precision assumptions.
+
+## R6 — Purchased-card activation
+
+**Decision:** Create pending instrument/purchase source, activate exactly once only from authoritative Payment paid/captured event, then deliver after commit.
+
+**Rationale:** Prevents unfunded value and duplicate activation under webhook/event retries.
+
+**Alternatives rejected:** activate at cart/order creation or before capture.
+
+## R7 — Refund behavior
+
+**Decision:** Restore the eligible gift-card-funded share to original instruments by compensating ledger credit. Refund-to-credit uses Wallet.
+
+**Rationale:** Original-tender allocation is auditable and prevents refund-credit loops or over-restoration.
+
+**Alternatives rejected:** issue a new card or generic GiftCard store-credit balance for every refund.
+
+## R8 — Lifecycle and expiry
+
+**Decision:** Explicit card state machine; reservations are separate; no expiry by default unless tenant policy is approved and snapshotted.
+
+**Rationale:** Late jobs/races need terminal-state protection, and expiry law varies.
+
+**Alternatives rejected:** infer status from dates/balance only; globally enabled expiry.
+
+## R9 — Tenant and financial retention
+
+**Decision:** Every financial table has direct tenant scope. Implementation must coordinate tenant offboarding/retention rather than silently cascade-delete liability records.
+
+**Rationale:** Direct scope supports isolation/reconciliation; financial history may require preservation.
+
+**Alternatives rejected:** scope redemptions only through relations and cascade all history.
+
+## R10 — Cross-module contracts
+
+**Decision:** GiftCard owns its service/integration contracts. Payment owns `system_credit`; Order owns order state/allocation; Refund owns approval; Wallet owns credit; SettlementPayout consumes allocation events.
+
+**Rationale:** Producer-owned ports prevent controllers/services from reaching across module model layers and keep financial authority clear.
+
+## R11 — Legacy scaffold data
+
+**Decision:** Plan an explicit inventory/migrate/quarantine path for plaintext codes and legacy `store_credit`/`promotional` rows before enabling endpoints.
+
+**Rationale:** Existing rows cannot be assumed absent, and silently reinterpreting them may duplicate Wallet or invalidate codes.
+
+**Alternatives rejected:** destructive replacement migration or silent enum retention.

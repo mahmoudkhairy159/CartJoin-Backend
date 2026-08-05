@@ -1,188 +1,111 @@
-﻿# GiftCard Module
+# GiftCard Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Status:** Scaffolded/unsafe — schema and models exist, but no production service/repository/ACL/resource stack is present. The current plaintext-code schema and resource-stub controller must not be exposed. Delivery is governed by [`specs/059-gift-card`](../../specs/059-gift-card/).
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
-
-**Namespace**: `Modules\GiftCard`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
-**Priority**: P2 — build after core commerce flow is stable
+**Namespace:** `Modules\GiftCard`<br>
+**Spec type:** IMPLEMENT<br>
+**Guards:** `admin-api`, `tenant-api`, `user-api`; no vendor surface<br>
+**Priority:** P2 / Finance and retention, after Product, Cart, Order, Payment, Currency, and Refund contracts are stable
 
 ## Responsibility
 
-Manages digital gift cards (purchasable codes with monetary value) and store
-credit (issued by tenant as refund alternative or manual grant). Both are
-tracked as a balance against a User account within a tenant and redeemable
-at checkout alongside other payment methods.
+GiftCard owns tenant-funded digital gift-card instruments: secure issuance, purchase activation, recipient claim/delivery, per-card ledger, checkout reservations/redemption, restoration to original cards, expiry/cancellation, and liability reconciliation.
 
-## Models
+`Modules/Wallet` is the canonical owner of user store credit, refund credit, goodwill adjustments, loyalty conversion, wallet holds, and wallet ledger. GiftCard must not create a second user wallet under a `store_credit` type.
 
-| Model | Table | Key Fields |
+## Current implementation audit
+
+| Area | Current state | Required disposition |
 |---|---|---|
-| `GiftCard` | `gift_cards` | `tenant_id`, `code`, `type` (purchased\|store_credit\|promotional), `initial_balance`, `current_balance`, `currency_id` (FK→currencies), `status` (active\|depleted\|expired\|cancelled), `purchaser_user_id`, `recipient_email`, `recipient_name`, `gift_message`, `expires_at`, `order_id` |
-| `GiftCardTransaction` | `gift_card_transactions` | `gift_card_id`, `tenant_id`, `type` (credit\|debit\|expiry_debit), `amount`, `balance_after`, `reference_type`, `reference_id`, `notes` |
-| `OrderGiftCardRedemption` | `order_gift_card_redemptions` | `order_id`, `gift_card_id`, `amount_used` |
+| Models/filters | `GiftCard`, `GiftCardTransaction`, `OrderGiftCardRedemption` exist | Refactor for new schema, enums, relationships, casts, and safe filtering |
+| Schema | Three migrations; plaintext `code`; limited ledger; no reservations/policies | Add reversible migrations for secure lookup, lifecycle, ledger integrity, reservations, policies, tenant/currency links |
+| API | User resource controller returns Blade views; broad `apiResource` route | Replace with explicit JSON endpoints through ServiceInterface and Resources |
+| Layering | No Contracts, Services, Repositories | Build mandatory controller → service → repository stack |
+| Authorization | No ACL configs; route provider supplies prefixes only | Add guard + custom ACL middleware and correct v1 routes |
+| Vendor | Empty route file | Keep empty; vendor admins have no direct GiftCard access |
+| Tests | `.gitkeep` only and suite not registered | Add PHPUnit suite registration and planned feature/unit/integration coverage |
 
-## Database Tables
+## Domain boundary
 
-### `gift_cards`
+### Owned here
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `code` | varchar | — |
-| `type` | enum(purchased, store_credit, promotional) | default `purchased` |
-| `initial_balance` | decimal(12,2) | default `0` |
-| `current_balance` | decimal(12,2) | default `0` |
-| `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `status` | enum(active, depleted, expired, cancelled) | default `active` |
-| `purchaser_user_id` | bigint unsigned | nullable (soft ref) |
-| `order_id` | bigint unsigned | nullable (soft ref) |
-| `recipient_email` | varchar | nullable |
-| `recipient_name` | varchar | nullable |
-| `gift_message` | text | nullable |
-| `expires_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+- purchased and tenant-issued compensatory digital gift cards;
+- code digest/masking/claim/delivery;
+- instrument balance ledger and reservations;
+- checkout redemption and original-card restoration;
+- gift-card policy snapshots and financial liability.
 
-Unique: `(tenant_id, code)`. Indexes: `INDEX(tenant_id, status)`
+### Owned elsewhere
 
----
+- Wallet: store credit/refund credit/goodwill/user balance;
+- Pricing: discounts and tax calculation;
+- Cart: cart state and application references;
+- Order: order state and tender allocation;
+- Payment: external capture and zero-remainder `system_credit` settlement;
+- Refund: refund approval and allocation request;
+- SettlementPayout: vendor settlement.
 
-### `gift_card_transactions`
+## Core invariants
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `gift_card_id` | bigint unsigned | FK → gift_cards, cascade |
-| `type` | enum(credit, debit, expiry_debit) | default `credit` |
-| `amount` | decimal(12,2) | default `0` |
-| `balance_after` | decimal(12,2) | default `0` |
-| `reference_id` | bigint unsigned | nullable (nullableMorphs) |
-| `reference_type` | varchar | nullable (nullableMorphs) |
-| `notes` | varchar | nullable |
-| `created_at` | timestamp | useCurrent (append-only) |
+1. `tenant_id` is resolved context, never request data; wrong tenant returns 404.
+2. Code lookup is tenant-scoped keyed digest; raw codes do not appear in URLs, logs, exports, or routine storage.
+3. One card has one enabled currency and cannot convert in MVP.
+4. Money uses `DECIMAL(10,2)` and bcmath strings, never float.
+5. Ledger rows are append-only and idempotent; corrections are compensating entries.
+6. Available balance is cached ledger balance less active reservations.
+7. Reservation/consume/release/restore operations use transactions and row locks; balance never becomes negative.
+8. Gift-card value is tender after discount/tax/shipping calculation, not a taxable discount.
+9. Fully covered orders use Payment’s synthetic `system_credit` paid path.
+10. Vendor admins never access cards/codes/ledger; vendors are paid from order allocation.
 
-Indexes: `INDEX(tenant_id, gift_card_id)`
+## Target entities
 
----
-
-### `order_gift_card_redemptions`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `order_id` | bigint unsigned | — |
-| `gift_card_id` | bigint unsigned | — |
-| `amount_used` | decimal(12,2) | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Unique: `(order_id, gift_card_id)`. Indexes: `INDEX(order_id)`, `INDEX(gift_card_id)`
-
----
-
-## Services & Contracts
-
-| Interface | Implementation |
+| Entity | Purpose |
 |---|---|
-| `GiftCardServiceInterface` | `GiftCardService` |
+| `GiftCard` | Tenant/currency-scoped instrument, masked identity, ownership, lifecycle, policy snapshot, cached balance |
+| `GiftCardTransaction` | Immutable signed monetary movement with balance before/after, idempotency/source/actor/reference |
+| `GiftCardReservation` | Atomic checkout hold with cart/order reference, TTL, and consume/release lifecycle |
+| `OrderGiftCardRedemption` | Tenant/currency/order/card/ledger allocation and restored amount |
+| `GiftCardPolicy` | Per-tenant issuance, denomination, expiry, stacking, refundability, TTL, and notification settings |
 
-### Key Service Methods
-- `generate(array $data): GiftCard` — create new gift card with unique code
-- `validate(string $code, int $tenantId): GiftCard` — check active + balance
-- `redeem(GiftCard $giftCard, float $amount, Order $order): GiftCardTransaction`
-- `issueStoreCredit(User $user, float $amount, string $notes, $actor): GiftCard`
-- `cancel(GiftCard $giftCard): GiftCard`
-- `getBalance(string $code, int $tenantId): float`
+Target statuses: `pending_payment`, `pending_activation`, `active`, `depleted`, `expired`, `cancelled`, `suspended`. Reservation state is not a card status.
 
-## Gift Card Code Format
+## Key workflows
 
-`GC-{TENANT_CODE}-{16_CHAR_ALPHANUMERIC}` — generated via `Str::upper(Str::random(16))`.
+### Purchased card
 
-Brute-force protection: 5 failed balance checks per IP per hour → 429.
+Gift-card Product → Cart/Order → external Payment paid/captured → idempotent activation credit → after-commit delivery → recipient claim.
 
-## Checkout Integration
+### Checkout
 
-Multiple gift cards can be stacked. Applied after coupon, before tax:
+Validate/preview → safe cart application reference → atomic reservation at order placement → consume after confirmation or release on failure/timeout → Payment charges only the remaining amount.
 
-```
-grand_total = subtotal
-            - flash_sale_savings
-            - coupon_discount
-            - gift_card_redemption_total   ← NEW
-            + tax
-            + shipping
-```
+### Refund
 
-If `grand_total < 0` → set to 0 (over-redemption capped).
-Remaining gift card balance preserved for future orders.
+Refund determines original-tender allocation → GiftCard restores the eligible card-funded share exactly once with compensating credits. Refund-to-store-credit is sent to Wallet.
 
-## ACL Permission Keys (`config/acl.php`)
+## Planned API
 
-```
-gift_cards.show
-gift_cards.create
-gift_cards.cancel
-gift_cards.grant_store_credit
-gift_cards.export
-```
+Customer routes under `api/user/v1`: validate by POST, claim, list/detail owned cards, apply/remove a safe cart reference.
 
-## API Endpoints
+Tenant routes under `api/tenant/v1`: list/detail masked cards, issue compensatory cards, suspend/cancel/adjust through auditable commands, manage policies, request liability/reconciliation exports.
 
-```
-// user surface
-GET    /api/user/gift-cards/balance?code=GC-xxx
-POST   /api/user/cart/gift-cards             { code }
-DELETE /api/user/cart/gift-cards/{code}
-GET    /api/user/store-credit               (own balance across all gift cards/credit)
+Platform routes under `api/admin/v1`: aggregate overview, reconciliation exceptions, security alerts. Record-level access requires a distinct privileged permission.
 
-// Tenant admin surface
-GET|POST         /api/tenant/gift-cards
-GET              /api/tenant/gift-cards/{code}
-POST             /api/tenant/gift-cards/store-credit  { user_id, amount, notes }
-PUT              /api/tenant/gift-cards/{code}/cancel
-GET              /api/tenant/gift-cards/export
+No raw code appears as a route parameter or query string.
 
-// Admin surface
-GET              /api/admin/gift-cards
-```
+## ACL catalog
 
-## Integration with Refund Module
+Tenant: `gift-cards.show`, `gift-cards.create`, `gift-cards.cancel`, `gift-cards.suspend`, `gift-cards.adjust`, `gift-cards.export`, `gift-cards.liability-report`, `gift-card-policies.show`, `gift-card-policies.update`.
 
-When `RefundService` issues store credit:
-```php
-GiftCardService::issueStoreCredit(
-    user: $order->user,
-    amount: $refundAmount,
-    notes: "Refund for order #{$order->order_number}",
-    actor: $actor
-);
-```
+Platform: `gift-cards.show`, `gift-cards.reconcile`, `gift-cards.security-monitor`.
 
 ## Dependencies
 
-`Core`, `Tenant`, `User`, `Order`, `Payment`, `Notification`
+**Requires:** Tenant, User, Currency, Product, Cart, Order, Payment, Refund, Notification.<br>
+**Integrates with:** Reports, AuditLog, SettlementPayout.<br>
+**Explicitly separate:** Wallet, Loyalty, Promotion.
 
----
+## Delivery reference
 
-## GiftCard — Business Feature Brief
-
-### Problem & outcome
-
-Prepaid value products: sellable, redeemable at checkout, and a formal liability. Outcome: tenant-scoped cards with secure codes, an append-only redemption ledger, partial redemption, expiry policy, and liability reporting.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `auth:tenant-api` | Issue (manual/comp), configure denominations/expiry, void, liability report | Own tenant |
-| User | `auth:user-api` | Purchase, redeem at checkout, check balance | Own cards / entered codes |
-| Vendor Admin | — | None (tenant-funded instrument) | — |
-
-**MVP stories:** buyer applies a card at checkout — acceptance: atomic balance decrement (no double-spend under concurrency), partial redemption leaves remainder, redemption line ties to the order; balance check is rate-limited and requires the full code (no enumeration).
-
-**Marketplace scenarios:** card value spends across vendor lines like cash; the tenant owes vendors their share regardless of payment instrument — settlement treats gift-card-paid amounts identically to gateway captures.
-
-**KPIs / risks / open decisions:** outstanding liability, breakage rate, redemption latency. Risks: code entropy/theft (hash at rest, mask in UI), refund-to-gift-card loops, expiry legality varies by jurisdiction (per-tenant policy). Open: are gift cards a Product type (buyable in cart) in MVP or admin-issued only?
+The authoritative requirements, design, contracts, migration map, and atomic task order live in `specs/059-gift-card/`. The old assumption that existing migrations are sufficient is rejected: secure codes, reservations, idempotency, and reconcilable liability require schema evolution.
