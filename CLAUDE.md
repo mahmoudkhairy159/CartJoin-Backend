@@ -119,7 +119,8 @@ Note: directory casing is inconsistent across older modules (`Resources/` vs `re
 - **Form Requests**: `Store{Entity}Request` / `Update{Entity}Request` in `Requests/{Surface}/{Entity}/`, and each **must override `failedValidation()`** to throw `HttpResponseException` returning `{errors, message, statusCode: 422}` — this is a mandatory project convention, not Laravel's default behavior.
 - **API Resources**: `{Entity}Resource` (detail) + `Base{Entity}Resource` (reused for nested/list) + `{Entity}Collection`, under `resources/{Admin,Tenant,Api}/<Entity>/`.
 - **Filtering**: `tucker-eric/eloquentfilter` — model uses `Filterable` trait + `modelFilter()`, filter class in `Filters/<Entity>Filter.php`. Standard repository/service method signature: `list(array $filters = [], array $with = [], array $selected = ['*'], array $withCount = [], int $perPage = 15)`.
-- **Enums**: PHP 8.1+ backed enums in `Enums/`, always with the standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`, `label()`).
+- **Enums**: PHP 8.1+ integer-backed enums in `Enums/`, always with the standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`, `label()`). Persist every enum/closed-set field as a `tinyInteger`; the first valid enum value is `1` and `0` is never an enum value. Do not use database-native `enum` columns.
+- **Booleans**: Persist every Boolean as a `tinyInteger` restricted to `0` (false) or `1` (true). Model-level Boolean casts are allowed, but migration columns must not use database Boolean declarations.
 - **Translations**: `astrotomic/laravel-translatable` for model content, `mcamara/laravel-localization` for locale middleware (`lang/{en,ar}`, RTL-aware).
 - **Routing**: URL prefixes `api/admin/v1/...`, `api/tenant/v1/...`, `api/user/v1/...`; route names `<surface>-api.<entity>.<action>` (e.g. `tenant-api.users.store`).
 - **Migrations**: `Modules/<Module>/Database/migrations/`, tenant-owned tables declare `foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete()`. Soft deletes are **not** the default — the preferred "soft removal" pattern for actor records is a nullable `deleted_by_user_at` timestamp (see `User`); use real soft deletes only when genuinely required. Every migration needs a working `down()`.
@@ -300,3 +301,20 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 | `documentation/postman/_build_vendor.cjs` | Regenerate Vendor collection from routes |
 | `documentation/postman/_verify_routes.cjs` | Verify Postman routes against live route list |
 | `documentation/postman/.gitignore` | Postman folder gitignore |
+
+## Active feature
+
+Currently: `specs/060-loyalty` (Loyalty IMPLEMENT — Phase 10 retention module;
+specification and implementation plan regenerated 2026-08-05 against the
+feature-level Loyalty business requirements).
+
+See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout tracker —
+every module's bucket (audit/implement), dependency tier, spec slug, and pipeline
+stage.
+
+<!-- SPECKIT START -->
+For additional context about technologies to be used, project structure,
+shell commands, and other important information, read the current plan:
+`specs/060-loyalty/plan.md` (with `research.md`, `data-model.md`,
+`contracts/`, `quickstart.md`, and `tasks.md` once generated).
+<!-- SPECKIT END -->

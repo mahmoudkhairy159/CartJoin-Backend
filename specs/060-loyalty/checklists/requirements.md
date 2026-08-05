@@ -1,7 +1,7 @@
-# Specification Quality Checklist: Loyalty Module — Implementation
+# Specification Quality Checklist: Loyalty Program — Business-Complete Implementation
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-07-10
+**Created**: 2026-08-05
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- All items pass. The earning-trigger contradiction was resolved during
-  spec-writing and is recorded under Clarifications — no outstanding
-  ambiguity blocks `/speckit.plan`.
+- Validation pass 1 completed on 2026-08-05: 16/16 items pass.
+- The 26 requirements trace to BR-LY-001 through BR-LY-020, the source document's API, security, job, reporting, testing, MVP, and Definition of Done sections, plus the explicit project scalar-storage convention added on 2026-08-05.
+- Five material decisions were resolved from the source document's explicit recommendations and recorded under `Clarifications`; no unresolved marker blocks planning.

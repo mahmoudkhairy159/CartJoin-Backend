@@ -222,9 +222,14 @@ assuming a path; new modules use the capitalized forms.
   `modelFilter()`, filter class in `Filters/<Entity>Filter.php`. Standard
   repository/service method signature: `list(array $filters = [], array $with =
   [], array $selected = ['*'], array $withCount = [], int $perPage = 15)`.
-- **Enums**: PHP 8.1+ backed enums in `Enums/`, always with the standard helper
-  set (`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`,
-  `label()`).
+- **Enums**: PHP 8.1+ integer-backed enums in `Enums/`, always with the standard
+  helper set (`getValues`, `getNames`, `toArray`, `isValidValue`,
+  `isValidName`, `label()`). Persist every enum/closed-set field as a
+  `tinyInteger`; the first valid enum value is `1` and `0` is never an enum
+  value. Do not use database-native `enum` columns.
+- **Booleans**: Persist every Boolean as a `tinyInteger` restricted to `0`
+  (false) or `1` (true). Model-level Boolean casts are allowed, but migration
+  columns must not use database Boolean declarations.
 - **Translations**: `astrotomic/laravel-translatable` for model content,
   `mcamara/laravel-localization` for locale middleware (`lang/{en,ar}`,
   RTL-aware).
@@ -434,9 +439,9 @@ live implementation against `Modules/` — the matrix can lag reality.
 
 ## Active feature
 
-Currently: `specs/051-payment` (Payment IMPLEMENT — Tier 5 commerce module;
-plan regenerated 2026-08-03 for two-gateway-kind amendment; T001–T035 issued
-as #706–#740, T036–T068 pending issuance).
+Currently: `specs/060-loyalty` (Loyalty IMPLEMENT — Phase 10 retention module;
+specification and implementation plan regenerated 2026-08-05 against the
+feature-level Loyalty business requirements).
 
 See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout tracker —
 every module's bucket (audit/implement), dependency tier, spec slug, and pipeline
@@ -445,6 +450,6 @@ stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/051-payment/plan.md` (with `research.md`, `data-model.md`,
+`specs/060-loyalty/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`, and `tasks.md` once generated).
 <!-- SPECKIT END -->
