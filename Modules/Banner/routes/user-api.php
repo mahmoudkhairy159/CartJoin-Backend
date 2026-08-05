@@ -1,6 +1,7 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use Modules\Banner\App\Enums\BannerPlacement;
 use Modules\Banner\App\Http\Controllers\User\BannerController;
 
 /*
@@ -18,7 +19,7 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         ->name('banners.')
         ->group(function () {
             Route::get('/{placement}', 'showByPlacement')
-                ->where('placement', '[a-z_]+')
+                ->whereIn('placement', BannerPlacement::keys())
                 ->name('showByPlacement');
         });
 });
