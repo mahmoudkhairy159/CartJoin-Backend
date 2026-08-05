@@ -41,6 +41,36 @@ class PayoutFilter extends ModelFilter
         return $this->where('currency_id', $id);
     }
 
+    public function payoutNumber($number)
+    {
+        return $this->where('payout_number', $number);
+    }
+
+    public function transferReference($reference)
+    {
+        return $this->where('transfer_reference', $reference);
+    }
+
+    /**
+     * Reconciliation filter: payouts stuck in processing longer than the
+     * given threshold (hours). Not an automatic failure — surfaced for human
+     * resolution (REQ-058-018).
+     */
+    public function staleProcessing($hours): static
+    {
+        return $this->where('status', 'processing')
+            ->where('processing_at', '<=', now()->subHours((int) $hours));
+    }
+
+    /**
+     * Reconciliation filter: paid payouts missing transfer evidence.
+     */
+    public function paidMissingEvidence(): static
+    {
+        return $this->where('status', 'paid')
+            ->whereNull('transfer_reference');
+    }
+
     public function amountRange($range): static
     {
         if (is_array($range) && count($range) === 2) {

@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\SettlementPayout\App\Enums\SettlementCadence;
+use Modules\SettlementPayout\App\Filters\TenantVendorSettlementSettingFilter;
+use Modules\Currency\App\Models\Currency;
+use Modules\Tenant\App\Models\Tenant;
+
+/**
+ * Per-relationship settlement schedule. One row per (tenant_id, vendor_id).
+ * Tenant identity is always resolved from context, never the request body.
+ */
+class TenantVendorSettlementSetting extends Model
+{
+    use Filterable,
+        HasFactory;
+
+    protected $table = 'tenant_vendor_settlement_settings';
+
+    protected $fillable = [
+        'tenant_id',
+        'vendor_id',
+        'currency_id',
+        'cadence',
+        'timezone',
+        'closing_day',
+        'payout_delay_days',
+        'minimum_payout_amount',
+        'is_enabled',
+    ];
+
+    protected $casts = [
+        'cadence' => SettlementCadence::class,
+        'closing_day' => 'integer',
+        'payout_delay_days' => 'integer',
+        'minimum_payout_amount' => 'decimal:2',
+        'is_enabled' => 'boolean',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(TenantVendorSettlementSettingFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
+}

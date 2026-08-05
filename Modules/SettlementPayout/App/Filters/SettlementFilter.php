@@ -31,6 +31,26 @@ class SettlementFilter extends ModelFilter
         return $this->where('vendor_id', $id);
     }
 
+    public function currencyId($id)
+    {
+        return $this->where('currency_id', $id);
+    }
+
+    public function settlementNumber($number)
+    {
+        return $this->where('settlement_number', $number);
+    }
+
+    public function periodFrom($from)
+    {
+        return $this->where('period_start', '>=', $from);
+    }
+
+    public function periodTo($to)
+    {
+        return $this->where('period_end', '<=', $to);
+    }
+
     public function dateRange($dates): static
     {
         if (is_array($dates) && count($dates) === 2) {

@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Currency\App\Models\Currency;
+use Modules\SettlementPayout\App\Enums\SettlementLineType;
+use Modules\SettlementPayout\App\Exceptions\ImmutableSettlementLineException;
 use Modules\SettlementPayout\App\Filters\SettlementLineFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -22,14 +25,24 @@ class SettlementLine extends Model
     protected $fillable = [
         'tenant_id',
         'settlement_id',
+        'vendor_id',
+        'currency_id',
         'source_id',
         'source_type',
         'amount',
+        'line_type',
+        'source_event_key',
+        'effective_at',
+        'original_settlement_line_id',
         'description',
+        'metadata',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'line_type' => SettlementLineType::class,
+        'effective_at' => 'datetime',
+        'metadata' => 'array',
     ];
 
     public function modelFilter(): string
@@ -42,6 +55,11 @@ class SettlementLine extends Model
         return $this->belongsTo(Tenant::class);
     }
 
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
+
     public function settlement(): BelongsTo
     {
         return $this->belongsTo(Settlement::class, 'settlement_id');
@@ -50,5 +68,23 @@ class SettlementLine extends Model
     public function source(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function originalLine(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'original_settlement_line_id');
+    }
+
+    /**
+     * Reject mutation/deletion once the parent settlement is closed or later
+     * (REQ-058-007). Corrections are append-only via future settlements.
+     *
+     * @throws ImmutableSettlementLineException
+     */
+    public function guardMutable(): void
+    {
+        if ($this->settlement && $this->settlement->linesAreImmutable()) {
+            throw new ImmutableSettlementLineException($this);
+        }
     }
 }

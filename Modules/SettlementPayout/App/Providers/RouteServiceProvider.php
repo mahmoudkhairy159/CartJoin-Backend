@@ -1,9 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\SettlementPayout\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -30,8 +33,9 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Define the routes for the application.
      *
-     * Five API surfaces are mapped, mirroring the guards defined in config/auth.php:
-     * admin-api, tenant-api, vendor-api, and the user (api) surface, plus web.
+     * Three API surfaces are mapped: admin-api, tenant-api, vendor-api, plus
+     * web. The User surface is intentionally NOT registered — SettlementPayout
+     * exposes no Customer/User API (out of scope per spec.md).
      */
     public function map(): void
     {
@@ -39,13 +43,10 @@ class RouteServiceProvider extends ServiceProvider
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
         $this->mapVendorApiRoutes();
-        $this->mapApiRoutes();
     }
 
     /**
      * Define the "web" routes for the application.
-     *
-     * These routes all receive session state, CSRF protection, etc.
      */
     protected function mapWebRoutes(): void
     {
@@ -75,21 +76,15 @@ class RouteServiceProvider extends ServiceProvider
 
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
+     *
+     * ResolveVendorTenantMiddleware is mounted on the group so the active
+     * tenant workspace (X-Tenant-ID) is resolved once and cached on the
+     * request; vendor controllers read it via request()->input('tenant_id').
      */
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
-    }
-
-    /**
-     * User API routes — prefix "api/user", served under the user-api guard.
-     */
-    protected function mapApiRoutes(): void
-    {
-        Route::prefix('api/user')
-            ->middleware('api')
-            ->group(module_path($this->name, '/routes/user-api.php'));
     }
 }

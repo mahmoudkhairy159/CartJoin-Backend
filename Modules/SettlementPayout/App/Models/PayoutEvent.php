@@ -8,9 +8,15 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\SettlementPayout\App\Enums\PayoutEventProcessingStatus;
+use Modules\SettlementPayout\App\Enums\PayoutEventType;
 use Modules\SettlementPayout\App\Filters\PayoutEventFilter;
 use Modules\Tenant\App\Models\Tenant;
 
+/**
+ * Append-only transition evidence. UPDATED_AT is intentionally null — events
+ * are never modified after creation (REQ-058-015).
+ */
 class PayoutEvent extends Model
 {
     use Filterable,
@@ -24,13 +30,21 @@ class PayoutEvent extends Model
         'tenant_id',
         'payout_id',
         'event_type',
+        'occurred_at',
         'payload',
+        'processing_status',
+        'processed_at',
+        'failure_message',
         'idempotency_key',
         'created_at',
     ];
 
     protected $casts = [
+        'event_type' => PayoutEventType::class,
+        'occurred_at' => 'datetime',
         'payload' => 'array',
+        'processing_status' => PayoutEventProcessingStatus::class,
+        'processed_at' => 'datetime',
         'created_at' => 'datetime',
     ];
 

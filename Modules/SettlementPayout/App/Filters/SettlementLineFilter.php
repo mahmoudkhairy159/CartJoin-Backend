@@ -33,6 +33,21 @@ class SettlementLineFilter extends ModelFilter
         return $this->where('source_id', $id);
     }
 
+    public function lineType($type)
+    {
+        return $this->where('line_type', $type);
+    }
+
+    public function vendorId($id)
+    {
+        return $this->where('vendor_id', $id);
+    }
+
+    public function currencyId($id)
+    {
+        return $this->where('currency_id', $id);
+    }
+
     public function amountRange($range): static
     {
         if (is_array($range) && count($range) === 2) {

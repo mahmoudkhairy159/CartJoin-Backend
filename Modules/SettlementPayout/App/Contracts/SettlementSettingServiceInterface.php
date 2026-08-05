@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Contracts;
+
+use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Models\TenantVendorSettlementSetting;
+
+/**
+ * Per-relationship settlement schedule management and due-period resolution.
+ * Tenant identity is always resolved from context, never the request body.
+ */
+interface SettlementSettingServiceInterface
+{
+    public function get(int $tenantId, int $vendorId): ?TenantVendorSettlementSetting;
+
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15);
+
+    /**
+     * Create or update the schedule for one tenant/vendor relationship.
+     *
+     * @param  array<string, mixed>  $data
+     */
+    public function upsert(int $tenantId, int $vendorId, array $data): TenantVendorSettlementSetting;
+
+    /**
+     * Resolve the period that is currently due for the relationship, or null
+     * for manual / no due period.
+     */
+    public function resolveDuePeriod(int $tenantId, int $vendorId): ?SettlementPeriod;
+
+    /**
+     * Resolve an explicit period for ad-hoc/manual generation.
+     */
+    public function resolvePeriodForWindow(int $tenantId, int $vendorId, string $from, string $to): SettlementPeriod;
+}

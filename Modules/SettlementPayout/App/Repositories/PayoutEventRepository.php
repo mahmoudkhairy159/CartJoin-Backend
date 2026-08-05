@@ -1,0 +1,39 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Repositories;
+
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Models\PayoutEvent;
+
+class PayoutEventRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return PayoutEvent::class;
+    }
+
+    protected function fileFields(): array
+    {
+        return [];
+    }
+
+    /**
+     * Find an existing event by its idempotency key (REQ-058-015: duplicate
+     * keys return the prior result without repeating the transition).
+     */
+    public function findByIdempotencyKey(string $key): ?PayoutEvent
+    {
+        return PayoutEvent::where('idempotency_key', $key)->first();
+    }
+
+    public function forPayout(int $tenantId, int $payoutId): array
+    {
+        return PayoutEvent::where('tenant_id', $tenantId)
+            ->where('payout_id', $payoutId)
+            ->orderBy('id')
+            ->get()
+            ->all();
+    }
+}
