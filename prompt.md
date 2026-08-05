@@ -1,293 +1,678 @@
-# Implement `054-tax-audit` (Tax Module — Audit Fixes)
+You are a senior Laravel architect working on a modular-monolith, multitenant e-commerce marketplace.
+
+Implement the Commission module described below as production-grade Laravel code. Do not produce only scaffolding, pseudocode, or a high-level plan. Inspect the existing project conventions first, then create or update the necessary migrations, models, services, repositories or query classes, policies, permissions, requests, resources, controllers, listeners, events, tests, and route registrations.
+
+## Project architecture
+
+* Laravel modular monolith
+* Single shared database
+* Strict tenant isolation
+* Module namespace: `Modules\MarketplaceOperations\App\Commission`
+* Module route files:
+
+  * `admin-api.php`
+  * `tenant-api.php`
+  * `vendor-api.php`
+* Authentication guards:
+
+  * `auth:admin-api`
+  * `auth:tenant-api`
+  * `auth:vendor-api`
+* Vendors and vendor admins may belong to multiple tenants.
+* A vendor admin may access only the currently selected tenant and vendors explicitly assigned to that admin in that tenant.
+* Never trust tenant IDs, vendor IDs, actor IDs, or ownership information supplied by the client without server-side validation.
+* Follow the project’s existing module, DTO, service, action, repository, policy, response, exception, event, queue, testing, and coding conventions.
 
 ## Goal
 
-Implement the issued Tax **AUDIT** spec at `specs/054-tax-audit/` using
-GitHub Spec Kit, then sync `documentation/modules/tax.md` and
-`specs/SPEC-KIT-BACKLOG.md` so the rollout tracker reflects the work.
+Build an auditable commission engine that calculates the marketplace commission for each vendor-owned order item after successful payment capture.
 
-This is a **human-authorized `/speckit.implement` run** for one module audit.
-Do **not** re-run `/speckit.specify`, `/speckit.clarify`, `/speckit.plan`,
-`/speckit.tasks`, or `/speckit.taskstoissues`. Issues #803–#820 are already
-cut; do not re-issue.
+The implementation must:
 
-Tax's own CRUD stack (Model/Translation, Service/Repository, Filter,
-Resources, four-guard controllers, ACL) is **mature and out of scope** —
-do not refactor or "improve" it. This audit closes exactly two confirmed
-defects at the Tax ↔ Pricing boundary, plus the documentation drift that
-hid them:
+1. Resolve the applicable commission rule deterministically.
+2. Calculate values using decimal-safe arithmetic.
+3. Store an immutable commission snapshot per order item.
+4. Reverse commission through ledger-style adjustments for refunds or returns.
+5. Expose tenant and vendor APIs with strict authorization and tenant scoping.
+6. Allow the SettlementPayout module to aggregate commission records and adjustments without changing historical commission rows.
 
-1. **`taxes.code` global unique** → per-tenant `unique(['tenant_id', 'code'])`
-2. **`Pricing\TaxStage` reaches into `Tax` model + queries nonexistent
-   `taxes.tax_class_id`** → redirect rate lookup through Tax-owned
-   `TaxResolverInterface`, and delete the dead class-specific path
+## Models and tables
 
-**Before any code:** set `.specify/feature.json` to
-`{"feature_directory":"specs/054-tax-audit"}` (it currently points at
-`specs/052-refund`). Confirm / create branch `054-tax-audit`. The working
-tree on `master` currently has **unrelated dirty files** (Order / Payment) —
-see §Stop conditions; do not fold those into this branch.
+### `CommissionRule`
 
-**Read §Hard overrides, §Spec traps, and §Migration index trap before
-writing any code.**
+Table: `commission_rules`
 
-## Hard overrides (non-negotiable — supersede the spec/tasks where they conflict)
+Fields:
 
-1. **NEVER run tests.** No `php artisan test`, `vendor/bin/phpunit`,
-   `composer test`, or any filtered/single-file variant. A failing or missing
-   test run is not a merge blocker. You **must still write** every test file
-   in `tasks.md` (T004, T008, T010, T013) — but **do not execute them**.
-   Quickstart scenarios and every "STOP and VALIDATE" / T015–T016 checkpoint
-   become **code walkthroughs**, not test runs. Compensate by re-reading every
-   assertion you write against the code it exercises.
-2. **NEVER run migrations, queue workers, the scheduler, or any DB command.**
-   No `php artisan migrate`, `module:migrate*`, `migrate:fresh`, `queue:work`,
-   `schedule:run`, or seeders. You **may write** the uniqueness migration
-   (T003); writing it is in scope, running it is not.
-3. **NEVER implement repository interfaces.** No `TaxRepositoryInterface`,
-   no new repository-interface bindings. `TaxResolverService` queries the
-   `Tax` model directly (as `data-model.md` / T006 specify) — do not invent
-   a repository layer for the resolver. Existing `TaxRepository` /
-   `TaxServiceInterface` CRUD stack is untouched. `TaxResolverInterface`
-   **is** required.
-4. **Install no packages.** `composer.json` / `composer.lock` untouched.
-5. **Do not commit `prompt.md`.** It is the instruction file for this session.
-6. **Do not expand scope beyond Tax + one Pricing file.** The only authorized
-   cross-module edit is
-   `Modules/Pricing/App/Services/Stages/TaxStage.php` (+ its regression test
-   under `Modules/Pricing/tests/Feature/`). Optionally annotate
-   `products.tax_class_id` as dormant (T012 — product migration comment
-   **or** `documentation/modules/product.md` / tax.md note). Do **not**:
-   - Build `TaxClass` / tax zones / compound rates
-   - Change Tax CRUD, ACL, routes, controllers, Form Requests, or Resources
-   - Change `TaxStage`'s exclusive/inclusive tax-mode math — only rate
-     *sourcing*
-   - Touch `config('pricing.tenant_tax_mode')` sourcing
-   - Re-fix `ResolvesTenantContext` (already fixed in `047-shipping-audit`)
-   - Touch unrelated dirty Order / Payment work on the tree
-7. **Hard-bind `TaxResolverInterface`, do not lazy-port it.** Tax is a real,
-   stable producer. Pricing resolves the interface from the container
-   directly (same pattern as Shipping's `CarrierInterface`). Do **not** wrap
-   it in `FeatureUnavailableException` / try-catch degrade — that pattern is
-   for unbuilt producers only (research.md R3).
-8. **Resolver signature is tenant-only.**
-   `resolveRate(int $tenantId): ?string` — **no** `$taxClassId` parameter,
-   not even an ignored one (research.md R4 / Clarifications).
-9. **Money / rates stay string/`bcmath`.** Return `(string) $tax->rate`
-   exactly as `TaxStage` does today. Do **not** divide by 100, reformat, or
-   cast through float. General-rate path must stay byte-identical for tenants
-   with no `tax_class_id` products.
-10. **No partial indexes. Ever.** Plain `unique()` / `dropUnique()` /
-    `dropIndex()` / `index()` only. Every migration needs a working `down()`.
-11. **Migration path casing.** Live Tax migrations live under
-    `Modules/Tax/Database/migrations/` (capital `D`). Plan/tasks write
-    `database/` lowercase — **use the live capital-`D` path**.
-12. **If any spec artifact under §Precedence #4 is missing, STOP and ask.**
-    Do not infer its contents or skip the gate silently.
-13. **Commit policy.** Stage all in-scope changes on `054-tax-audit` but DO
-    NOT commit `prompt.md`. Do not push or open a PR unless the human asks.
+* `id`: bigint unsigned primary key
+* `tenant_id`: bigint unsigned, required, FK to tenants, cascade on delete
+* `vendor_id`: bigint unsigned, nullable
+* `product_id`: bigint unsigned, nullable if supported by the existing product domain
+* `category_id`: bigint unsigned, nullable
+* `type`: enum `percentage`, `fixed`; default `percentage`
+* `value`: decimal appropriate for percentages and fixed monetary values
+* `priority`: integer, default `0`
+* `status`: enum `active`, `inactive`; default `active`
+* timestamps
 
-## Precedence & memory (read first)
+Required indexes:
 
-1. `.specify/memory/constitution.md` — supersedes every other doc. Especially
-   Principle I (per-tenant uniqueness — REQ-054-001), II (producer owns
-   cross-module contracts — REQ-054-002/003), V (additive migration +
-   working `down()`), VII (tests written from day one, not run here).
-2. `.specify/memory/{tech-stack,project,product}.md`
-3. `AGENTS.md` + `CLAUDE.md`
-4. Spec pack, in order:
-   - `specs/054-tax-audit/spec.md` (**Clarifications Session 2026-07-10** —
-     choose (B): remove class-specific lookup; do not build TaxClass)
-   - `specs/054-tax-audit/plan.md`
-   - `specs/054-tax-audit/research.md` (R1–R5)
-   - `specs/054-tax-audit/data-model.md`
-   - `specs/054-tax-audit/contracts/api-contracts.md` (internal contract only —
-     no HTTP surface change)
-   - `specs/054-tax-audit/tasks.md` (execution order)
-   - `specs/054-tax-audit/quickstart.md` (walkthrough, not executed)
-   - `specs/054-tax-audit/checklists/requirements.md`
-5. Module / platform docs:
-   - `documentation/modules/tax.md` (stale "Future: TaxCalculationService"
-     framing — T017)
-   - `documentation/modules/product.md` (optional T012 note on dormant
-     `tax_class_id`)
-   - `documentation/multitenancy.md`, `documentation/business-rules.md`
-6. Live precedents / ground truth (read before writing):
-   - **`Modules/Pricing/App/Services/Stages/TaxStage.php`** — the defective
-     consumer (direct `Tax` import, `tax_class_id` query, `taxClassIdFor()`).
-     Keep exclusive/inclusive math; rewrite only rate sourcing.
-   - **`Modules/Tax/Database/migrations/2026_06_20_290300_create_taxes_table.php`**
-     — current indexes (see §Migration index trap).
-   - **`Modules/Tax/App/Providers/TaxServiceProvider.php`** — bind the new
-     interface next to existing `TaxServiceInterface` binding.
-   - Shipping `CarrierInterface` (producer-owns-contract pattern to mirror).
+* `(tenant_id, vendor_id)`
+* `(tenant_id, status)`
+* `(tenant_id, category_id)`
+* `(tenant_id, product_id)` when product-specific rules are supported
 
-Confirm pinned PHP / Laravel / package versions from `composer.json` /
-`composer.lock` before relying on framework behavior.
+Add constraints or application validation that prevent invalid rule definitions.
 
-## Spec traps (facts that are wrong or stale — do not follow blindly)
+A rule must represent exactly one supported scope:
 
-| Trap | Truth |
-|---|---|
-| Plan/tasks path `Modules/Tax/database/migrations/` | Live casing is `Modules/Tax/Database/migrations/` |
-| `data-model.md` / T003 say only "drop global unique, add composite unique" | Live schema **also** has a non-unique `index(['tenant_id', 'code'])` — see §Migration index trap |
-| Spec Overview wording "implemented by `TaxService` or a small dedicated resolver" | Plan + tasks mandate dedicated **`TaxResolverService`** — do not bolt this onto `TaxService` |
-| Build a minimal `TaxClass` so the lookup works | Clarifications chose **(B) remove** the path; tax-class is a future feature |
-| Lazy-resolve / `FeatureUnavailableException` for Tax | Wrong pattern — Tax is real; hard-bind the interface |
-| Keep `$taxClassId` on the interface "for forward compat" | Rejected in research.md R4 — omit it |
-| `tasks.md` T018 "update backlog to `issued`" | Already `issued` (#803–#820). After implementation, update the row to reflect **implemented** work + deviations — do not re-issue |
-| `.specify/feature.json` points at `specs/052-refund` | Switch to `specs/054-tax-audit` at session start |
-| `phpunit.xml` already has a Tax suite | **Absent.** T002 must add `<testsuite name="Tax"><directory>Modules/Tax/tests</directory></testsuite>` |
-| Touch Tax CRUD / ACL / routes because "we're in the Tax module" | Out of scope — CRUD confirmed sound |
-| Change exclusive/inclusive math while "in TaxStage anyway" | Out of scope — rate sourcing only |
-| Run quickstart curls / `php artisan test` (T015–T016) | Walk through assertions in code instead (hard overrides #1/#2) |
+* product-specific
+* category-specific
+* vendor-specific
+* tenant-wide
 
-## Migration index trap (resolve BEFORE writing T003)
+Do not permit ambiguous combinations unless the existing architecture explicitly supports them.
 
-Live `create_taxes_table` declares **both**:
+### `OrderItemCommission`
 
-```php
-$table->string('code', 50)->unique();           // → taxes_code_unique
-$table->index(['tenant_id', 'code']);           // → taxes_tenant_id_code_index
+Table: `order_item_commissions`
+
+Fields:
+
+* `id`
+* `tenant_id`
+* `order_id`
+* `order_item_id`
+* `vendor_id`
+* `gross_amount`: decimal
+* `commission_base_amount`: decimal
+* `commission_amount`: decimal
+* `commission_percentage`: nullable decimal
+* `commission_type`: `percentage` or `fixed`
+* `commission_value`: decimal snapshot
+* `commission_rule_id`: nullable
+* `resolution_source`: tenant default, vendor default, vendor rule, category rule, or product rule
+* `resolution_trace`: nullable JSON
+* `currency`: currency snapshot
+* `status`: pending, available, settled, or reversed as appropriate to existing settlement conventions
+* `created_at`
+
+Add a unique constraint that prevents more than one original commission record for the same tenant and order item.
+
+The record must preserve all information needed to explain the calculation after rules or vendor contracts change.
+
+### `CommissionAdjustment`
+
+Table: `commission_adjustments`
+
+Fields:
+
+* `id`
+* `tenant_id`
+* `vendor_id`
+* `order_id`: nullable
+* `order_item_id`: nullable
+* `refund_id`: nullable
+* `order_item_commission_id`: nullable
+* `amount`: signed decimal
+* `type`: refund, return, correction, goodwill, or manual
+* `reason`: required for manual and correction adjustments
+* `actor_id`: nullable morph
+* `actor_type`: nullable morph
+* `metadata`: nullable JSON
+* `created_at`
+
+Add indexes suitable for:
+
+* vendor and settlement-period aggregation
+* refund idempotency
+* order-item audit lookup
+
+Prevent duplicate reversals for the same refund or refunded quantity.
+
+## Commission resolution
+
+Implement a dedicated rule resolver, separate from monetary calculation.
+
+Rule precedence must be deterministic:
+
+1. Highest `priority`
+2. On equal priority, most specific scope:
+
+   * product
+   * category
+   * vendor
+   * tenant-wide rule
+3. Vendor-tenant contract default from `tenant_vendors.commission_percentage`
+4. Tenant default, if the existing tenant configuration supports one
+5. Platform default, if configured
+
+Only active rules belonging to the current tenant may be considered.
+
+A rule referencing a vendor, product, or category must be valid for the same tenant context.
+
+The resolver must return a structured result containing:
+
+* resolved type
+* resolved value
+* source
+* matched rule ID
+* priority
+* specificity
+* resolution trace
+
+Do not silently choose between fully identical rules. Either prevent ambiguous duplicates at write time or throw a domain exception with enough information to diagnose the configuration.
+
+## Calculation rules
+
+Use `bcmath` or the project’s approved money/value-object abstraction. Never use binary floating-point arithmetic.
+
+Calculate from immutable order-item snapshots, not current product, category, price, tax, coupon, or vendor data.
+
+Use the Coupon module’s frozen line-level discount allocation.
+
+The calculation base must be represented explicitly:
+
+```text
+item subtotal
+- allocated item discount
++ commissionable shipping allocation
++ commissionable tax allocation
+= commission base
 ```
 
-A naive `dropUnique(['code']); unique(['tenant_id', 'code']);` leaves a
-redundant non-unique composite index and can collide with MySQL/SQLite
-index naming when the unique composite shares the same column pair.
+Until the business decisions below are finalized, implement the base-building logic behind a configurable policy or strategy rather than hard-coding assumptions:
 
-**Required `up()` shape:**
+* commission on shipping: enabled or disabled
+* tax treatment: tax-inclusive or tax-exclusive
 
-1. `dropUnique(['code'])` (or drop by the actual index name if driver needs it)
-2. `dropIndex(['tenant_id', 'code'])` — drop the **non-unique** composite
-3. `unique(['tenant_id', 'code'])` — the new constraint
+Use safe defaults from existing project configuration. If no defaults exist, add clearly named configuration values and document the chosen defaults.
 
-**Required `down()` shape (reverse order):**
+Percentage commission:
 
-1. `dropUnique(['tenant_id', 'code'])`
-2. `unique('code')` — restore global unique
-3. `index(['tenant_id', 'code'])` — restore the non-unique composite
-
-Do **not** use partial / filtered unique indexes. If `dropUnique` /
-`dropIndex` fail on SQLite vs MySQL naming differences, name the indexes
-explicitly in both `up()` and `down()` rather than guessing — but **do not
-run** the migration to discover names; read Laravel's default naming from
-the create migration and match sibling migrations in the repo. Laravel's
-convention: `{table}_{cols_joined_by_underscore}_{type}`
-(e.g. `taxes_tenant_id_code_unique`, `taxes_code_unique`,
-`taxes_tenant_id_code_index`). Verify by reading the create migration's
-column order, never by querying the DB.
-
-## Requirement map → tasks
-
-| REQ | Intent | Primary tasks |
-|---|---|---|
-| REQ-054-001 | Per-tenant `taxes.code` uniqueness | T003–T004 |
-| REQ-054-002 | `TaxResolverInterface::resolveRate(int $tenantId): ?string` | T005–T008 |
-| REQ-054-003 | `TaxStage` consumes the interface; no direct `Tax` model import | T009–T010 |
-| REQ-054-004 | Delete `taxClassIdFor()` + class-specific query path; document dormant column | T011–T013 |
-
-Execution order (matches `tasks.md` — US1 can parallel US2 early work):
-
-1. **Setup** — T001 (branch / clean tree), T002 (`phpunit.xml` Tax suite)
-2. **US1 uniqueness** — T003 migration (see index trap), T004 test (write only)
-3. **US2 contract** — T005 interface → T006 `TaxResolverService` → T007
-   provider bind → T008 test (write only)
-4. **US3 consumer** — T009 rewrite `TaxStage` rate sourcing through the
-   interface (still has class branch until next step) → T010 regression test
-5. **US4 remove dead path** — T011 delete `taxClassIdFor()` + class branch
-   entirely (and stop reading `products.tax_class_id` for `withSource`
-   metadata — pass `null` or omit the key; do not keep the Product query
-   just for telemetry) → T012 dormant-column note → T013 regression case
-   (non-null `tax_class_id` no longer crashes)
-6. **Polish** — T014 Pint on touched files; T015–T016 as **walkthroughs**
-   (do not run); T017 fix `documentation/modules/tax.md`; T018 reinterpreted
-   as backlog → implemented + deviations
-
-Mark each task `[X]` in `specs/054-tax-audit/tasks.md` as you finish it.
-
-## Architecture checklist (must match)
-
-- Flow for rate resolution:
-  `TaxStage → TaxResolverInterface → TaxResolverService → Tax model`
-- Pricing depends on **`Modules\Tax\App\Contracts\TaxResolverInterface` only**
-  — zero `use Modules\Tax\App\Models\Tax` left in `TaxStage.php`
-- Bind in `TaxServiceProvider::registerServices()` next to the existing
-  `TaxServiceInterface` bind
-- Selection logic (preserve exactly):
-  `Tax::query()->where('tenant_id', $tenantId)->where('is_active', true)
-    ->orderByDesc('id')->first()` then `(string) $tax->rate` or `null`
-- Zero-rate / null handling in `TaxStage` stays as-is (`bccomp($rate, '0', 4)`)
-- No new routes, guards, ACL keys, Form Requests, or API Resources
-- Register `Modules/Tax/tests` in `phpunit.xml` (T002)
-- Strict types on every new PHP file
-
-## `TaxStage` rewrite — required end state
-
-After T009+T011, `TaxStage` should look conceptually like:
-
-```
-__invoke(quote, ctx):
-  taxMode = config('pricing.tenant_tax_mode', 'exclusive')
-  rate = app(TaxResolverInterface::class)->resolveRate(ctx->tenantId)
-  // exclusive/inclusive math UNCHANGED
-  // withSource metadata: no product tax_class_id lookup
+```text
+commission = commission_base × percentage ÷ 100
 ```
 
-Deleted entirely:
-- `use Modules\Tax\App\Models\Tax;`
-- private `resolveRate(PriceContext, ?int $taxClassId)` that queried `Tax`
-- private `taxClassIdFor(int $variantId)` (and its `Product` /
-  `ProductVariant` imports **if** nothing else in the file needs them)
+Fixed commission:
 
-Constructor injection of `TaxResolverInterface` is fine; so is
-`app(TaxResolverInterface::class)` — match sibling Pricing stage style if
-one already injects contracts.
+* Apply according to the rule’s documented unit, preferably per order item.
+* Never allow a positive fixed commission to exceed the commission base unless the project explicitly permits negative vendor proceeds.
 
-## Stop conditions (ask the human — do not guess)
+Use the order currency’s minor-unit precision.
 
-- Any file under §Precedence #4 (spec pack) or the live-precedent list is
-  missing or unreadable when first opened — stop and ask; do not infer.
-- Working tree has unrelated dirty files (currently Order / Payment on
-  `master`) and you cannot create a clean `054-tax-audit` branch without
-  mixing them — stop and ask how to isolate
-- Dropping / renaming the live indexes for T003 is ambiguous across
-  MySQL vs SQLite and no sibling migration precedent is clear
-- `TaxStage` exclusive/inclusive math appears wrong for percentage-style
-  rates (migration comment says "percentage e.g. 15.0000" while math
-  multiplies `gross × rate` directly) — **report it; do not "fix" it**
-  in this audit (hard override #6: math out of scope)
-- Any task seems to require building `TaxClass`, changing Tax CRUD, or
-  editing modules other than Tax / Pricing's `TaxStage` (+ its test)
-- `checklists/requirements.md` shows incomplete items — stop and report
+Define one rounding policy and apply it consistently. Where order-level allocation creates a rounding remainder, allocate the remainder deterministically using an existing allocation convention or, if none exists, by stable order-item ordering.
 
-## Done criteria
+The same input must always produce the same result.
 
-- T001–T017 complete; T018 reinterpreted as backlog note (not re-issue);
-  `tasks.md` boxes checked
-- One new migration under `Modules/Tax/Database/migrations/` fixing code
-  uniqueness per tenant (with correct drop of the redundant non-unique
-  composite index + working `down()`)
-- `TaxResolverInterface` + `TaxResolverService` bound in `TaxServiceProvider`
-- `TaxStage` has **no** reference to `Modules\Tax\App\Models\Tax` and **no**
-  query against `tax_class_id`; exclusive/inclusive math unchanged
-- Written (unrun) tests: `TaxCodeUniquenessTest`, `TaxResolverTest`,
-  `TaxStageRegressionTest` (no direct Tax model ref + non-null
-  `tax_class_id` no longer errors + general-rate math byte-identical)
-- `phpunit.xml` includes the Tax testsuite
-- `documentation/modules/tax.md` no longer claims checkout tax calculation
-  is unbuilt "Future" work — documents live `TaxStage` →
-  `TaxResolverInterface` path
-- `specs/SPEC-KIT-BACKLOG.md` Tax row updated with what shipped + deviations
-  (index trap handling; Postman N/A; tests written not run; migration not run)
-- `prompt.md` uncommitted
-- No test runs, no migrate runs, no composer changes, no Tax CRUD edits
+## Lifecycle
 
-## Suggested first actions
+### Payment capture
 
-1. Update `.specify/feature.json` → `specs/054-tax-audit`
-2. `git status`; create branch `054-tax-audit` from a clean base — **stop if
-   unrelated dirty files cannot be isolated**
-3. Read live `TaxStage.php` end-to-end and the create-taxes migration indexes
-4. Execute T001–T002, then T003 (migration index trap), then US2→US3→US4
-5. Walk through quickstart scenarios in code; Pint touched files; update
-   docs + backlog
+Create `OnOrderItemConfirmedListener`.
+
+When an order item’s payment becomes captured or confirmed:
+
+1. Establish the tenant context from trusted order data.
+2. Verify the order item belongs to the tenant.
+3. Verify its vendor belongs to the tenant.
+4. Resolve the rule.
+5. Build the frozen commission base.
+6. Calculate the commission.
+7. Write one `OrderItemCommission` row in a database transaction.
+8. Dispatch an appropriate domain event after commit.
+
+The operation must be idempotent. Replayed events must not create duplicate commission records.
+
+Do not rely only on application-level existence checks. Back idempotency with a database uniqueness constraint.
+
+### Refund or return
+
+Implement `CommissionService::reverse($refund)` or an equivalent domain action.
+
+A refund must create a negative `CommissionAdjustment`; it must never edit or delete the original `OrderItemCommission`.
+
+Support partial refunds and quantity-based partial returns.
+
+Calculate the reversal proportionally from the original commission snapshot, not from current commission rules.
+
+Ensure cumulative reversals cannot exceed the original commission amount, except through an explicitly authorized correction workflow.
+
+The reversal operation must be idempotent.
+
+Store enough references and metadata to trace:
+
+* original commission
+* refund
+* refunded amount or quantity
+* reversal calculation
+* actor or system source
+
+Dispatch a reversal event after commit.
+
+### Settlement
+
+The Commission module does not create settlement periods or payouts.
+
+Provide query methods that allow SettlementPayout to aggregate:
+
+```text
+order item commissions
++ commission adjustments
+```
+
+for a tenant, vendor, currency, and time range.
+
+Settled commission records and their source snapshots must be immutable.
+
+If an order correction is required after settlement, create a compensating adjustment rather than rewriting history.
+
+### Manual adjustments
+
+Tenant admins and platform admins may create manual adjustments.
+
+Requirements:
+
+* tenant admin: own tenant only
+* platform admin: may act across tenants according to platform permissions
+* vendor admin: read-only
+* reason is mandatory
+* actor morph is populated from the authenticated principal
+* audit event or audit log is written
+* amount cannot be zero
+* currency and vendor-tenant relationship must be validated
+* use a transaction
+
+## APIs
+
+Implement versioned APIs using the module route files.
+
+### Tenant API
+
+Guard: `auth:tenant-api`
+
+#### List rules
+
+```http
+GET /api/tenant/v1/commission-rules
+```
+
+Permission: `tenantPermission:commission.manage`
+
+Support filters:
+
+* vendor
+* product
+* category
+* type
+* status
+
+Support pagination and deterministic sorting.
+
+Return only rules from the authenticated current tenant.
+
+#### Create rule
+
+```http
+POST /api/tenant/v1/commission-rules
+```
+
+Permission: `tenantPermission:commission.manage`
+
+Input:
+
+```json
+{
+  "vendor_id": null,
+  "product_id": null,
+  "category_id": null,
+  "type": "percentage",
+  "value": "12.50",
+  "priority": 100,
+  "status": "active"
+}
+```
+
+Validate:
+
+* tenant-scoped foreign keys
+* valid scope combination
+* percentage boundaries
+* fixed amount boundaries
+* duplicate or ambiguous rules
+* current tenant ownership
+
+Also implement update, activate/deactivate, show, and delete endpoints if consistent with existing project conventions. Do not hard-delete rules that are referenced by historical commission records; deactivate or soft-delete according to project standards.
+
+#### Preview commission
+
+```http
+GET /api/tenant/v1/commissions/preview
+```
+
+Permission: `tenantPermission:commission.manage`
+
+Parameters:
+
+* `vendor_id`
+* `product_id`, optional
+* `category_id`, optional
+* `amount`
+* `currency`
+* optional shipping, tax, and discount inputs when needed
+
+Return:
+
+* resolved source
+* matched rule
+* type
+* value
+* commission base
+* commission amount
+* resolution trace
+
+The preview endpoint must use the same resolver and calculator as production capture logic. Do not duplicate business logic.
+
+Clearly indicate that preview values are non-binding and that actual commission is calculated from frozen order-item snapshots.
+
+#### Manual adjustment
+
+Add a tenant endpoint for authorized manual adjustments.
+
+### Vendor API
+
+Guard: `auth:vendor-api`
+
+#### List commissions
+
+```http
+GET /api/vendor/v1/commissions
+```
+
+Permission: `vendorPermission:commission.show`
+
+The authenticated vendor admin may access only:
+
+* the current tenant
+* a vendor assigned to that admin
+* records belonging to that vendor and tenant
+
+Do not accept an unrestricted tenant ID or vendor ID from the request.
+
+Support filters:
+
+* date range
+* order
+* status
+* currency
+* settlement state
+
+Return:
+
+* gross amount
+* commission base
+* commission amount
+* effective rate or fixed value
+* rule source
+* adjustments
+* net commission after adjustments
+* settlement status when available
+
+Vendor admins may not create, update, recalculate, reverse, or delete commission data.
+
+### Admin API
+
+Guard: `auth:admin-api`
+
+Implement platform-default management and cross-tenant reporting only if equivalent platform configuration and permissions already exist. Do not invent an unrelated configuration system.
+
+All cross-tenant actions must require explicit platform permissions and must be audit logged.
+
+## Authorization and tenant isolation
+
+Apply tenant isolation at every layer:
+
+* routes
+* middleware
+* request validation
+* policies
+* services
+* queries
+* model relationships
+* jobs
+* listeners
+* exports
+
+Do not rely solely on global scopes.
+
+For every write, derive `tenant_id` from the authenticated context or trusted aggregate root. Never mass-assign it from client input.
+
+Use tenant-scoped existence validation rather than generic `exists` rules.
+
+Vendor access must verify the vendor-admin assignment for the current tenant, not merely that the admin belongs to the vendor somewhere else.
+
+Jobs and queued listeners must serialize stable IDs and restore the tenant context before querying data.
+
+Add tests proving that IDs from another tenant cannot be used to read, preview, create, update, reverse, or adjust commission data.
+
+## Domain services
+
+Prefer small, testable components such as:
+
+* `CommissionRuleResolver`
+* `CommissionBaseBuilder`
+* `CommissionCalculator`
+* `CreateOrderItemCommissionAction`
+* `ReverseCommissionAction`
+* `CreateCommissionAdjustmentAction`
+* `CommissionPreviewService`
+* `CommissionSettlementQuery`
+
+`CommissionService` may act as a facade, but it must not become a large class containing all logic.
+
+Use immutable DTOs or value objects for resolver and calculation results.
+
+Use domain-specific exceptions for:
+
+* missing commission configuration
+* ambiguous rules
+* invalid tenant relationship
+* duplicate commission creation
+* reversal exceeding available commission
+* settled commission mutation attempt
+* unsupported currency precision
+
+## Data integrity
+
+Add database constraints and application guardrails for:
+
+* unique original commission per tenant and order item
+* valid percentage range
+* nonnegative configured rule value
+* nonzero adjustment amount
+* refund reversal idempotency
+* same-tenant references
+* immutable settled records
+
+Where the database cannot enforce cross-table tenant consistency directly, enforce it transactionally in the domain layer and cover it with tests.
+
+Use transactions for commission creation, reversal, and manual adjustment.
+
+Use row locking where concurrent refunds or settlement pickup could produce over-reversal or double inclusion.
+
+## Reporting and exports
+
+Prepare query services for:
+
+* commission by vendor
+* commission by category
+* marketplace take rate
+* clawback ratio
+* vendor statement detail
+
+Do not tightly couple exports to controllers.
+
+Vendor statement exports must respect the current tenant and vendor assignment.
+
+## Events
+
+Use existing project naming conventions. Equivalent events may include:
+
+* `OrderItemCommissionCreated`
+* `CommissionReversed`
+* `CommissionAdjustmentCreated`
+
+Dispatch only after successful transaction commit.
+
+Event payloads should use stable IDs and minimal immutable data rather than serialized Eloquent models.
+
+## Auditability
+
+Every commission must be explainable later.
+
+Store or expose:
+
+* order-item snapshot values used
+* commission base components
+* selected rule
+* resolver precedence
+* rate or fixed amount snapshot
+* rounding result
+* adjustment history
+* actor and reason for manual changes
+* settlement state
+
+Never recalculate historical commission for display using current rules.
+
+## Tests
+
+Create comprehensive automated tests using the project’s current testing framework.
+
+At minimum, cover:
+
+### Rule resolution
+
+* product beats category on equal priority
+* category beats vendor on equal priority
+* vendor beats tenant-wide rule on equal priority
+* higher priority beats greater specificity
+* inactive rules are ignored
+* another tenant’s rules are ignored
+* vendor-tenant pivot fallback works
+* tenant default fallback works
+* platform default fallback works when configured
+* ambiguous duplicate configuration fails deterministically
+
+### Calculation
+
+* percentage calculation
+* fixed calculation
+* discount allocation
+* shipping enabled and disabled
+* tax inclusive and exclusive
+* zero base
+* fixed commission cap
+* currency precision
+* deterministic rounding
+* line-allocation remainder handling
+
+### Capture
+
+* commission created after payment capture
+* duplicate event is idempotent
+* snapshot remains unchanged after rule update
+* cross-tenant vendor or order item is rejected
+* transaction rollback leaves no partial record
+
+### Refunds and returns
+
+* full refund reversal
+* partial refund reversal
+* multiple partial refunds
+* cumulative reversal cap
+* duplicate refund event is idempotent
+* rule changes do not affect reversal
+* original commission is unchanged
+* concurrent reversals do not over-reverse
+
+### Authorization
+
+* tenant admin can manage rules only in own tenant
+* tenant admin cannot use another tenant’s vendor, category, or product IDs
+* vendor admin can view only assigned vendor and current tenant
+* vendor admin cannot modify rules or adjustments
+* platform admin permissions are enforced
+* guessed IDs do not leak cross-tenant data
+
+### Settlement integrity
+
+* settlement query returns the correct commissions and adjustments
+* settled commission cannot be mutated
+* post-settlement correction creates an adjustment
+
+## Documentation
+
+Update the module README with:
+
+* architecture overview
+* rule precedence
+* commission-base formula
+* rounding policy
+* shipping and tax configuration
+* lifecycle diagrams or textual flows
+* API endpoints
+* permissions
+* emitted and consumed events
+* settlement integration
+* examples of full and partial refund calculations
+* unresolved business decisions
+
+## Important implementation constraints
+
+* Do not use floats.
+* Do not silently mutate historical financial records.
+* Do not calculate from live product or category data after capture.
+* Do not expose data across tenants.
+* Do not allow vendor admins to alter commission records.
+* Do not duplicate resolver or calculator logic between preview and capture.
+* Do not swallow domain exceptions into generic successful responses.
+* Do not add abstractions that conflict with established project conventions.
+* Do not assume model names or event contracts when the repository contains an existing equivalent; inspect and reuse them.
+
+## Required output
+
+Before coding, inspect the repository and briefly report:
+
+1. Existing patterns that will be reused.
+2. Relevant models, events, permissions, and modules found.
+3. Any schema or contract conflicts with this specification.
+4. Business assumptions required because the repository does not answer them.
+
+Then implement the module.
+
+At completion, provide:
+
+1. A concise summary of the implementation.
+2. Files created and changed.
+3. Database changes.
+4. API endpoints and permissions.
+5. Event integrations.
+6. Tenant-isolation controls.
+7. Test coverage and test results.
+8. Remaining business decisions or limitations.
+9. Any backward-compatibility or deployment concerns.
+
+Use the following initial business defaults only when the project has no existing decision:
+
+* percentage is stored as a human-readable percentage, where `10.00` means 10%
+* commission is calculated per order item
+* allocated item discounts reduce the commission base
+* shipping is excluded from the commission base
+* tax is excluded from the commission base
+* fixed commission is capped at the nonnegative commission base
+* monetary results use the currency’s minor-unit precision
+* half-up rounding is used unless the project already defines a different financial rounding standard
+* payment capture is the commission-recognition point
+* historical records are append-only after settlement
+
+Clearly place these defaults behind configuration or policy objects so they can be changed without rewriting the commission domain.
