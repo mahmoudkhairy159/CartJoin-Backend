@@ -1,6 +1,6 @@
 # GiftCard Module
 
-> **Status:** Scaffolded/unsafe — schema and models exist, but no production service/repository/ACL/resource stack is present. The current plaintext-code schema and resource-stub controller must not be exposed. Delivery is governed by [`specs/059-gift-card`](../../specs/059-gift-card/).
+> **Status:** Implemented on feature `059-gift-card`; pending approved test execution and production migration review. Secure routes must remain disabled until legacy quarantine and reconciliation are complete.
 
 **Namespace:** `Modules\GiftCard`<br>
 **Spec type:** IMPLEMENT<br>
@@ -13,17 +13,34 @@ GiftCard owns tenant-funded digital gift-card instruments: secure issuance, purc
 
 `Modules/Wallet` is the canonical owner of user store credit, refund credit, goodwill adjustments, loyalty conversion, wallet holds, and wallet ledger. GiftCard must not create a second user wallet under a `store_credit` type.
 
-## Current implementation audit
+## Implemented architecture
 
 | Area | Current state | Required disposition |
 |---|---|---|
-| Models/filters | `GiftCard`, `GiftCardTransaction`, `OrderGiftCardRedemption` exist | Refactor for new schema, enums, relationships, casts, and safe filtering |
-| Schema | Three migrations; plaintext `code`; limited ledger; no reservations/policies | Add reversible migrations for secure lookup, lifecycle, ledger integrity, reservations, policies, tenant/currency links |
-| API | User resource controller returns Blade views; broad `apiResource` route | Replace with explicit JSON endpoints through ServiceInterface and Resources |
-| Layering | No Contracts, Services, Repositories | Build mandatory controller → service → repository stack |
-| Authorization | No ACL configs; route provider supplies prefixes only | Add guard + custom ACL middleware and correct v1 routes |
+| Models/filters | Secure card, transaction, reservation, redemption, policy, and cart-application models | Secret filters removed; resources expose masked identifiers only |
+| Schema | Additive secure identity/lifecycle, immutable ledger, reservation, policy, redemption, and cart-application migrations | Legacy columns retained temporarily for reversible rollout |
+| API | Explicit User, Tenant, and Admin JSON endpoints | Service interfaces and API resources enforce layering |
+| Layering | Controllers → service contracts → tenant repositories → models | Cross-module consumers use GiftCard-owned contracts |
+| Authorization | Admin/Tenant ACL catalogs and guarded routes | Vendor route remains empty |
 | Vendor | Empty route file | Keep empty; vendor admins have no direct GiftCard access |
-| Tests | `.gitkeep` only and suite not registered | Add PHPUnit suite registration and planned feature/unit/integration coverage |
+| Tests | Feature/unit suites registered in `phpunit.xml` | Execution requires repository-owner approval |
+
+## Operations
+
+- `ExpireGiftCardReservationsJob` runs every five minutes on `maintenance`.
+- Tenant reconciliation dispatches daily at 02:30 on `maintenance`.
+- Delivery uses `critical`; exports use `exports`.
+- Delivery failures retain active value and retry with exponential delays. A
+  missing one-time delivery proof requires controlled support reissue; never log
+  or place the original code in a ticket.
+- Export files live on the private local disk under a tenant/export identifier,
+  contain masked fields only, and neutralize spreadsheet formulas.
+- Legacy rollout: dry-run and execute `gift-card:migrate-legacy`, resolve
+  quarantined Wallet/Promotion-owned rows, reconcile, then separately approve
+  plaintext-column removal.
+- Recovery: stop GiftCard workers/routes, restore the pre-migration backup or run
+  additive migration rollback, and preserve ledger/export evidence according to
+  finance retention policy.
 
 ## Domain boundary
 
@@ -51,12 +68,14 @@ GiftCard owns tenant-funded digital gift-card instruments: secure issuance, purc
 2. Code lookup is tenant-scoped keyed digest; raw codes do not appear in URLs, logs, exports, or routine storage.
 3. One card has one enabled currency and cannot convert in MVP.
 4. Money uses `DECIMAL(10,2)` and bcmath strings, never float.
-5. Ledger rows are append-only and idempotent; corrections are compensating entries.
-6. Available balance is cached ledger balance less active reservations.
-7. Reservation/consume/release/restore operations use transactions and row locks; balance never becomes negative.
-8. Gift-card value is tender after discount/tax/shipping calculation, not a taxable discount.
-9. Fully covered orders use Payment’s synthetic `system_credit` paid path.
-10. Vendor admins never access cards/codes/ledger; vendors are paid from order allocation.
+5. Enum fields use integer-backed PHP enums stored as `TINYINT`, starting at 1;
+   boolean flags use `TINYINT` values 0/1.
+6. Ledger rows are append-only and idempotent; corrections are compensating entries.
+7. Available balance is cached ledger balance less active reservations.
+8. Reservation/consume/release/restore operations use transactions and row locks; balance never becomes negative.
+9. Gift-card value is tender after discount/tax/shipping calculation, not a taxable discount.
+10. Fully covered orders use Payment’s synthetic `system_credit` paid path.
+11. Vendor admins never access cards/codes/ledger; vendors are paid from order allocation.
 
 ## Target entities
 

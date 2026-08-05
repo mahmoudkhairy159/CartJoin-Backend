@@ -2,10 +2,11 @@
 
 <!--
 Sync Impact Report
-- Version change: 1.1.0 → 1.2.0
+- Version change: 1.2.0 → 1.2.1
 - Modified sections: Development Workflow — full agent pipeline through
   `/speckit.taskstoissues`; `/speckit.implement` and `/speckit.converge` marked
-  human-run only; added `/speckit.clarify` and module AUDIT vs IMPLEMENT spec types.
+  explicitly requested only; agents may run them for a named module when the user
+  deliberately requests it; added `/speckit.clarify` and module AUDIT vs IMPLEMENT spec types.
 - Templates requiring updates:
   - .specify/templates/plan-template.md ✅ (constitution check references align)
   - .specify/templates/spec-template.md ✅ (AUDIT/IMPLEMENT sections added)
@@ -151,11 +152,13 @@ INVALID and must be sent back to research.
    verifiable tasks. Each task maps to one commit-sized unit of work.
 5. **Issues from tasks.** `/speckit.taskstoissues` creates GitHub issues from the
    task list. This is the **end of the agent pipeline** for routine module work.
-6. **Implement manually.** `/speckit.implement` is run by a human, per module, after
-   reviewing the spec, plan, tasks, and issued GitHub issues. Agents do NOT run
-   `/speckit.implement` as part of the default spec-kit rollout.
-7. **Converge manually.** `/speckit.converge` is a human-run verification pass after
-   implementation — agents do NOT run it routinely.
+6. **Implement deliberately.** `/speckit.implement` is run per named module after
+   reviewing the spec, plan, tasks, and issued GitHub issues. An agent may run it
+   only when the user explicitly requests that module's implementation; agents do
+   NOT run it as part of the default spec-kit rollout.
+7. **Converge deliberately.** `/speckit.converge` is run after implementation. An
+   agent may run it only when the user explicitly requests convergence for a named
+   module; agents do NOT run it routinely.
 8. **Branch per feature.** Each spec gets its own branch via
    `create-new-feature.sh` / `.specify/feature.json`.
 9. **Rollout tracker.** `specs/SPEC-KIT-BACKLOG.md` tracks every module's bucket
@@ -183,4 +186,4 @@ INVALID and must be sent back to research.
 - For runtime development guidance beyond governance, consult
   `documentation/feature-development-guide.md` and `documentation/architecture.md`.
 
-**Version**: 1.2.0 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-07-07
+**Version**: 1.2.1 | **Ratified**: 2026-06-20 | **Last Amended**: 2026-08-05

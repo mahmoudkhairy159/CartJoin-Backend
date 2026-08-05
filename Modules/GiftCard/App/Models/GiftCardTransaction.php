@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\GiftCard\App\Filters\GiftCardTransactionFilter;
+use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 use Modules\Tenant\App\Models\Tenant;
 
 class GiftCardTransaction extends Model
@@ -24,17 +25,20 @@ class GiftCardTransaction extends Model
     protected $fillable = [
         'tenant_id',
         'gift_card_id',
-        'type',
-        'amount',
-        'balance_after',
+        'currency_id', 'entry_type', 'amount', 'balance_before', 'balance_after',
+        'idempotency_key', 'source_event_key',
         'reference_type',
         'reference_id',
-        'notes',
+        'actor_type', 'actor_id', 'reverses_transaction_id', 'effective_at', 'metadata',
     ];
 
     protected $casts = [
         'amount' => 'decimal:2',
+        'balance_before' => 'decimal:2',
         'balance_after' => 'decimal:2',
+        'entry_type' => GiftCardTransactionType::class,
+        'metadata' => 'array',
+        'effective_at' => 'datetime',
         'created_at' => 'datetime',
     ];
 
@@ -56,5 +60,14 @@ class GiftCardTransaction extends Model
     public function reference(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    public function actor(): MorphTo { return $this->morphTo(); }
+    public function reversal(): BelongsTo { return $this->belongsTo(self::class, 'reverses_transaction_id'); }
+
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Gift-card ledger entries are immutable.'));
+        static::deleting(fn () => throw new \LogicException('Gift-card ledger entries are immutable.'));
     }
 }

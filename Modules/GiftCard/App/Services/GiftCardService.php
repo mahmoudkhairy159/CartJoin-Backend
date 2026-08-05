@@ -1,0 +1,50 @@
+<?php
+declare(strict_types=1);
+namespace Modules\GiftCard\App\Services;
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Illuminate\Support\Collection;
+use Modules\GiftCard\App\Models\CartGiftCardApplication;
+use Illuminate\Support\Str;
+use Modules\GiftCard\App\Jobs\ExportGiftCardsJob;
+use Modules\GiftCard\App\Events\GiftCardClaimed; use Modules\GiftCard\App\Events\GiftCardSuspended; use Modules\GiftCard\App\Events\GiftCardCancelled;
+use Modules\GiftCard\App\DTOs\GiftCardReservationResult;
+use Modules\GiftCard\App\DTOs\GiftCardValidationResult;
+use Modules\GiftCard\App\DTOs\IssueGiftCardData;
+use Modules\GiftCard\App\Models\GiftCard;
+use Modules\GiftCard\App\Enums\GiftCardStatus;
+use Modules\GiftCard\App\Enums\GiftCardTransactionType;
+final class GiftCardService implements GiftCardServiceInterface, GiftCardCheckoutInterface
+{
+    public function listOwned(int $tenantId,int $userId,int $perPage=15): LengthAwarePaginator { return $this->cards->queryForTenant($tenantId)->where('owner_user_id',$userId)->whereNull('legacy_quarantined_at')->latest()->paginate($perPage); }
+    public function showOwned(int $tenantId,int $userId,string $publicId): GiftCard { return $this->cards->queryForTenant($tenantId)->where('owner_user_id',$userId)->where('public_id',$publicId)->whereNull('legacy_quarantined_at')->with('transactions')->firstOrFail(); }
+    public function __construct(private GiftCardIssuanceService $issuance,private GiftCardValidationService $validation,private GiftCardReservationService $reservations,private GiftCardRedemptionService $redemptions,private GiftCardRestorationService $restorations,private GiftCardCodeService $codes,private GiftCardRepositoryInterface $cards,private CurrencyServiceInterface $currencies,private GiftCardStateService $states,private GiftCardLedgerService $ledger,private GiftCardLiabilityService $liabilities,private GiftCardReconciliationService $reconciliations) {}
+    public function issueCompensatory(int $tenantId,IssueGiftCardData $data): GiftCard { return $this->issuance->issueCompensatory($tenantId,$data); }
+    public function activatePurchased(int $tenantId,string $sourceEventKey): GiftCard { return $this->issuance->activatePurchased($tenantId,$sourceEventKey); }
+    public function claim(int $tenantId,int $userId,string $rawCode): GiftCard { $card=$this->cards->findByDigest($tenantId,$this->codes->digest($tenantId,$rawCode),true)??abort(404); if($card->owner_user_id!==null&&$card->owner_user_id!==$userId) abort(404); if($card->owner_user_id===null){$card->update(['owner_user_id'=>$userId,'claimed_at'=>now()]);GiftCardClaimed::dispatch($tenantId,(string)$card->public_id,null,['owner_user_id'=>$userId]);} return $card->refresh(); }
+    public function validate(int $tenantId,string $currencyCode,string $rawCode): GiftCardValidationResult { $currency=$this->currencies->findByCode($currencyCode); return $this->validation->validate($tenantId,(int)$currency->id,$rawCode,(string)(auth()->id()??request()->ip())); }
+    public function reserve(int $tenantId,int $currencyId,string $payableTotal,array $applications,string $idempotencyKey,?int $cartId=null,?int $orderId=null): GiftCardReservationResult { return $this->reservations->reserve($tenantId,$currencyId,$payableTotal,$applications,$idempotencyKey,$cartId,$orderId); }
+    public function consume(int $tenantId,int $reservationId,string $sourceEventKey): void { $this->redemptions->consume($tenantId,$reservationId,$sourceEventKey); }
+    public function release(int $tenantId,int $reservationId,string $sourceEventKey): void { $this->reservations->release($tenantId,$reservationId); }
+    public function consumeOrder(int $tenantId,int $orderId,string $sourceEventKey): void { \Modules\GiftCard\App\Models\GiftCardReservation::query()->where('tenant_id',$tenantId)->where('order_id',$orderId)->where('status',\Modules\GiftCard\App\Enums\GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->get()->each(fn($reservation)=>$this->consume($tenantId,(int)$reservation->id,$sourceEventKey.':'.$reservation->id)); }
+    public function releaseOrder(int $tenantId,int $orderId,string $sourceEventKey): void { \Modules\GiftCard\App\Models\GiftCardReservation::query()->where('tenant_id',$tenantId)->where('order_id',$orderId)->where('status',\Modules\GiftCard\App\Enums\GiftCardReservationStatus::ACTIVE->value)->orderBy('id')->get()->each(fn($reservation)=>$this->release($tenantId,(int)$reservation->id,$sourceEventKey.':'.$reservation->id)); }
+    public function restore(int $tenantId,int $redemptionId,string $amount,string $sourceEventKey): void { $this->restorations->restore($tenantId,$redemptionId,$amount,$sourceEventKey); }
+    public function restoreRefund(int $tenantId,int $orderId,int $refundId,string $amount): void { $remaining=$amount; \Modules\GiftCard\App\Models\OrderGiftCardRedemption::query()->where('tenant_id',$tenantId)->where('order_id',$orderId)->orderBy('id')->get()->each(function($redemption) use($tenantId,$refundId,&$remaining): void { if(bccomp($remaining,'0.00',2)<=0)return; $available=bcsub((string)$redemption->amount_used,(string)$redemption->restored_amount,2); $restore=bccomp($remaining,$available,2)>0?$available:$remaining; if(bccomp($restore,'0.00',2)>0){$this->restore($tenantId,(int)$redemption->id,$restore,'refund:'.$refundId.':'.$redemption->id);$remaining=bcsub($remaining,$restore,2);} }); }
+    public function listForTenant(int $tenantId,array $filters=[],int $perPage=15): LengthAwarePaginator { return $this->cards->queryForTenant($tenantId)->whereNull('legacy_quarantined_at')->filter($filters)->latest()->paginate($perPage); }
+    public function showForTenant(int $tenantId,string $publicId): GiftCard { return $this->cards->findByPublicId($tenantId,$publicId)??abort(404); }
+    public function suspend(int $tenantId,string $publicId): GiftCard { $card=$this->showForTenant($tenantId,$publicId); $this->states->transition($card,GiftCardStatus::SUSPENDED); GiftCardSuspended::dispatch($tenantId,$publicId); return $card->refresh(); }
+    public function cancel(int $tenantId,string $publicId): GiftCard { $card=$this->showForTenant($tenantId,$publicId); if(bccomp((string)$card->current_balance,'0.00',2)>0)$this->ledger->append($card,GiftCardTransactionType::CANCELLATION_DEBIT,'-'.(string)$card->current_balance,'cancel:'.$card->public_id.':'.$card->lock_version); $this->states->transition($card,GiftCardStatus::CANCELLED); GiftCardCancelled::dispatch($tenantId,$publicId); return $card->refresh(); }
+    public function adjust(int $tenantId,string $publicId,string $amount,string $reason,string $idempotencyKey): GiftCard { $card=$this->showForTenant($tenantId,$publicId); $type=bccomp($amount,'0.00',2)>=0?GiftCardTransactionType::ADJUSTMENT_CREDIT:GiftCardTransactionType::ADJUSTMENT_DEBIT; $this->ledger->append($card,$type,$amount,'adjust:'.$idempotencyKey,null,['reason'=>$reason]); return $card->refresh(); }
+    public function liability(int $tenantId): array { return $this->liabilities->forTenant($tenantId)->toArray(); }
+    public function reconciliation(int $tenantId): array { return $this->reconciliations->forTenant($tenantId)->toArray(); }
+    public function platformOverview(): array { return $this->liabilities->overview()->toArray(); }
+    public function platformReconciliation(): array { return \Modules\GiftCard\App\Models\GiftCard::query()->distinct()->pluck('tenant_id')->flatMap(fn($tenantId)=>$this->reconciliations->forTenant((int)$tenantId)->map(fn($row)=>['tenant_id'=>(int)$tenantId]+$row))->values()->toArray(); }
+    public function applyToCart(int $tenantId,int $userId,int $cartId,int $currencyId,string $rawCode,string $requestedAmount): array { $result=$this->validation->validate($tenantId,$currencyId,$rawCode,(string)$userId); abort_unless($result->usable,422,__('giftcard::app.unusable')); $card=$this->cards->findByPublicId($tenantId,(string)$result->publicId)??abort(404); $amount=bccomp($requestedAmount,$result->availableAmount,2)>0?$result->availableAmount:$requestedAmount; $application=CartGiftCardApplication::query()->updateOrCreate(['tenant_id'=>$tenantId,'cart_id'=>$cartId,'gift_card_id'=>$card->id],['currency_id'=>$currencyId,'requested_amount'=>$amount]); return ['id'=>$application->id,'public_id'=>$card->public_id,'masked_code'=>$card->masked_code,'requested_amount'=>$application->requested_amount,'available_amount'=>$result->availableAmount]; }
+    public function removeFromCart(int $tenantId,int $userId,int $cartId,int $applicationId): void { CartGiftCardApplication::query()->where('tenant_id',$tenantId)->where('cart_id',$cartId)->whereKey($applicationId)->firstOrFail()->delete(); }
+    public function cartApplications(int $tenantId,int $cartId): Collection { return CartGiftCardApplication::query()->where('tenant_id',$tenantId)->where('cart_id',$cartId)->with('giftCard')->orderBy('id')->get(); }
+    public function securityAlerts(): array { return ['quarantined_cards'=>\Modules\GiftCard\App\Models\GiftCard::query()->whereNotNull('legacy_quarantined_at')->count(),'raw_code_fields_pending_cleanup'=>\Illuminate\Support\Facades\Schema::hasColumn('gift_cards','code')]; }
+    public function requestExport(int $tenantId,int $actorId): string { $id=(string)Str::uuid(); ExportGiftCardsJob::dispatch($tenantId,$actorId,$id)->afterCommit(); return $id; }
+}

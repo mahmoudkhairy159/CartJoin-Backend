@@ -9283,6 +9283,78 @@
       "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,\nshipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,\nvendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only\npayment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).\nlogo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
     },
     {
+      "name": "Gift Cards",
+      "item": [
+        {
+          "name": "Gift Card Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/gift-card-overview",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-overview"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reconciliation Exceptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/gift-card-reconciliation",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-reconciliation"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Security Alerts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/gift-card-security-alerts",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-security-alerts"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-wide aggregate and masked oversight; no bearer-code access."
+    },
+    {
       "name": "Feature Flags",
       "item": [
         {

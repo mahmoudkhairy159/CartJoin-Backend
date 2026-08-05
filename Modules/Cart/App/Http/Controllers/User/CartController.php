@@ -14,6 +14,7 @@ use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyCouponRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\ApplyGiftCardRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ShippingEstimateRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\StoreCartItemRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\UpdateCartItemRequest;
@@ -289,5 +290,18 @@ class CartController extends Controller
         } catch (Exception $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
+    }
+
+    public function applyGiftCard(ApplyGiftCardRequest $request): JsonResponse
+    {
+        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        return $this->successResponse($this->cartService->applyGiftCard($this->resolveCart($request),$request->string('code')->toString(),$request->string('requested_amount')->toString()),'',201);
+    }
+
+    public function removeGiftCard(Request $request,int $applicationId): JsonResponse
+    {
+        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        $this->cartService->removeGiftCard($this->resolveCart($request),$applicationId);
+        return $this->messageResponse(__('giftcard::app.removed'));
     }
 }

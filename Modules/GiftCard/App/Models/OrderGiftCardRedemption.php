@@ -18,13 +18,15 @@ class OrderGiftCardRedemption extends Model
     protected $table = 'order_gift_card_redemptions';
 
     protected $fillable = [
-        'order_id',
-        'gift_card_id',
-        'amount_used',
+        'tenant_id', 'order_id', 'gift_card_id', 'currency_id',
+        'gift_card_transaction_id', 'amount_used', 'restored_amount',
+        'allocation_metadata',
     ];
 
     protected $casts = [
         'amount_used' => 'decimal:2',
+        'restored_amount' => 'decimal:2',
+        'allocation_metadata' => 'array',
     ];
 
     public function modelFilter(): string
@@ -36,4 +38,6 @@ class OrderGiftCardRedemption extends Model
     {
         return $this->belongsTo(GiftCard::class, 'gift_card_id');
     }
+
+    public function transaction(): BelongsTo { return $this->belongsTo(GiftCardTransaction::class, 'gift_card_transaction_id'); }
 }

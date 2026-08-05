@@ -122,6 +122,9 @@
         <testsuite name="SettlementPayout">
             <directory>Modules/SettlementPayout/tests</directory>
         </testsuite>
+        <testsuite name="GiftCard">
+            <directory>Modules/GiftCard/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

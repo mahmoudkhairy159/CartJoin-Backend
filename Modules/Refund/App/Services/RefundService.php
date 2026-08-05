@@ -8,6 +8,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Illuminate\Support\Facades\Log;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
@@ -771,6 +772,7 @@ class RefundService implements RefundServiceInterface
 
             $this->syncCaches($succeeded->order);
             $this->attemptCommissionClawback($succeeded);
+            app(GiftCardServiceInterface::class)->restoreRefund((int)$succeeded->tenant_id,(int)$succeeded->order_id,(int)$succeeded->id,(string)$succeeded->amount);
 
             return $succeeded;
         });

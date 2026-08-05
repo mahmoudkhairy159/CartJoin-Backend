@@ -20,6 +20,8 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::post('cart/coupon', [CartController::class, 'applyCoupon'])->name('cart.coupon.apply');
     Route::delete('cart/coupon', [CartController::class, 'removeCoupon'])->name('cart.coupon.remove');
     Route::post('cart/shipping-estimate', [CartController::class, 'shippingEstimate'])->name('cart.shipping-estimate');
+    Route::post('cart/gift-cards', [CartController::class, 'applyGiftCard'])->name('cart.gift-cards.store');
+    Route::delete('cart/gift-cards/{applicationId}', [CartController::class, 'removeGiftCard'])->name('cart.gift-cards.destroy')->whereNumber('applicationId');
 
     // Cart items
     Route::post('cart/items', [CartController::class, 'store'])->name('cart.items.store');

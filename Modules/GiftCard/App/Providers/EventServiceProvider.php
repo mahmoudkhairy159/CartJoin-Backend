@@ -3,6 +3,8 @@
 namespace Modules\GiftCard\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\GiftCard\App\Listeners\ActivatePurchasedGiftCard;
+use Modules\Payment\App\Events\PaymentSucceeded;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -11,7 +13,7 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [PaymentSucceeded::class => [ActivatePurchasedGiftCard::class]];
 
     /**
      * Indicates if events should be discovered.

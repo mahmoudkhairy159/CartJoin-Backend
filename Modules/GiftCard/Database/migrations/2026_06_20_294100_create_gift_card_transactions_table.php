@@ -17,7 +17,8 @@ return new class extends Migration
             $table->unsignedBigInteger('gift_card_id');
             $table->foreign('gift_card_id')->references('id')->on('gift_cards')->onDelete('cascade');
 
-            $table->enum('type', ['credit', 'debit', 'expiry_debit'])->default('credit');
+            // 1=credit, 2=debit, 3=expiry_debit (legacy direction)
+            $table->tinyInteger('type')->default(1);
 
             $table->decimal('amount', 12, 2)->default(0);
             $table->decimal('balance_after', 12, 2)->default(0);

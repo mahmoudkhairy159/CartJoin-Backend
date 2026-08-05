@@ -2,6 +2,11 @@
 
 All money columns are `DECIMAL(10,2)` and handled as bcmath strings. Every tenant-owned table has direct `tenant_id`. Financial history is append-only/retained subject to the platform offboarding policy.
 
+All enum-backed columns are `TINYINT` and their integer-backed PHP enum values
+start at `1`. All boolean flags are persisted as `TINYINT` values `0` or `1`.
+External APIs may use readable enum names, but persistence and comparisons use
+the numeric enum values.
+
 ## GiftCard (`gift_cards`)
 
 Key fields: `id`, `tenant_id`, `public_id`, `type` (`purchased|compensatory`), `code_digest`, `code_prefix`, `code_last_four`, nullable `owner_user_id`, nullable `purchaser_user_id`, nullable `purchase_order_id`, `initial_balance`, `current_balance`, `currency_id`, `status`, delivery fields, `policy_snapshot`, `idempotency_key`, lifecycle timestamps, `lock_version`, non-sensitive metadata, timestamps.

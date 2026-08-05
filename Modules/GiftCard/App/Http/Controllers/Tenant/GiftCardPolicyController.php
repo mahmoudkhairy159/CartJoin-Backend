@@ -1,0 +1,5 @@
+<?php
+declare(strict_types=1);
+namespace Modules\GiftCard\App\Http\Controllers\Tenant;
+use App\Http\Controllers\Controller; use App\Traits\ApiResponseTrait; use App\Traits\ResolvesTenantContext; use Illuminate\Http\JsonResponse; use Modules\GiftCard\App\Enums\GiftCardType; use Modules\GiftCard\App\Http\Requests\Tenant\UpdateGiftCardPolicyRequest; use Modules\GiftCard\App\Services\GiftCardPolicyService;
+final class GiftCardPolicyController extends Controller { use ApiResponseTrait,ResolvesTenantContext; public function __construct(private GiftCardPolicyService $service){} private function tenantId(): int{return $this->resolvedTenantId()??abort(404);} public function show(string $type): JsonResponse{return $this->successResponse($this->service->get($this->tenantId(),GiftCardType::fromKey($type)));} public function update(UpdateGiftCardPolicyRequest $r,string $type): JsonResponse{return $this->successResponse($this->service->upsert($this->tenantId(),GiftCardType::fromKey($type),$r->validated()));} }

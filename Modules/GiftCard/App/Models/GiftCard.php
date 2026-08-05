@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Currency\App\Models\Currency;
+use Modules\GiftCard\App\Enums\GiftCardStatus;
+use Modules\GiftCard\App\Enums\GiftCardType;
 use Modules\GiftCard\App\Filters\GiftCardFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -21,25 +24,35 @@ class GiftCard extends Model
 
     protected $fillable = [
         'tenant_id',
-        'code',
-        'type',
+        'public_id', 'card_type', 'code_digest', 'code_prefix', 'code_last_four',
         'initial_balance',
         'current_balance',
         'currency_id',
-        'status',
+        'lifecycle_status',
         'purchaser_user_id',
         'order_id',
         'recipient_email',
         'recipient_name',
         'gift_message',
-        'expires_at',
+        'owner_user_id', 'purchase_order_id', 'policy_snapshot', 'idempotency_key',
+        'purchase_source_key', 'expires_at', 'activated_at', 'claimed_at',
+        'delivered_at', 'suspended_at', 'cancelled_at', 'depleted_at',
+        'lock_version', 'metadata',
     ];
 
     protected $casts = [
         'initial_balance' => 'decimal:2',
         'current_balance' => 'decimal:2',
+        'card_type' => GiftCardType::class,
+        'lifecycle_status' => GiftCardStatus::class,
+        'policy_snapshot' => 'array',
+        'metadata' => 'array',
         'expires_at' => 'datetime',
+        'activated_at' => 'datetime', 'claimed_at' => 'datetime', 'delivered_at' => 'datetime',
+        'suspended_at' => 'datetime', 'cancelled_at' => 'datetime', 'depleted_at' => 'datetime',
     ];
+
+    protected $hidden = ['code', 'code_digest', 'recipient_email', 'metadata'];
 
     public function modelFilter(): string
     {
@@ -54,5 +67,14 @@ class GiftCard extends Model
     public function transactions(): HasMany
     {
         return $this->hasMany(GiftCardTransaction::class, 'gift_card_id');
+    }
+
+    public function reservations(): HasMany { return $this->hasMany(GiftCardReservation::class); }
+    public function redemptions(): HasMany { return $this->hasMany(OrderGiftCardRedemption::class); }
+    public function currency(): BelongsTo { return $this->belongsTo(Currency::class); }
+
+    public function getMaskedCodeAttribute(): string
+    {
+        return trim(($this->code_prefix ?: 'GC').'-••••-'.($this->code_last_four ?: '••••'));
     }
 }

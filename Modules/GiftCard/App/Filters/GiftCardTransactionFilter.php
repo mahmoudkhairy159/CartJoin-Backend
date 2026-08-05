@@ -5,22 +5,13 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\GiftCard\App\Enums\GiftCardTransactionType;
 
 class GiftCardTransactionFilter extends ModelFilter
 {
-    public function search($search): static
-    {
-        return $this->whereLike('notes', "%$search%");
-    }
-
     public function type($type)
     {
-        return $this->where('type', $type);
-    }
-
-    public function tenantId($id)
-    {
-        return $this->where('tenant_id', $id);
+        return $this->where('entry_type', GiftCardTransactionType::fromKey($type)->value);
     }
 
     public function giftCardId($id)

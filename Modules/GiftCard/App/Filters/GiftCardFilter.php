@@ -5,35 +5,28 @@ declare(strict_types=1);
 namespace Modules\GiftCard\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\GiftCard\App\Enums\GiftCardStatus;
+use Modules\GiftCard\App\Enums\GiftCardType;
 
 class GiftCardFilter extends ModelFilter
 {
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
-            $q->whereLike('code', "%$search%")
-                ->orWhereLike('recipient_email', "%$search%")
+            $q->whereLike('public_id', "%$search%")
                 ->orWhereLike('recipient_name', "%$search%")
-                ->orWhereHas('tenant', function ($q) use ($search) {
-                    $q->whereTranslationLike('name', "%$search%")
-                        ->orWhereLike('code', "%$search%");
-                });
+                ->orWhereLike('code_last_four', "%$search%");
         });
     }
 
     public function status($status)
     {
-        return $this->where('status', $status);
+        return $this->where('lifecycle_status', GiftCardStatus::fromKey($status)->value);
     }
 
     public function type($type)
     {
-        return $this->where('type', $type);
-    }
-
-    public function tenantId($id)
-    {
-        return $this->where('tenant_id', $id);
+        return $this->where('card_type', GiftCardType::fromKey($type)->value);
     }
 
     public function currencyId($id)
@@ -45,6 +38,8 @@ class GiftCardFilter extends ModelFilter
     {
         return $this->where('purchaser_user_id', $id);
     }
+
+    public function ownerUserId($id) { return $this->where('owner_user_id', $id); }
 
     public function orderId($id)
     {

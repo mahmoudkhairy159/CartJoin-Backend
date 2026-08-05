@@ -3,9 +3,9 @@
 Live tracker for the repo-wide spec-kit rollout (see `prompt.md` at repo root for
 the full task definition). Every module in `Modules/` is run through
 `/speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues`.
-**`/speckit.implement` and `/speckit.converge` are never run as part of this
-backlog** — a human runs them manually, per module, after reviewing the issued
-tasks.
+**`/speckit.implement` and `/speckit.converge` are never run automatically as
+part of this backlog** — an agent may run them only when the user explicitly
+requests the command for a named module after reviewing the issued tasks.
 
 Re-read this file first in every session before resuming work, and update the
 `Status` column as each pipeline stage completes:

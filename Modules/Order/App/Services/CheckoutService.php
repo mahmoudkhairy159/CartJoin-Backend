@@ -14,6 +14,8 @@ use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -337,6 +339,13 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
                 $order, // Order is the referenceable — links reservation to this order
                 $tenantId,
             );
+        }
+
+        $giftCards=$this->container->make(GiftCardCheckoutInterface::class);
+        $applications=$giftCards->cartApplications($tenantId,(int)$cart->id);
+        if($applications->isNotEmpty()) {
+            $result=$giftCards->reserve($tenantId,(int)$order->currency_id,(string)$order->grand_total,$applications->map(fn($application)=>new GiftCardApplicationData((string)$application->giftCard->public_id,(string)$application->requested_amount))->all(),'order:'.$order->id.':'.$idempotencyKey,(int)$cart->id,(int)$order->id);
+            $order->forceFill(['grand_total'=>$result->externalRemainder])->save();
         }
 
         return $order;

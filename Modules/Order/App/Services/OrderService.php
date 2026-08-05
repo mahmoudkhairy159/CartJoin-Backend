@@ -9,6 +9,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
@@ -269,6 +270,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function confirmOrder(Order $order): Order
     {
         return DB::transaction(function () use ($order): Order {
+            app(GiftCardServiceInterface::class)->consumeOrder((int)$order->tenant_id,(int)$order->id,'order-confirmed:'.$order->id);
             try {
                 $inventoryService = $this->resolveInventoryService();
                 $reservations = InventoryReservation::where('referenceable_type', $order->getMorphClass())
@@ -317,6 +319,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function failOrder(Order $order, string $reason = ''): Order
     {
         return DB::transaction(function () use ($order, $reason): Order {
+            app(GiftCardServiceInterface::class)->releaseOrder((int)$order->tenant_id,(int)$order->id,'order-failed:'.$order->id);
             $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
 
             $order->forceFill([

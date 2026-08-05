@@ -338,6 +338,18 @@ const collection = {
     folder('Inventory Movements (tenant)', [
       item('List Movements', req('GET', 'inventory/movements', { query: [['type', '', true], ['variantId', '', true], ['locationId', '', true], ['dateRange', '', true], ['search', '', true]] }))
     ], 'Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show.'),
+    folder('Gift Cards', [
+      item('List Gift Cards', req('GET', 'gift-cards')),
+      item('Issue Compensatory Card', req('POST', 'gift-cards', { body: { amount: '100.00', currency_id: 1, reason: 'Customer recovery', idempotency_key: 'gc-issue-001' } })),
+      item('Gift Card Detail', req('GET', 'gift-cards/:publicId', { v: { publicId: '{{giftCardPublicId}}' } })),
+      item('Suspend Gift Card', req('POST', 'gift-cards/:publicId/suspend', { v: { publicId: '{{giftCardPublicId}}' } })),
+      item('Cancel Gift Card', req('POST', 'gift-cards/:publicId/cancel', { v: { publicId: '{{giftCardPublicId}}' } })),
+      item('Adjust Gift Card', req('POST', 'gift-cards/:publicId/adjustments', { v: { publicId: '{{giftCardPublicId}}' }, body: { amount: '-5.00', reason: 'Correction', idempotency_key: 'gc-adjust-001' } })),
+      item('Get Policy', req('GET', 'gift-card-policies/compensatory')),
+      item('Update Policy', req('PUT', 'gift-card-policies/compensatory', { body: { maximum_amount: '10000.00', reservation_ttl_minutes: 30 } })),
+      item('Liability', req('GET', 'gift-card-liability')),
+      item('Request Export', req('POST', 'gift-card-exports'))
+    ], 'Tenant-scoped financial administration. Identifiers and exports remain masked.'),
     folder('Settings (own tenant)', [
       item('Get My Settings', req('GET', 'settings')),
       item('Update My Settings', req('PUT', 'settings', { body: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', tax_percentage: '14.00', return_window_days: 30, allow_guest_checkout: false, marketplace_mode: 'multi_vendor', vendor_marketplace_enabled: true, low_stock_threshold: 5 } })),

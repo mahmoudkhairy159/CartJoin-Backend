@@ -49,7 +49,10 @@ return new class extends Migration
             $table->index(['tenant_id', 'settlement_id']);
             $table->unique(['tenant_id', 'source_event_key'], 'settlement_lines_source_unique');
             $table->index(['tenant_id', 'settlement_id', 'line_type']);
-            $table->index(['tenant_id', 'vendor_id', 'currency_id', 'effective_at']);
+            $table->index(
+                ['tenant_id', 'vendor_id', 'currency_id', 'effective_at'],
+                'settlement_lines_tvce_idx'
+            );
         });
     }
 

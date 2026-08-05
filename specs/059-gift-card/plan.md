@@ -3,7 +3,7 @@
 **Feature:** `059-gift-card`<br>
 **Date replanned:** 2026-08-05<br>
 **Spec:** [spec.md](spec.md)<br>
-**Type:** IMPLEMENT — human-run implementation only
+**Type:** IMPLEMENT — explicitly requested implementation only
 
 ## Summary
 
@@ -101,7 +101,7 @@ API and application contracts are in [contracts/api-contracts.md](contracts/api-
 7. Notifications, expiry, reporting, reconciliation, exports.
 8. Tests, docs, Postman, and operational runbooks.
 
-Atomic file-level work is defined in [tasks.md](tasks.md). `/speckit.implement` and `/speckit.converge` remain human-run only.
+Atomic file-level work is defined in [tasks.md](tasks.md). `/speckit.implement` and `/speckit.converge` require an explicit user request for this named module.
 
 ## Risk Controls
 

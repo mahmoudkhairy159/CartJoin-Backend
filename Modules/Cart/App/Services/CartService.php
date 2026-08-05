@@ -24,6 +24,7 @@ use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
@@ -543,6 +544,16 @@ class CartService extends BaseService implements CartServiceInterface
         ])->save();
 
         return $this->recalculate($cart);
+    }
+
+    public function applyGiftCard(Cart $cart,string $rawCode,string $requestedAmount): array
+    {
+        return $this->container->make(GiftCardCheckoutInterface::class)->applyToCart((int)$cart->tenant_id,(int)$cart->user_id,(int)$cart->id,(int)$cart->currency_id,$rawCode,$requestedAmount);
+    }
+
+    public function removeGiftCard(Cart $cart,int $applicationId): void
+    {
+        $this->container->make(GiftCardCheckoutInterface::class)->removeFromCart((int)$cart->tenant_id,(int)$cart->user_id,(int)$cart->id,$applicationId);
     }
 
     protected function resolveCoupon(): CouponEligibilityInterface

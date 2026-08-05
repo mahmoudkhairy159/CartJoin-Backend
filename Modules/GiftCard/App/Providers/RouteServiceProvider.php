@@ -4,6 +4,9 @@ namespace Modules\GiftCard\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 
 class RouteServiceProvider extends ServiceProvider
 {
@@ -24,6 +27,7 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        RateLimiter::for('gift-card-proof', fn (Request $request) => Limit::perMinute((int) config('giftcard.proof_attempts_per_minute', 10))->by(hash('sha256', (string) ($request->user()?->getAuthIdentifier() ?? $request->ip()))));
         parent::boot();
     }
 

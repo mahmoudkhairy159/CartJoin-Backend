@@ -6887,6 +6887,304 @@
       "description": "Read-only audit trail of every stock movement (in/out/transfer/adjustment/return). Force-scoped to the authenticated tenant. type ∈ InventoryMovementType (1=in, 2=out, 3=transfer, 4=adjustment, 5=return, 6=transfer_in, 7=transfer_out, 8=adjustment_in, 9=adjustment_out). Permission: inventory.movements.show."
     },
     {
+      "name": "Gift Cards",
+      "item": [
+        {
+          "name": "List Gift Cards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Issue Compensatory Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"100.00\",\n  \"currency_id\": 1,\n  \"reason\": \"Customer recovery\",\n  \"idempotency_key\": \"gc-issue-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Gift Card Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards/:publicId",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                ":publicId"
+              ],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "{{giftCardPublicId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Suspend Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards/:publicId/suspend",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                ":publicId",
+                "suspend"
+              ],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "{{giftCardPublicId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Cancel Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards/:publicId/cancel",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                ":publicId",
+                "cancel"
+              ],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "{{giftCardPublicId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Adjust Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": \"-5.00\",\n  \"reason\": \"Correction\",\n  \"idempotency_key\": \"gc-adjust-001\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-cards/:publicId/adjustments",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                ":publicId",
+                "adjustments"
+              ],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "{{giftCardPublicId}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Policy",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-card-policies/compensatory",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-policies",
+                "compensatory"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Policy",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"maximum_amount\": \"10000.00\",\n  \"reservation_ttl_minutes\": 30\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-card-policies/compensatory",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-policies",
+                "compensatory"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Liability",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-card-liability",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-liability"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Request Export",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{tenantUrl}}/v1/gift-card-exports",
+              "host": [
+                "{{tenantUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-card-exports"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Tenant-scoped financial administration. Identifiers and exports remain masked."
+    },
+    {
       "name": "Settings (own tenant)",
       "item": [
         {

@@ -2101,6 +2101,72 @@
           }
         },
         {
+          "name": "Apply Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{giftCardCode}}\",\n  \"requested_amount\": \"25.00\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/cart/gift-cards",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cart",
+                "gift-cards"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Remove Gift Card",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/cart/gift-cards/:applicationId",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cart",
+                "gift-cards",
+                ":applicationId"
+              ],
+              "variable": [
+                {
+                  "key": "applicationId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Shipping Estimate",
           "request": {
             "method": "POST",
@@ -2138,6 +2204,135 @@
         }
       ],
       "description": "Authenticated (auth:user-api). Server-priced cart for the tenant resolved from the X-Tenant-Id header (or ?tenant_id query), NEVER the body — set the X-Tenant-Id header on every request (422 tenant-missing when unresolved). index returns the active cart with server-computed totals. Add: StoreCartItemRequest{variant_id (exists), quantity (int >= 1)}; returns 201 when newly added or 200 when the variant was already in the cart (quantity merged; a meta.adjustment block is returned when stock capped the requested quantity). Update: UpdateCartItemRequest{quantity (int >= 0)} — quantity=0 is the explicit remove-via-update path (returns removed message, null item). destroy removes a line by itemId (404 when not owned by the buyer / wrong tenant — never 403). applyCoupon/removeCoupon: ApplyCouponRequest{code (string, max 64)} — returns 422 coupon-unavailable when the Coupons module is not wired. shippingEstimate: ShippingEstimateRequest{address{country (max 4), region (max 120), city?, postal_code?}} — returns available shipping methods or 422 shipping-unavailable."
+    },
+    {
+      "name": "Gift Cards",
+      "item": [
+        {
+          "name": "Validate Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{giftCardCode}}\",\n  \"currency_code\": \"EGP\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/gift-cards/validate",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                "validate"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Claim Gift Card",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"{{giftCardCode}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{userUrl}}/v1/gift-cards/claim",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                "claim"
+              ]
+            }
+          }
+        },
+        {
+          "name": "My Gift Cards",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/gift-cards",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Gift Card Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{userUrl}}/v1/gift-cards/:publicId",
+              "host": [
+                "{{userUrl}}"
+              ],
+              "path": [
+                "v1",
+                "gift-cards",
+                ":publicId"
+              ],
+              "variable": [
+                {
+                  "key": "publicId",
+                  "value": "{{giftCardPublicId}}"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Bearer codes are accepted only in POST bodies. Responses are masked and tenant scoped."
     },
     {
       "name": "Storefront / Catalog (public)",

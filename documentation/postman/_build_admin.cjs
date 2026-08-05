@@ -482,6 +482,11 @@ const collection = {
       '',
       'Permissions: settings.tenant.show / .manage / .export / .import.'
     ].join('\n')),
+    folder('Gift Cards', [
+      item('Gift Card Overview', req('GET', 'gift-card-overview')),
+      item('Reconciliation Exceptions', req('GET', 'gift-card-reconciliation')),
+      item('Security Alerts', req('GET', 'gift-card-security-alerts'))
+    ], 'Platform-wide aggregate and masked oversight; no bearer-code access.'),
     folder('Feature Flags', [
       item('List Feature Flags', req('GET', 'settings/feature-flags')),
       item('Flip Flag (platform-wide)', req('PUT', 'settings/feature-flags/:key', { v: { key: 'vendor_self_onboarding' }, body: { is_enabled: true } })),

@@ -74,4 +74,6 @@ interface CartServiceInterface extends BaseServiceInterface
      * Pre-checkout readiness check. Surfaced read-only at the cart layer.
      */
     public function validate(Cart $cart): CartValidationResult;
+    public function applyGiftCard(Cart $cart,string $rawCode,string $requestedAmount): array;
+    public function removeGiftCard(Cart $cart,int $applicationId): void;
 }

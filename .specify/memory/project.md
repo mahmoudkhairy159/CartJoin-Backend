@@ -131,8 +131,8 @@ documentation/                    (full reference — see CLAUDE.md § Documenta
 - **Agent pipeline** (per module, dependency order):
   `/speckit.constitution` → `/speckit.specify` → `/speckit.clarify` →
   `/speckit.plan` → `/speckit.tasks` → `/speckit.taskstoissues`.
-- **`/speckit.implement` and `/speckit.converge` are human-run only** — never
-  part of the agent's default loop.
+- **`/speckit.implement` and `/speckit.converge` require an explicit user request
+  for a named module** — never part of the agent's default loop.
 - AUDIT specs review existing code against `documentation/` + constitution;
   IMPLEMENT specs describe greenfield work using docs + reference modules.
 
