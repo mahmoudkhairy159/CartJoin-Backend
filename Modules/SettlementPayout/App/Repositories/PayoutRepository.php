@@ -44,6 +44,20 @@ class PayoutRepository extends CustomBaseRepository
             ->first();
     }
 
+    public function findAny(int $id, array $with = []): ?Payout
+    {
+        return Payout::where('id', $id)
+            ->with($with)
+            ->first();
+    }
+
+    public function lockAny(int $id): ?Payout
+    {
+        return Payout::where('id', $id)
+            ->lockForUpdate()
+            ->first();
+    }
+
     public function findForSettlement(int $tenantId, int $settlementId): ?Payout
     {
         return Payout::where('tenant_id', $tenantId)

@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Str;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
 use Modules\SettlementPayout\App\DTOs\ManualPayoutData;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\CancelPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\FailPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\HoldPayoutRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Payout\RecordPaidPayoutRequest;
@@ -185,10 +186,10 @@ class PayoutController extends Controller
         );
     }
 
-    public function cancel(int $payout, Request $request): JsonResponse
+    public function cancel(int $payout, CancelPayoutRequest $request): JsonResponse
     {
         [$actorId, $actorType] = $this->actor();
-        $validated = $request->validate(['reason' => ['nullable', 'string', 'max:2000']]);
+        $validated = $request->validated();
 
         $updated = $this->service->cancel(
             $this->resolvedTenantId(),

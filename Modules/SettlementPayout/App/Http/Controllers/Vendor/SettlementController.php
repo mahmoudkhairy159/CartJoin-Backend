@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
 use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Vendor\Settlement\ExportSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Vendor\Settlement\SettlementResource;
 
@@ -80,14 +81,9 @@ class SettlementController extends Controller
         );
     }
 
-    public function export(Request $request): JsonResponse
+    public function export(ExportSettlementRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'vendor_id' => ['nullable', 'integer', 'min:1'],
-            'currency_id' => ['required', 'integer', 'min:1'],
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date'],
-        ]);
+        $validated = $request->validated();
 
         $vendorId = $this->resolvedVendorId();
         $user = Auth::guard('vendor-api')->user();

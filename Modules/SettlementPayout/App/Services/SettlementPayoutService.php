@@ -26,6 +26,7 @@ use Modules\SettlementPayout\App\Models\Settlement;
 use Modules\SettlementPayout\App\Repositories\PayoutEventRepository;
 use Modules\SettlementPayout\App\Repositories\PayoutRepository;
 use Modules\SettlementPayout\App\Repositories\SettlementRepository;
+use Modules\SettlementPayout\App\Repositories\TenantVendorSettlementSettingRepository;
 use Modules\SettlementPayout\App\Support\SettlementMath;
 use Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface;
 
@@ -41,6 +42,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         private readonly SettlementRepository $settlements,
         private readonly PayoutRepository $payouts,
         private readonly PayoutEventRepository $events,
+        private readonly TenantVendorSettlementSettingRepository $settings,
         private readonly VendorPayoutAccountServiceInterface $payoutAccounts,
         private readonly CommissionServiceInterface $commission,
     ) {}
@@ -203,6 +205,7 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
     {
         return DB::transaction(function () use ($tenantId, $payoutId, $idempotencyKey, $actorId, $actorType): Payout {
             $payout = $this->transition($tenantId, $payoutId, PayoutStatus::PROCESSING, 'processed');
+            $this->assertPayoutAccountStillVerified($payout);
             $payout->processing_at = now();
             $payout->save();
 
@@ -371,6 +374,40 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
         });
     }
 
+    public function holdForAdmin(int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout
+    {
+        $payout = $this->payouts->findAny($payoutId);
+
+        if ($payout === null) {
+            abort(404, __('settlementpayout::app.errors.payout-not-found'));
+        }
+
+        return $this->hold(
+            (int) $payout->tenant_id,
+            (int) $payout->id,
+            $reason,
+            $actorId,
+            $actorType,
+        );
+    }
+
+    public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout
+    {
+        $payout = $this->payouts->findAny($payoutId);
+
+        if ($payout === null) {
+            abort(404, __('settlementpayout::app.errors.payout-not-found'));
+        }
+
+        return $this->release(
+            (int) $payout->tenant_id,
+            (int) $payout->id,
+            $idempotencyKey,
+            $actorId,
+            $actorType,
+        );
+    }
+
     // --- Admin ops -----------------------------------------------------
 
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = [])
@@ -457,6 +494,26 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             );
         }
 
+        $setting = $this->settings->findForRelationship((int) $statement->tenant_id, (int) $statement->vendor_id);
+        if ($setting === null || (int) $setting->is_enabled !== 1) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.unapproved-relationship')
+            );
+        }
+
+        if ((int) $setting->currency_id !== (int) $statement->currency_id) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.currency-mismatch')
+            );
+        }
+
+        $minimum = SettlementMath::normalizeScale((string) ($setting->minimum_payout_amount ?? '0.00'));
+        if (SettlementMath::cmp((string) $statement->net_amount, $minimum) < 0) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.minimum-not-met')
+            );
+        }
+
         $approved = DB::table('tenant_vendors')
             ->where('tenant_id', $statement->tenant_id)
             ->where('vendor_id', $statement->vendor_id)
@@ -491,6 +548,26 @@ class SettlementPayoutService implements SettlementPayoutServiceInterface
             );
         }
         if ($account === null || (int) $account->vendor_id !== $statement->vendor_id || ! $account->is_verified) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.account-not-verified')
+            );
+        }
+    }
+
+    private function assertPayoutAccountStillVerified(Payout $payout): void
+    {
+        try {
+            $account = $this->payoutAccounts->findOneByTenantId(
+                (int) $payout->tenant_id,
+                (int) $payout->vendor_payout_account_id,
+            );
+        } catch (\Throwable) {
+            throw IneligibleApprovalException::reason(
+                __('settlementpayout::app.errors.account-not-found')
+            );
+        }
+
+        if ((int) $account->vendor_id !== (int) $payout->vendor_id || ! $account->is_verified) {
             throw IneligibleApprovalException::reason(
                 __('settlementpayout::app.errors.account-not-verified')
             );

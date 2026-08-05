@@ -78,6 +78,10 @@ interface SettlementPayoutServiceInterface
 
     public function cancel(int $tenantId, int $payoutId, string $idempotencyKey, ?string $reason, ?int $actorId, ?string $actorType): Payout;
 
+    public function holdForAdmin(int $payoutId, string $reason, ?int $actorId, ?string $actorType): Payout;
+
+    public function releaseForAdmin(int $payoutId, string $idempotencyKey, ?int $actorId, ?string $actorType): Payout;
+
     // --- Admin ops -----------------------------------------------------
 
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = []);

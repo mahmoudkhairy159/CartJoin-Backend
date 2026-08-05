@@ -119,6 +119,8 @@ return [
         'payout-not-found' => 'الدفعة غير موجودة.',
         'setting-not-found' => 'إعداد التسوية غير موجود.',
         'non-positive-amount' => 'لا يمكن اعتماد تسوية صفرية أو سالبة.',
+        'minimum-not-met' => 'التسوية غير تطابق الحد الأدنى للدفع.',
+        'currency-mismatch' => 'عملة التسوية غير تطابق عملة الدفع.',
         'checksum-mismatch' => 'مجموع التحقق للتسوية لا يتطابق.',
         'account-not-found' => 'حساب الدفع غير موجود.',
         'account-not-verified' => 'حساب الدفع غير موثّق لهذا المستأجر/المورد.',

@@ -119,6 +119,8 @@ return [
         'payout-not-found' => 'Payout not found.',
         'setting-not-found' => 'Settlement setting not found.',
         'non-positive-amount' => 'Cannot approve a zero or negative settlement.',
+        'minimum-not-met' => 'Settlement does not meet the configured minimum payout amount.',
+        'currency-mismatch' => 'Settlement currency no longer matches the configured payout currency.',
         'checksum-mismatch' => 'Settlement calculation checksum does not match.',
         'account-not-found' => 'Payout account not found.',
         'account-not-verified' => 'Payout account is not verified for this tenant/vendor.',

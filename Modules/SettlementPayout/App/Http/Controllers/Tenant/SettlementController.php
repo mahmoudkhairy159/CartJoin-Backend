@@ -17,6 +17,7 @@ use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\AdjustSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ApproveSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\DisputeSettlementRequest;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\ExportSettlementRequest;
 use Modules\SettlementPayout\App\Http\Requests\Tenant\Settlement\GenerateSettlementRequest;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementCollection;
 use Modules\SettlementPayout\App\Http\Resources\Tenant\Settlement\SettlementResource;
@@ -183,14 +184,9 @@ class SettlementController extends Controller
         );
     }
 
-    public function export(Request $request): JsonResponse
+    public function export(ExportSettlementRequest $request): JsonResponse
     {
-        $validated = $request->validate([
-            'vendor_id' => ['required', 'integer', 'min:1'],
-            'currency_id' => ['required', 'integer', 'min:1'],
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date'],
-        ]);
+        $validated = $request->validated();
 
         $user = Auth::guard('tenant-api')->user();
         \Modules\SettlementPayout\App\Jobs\ExportSettlementStatementJob::dispatch(

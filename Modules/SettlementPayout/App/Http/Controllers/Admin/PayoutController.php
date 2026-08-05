@@ -28,7 +28,7 @@ class PayoutController extends Controller
     ) {
         Auth::setDefaultDriver('admin-api');
         $this->middleware('auth:admin-api');
-        $this->middleware('permission:payouts.show-all|payouts.reconcile')->only(['index']);
+        $this->middleware('permission:payouts.reconcile')->only(['index']);
         $this->middleware('permission:payouts.hold')->only(['hold', 'release']);
     }
 
@@ -49,12 +49,7 @@ class PayoutController extends Controller
     public function hold(int $payout, HoldPayoutRequest $request): JsonResponse
     {
         $user = Auth::guard('admin-api')->user();
-        // Admin hold operates cross-tenant; the service resolves the tenant
-        // from the payout itself for the scoped update.
-        $tenantId = (int) \Modules\SettlementPayout\App\Models\Payout::where('id', $payout)->value('tenant_id');
-
-        $updated = $this->service->hold(
-            $tenantId,
+        $updated = $this->service->holdForAdmin(
             $payout,
             $request->validated('reason'),
             $user?->id,
@@ -70,10 +65,7 @@ class PayoutController extends Controller
     public function release(int $payout): JsonResponse
     {
         $user = Auth::guard('admin-api')->user();
-        $tenantId = (int) \Modules\SettlementPayout\App\Models\Payout::where('id', $payout)->value('tenant_id');
-
-        $updated = $this->service->release(
-            $tenantId,
+        $updated = $this->service->releaseForAdmin(
             $payout,
             'admin-release:'.$payout.':'.Str::uuid()->toString(),
             $user?->id,
