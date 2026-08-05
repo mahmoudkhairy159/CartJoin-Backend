@@ -13,6 +13,7 @@ namespace Modules\SettlementPayout\App\DTOs;
 final readonly class SettlementApprovalData
 {
     public function __construct(
+        public int $tenantId,
         public int $settlementId,
         public int $vendorPayoutAccountId,
         public ?int $actorId,

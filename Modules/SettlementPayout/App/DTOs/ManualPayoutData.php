@@ -12,6 +12,7 @@ namespace Modules\SettlementPayout\App\DTOs;
 final readonly class ManualPayoutData
 {
     public function __construct(
+        public int $tenantId,
         public int $payoutId,
         public string $provider,
         public string $transferReference,

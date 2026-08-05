@@ -74,4 +74,45 @@ final class CommissionSettlementQuery
                 'settled_at' => now(),
             ]);
     }
+
+    /**
+     * Enumerate eligible commission + adjustment source rows for a settlement
+     * window. Each entry is a stable sanitized shape; settled commissions are
+     * excluded so a window cannot be settled twice.
+     *
+     * @return list<array{id: int, kind: string, amount: string, effective_at: string}>
+     */
+    public function sources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
+    {
+        $commissions = $this->commissionRepository
+            ->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
+            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::AVAILABLE->value])
+            ->get(['id', 'commission_amount', 'created_at']);
+
+        $adjustments = $this->adjustmentRepository
+            ->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
+            ->get(['id', 'amount', 'created_at']);
+
+        $sources = [];
+
+        foreach ($commissions as $c) {
+            $sources[] = [
+                'id' => (int) $c->id,
+                'kind' => 'commission',
+                'amount' => CommissionMath::normalizeScale((string) $c->commission_amount),
+                'effective_at' => (string) $c->created_at,
+            ];
+        }
+
+        foreach ($adjustments as $a) {
+            $sources[] = [
+                'id' => (int) $a->id,
+                'kind' => 'adjustment',
+                'amount' => CommissionMath::normalizeScale((string) $a->amount),
+                'effective_at' => (string) $a->created_at,
+            ];
+        }
+
+        return $sources;
+    }
 }

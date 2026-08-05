@@ -83,4 +83,14 @@ interface SettlementPayoutServiceInterface
     public function listAllSettlements(array $filters = [], int $perPage = 15, array $with = []);
 
     public function listAllPayouts(array $filters = [], int $perPage = 15, array $with = []);
+
+    // --- Vendor (read-only, dual-scoped) -------------------------------
+
+    public function listSettlementsForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []);
+
+    public function findSettlementForVendor(int $tenantId, int $vendorId, int $settlementId, array $with = []): ?Settlement;
+
+    public function listPayoutsForVendor(int $tenantId, int $vendorId, array $filters = [], int $perPage = 15, array $with = []);
+
+    public function findPayoutForVendor(int $tenantId, int $vendorId, int $payoutId, array $with = []): ?Payout;
 }

@@ -1,0 +1,75 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Http\Controllers\Tenant;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\SettlementPayout\App\Contracts\SettlementSettingServiceInterface;
+use Modules\SettlementPayout\App\Http\Requests\Tenant\SettlementSetting\UpsertSettlementSettingRequest;
+use Modules\SettlementPayout\App\Http\Resources\Tenant\SettlementSetting\SettlementSettingCollection;
+use Modules\SettlementPayout\App\Http\Resources\Tenant\SettlementSetting\SettlementSettingResource;
+
+class SettlementSettingController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly SettlementSettingServiceInterface $settingService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:settlement-settings.show')->only(['show', 'index']);
+        $this->middleware('tenantPermission:settlement-settings.update')->only(['upsert']);
+    }
+
+    protected function resolvedTenantId(): int
+    {
+        return (int) Auth::guard('tenant-api')->user()->tenant_id;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $paginator = $this->settingService->listForTenant(
+            $this->resolvedTenantId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
+
+        return $this->successResponse(
+            new SettlementSettingCollection($paginator),
+            __('settlementpayout::app.settings.list-retrieved'),
+        );
+    }
+
+    public function show(int $vendorId): JsonResponse
+    {
+        $setting = $this->settingService->get($this->resolvedTenantId(), $vendorId);
+        if ($setting === null) {
+            abort(404, __('settlementpayout::app.errors.setting-not-found'));
+        }
+
+        return $this->successResponse(
+            new SettlementSettingResource($setting),
+            __('settlementpayout::app.settings.retrieved'),
+        );
+    }
+
+    public function upsert(UpsertSettlementSettingRequest $request): JsonResponse
+    {
+        $setting = $this->settingService->upsert(
+            $this->resolvedTenantId(),
+            (int) $request->validated('vendor_id'),
+            $request->validated(),
+        );
+
+        return $this->successResponse(
+            new SettlementSettingResource($setting),
+            __('settlementpayout::app.settings.saved'),
+        );
+    }
+}

@@ -89,4 +89,9 @@ final class CommissionService implements CommissionServiceInterface
     {
         return $this->settlementQuery->markSettled($tenantId, $vendorId, $currencyId, $from, $to);
     }
+
+    public function settlementSources(int $tenantId, int $vendorId, int $currencyId, string $from, string $to): array
+    {
+        return $this->settlementQuery->sources($tenantId, $vendorId, $currencyId, $from, $to);
+    }
 }

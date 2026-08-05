@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\App\Http\Controllers\Vendor;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutCollection;
+use Modules\SettlementPayout\App\Http\Resources\Vendor\Payout\PayoutResource;
+
+/**
+ * Read-only vendor payout reads (US5 / REQ-058-017). Dual-scoped; no writes.
+ */
+class PayoutController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly SettlementPayoutServiceInterface $service,
+    ) {
+        Auth::setDefaultDriver('vendor-api');
+        $this->middleware('auth:vendor-api');
+        $this->middleware('vendorPermission:payouts.show');
+    }
+
+    protected function resolvedTenantId(): int
+    {
+        return (int) request()->input('tenant_id');
+    }
+
+    protected function resolvedVendorId(): int
+    {
+        return (int) Auth::guard('vendor-api')->user()->vendor_id;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $paginator = $this->service->listPayoutsForVendor(
+            $this->resolvedTenantId(),
+            $this->resolvedVendorId(),
+            $request->query(),
+            (int) $request->get('per_page', 15),
+        );
+
+        return $this->successResponse(
+            new PayoutCollection($paginator),
+            __('settlementpayout::app.payouts.list-retrieved'),
+        );
+    }
+
+    public function show(int $payout): JsonResponse
+    {
+        $found = $this->service->findPayoutForVendor(
+            $this->resolvedTenantId(),
+            $this->resolvedVendorId(),
+            $payout,
+        );
+
+        if (! $found) {
+            abort(404, __('settlementpayout::app.errors.payout-not-found'));
+        }
+
+        return $this->successResponse(
+            new PayoutResource($found),
+            __('settlementpayout::app.payouts.retrieved'),
+        );
+    }
+}
