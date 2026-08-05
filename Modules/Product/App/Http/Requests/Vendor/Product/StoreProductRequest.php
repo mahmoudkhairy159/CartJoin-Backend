@@ -46,7 +46,7 @@ class StoreProductRequest extends BaseFormRequest
         $rules['height'] = ['nullable', 'numeric', 'min:0'];
         $rules['depth'] = ['nullable', 'numeric', 'min:0'];
         $rules['dimension_unit'] = ['nullable', 'string', 'max:10'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_featured'] = ['nullable', 'in:0,1,true,false'];
 
         return $rules;

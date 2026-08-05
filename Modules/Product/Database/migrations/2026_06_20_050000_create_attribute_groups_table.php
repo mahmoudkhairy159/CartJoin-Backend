@@ -12,7 +12,7 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('tenant_id');
             // `name` is translatable — stored in attribute_group_translations.
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');

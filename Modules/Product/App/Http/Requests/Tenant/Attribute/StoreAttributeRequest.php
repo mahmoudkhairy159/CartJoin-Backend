@@ -26,7 +26,7 @@ class StoreAttributeRequest extends BaseFormRequest
         $rules['attribute_group_id'] = ['nullable', 'integer', Rule::exists('attribute_groups', 'id')->where('tenant_id', $tenantId)];
         $rules['is_filterable'] = ['nullable', 'in:0,1,true,false'];
         $rules['is_required'] = ['nullable', 'in:0,1,true,false'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
 
         // Inline values are created via the separate attribute-values endpoints;
         // each value's label/value are translatable and validated there.

@@ -20,7 +20,7 @@ class UpdateAttributeValueRequest extends BaseFormRequest
         }
 
         $rules['color_hex'] = ['nullable', 'string', 'max:7'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
 
         return $rules;
     }

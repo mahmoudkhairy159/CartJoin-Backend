@@ -20,7 +20,7 @@ return new class extends Migration
             $table->string('mime_type')->nullable();
             $table->unsignedBigInteger('size')->default(0);
             $table->string('alt_text')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
 
             $table->timestamps();
 

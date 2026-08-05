@@ -18,7 +18,7 @@ return new class extends Migration
             // CmsPageStatus: 1 = draft, 2 = published, 3 = archived.
             $table->unsignedTinyInteger('status')->default(1);
             $table->timestamp('published_at')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
 
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');

@@ -22,7 +22,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('type')->default(1);
 
             $table->unsignedTinyInteger('is_active')->default(1);
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->integer('estimated_days')->nullable();
             $table->string('carrier')->nullable();
 

@@ -27,10 +27,9 @@ class AdminResource extends JsonResource
             'last_failed_login_at' => $this->last_failed_login_at,
             'last_login_at' => $this->last_login_at,
             'image_url' => $this->image_url,
-            'created_at' => $this->created_at?->toISO8601String(),
-            'updated_at' => $this->updated_at?->toISO8601String(),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
             'role' => new BaseRoleResource($this->role),
-            'permissions' => $this->permissions(),
             'created_by' => $this->whenLoaded('createdBy', function () {
                 return $this->createdBy ? [
                     'id' => $this->createdBy->id,

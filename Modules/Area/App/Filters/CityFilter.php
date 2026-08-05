@@ -13,12 +13,7 @@ class CityFilter extends ModelFilter
         });
     }
 
-    public function name($name)
-    {
-        return $this->where(function ($q) use ($name) {
-            return $q->whereTranslationLike('name', "%$name%");
-        });
-    }
+  
 
     public function countryId($countryId)
     {

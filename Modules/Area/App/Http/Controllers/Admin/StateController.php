@@ -57,7 +57,7 @@ class StateController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'isActive', 'code', 'countryId']);
+        return $request->only(['search', 'isActive', 'countryId']);
     }
 
     protected function indexWith(): array

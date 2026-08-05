@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commission\App\Http\Controllers\Tenant;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\DTOs\CommissionAdjustmentData;
+use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Http\Requests\Tenant\CommissionAdjustment\StoreCommissionAdjustmentRequest;
+use Modules\Commission\App\Http\Resources\Tenant\CommissionAdjustment\CommissionAdjustmentCollection;
+use Modules\Commission\App\Http\Resources\Tenant\CommissionAdjustment\CommissionAdjustmentResource;
+use Modules\Commission\App\Models\CommissionAdjustment;
+
+class CommissionAdjustmentController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        protected readonly CommissionServiceInterface $commissionService,
+    ) {
+        Auth::setDefaultDriver('tenant-api');
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:commission.show')->only(['index']);
+        $this->middleware('tenantPermission:commission.adjust')->only(['store']);
+    }
+
+    protected function resolvedTenantId(): int
+    {
+        return (int) Auth::guard('tenant-api')->user()->tenant_id;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolvedTenantId();
+        $paginator = CommissionAdjustment::where('tenant_id', $tenantId)
+            ->filter($request->query())
+            ->orderByDesc('created_at')
+            ->paginate((int) $request->get('per_page', 15));
+
+        return $this->successResponse(
+            new CommissionAdjustmentCollection($paginator),
+            __('commission::app.adjustments.list-retrieved'),
+        );
+    }
+
+    public function store(StoreCommissionAdjustmentRequest $request): JsonResponse
+    {
+        $user = Auth::guard('tenant-api')->user();
+        $validated = $request->validated();
+
+        $adjustment = $this->commissionService->recordAdjustment(new CommissionAdjustmentData(
+            tenantId: $this->resolvedTenantId(),
+            vendorId: (int) $validated['vendor_id'],
+            currencyId: (int) $validated['currency_id'],
+            amount: $validated['amount'],
+            type: CommissionAdjustmentType::from((int) $validated['type']),
+            reason: $validated['reason'] ?? null,
+            orderId: isset($validated['order_id']) ? (int) $validated['order_id'] : null,
+            orderItemId: isset($validated['order_item_id']) ? (int) $validated['order_item_id'] : null,
+            orderItemCommissionId: isset($validated['order_item_commission_id']) ? (int) $validated['order_item_commission_id'] : null,
+            metadata: $validated['metadata'] ?? null,
+            actorId: $user?->id,
+            actorType: $user ? get_class($user) : null,
+        ));
+
+        return $this->successResponse(
+            new CommissionAdjustmentResource($adjustment),
+            __('commission::app.adjustments.created'),
+            201,
+        );
+    }
+}

@@ -21,7 +21,7 @@ class StoreFaqCategoryRequest extends BaseFormRequest
             $rules[$locale.'.name'] = ['required', 'string', 'max:255'];
         }
 
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

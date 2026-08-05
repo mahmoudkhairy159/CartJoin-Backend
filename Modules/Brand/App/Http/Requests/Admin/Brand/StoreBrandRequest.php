@@ -26,7 +26,7 @@ class StoreBrandRequest extends BaseFormRequest
         $rules['tenant_id'] = ['required', 'exists:tenants,id'];
         $rules['website_url'] = ['nullable', 'url', 'max:255'];
         $rules['image'] = ['nullable', 'image'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

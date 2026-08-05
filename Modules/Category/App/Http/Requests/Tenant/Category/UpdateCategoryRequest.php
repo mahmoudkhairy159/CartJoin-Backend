@@ -36,7 +36,7 @@ class UpdateCategoryRequest extends BaseFormRequest
         ];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

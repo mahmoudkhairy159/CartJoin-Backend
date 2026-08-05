@@ -8,6 +8,8 @@ use EloquentFilter\ModelFilter;
 
 class CommissionAdjustmentFilter extends ModelFilter
 {
+    public $relations = [];
+
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
@@ -21,12 +23,42 @@ class CommissionAdjustmentFilter extends ModelFilter
 
     public function tenantId($id)
     {
-        return $this->where('tenant_id', $id);
+        return $this->where('tenant_id', (int) $id);
     }
 
     public function vendorId($id)
     {
-        return $this->where('vendor_id', $id);
+        return $this->where('vendor_id', (int) $id);
+    }
+
+    public function orderId($id)
+    {
+        return $this->where('order_id', (int) $id);
+    }
+
+    public function orderItemId($id)
+    {
+        return $this->where('order_item_id', (int) $id);
+    }
+
+    public function refundId($id)
+    {
+        return $this->where('refund_id', (int) $id);
+    }
+
+    public function orderItemCommissionId($id)
+    {
+        return $this->where('order_item_commission_id', (int) $id);
+    }
+
+    public function currencyId($id)
+    {
+        return $this->where('currency_id', (int) $id);
+    }
+
+    public function type($type)
+    {
+        return $this->where('type', (int) $type);
     }
 
     public function actorType($type)
@@ -36,7 +68,7 @@ class CommissionAdjustmentFilter extends ModelFilter
 
     public function actorId($id)
     {
-        return $this->where('actor_id', $id);
+        return $this->where('actor_id', (int) $id);
     }
 
     public function amountRange($range): static

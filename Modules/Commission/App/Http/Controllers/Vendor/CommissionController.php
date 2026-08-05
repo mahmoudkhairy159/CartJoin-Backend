@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commission\App\Http\Controllers\Vendor;
+
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Auth;
+use Modules\Commission\App\Http\Resources\Vendor\Commission\OrderItemCommissionCollection;
+use Modules\Commission\App\Http\Resources\Vendor\Commission\OrderItemCommissionResource;
+use Modules\Commission\App\Models\OrderItemCommission;
+
+class CommissionController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct()
+    {
+        Auth::setDefaultDriver('vendor-api');
+        $this->middleware('auth:vendor-api');
+        $this->middleware('vendorPermission:commission.show');
+    }
+
+    /**
+     * Tenant id resolved by ResolveVendorTenantMiddleware (mounted on the
+     * vendor route group) — it is available on the request, never the body.
+     */
+    protected function resolvedTenantId(): int
+    {
+        return (int) request()->input('tenant_id');
+    }
+
+    protected function resolvedVendorId(): int
+    {
+        return (int) Auth::guard('vendor-api')->user()->vendor_id;
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $tenantId = $this->resolvedTenantId();
+        $vendorId = $this->resolvedVendorId();
+
+        $paginator = OrderItemCommission::where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->filter($request->query())
+            ->with('adjustments')
+            ->orderByDesc('created_at')
+            ->paginate((int) $request->get('per_page', 15));
+
+        return $this->successResponse(
+            new OrderItemCommissionCollection($paginator),
+            __('commission::app.commissions.list-retrieved'),
+        );
+    }
+
+    public function show(int $commission): JsonResponse
+    {
+        $tenantId = $this->resolvedTenantId();
+        $vendorId = $this->resolvedVendorId();
+
+        $found = OrderItemCommission::where('id', $commission)
+            ->where('tenant_id', $tenantId)
+            ->where('vendor_id', $vendorId)
+            ->with('adjustments')
+            ->first();
+
+        // 404, not 403 — cross-vendor ids must not leak existence.
+        if (! $found) {
+            abort(404, __('commission::app.commissions.not-found'));
+        }
+
+        return $this->successResponse(
+            new OrderItemCommissionResource($found),
+            __('commission::app.commissions.retrieved'),
+        );
+    }
+}

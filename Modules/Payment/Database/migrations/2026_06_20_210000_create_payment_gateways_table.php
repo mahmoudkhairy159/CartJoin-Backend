@@ -15,7 +15,7 @@ return new class extends Migration
             $table->string('label');
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->json('config')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');

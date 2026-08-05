@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commission\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
+use Modules\Commission\App\Actions\ReverseCommissionAction;
+use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Models\CommissionAdjustment;
+use Modules\Commission\App\Ports\RefundClawbackHandler;
+use Modules\Order\App\Models\Order;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Refund\App\Models\Refund;
+use Modules\Refund\App\Models\RefundItem;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
+use Tests\TestCase;
+
+/**
+ * Backs spec US5 — refund/return reversal: proportional, append-only,
+ * capped, idempotent, original unchanged.
+ */
+class CommissionReversalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private CreateOrderItemCommissionAction $captureAction;
+
+    private ReverseCommissionAction $reverseAction;
+
+    private Tenant $tenant;
+
+    private Vendor $vendor;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->tenant = Tenant::factory()->create();
+        $this->vendor = Vendor::factory()->create();
+
+        \DB::table('tenant_vendors')->insert([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => $this->vendor->id,
+            'status' => 2,
+            'commission_percentage' => '10.00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->captureAction = $this->app->make(CreateOrderItemCommissionAction::class);
+        $this->reverseAction = $this->app->make(ReverseCommissionAction::class);
+    }
+
+    private function captureCommission(string $lineTotal = '100.00'): array
+    {
+        $productId = \DB::table('products')->insertGetId([
+            'tenant_id' => $this->tenant->id,
+            'vendor_id' => $this->vendor->id,
+            'type' => 1,
+            'status' => 1,
+            'sku' => 'SKU-'.uniqid(),
+            'slug' => 'p-'.uniqid(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $order = Order::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'currency_id' => 1,
+            'grand_total' => $lineTotal,
+        ]);
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'tenant_id' => $this->tenant->id,
+            'product_id' => $productId,
+            'line_total' => $lineTotal,
+            'tax_amount' => '0.00',
+            'quantity' => 1,
+        ]);
+
+        $commission = $this->captureAction->execute($item);
+
+        return [$order, $item, $commission];
+    }
+
+    private function makeRefund(Order $order, OrderItem $item, string $amount, string $taxAmount = '0.00', int $quantity = 1): Refund
+    {
+        $refund = Refund::factory()->create([
+            'tenant_id' => $this->tenant->id,
+            'order_id' => $order->id,
+            'amount' => $amount,
+            'currency_id' => 1,
+            'status' => 3, // SUCCEEDED
+        ]);
+        RefundItem::factory()->create([
+            'refund_id' => $refund->id,
+            'order_item_id' => $item->id,
+            'quantity' => $quantity,
+            'amount' => $amount,
+            'tax_amount' => $taxAmount,
+        ]);
+
+        return $refund;
+    }
+
+    public function test_full_refund_reverses_100_percent(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        $refund = $this->makeRefund($order, $item, '100.00');
+
+        $this->reverseAction->execute($refund);
+
+        $adjustment = CommissionAdjustment::where('refund_id', $refund->id)->first();
+        $this->assertNotNull($adjustment);
+        $this->assertSame('-10.00', (string) $adjustment->amount);
+        $this->assertSame(CommissionAdjustmentType::REFUND, $adjustment->type);
+    }
+
+    public function test_partial_refund_reverses_proportionally(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        $refund = $this->makeRefund($order, $item, '50.00');
+
+        $this->reverseAction->execute($refund);
+
+        $adjustment = CommissionAdjustment::where('refund_id', $refund->id)->first();
+        $this->assertNotNull($adjustment);
+        // 10.00 × (50 ÷ 100) = 5.00
+        $this->assertSame('-5.00', (string) $adjustment->amount);
+    }
+
+    public function test_multiple_partial_refunds_accumulate_to_at_most_original(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+
+        $refund1 = $this->makeRefund($order, $item, '60.00');
+        $this->reverseAction->execute($refund1);
+
+        $refund2 = $this->makeRefund($order, $item, '60.00'); // would exceed line
+        $this->reverseAction->execute($refund2);
+
+        $totalReversed = (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->sum('amount');
+        // |totalReversed| must not exceed 10.00
+        $this->assertLessThanOrEqual(10.0, abs((float) $totalReversed));
+    }
+
+    public function test_duplicate_refund_event_is_idempotent(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        $refund = $this->makeRefund($order, $item, '50.00');
+
+        $this->reverseAction->execute($refund);
+        $this->reverseAction->execute($refund); // replay
+
+        $this->assertSame(1, CommissionAdjustment::where('refund_id', $refund->id)->count());
+    }
+
+    public function test_original_commission_row_is_unchanged(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+        $originalAmount = $commission->commission_amount;
+        $originalBase = $commission->commission_base_amount;
+
+        $refund = $this->makeRefund($order, $item, '50.00');
+        $this->reverseAction->execute($refund);
+
+        $commission->refresh();
+        $this->assertSame((string) $originalAmount, (string) $commission->commission_amount);
+        $this->assertSame((string) $originalBase, (string) $commission->commission_base_amount);
+    }
+
+    public function test_rule_change_does_not_affect_reversal(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+
+        // Change the contract rate after capture.
+        \DB::table('tenant_vendors')
+            ->where('tenant_id', $this->tenant->id)
+            ->where('vendor_id', $this->vendor->id)
+            ->update(['commission_percentage' => '50.00']);
+
+        $refund = $this->makeRefund($order, $item, '50.00');
+        $this->reverseAction->execute($refund);
+
+        $adjustment = CommissionAdjustment::where('refund_id', $refund->id)->first();
+        // Reversal is from the original 10.00 snapshot: 10.00 × (50/100) = 5.00
+        $this->assertSame('-5.00', (string) $adjustment->amount);
+    }
+
+    public function test_clawback_port_handler_is_bound(): void
+    {
+        // The container key RefundService resolves must be bound.
+        $this->assertTrue($this->app->bound('commission.refund-clawback'));
+        $handler = $this->app->make('commission.refund-clawback');
+        $this->assertInstanceOf(RefundClawbackHandler::class, $handler);
+    }
+}

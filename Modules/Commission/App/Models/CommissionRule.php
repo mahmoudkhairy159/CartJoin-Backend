@@ -8,8 +8,11 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Commission\App\Enums\CommissionRuleStatus;
+use Modules\Commission\App\Enums\CommissionRuleType;
 use Modules\Commission\App\Filters\CommissionRuleFilter;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 class CommissionRule extends Model
 {
@@ -21,6 +24,7 @@ class CommissionRule extends Model
     protected $fillable = [
         'tenant_id',
         'vendor_id',
+        'product_id',
         'category_id',
         'type',
         'value',
@@ -29,8 +33,14 @@ class CommissionRule extends Model
     ];
 
     protected $casts = [
+        'type' => CommissionRuleType::class,
+        'status' => CommissionRuleStatus::class,
         'value' => 'decimal:2',
         'priority' => 'integer',
+        'vendor_id' => 'integer',
+        'product_id' => 'integer',
+        'category_id' => 'integer',
+        'tenant_id' => 'integer',
     ];
 
     public function modelFilter(): string
@@ -41,5 +51,10 @@ class CommissionRule extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
     }
 }

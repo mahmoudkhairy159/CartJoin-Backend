@@ -26,12 +26,7 @@ class AdminsFilter extends ModelFilter
         return $this->where('role_id', $roleId);
     }
 
-    public function roleName($roleName)
-    {
-        return $this->whereHas('role', function ($query) use ($roleName) {
-            $query->where('name', $roleName);
-        });
-    }
+  
 
     public function isActive($isActive)
     {

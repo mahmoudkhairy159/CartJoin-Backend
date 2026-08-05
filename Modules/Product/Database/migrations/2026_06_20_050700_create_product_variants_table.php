@@ -19,7 +19,7 @@ return new class extends Migration
             $table->decimal('weight', 10, 3)->nullable();
             $table->unsignedBigInteger('image_id')->references('id')->on('product_images')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->timestamps();
 
             $table->foreign('product_id')->references('id')->on('products')->onDelete('cascade');

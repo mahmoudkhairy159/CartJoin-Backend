@@ -156,7 +156,7 @@ should always agree with it.
 
 | Module | Status | Link |
 |---|---|---|
-| Commission | Scaffolded — P2 | [modules/commission.md](modules/commission.md) |
+| Commission | Implemented (specs/057) — full engine: resolution, capture, reversal, settlement, 3 API surfaces | [modules/commission.md](modules/commission.md) |
 | Settlement/Payout | Scaffolded — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
 | Invoice (invoices, credit notes) | Planned — P2 (no module folder yet; spec `076-invoice`, Tier 8) | [modules/invoice.md](modules/invoice.md) |
 | GiftCard | Scaffolded — P2 | [modules/gift-card.md](modules/gift-card.md) |

@@ -32,7 +32,7 @@ class StoreCategoryRequest extends BaseFormRequest
         $rules['parent_id'] = ['nullable', 'integer', Rule::exists('categories', 'id')->where('tenant_id', $tenantId)];
         $rules['image'] = ['nullable', 'image'];
         $rules['icon'] = ['nullable', 'image'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

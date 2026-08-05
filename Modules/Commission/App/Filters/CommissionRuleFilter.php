@@ -8,6 +8,8 @@ use EloquentFilter\ModelFilter;
 
 class CommissionRuleFilter extends ModelFilter
 {
+    public $relations = [];
+
     public function search($search): static
     {
         return $this->where(function ($q) use ($search) {
@@ -26,22 +28,43 @@ class CommissionRuleFilter extends ModelFilter
 
     public function tenantId($id)
     {
-        return $this->where('tenant_id', $id);
+        return $this->where('tenant_id', (int) $id);
     }
 
     public function vendorId($id)
     {
-        return $this->where('vendor_id', $id);
+        return $this->where('vendor_id', (int) $id);
     }
 
     public function categoryId($id)
     {
-        return $this->where('category_id', $id);
+        return $this->where('category_id', (int) $id);
+    }
+
+    public function productId($id)
+    {
+        return $this->where('product_id', (int) $id);
     }
 
     public function type($type)
     {
         return $this->where('type', $type);
+    }
+
+    public function priority($priority)
+    {
+        return $this->where('priority', (int) $priority);
+    }
+
+    public function scope($scope)
+    {
+        return match ($scope) {
+            'product' => $this->whereNotNull('product_id'),
+            'category' => $this->whereNotNull('category_id'),
+            'vendor' => $this->whereNotNull('vendor_id'),
+            'tenant' => $this->whereNull('vendor_id')->whereNull('category_id')->whereNull('product_id'),
+            default => $this,
+        };
     }
 
     public function amountRange($range): static

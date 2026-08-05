@@ -2,9 +2,9 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (specs/057-commission) — full commission engine with deterministic rule resolution, bcmath calculation, immutable per-order-item snapshots, append-only reversal via the `commission.refund-clawback` port, manual adjustments, settlement queries, and Tenant/Vendor/Admin API surfaces. See the module [README](../../Modules/Commission/README.md).
 
-**Namespace**: `Modules\MarketplaceOperations\App\Commission`
+**Namespace**: `Modules\Commission\App`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
 **Priority**: P1 - marketplace revenue accounting

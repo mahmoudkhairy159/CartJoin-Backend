@@ -57,7 +57,7 @@ class CountryController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'isActive', 'code']);
+        return $request->only(['search', 'isActive']);
     }
 
     protected function indexWith(): array

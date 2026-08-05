@@ -8,24 +8,41 @@ use EloquentFilter\ModelFilter;
 
 class OrderItemCommissionFilter extends ModelFilter
 {
+    public $relations = [];
+
     public function tenantId($id)
     {
-        return $this->where('tenant_id', $id);
+        return $this->where('tenant_id', (int) $id);
     }
 
     public function orderId($id)
     {
-        return $this->where('order_id', $id);
+        return $this->where('order_id', (int) $id);
     }
 
     public function orderItemId($id)
     {
-        return $this->where('order_item_id', $id);
+        return $this->where('order_item_id', (int) $id);
     }
 
     public function vendorId($id)
     {
-        return $this->where('vendor_id', $id);
+        return $this->where('vendor_id', (int) $id);
+    }
+
+    public function currencyId($id)
+    {
+        return $this->where('currency_id', (int) $id);
+    }
+
+    public function status($status)
+    {
+        return $this->where('status', (int) $status);
+    }
+
+    public function resolutionSource($source)
+    {
+        return $this->where('resolution_source', $source);
     }
 
     public function amountRange($range): static

@@ -21,7 +21,7 @@ return new class extends Migration
             // Null means the item is an external URL or a plain label.
             $table->unsignedTinyInteger('entity_type')->nullable();
             $table->unsignedBigInteger('entity_id')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->string('target')->default('_self');
             $table->unsignedTinyInteger('is_active')->default(1);
 

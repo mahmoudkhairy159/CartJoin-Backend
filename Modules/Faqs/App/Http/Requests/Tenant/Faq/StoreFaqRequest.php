@@ -35,7 +35,7 @@ class StoreFaqRequest extends BaseFormRequest
                 $query->where('tenant_id', $tenantId);
             }),
         ];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

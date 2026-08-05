@@ -8,8 +8,14 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Commission\App\Enums\CommissionRuleType;
+use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Commission\App\Exceptions\SettledCommissionMutationException;
 use Modules\Commission\App\Filters\OrderItemCommissionFilter;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
 
 class OrderItemCommission extends Model
 {
@@ -26,14 +32,31 @@ class OrderItemCommission extends Model
         'order_item_id',
         'vendor_id',
         'gross_amount',
+        'commission_base_amount',
         'commission_amount',
         'commission_percentage',
+        'commission_type',
+        'commission_value',
+        'commission_rule_id',
+        'resolution_source',
+        'resolution_trace',
+        'base_components',
+        'currency_id',
+        'status',
+        'settled_at',
     ];
 
     protected $casts = [
         'gross_amount' => 'decimal:2',
+        'commission_base_amount' => 'decimal:2',
         'commission_amount' => 'decimal:2',
         'commission_percentage' => 'decimal:2',
+        'commission_type' => CommissionRuleType::class,
+        'commission_value' => 'decimal:2',
+        'resolution_trace' => 'array',
+        'base_components' => 'array',
+        'status' => CommissionStatus::class,
+        'settled_at' => 'datetime',
         'created_at' => 'datetime',
     ];
 
@@ -45,5 +68,44 @@ class OrderItemCommission extends Model
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
+
+    public function vendor(): BelongsTo
+    {
+        return $this->belongsTo(Vendor::class);
+    }
+
+    public function rule(): BelongsTo
+    {
+        return $this->belongsTo(CommissionRule::class, 'commission_rule_id');
+    }
+
+    public function adjustments(): HasMany
+    {
+        return $this->hasMany(CommissionAdjustment::class, 'order_item_commission_id');
+    }
+
+    public function isSettled(): bool
+    {
+        return $this->status === CommissionStatus::SETTLED;
+    }
+
+    /**
+     * Guard: settled rows are immutable by construction. Any attempt to
+     * mutate the money columns on a settled commission must throw rather
+     * than silently rewriting financial history.
+     *
+     * @throws SettledCommissionMutationException
+     */
+    public function guardNotSettled(): void
+    {
+        if ($this->isSettled()) {
+            throw new SettledCommissionMutationException($this);
+        }
     }
 }

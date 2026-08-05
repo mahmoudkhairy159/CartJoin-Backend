@@ -14,7 +14,7 @@ return new class extends Migration
             $table->unsignedBigInteger('variant_id')->nullable();
             $table->string('path');
             $table->string('alt_text')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_primary')->default(0);
             $table->timestamps();
 

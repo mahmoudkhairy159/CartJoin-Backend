@@ -14,7 +14,7 @@ return new class extends Migration
             $table->unsignedBigInteger('tenant_id');
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_active')->default(1);
 
             $table->timestamps();

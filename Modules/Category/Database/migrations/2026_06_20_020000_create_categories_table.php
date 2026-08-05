@@ -14,7 +14,7 @@ return new class extends Migration
             $table->unsignedBigInteger('parent_id')->nullable();
             $table->string('image')->nullable();
             $table->string('icon')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');

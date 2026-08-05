@@ -13,7 +13,7 @@ return new class extends Migration
             $table->unsignedBigInteger('attribute_id');
             // `label` and `value` are translatable — stored in attribute_value_translations.
             $table->string('color_hex', 7)->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
 
             $table->foreign('attribute_id')->references('id')->on('attributes')->onDelete('cascade');
 

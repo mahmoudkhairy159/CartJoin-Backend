@@ -19,7 +19,7 @@ return new class extends Migration
 
             $table->unsignedTinyInteger('is_filterable')->default(0);
             $table->unsignedTinyInteger('is_required')->default(0);
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');

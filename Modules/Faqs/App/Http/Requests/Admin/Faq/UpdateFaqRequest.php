@@ -22,7 +22,7 @@ class UpdateFaqRequest extends BaseFormRequest
         }
 
         $rules['faq_category_id'] = ['nullable', 'exists:faq_categories,id'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 
         return $rules;

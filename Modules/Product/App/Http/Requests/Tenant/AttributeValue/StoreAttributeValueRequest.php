@@ -24,7 +24,7 @@ class StoreAttributeValueRequest extends BaseFormRequest
 
         $rules['attribute_id'] = ['required', 'integer', Rule::exists('attributes', 'id')->where('tenant_id', $tenantId)];
         $rules['color_hex'] = ['nullable', 'string', 'max:7'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
 
         return $rules;
     }

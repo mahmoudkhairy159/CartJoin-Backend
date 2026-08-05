@@ -43,7 +43,7 @@ class StoreBannerRequest extends BaseFormRequest
         $rules['link_url'] = ['nullable', 'url', 'max:255'];
         $rules['link_target'] = ['nullable', 'string', 'in:_self,_blank,_parent,_top'];
         $rules['placement'] = ['required', 'integer', Rule::in(BannerPlacement::values())];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
         $rules['starts_at'] = ['nullable', 'date'];
         $rules['ends_at'] = ['nullable', 'date', 'after_or_equal:starts_at'];

@@ -26,7 +26,7 @@ class UpdateVariantRequest extends BaseFormRequest
         $rules['weight'] = ['nullable', 'numeric', 'min:0'];
         $rules['image_id'] = ['nullable', 'integer', Rule::exists('product_images', 'id')];
         $rules['is_active'] = ['nullable', 'in:0,1,true,false'];
-        $rules['sort_order'] = ['nullable', 'integer', 'min:0'];
+        $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['attributeValues'] = ['sometimes', 'array'];
         $rules['attributeValues.*'] = ['integer', Rule::exists('attribute_values', 'id')];
 

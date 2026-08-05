@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Commission\App\Enums;
+
+/**
+ * Backs the existing MySQL ENUM commission_rules.type column (no schema
+ * change — see research.md R9).
+ */
+enum CommissionRuleType: string
+{
+    case PERCENTAGE = 'percentage';
+    case FIXED = 'fixed';
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::PERCENTAGE => __('commission::app.rule-type.percentage'),
+            self::FIXED => __('commission::app.rule-type.fixed'),
+        };
+    }
+
+    public static function getValues(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
+    public static function getNames(): array
+    {
+        return array_column(self::cases(), 'name');
+    }
+
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_column(self::cases(), 'name'),
+            array_column(self::cases(), 'value'),
+        );
+    }
+
+    public static function isValidValue(int|string $value): bool
+    {
+        return in_array((string) $value, self::getValues(), true);
+    }
+
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
+
+    public static function values(): array
+    {
+        return self::getValues();
+    }
+
+    public static function labels(): array
+    {
+        return array_map(fn (self $case) => $case->label(), self::cases());
+    }
+}

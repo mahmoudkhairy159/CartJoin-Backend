@@ -22,7 +22,7 @@ return new class extends Migration
             $table->string('sku')->nullable();
             $table->string('slug')->nullable();
             $table->string('image')->nullable();
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_featured')->default(0);
             $table->decimal('weight', 10, 3)->nullable();
             $table->decimal('width', 10, 3)->nullable();

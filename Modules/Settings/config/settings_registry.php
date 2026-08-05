@@ -186,6 +186,19 @@ return [
             'is_encrypted' => false,
         ],
 
+        // Commission module (specs/057). Platform-wide fallback rate used by
+        // CommissionRuleResolver when no tenant rule and no vendor contract
+        // resolve. Read via PlatformSettingServiceInterface::get().
+        'default_commission_percentage' => [
+            'key' => 'default_commission_percentage',
+            'type' => SettingType::NUMBER->value,
+            'value' => '0',
+            'validation' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'section' => SettingSection::LIMITS->value,
+            'display_name' => 'Default Marketplace Commission (%)',
+            'is_encrypted' => false,
+        ],
+
     ],
 
     /*

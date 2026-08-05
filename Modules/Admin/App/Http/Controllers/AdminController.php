@@ -59,7 +59,7 @@ class AdminController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'isActive', 'roleId', 'roleName', 'blocked']);
+        return $request->only(['search', 'isActive', 'roleId', 'blocked']);
     }
 
     protected function indexWith(): array
@@ -103,7 +103,7 @@ class AdminController extends BaseController
     public function listDropdown()
     {
         try {
-            $filters = request()->only(['search', 'isActive', 'roleId', 'roleName', 'blocked']);
+            $filters = request()->only(['search', 'isActive', 'roleId', 'blocked']);
             $with = [];
             $selected = ['id', 'name', 'image'];
             $withCount = [];

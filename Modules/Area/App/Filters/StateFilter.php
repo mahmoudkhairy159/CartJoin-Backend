@@ -13,19 +13,9 @@ class StateFilter extends ModelFilter
         });
     }
 
-    public function code($code)
-    {
-        return $this->where(function ($q) use ($code) {
-            return $q->where('code', $code);
-        });
-    }
 
-    public function name($name)
-    {
-        return $this->where(function ($q) use ($name) {
-            return $q->whereTranslationLike('name', "%$name%");
-        });
-    }
+
+
 
     public function countryId($countryId)
     {

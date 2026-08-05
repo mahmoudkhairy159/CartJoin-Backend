@@ -15,7 +15,7 @@ return new class extends Migration
             $table->foreign('review_id')->references('id')->on('reviews')->onDelete('cascade');
 
             $table->string('path');
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
 
             $table->timestamps();
 

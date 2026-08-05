@@ -1,8 +1,26 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Commission\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
+use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
+use Modules\Commission\App\Actions\ReverseCommissionAction;
+use Modules\Commission\App\Builders\CommissionBaseBuilder;
+use Modules\Commission\App\Calculators\CommissionCalculator;
+use Modules\Commission\App\Contracts\CommissionClawbackPortInterface;
+use Modules\Commission\App\Contracts\CommissionServiceInterface;
+use Modules\Commission\App\Ports\RefundClawbackHandler;
+use Modules\Commission\App\Queries\CommissionSettlementQuery;
+use Modules\Commission\App\Repositories\CommissionAdjustmentRepository;
+use Modules\Commission\App\Repositories\CommissionRuleRepository;
+use Modules\Commission\App\Repositories\OrderItemCommissionRepository;
+use Modules\Commission\App\Resolvers\CommissionRuleResolver;
+use Modules\Commission\App\Services\CommissionPreviewService;
+use Modules\Commission\App\Services\CommissionRuleService;
+use Modules\Commission\App\Services\CommissionService;
+use Modules\Commission\App\Support\CommissionPolicy;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class CommissionServiceProvider extends ModuleServiceProvider
@@ -18,13 +36,6 @@ class CommissionServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'commission';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -34,13 +45,70 @@ class CommissionServiceProvider extends ModuleServiceProvider
         RouteServiceProvider::class,
     ];
 
+    public function register(): void
+    {
+        parent::register();
+        $this->registerServices();
+    }
+
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Bind the service interface, the domain components (so they can be
+     * swapped or decorated), and — critically — the 'commission.refund-clawback'
+     * container key that RefundService::attemptCommissionClawback() resolves.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    protected function registerServices(): void
+    {
+        // Support + domain components are concrete-only (no interface) per
+        // project convention, but we bind them so the container can inject
+        // them into actions/resolvers/services.
+        $this->app->bind(CommissionPolicy::class);
+        $this->app->bind(CommissionRuleRepository::class);
+        $this->app->bind(OrderItemCommissionRepository::class);
+        $this->app->bind(CommissionAdjustmentRepository::class);
+        $this->app->bind(CommissionRuleResolver::class);
+        $this->app->bind(CommissionBaseBuilder::class);
+        $this->app->bind(CommissionCalculator::class);
+        $this->app->bind(CommissionSettlementQuery::class);
+
+        $this->app->bind(CreateOrderItemCommissionAction::class);
+        $this->app->bind(ReverseCommissionAction::class);
+        $this->app->bind(CreateCommissionAdjustmentAction::class);
+
+        $this->app->bind(CommissionRuleService::class);
+        $this->app->bind(CommissionPreviewService::class);
+
+        // Façade — the contract other modules bind against.
+        $this->app->bind(CommissionServiceInterface::class, CommissionService::class);
+
+        // The clawback port. Bound to the exact container key Refund's
+        // shipped code already resolves; before this bind, Refund silently
+        // no-ops clawback on a BindingResolutionException.
+        $this->app->bind('commission.refund-clawback', RefundClawbackHandler::class);
+        $this->app->bind(CommissionClawbackPortInterface::class, RefundClawbackHandler::class);
+    }
+
+    /**
+     * Delegates to the parent for normal module config, then merges
+     * commission-owned ACL definitions into the global acl/tenant-acl/vendor-acl
+     * keys (admin, tenant, and vendor surfaces respectively).
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
+    }
 }

@@ -17,7 +17,7 @@ return new class extends Migration
             $table->unsignedBigInteger('faq_category_id')->nullable();
             $table->foreign('faq_category_id')->references('id')->on('faq_categories')->onDelete('set null');
 
-            $table->integer('sort_order')->default(0);
+            $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_active')->default(1);
 
             $table->nullableMorphs('created_by');
