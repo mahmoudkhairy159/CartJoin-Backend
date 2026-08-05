@@ -304,4 +304,40 @@ class CartController extends Controller
         $this->cartService->removeGiftCard($this->resolveCart($request),$applicationId);
         return $this->messageResponse(__('giftcard::app.removed'));
     }
+
+    public function previewLoyalty(\Modules\Cart\App\Http\Requests\User\Cart\PreviewLoyaltyRedemptionRequest $request): JsonResponse
+    {
+        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        try {
+            return $this->successResponse($this->cartService->previewLoyalty($this->resolveCart($request),(int)$request->integer('points_requested')));
+        } catch (\Throwable $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+        }
+    }
+
+    public function applyLoyalty(\Modules\Cart\App\Http\Requests\User\Cart\ApplyLoyaltyRedemptionRequest $request): JsonResponse
+    {
+        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        try {
+            return $this->successResponse($this->cartService->applyLoyalty(
+                $this->resolveCart($request),
+                (int) $request->integer('points_requested'),
+                $request->string('idempotency_key')->toString(),
+                $request->string('policy_checksum')->toString()
+            ),'',201);
+        } catch (\Throwable $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+        }
+    }
+
+    public function removeLoyalty(Request $request): JsonResponse
+    {
+        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        try {
+            $this->cartService->removeLoyalty($this->resolveCart($request));
+            return $this->messageResponse(__('loyalty::app.reservation_not_active'));
+        } catch (\Throwable $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
+        }
+    }
 }

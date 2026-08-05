@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Loyalty\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
 class RouteServiceProvider extends ServiceProvider
@@ -20,11 +24,39 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Called before routes are registered.
      *
-     * Register any model bindings or pattern based filters.
+     * Register rate limiters keyed by tenant + user so limits cannot be bypassed
+     * by switching tenants, and public-id route bindings.
      */
     public function boot(): void
     {
         parent::boot();
+
+        RateLimiter::for('loyalty-preview', function (Request $request): string {
+            $tenantId = $this->resolvedTenantId($request);
+
+            return 'loyalty-preview:' . $tenantId . ':' . ($request->user()?->id ?: $request->ip());
+        });
+
+        RateLimiter::for('loyalty-apply', function (Request $request): string {
+            $tenantId = $this->resolvedTenantId($request);
+
+            return 'loyalty-apply:' . $tenantId . ':' . ($request->user()?->id ?: $request->ip());
+        });
+    }
+
+    /**
+     * Resolve the tenant id from the active guard; admin returns a global key so
+     * platform-admin browsing is not pinned to a single tenant.
+     */
+    private function resolvedTenantId(Request $request): string
+    {
+        foreach (['tenant-api', 'user-api'] as $guard) {
+            if ($request->user($guard) !== null) {
+                return (string) $request->user($guard)->tenant_id;
+            }
+        }
+
+        return 'global';
     }
 
     /**

@@ -196,6 +196,10 @@ class OrderService extends BaseService implements OrderServiceInterface
             // Coupon not implemented — degrade.
         }
 
+        // Loyalty reservation release: idempotent, so safe even when failOrder
+        // already released. Covers explicit status-driven cancellations.
+        $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
+
         OrderCancelled::dispatch($order, $reason);
     }
 
@@ -271,6 +275,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         return DB::transaction(function () use ($order): Order {
             app(GiftCardServiceInterface::class)->consumeOrder((int)$order->tenant_id,(int)$order->id,'order-confirmed:'.$order->id);
+            $this->consumeLoyaltyReservation($order);
             try {
                 $inventoryService = $this->resolveInventoryService();
                 $reservations = InventoryReservation::where('referenceable_type', $order->getMorphClass())
@@ -320,6 +325,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     {
         return DB::transaction(function () use ($order, $reason): Order {
             app(GiftCardServiceInterface::class)->releaseOrder((int)$order->tenant_id,(int)$order->id,'order-failed:'.$order->id);
+            $this->releaseLoyaltyReservation($order, 'order-failed:'.$order->id);
             $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
 
             $order->forceFill([
@@ -337,6 +343,41 @@ class OrderService extends BaseService implements OrderServiceInterface
     protected function resolveInventoryService(): InventoryServiceInterface
     {
         return $this->container->make(InventoryServiceInterface::class);
+    }
+
+    /**
+     * Consume any active loyalty reservation on order confirmation. Resolved
+     * through the container so Order has no hard dependency on the Loyalty
+     * module; if Loyalty is disabled the call is skipped.
+     */
+    protected function consumeLoyaltyReservation(Order $order): void
+    {
+        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+            return;
+        }
+        try {
+            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+                ->consume((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
+        } catch (\Throwable $e) {
+            // Binding missing (module disabled) — degrade gracefully.
+            report($e);
+        }
+    }
+
+    /**
+     * Release any active loyalty reservation on order failure/cancellation.
+     */
+    protected function releaseLoyaltyReservation(Order $order, string $idempotencyKey): void
+    {
+        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+            return;
+        }
+        try {
+            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+                ->releaseOrder((int) $order->tenant_id, (int) $order->id, $idempotencyKey);
+        } catch (\Throwable $e) {
+            report($e);
+        }
     }
 
     // ---------------------------------------------------------------------

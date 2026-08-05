@@ -1,0 +1,114 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Loyalty\App\Services;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
+
+/**
+ * Deterministic FIFO lot selection, allocation, and restoration.
+ * All lot mutations happen inside the caller's transaction with lots locked.
+ */
+final class LoyaltyLotAllocationService
+{
+    public function __construct(
+        private LoyaltyLedgerRepositoryInterface $ledger,
+    ) {}
+
+    /**
+     * Reserve points from FIFO lots, creating allocation rows and bumping lot
+     * reserved_points. Returns the list of (lot, points) allocations.
+     *
+     * @return array<int, array{lot: LoyaltyPointLot, points: int}>
+     */
+    public function reserveFromLots(int $tenantId, int $accountId, int $points): array
+    {
+        $allocations = [];
+        $remaining = $points;
+
+        foreach ($this->ledger->fifoAvailableLots($tenantId, $accountId) as $lot) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $available = $lot->remaining_points - $lot->reserved_points;
+            if ($available <= 0) {
+                continue;
+            }
+            $take = min($available, $remaining);
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($lot->id)
+                ->update([
+                    'reserved_points' => DB::raw('reserved_points + '.$take),
+                    'lock_version' => DB::raw('lock_version + 1'),
+                ]);
+            $allocations[] = ['lot' => $lot, 'points' => $take];
+            $remaining -= $take;
+        }
+
+        if ($remaining > 0) {
+            // Not enough available lots — caller should have validated.
+            throw new \RuntimeException('Insufficient available lots to reserve.');
+        }
+
+        return $allocations;
+    }
+
+    /**
+     * Restore reserved points back to lots (on reservation release/expire).
+     */
+    public function restoreAllocations(int $tenantId, int $reservationId): void
+    {
+        $allocations = LoyaltyReservationAllocation::query()
+            ->where('tenant_id', $tenantId)
+            ->where('reservation_id', $reservationId)
+            ->get();
+
+        foreach ($allocations as $allocation) {
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($allocation->point_lot_id)
+                ->update([
+                    'reserved_points' => DB::raw('GREATEST(reserved_points - '.(int) $allocation->points.', 0)'),
+                    'lock_version' => DB::raw('lock_version + 1'),
+                ]);
+        }
+    }
+
+    /**
+     * Consume reserved points on order confirmation: move the reserved portion
+     * into consumed/reversed by reducing remaining_points and clearing the
+     * reserved portion.
+     */
+    public function consumeAllocations(int $tenantId, int $reservationId): void
+    {
+        $allocations = LoyaltyReservationAllocation::query()
+            ->where('tenant_id', $tenantId)
+            ->where('reservation_id', $reservationId)
+            ->get();
+
+        foreach ($allocations as $allocation) {
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($allocation->point_lot_id)
+                ->update([
+                    'remaining_points' => DB::raw('remaining_points - '.(int) $allocation->points),
+                    'reserved_points' => DB::raw('GREATEST(reserved_points - '.(int) $allocation->points.', 0)'),
+                    'lock_version' => DB::raw('lock_version + 1'),
+                ]);
+
+            // If the lot is now fully consumed, flip status.
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($allocation->point_lot_id)
+                ->whereColumn('remaining_points', '<=', 0)
+                ->update(['status' => LoyaltyLotStatus::CONSUMED->value]);
+        }
+    }
+}

@@ -23,6 +23,12 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
     Route::post('cart/gift-cards', [CartController::class, 'applyGiftCard'])->name('cart.gift-cards.store');
     Route::delete('cart/gift-cards/{applicationId}', [CartController::class, 'removeGiftCard'])->name('cart.gift-cards.destroy')->whereNumber('applicationId');
 
+    // Loyalty redemption — preview is read-only; apply/remove manage the
+    // active cart reservation via the LoyaltyCheckoutInterface.
+    Route::post('cart/loyalty-redemption/preview', [CartController::class, 'previewLoyalty'])->name('cart.loyalty.preview');
+    Route::put('cart/loyalty-redemption', [CartController::class, 'applyLoyalty'])->name('cart.loyalty.apply');
+    Route::delete('cart/loyalty-redemption', [CartController::class, 'removeLoyalty'])->name('cart.loyalty.destroy');
+
     // Cart items
     Route::post('cart/items', [CartController::class, 'store'])->name('cart.items.store');
     Route::put('cart/items/{itemId}', [CartController::class, 'update'])->name('cart.items.update');

@@ -76,4 +76,19 @@ interface CartServiceInterface extends BaseServiceInterface
     public function validate(Cart $cart): CartValidationResult;
     public function applyGiftCard(Cart $cart,string $rawCode,string $requestedAmount): array;
     public function removeGiftCard(Cart $cart,int $applicationId): void;
+
+    /**
+     * Side-effect-free loyalty redemption preview against the cart total.
+     */
+    public function previewLoyalty(Cart $cart, int $pointsRequested): array;
+
+    /**
+     * Create/update the active loyalty reservation for this cart.
+     */
+    public function applyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array;
+
+    /**
+     * Release the cart's active loyalty reservation (idempotent).
+     */
+    public function removeLoyalty(Cart $cart): void;
 }

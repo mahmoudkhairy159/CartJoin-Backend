@@ -774,6 +774,12 @@ class RefundService implements RefundServiceInterface
             $this->attemptCommissionClawback($succeeded);
             app(GiftCardServiceInterface::class)->restoreRefund((int)$succeeded->tenant_id,(int)$succeeded->order_id,(int)$succeeded->id,(string)$succeeded->amount);
 
+            // Publish a producer-owned integration event after this financial
+            // commit. Loyalty (and future modules) consume it via queued
+            // listeners to restore redemption value + reverse earned points.
+            // dispatch() defers queued listeners until the surrounding commit.
+            \Modules\Refund\App\Events\RefundSucceeded::dispatch($succeeded);
+
             return $succeeded;
         });
     }

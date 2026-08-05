@@ -2,238 +2,119 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (spec `060-loyalty`, business-complete). See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Loyalty`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`
-**Priority**: P2 — build after Order and Payment are stable
+**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface)
+**Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` (`vendor-api.php` intentionally empty)
+**Layering**: `Controller → ServiceInterface → Repository → Model`. Financial mutations route through `LoyaltyLedgerService`, the sole writer of posted balances.
 
 ## Responsibility
 
-Manages User loyalty programs: points earning on purchases, redemption
-at checkout, optional tier upgrades (Silver/Gold/Platinum), points expiry,
-and special earning events (referral, birthday, review). Increases User
-lifetime value and repeat purchase rates.
+A tenant-safe rewards ledger built around immutable effective-dated program
+versions, per-program accounts, expirable point lots, atomic checkout
+reservations, item/vendor redemption allocations, compensating refund
+entries, tier history, maker-checker adjustments, notifications,
+reconciliation, and queued exports.
+
+## Legacy contradiction resolved
+
+The original six-requirement baseline assumed a native `enum('type', ...)`
+transaction column, global `code` uniqueness, no versioning, immediate
+debit at checkout, and bonus award on `OrderConfirmed`. The implemented
+module supersedes all of these: see the migration set
+`2026_08_05_000001…000010`. Award happens on **`OrderDelivered`**
+(anti-gaming), redemption uses a **reservation** lifecycle, codes are unique
+**per tenant**, and every historical financial decision references an
+**immutable program version**.
+
+## Scalar storage convention
+
+Every persisted enum/closed-set field is a `TINYINT` column with a PHP
+integer-backed enum whose first value is `1` (`0` is never a valid enum).
+Every persisted Boolean is a `TINYINT` restricted to `0|1`. No native
+database `ENUM` or Boolean column is used.
+
+### Canonical enum mapping
+
+| Enum | Values |
+|---|---|
+| `LoyaltyProgramStatus` | 1=draft 2=scheduled 3=active 4=paused 5=winding_down 6=inactive |
+| `LoyaltyProgramVersionStatus` | 1=draft 2=pending_approval 3=scheduled 4=active 5=retired |
+| `LoyaltyAccountStatus` | 1=active 2=suspended 3=closed |
+| `LoyaltyTransactionType` | 1=purchase_arn … 15=migration_debit (15 cases) |
+| `LoyaltyLotStatus` | 1=available 2=reserved 3=consumed 4=expired 5=reversed |
+| `LoyaltyReservationStatus` | 1=active 2=consumed 3=released 4=expired |
+| `LoyaltyOrderRedemptionStatus` | 1=consumed 2=partially_restored 3=restored |
+| `LoyaltyAdjustmentStatus` | 1=pending 2=approved 3=rejected 4=posted 5=cancelled |
+| `LoyaltyRiskAlertStatus` | 1=open 2=investigating 3=resolved 4=dismissed |
+| `LoyaltyExportStatus` | 1=queued 2=processing 3=completed 4=failed 5=expired |
 
 ## Models
 
-| Model | Table | Key Fields |
+| Model | Table | Notes |
 |---|---|---|
-| `LoyaltyProgram` | `loyalty_programs` | `tenant_id`, `name`, `is_active`, `points_per_currency_unit`, `currency_per_point_redemption`, `min_redemption_points`, `max_redemption_percentage`, `points_expiry_days` |
-| `LoyaltyTier` | `loyalty_tiers` | `loyalty_program_id`, `name`, `min_points_required`, `earn_multiplier`, `benefits` (json) |
-| `LoyaltyAccount` | `loyalty_accounts` | `tenant_id`, `user_id`, `points_balance`, `lifetime_points_earned`, `tier_id` |
-| `LoyaltyTransaction` | `loyalty_transactions` | `loyalty_account_id`, `tenant_id`, `type` (earn\|redeem\|expire\|manual_credit\|manual_debit\|referral\|birthday), `points`, `balance_after`, `reference_type`, `reference_id`, `expires_at`, `notes` |
+| `LoyaltyProgram` | `loyalty_programs` | lifecycle, currency, `current_rule_version_id`, `is_default` |
+| `LoyaltyProgramVersion` | `loyalty_program_versions` | immutable complete rule snapshot; referenced by every ledger/lot/reservation |
+| `LoyaltyTier` / `LoyaltyTierTranslation` | `loyalty_tiers` / `loyalty_tier_translations` | monotonic thresholds, rational multiplier |
+| `LoyaltyAccount` | `loyalty_accounts` | `points_balance`, `reserved_points`, `qualifying_points`, `tier_id`, `lock_version` |
+| `LoyaltyTransaction` | `loyalty_transactions` | append-only signed ledger; `balance_before`/`balance_after`; immutability enforced in `booted()` |
+| `LoyaltyPointLot` | `loyalty_point_lots` | FIFO partial expiry/restoration |
+| `LoyaltyRedemptionReservation` / `…Allocation` | `loyalty_redemption_reservations` / `loyalty_reservation_allocations` | cart hold lifecycle |
+| `OrderLoyaltyRedemption` / `…Allocation` | `order_loyalty_redemptions` / `order_loyalty_redemption_allocations` | consumed redemption + item/vendor attribution |
+| `LoyaltyTierHistory` | `loyalty_tier_histories` | append-only qualification transitions |
+| `LoyaltyAdjustmentRequest` | `loyalty_adjustment_requests` | maker-checker |
+| `LoyaltyExport`, `LoyaltyRiskAlert`, `LoyaltyAuditEvent`, `LoyaltyNotificationDelivery` | operational tables | exports, risk, durable audit, notification dedup |
 
-## Database Tables
+## Services
 
-### `loyalty_programs`
+`LoyaltyLedgerService` (sole writer), `LoyaltyAccountService`, `LoyaltyEarningService`,
+`LoyaltyEligibilityService`, `LoyaltyRedemptionService`, `LoyaltyLotAllocationService`,
+`LoyaltyRedemptionAllocationService`, `LoyaltyRefundService`, `LoyaltyProgramService`,
+`LoyaltyAdjustmentService`, `LoyaltyExpiryService`, `LoyaltyTierEvaluationService`,
+`LoyaltyNotificationService`, `LoyaltyReconciliationService`, `LoyaltyReportingService`,
+`LoyaltyAuditService`.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `code` | varchar | unique |
-| `is_active` | tinyint unsigned | default `1` |
-| `points_per_currency_unit` | decimal(10,4) | default `1` |
-| `currency_per_point_redemption` | decimal(10,4) | default `0` |
-| `min_redemption_points` | int unsigned | default `0` |
-| `max_redemption_percentage` | decimal(5,2) unsigned | default `100` |
-| `points_expiry_days` | int unsigned | default `365` |
-| `first_order_bonus` | int unsigned | default `0` |
-| `referral_bonus` | int unsigned | default `0` |
-| `birthday_bonus` | int unsigned | default `0` |
-| `review_published_bonus` | int unsigned | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+All financial mutations wrap their complete invariant in one `DB::transaction(..., 3)` with account-then-lot locking.
 
-Indexes: `INDEX(tenant_id, is_active)`, `INDEX(code)`
+## Integration contracts (producer-owned)
 
----
+- `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove) and Order (consume/release).
+- `LoyaltyEarningInterface` — consumed by the `OrderDelivered` listener.
+- `LoyaltyRefundInterface` — consumed by the `RefundSucceeded` listener.
+- `LoyaltyAllocationInterface` — read-only allocations for SettlementPayout.
 
-### `loyalty_program_translations`
+Consumer modules never touch Loyalty models directly. Cart resolves the
+contract lazily via the container (`$this->container->make(...)`); Order
+calls consume/release inside its confirmation/failure transactions.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `loyalty_program_id` | bigint unsigned | FK → loyalty_programs, cascade |
-| `locale` | varchar(10) | index |
-| `name` | varchar | — |
-| `slug` | varchar | index |
-| `description` | text | nullable |
+## Consumed events
 
-Unique: `(loyalty_program_id, locale, slug)`
+`OrderDelivered` (earning), `RefundSucceeded` (refund compensation — new
+producer event dispatched after `RefundService::markSucceeded` commits).
 
----
+## Published events
 
-### `loyalty_tiers`
+`PointsEarned`, `PointsReserved`, `PointsRedeemed`, `LoyaltyAllocationRecorded`,
+plus the base `LoyaltyEvent`.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `loyalty_program_id` | bigint unsigned | FK → loyalty_programs, cascade |
-| `name` | varchar | — |
-| `min_points_required` | bigint unsigned | default `0` |
-| `earn_multiplier` | decimal(5,2) | default `1` |
-| `benefits` | json | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+## Scheduled jobs
 
-Indexes: `INDEX(loyalty_program_id)`
+`ExpireLoyaltyReservationsJob` (5 min), `ExpireLoyaltyPointsJob` (hourly),
+`NotifyExpiringPointsJob` (daily 06:00), `RecalculateLoyaltyTiersJob`
+(daily 01:00), `ReconcileLoyaltyBalancesJob` (daily 02:30). All bounded,
+idempotent, `withoutOverlapping()`, on named queues.
 
----
+## API surface
 
-### `loyalty_accounts`
+- **User** `/api/user/v1/loyalty/{account,transactions,expiring-points}` + Cart `/api/user/v1/cart/loyalty-redemption/{preview,apply,destroy}`.
+- **Tenant** `/api/tenant/v1/loyalty/{program,program/versions,tiers,accounts,accounts/{id}/adjustments,adjustments,liability,reports/{aging,engagement},reconciliation,exports}`.
+- **Admin** `/api/admin/v1/loyalty/{overview,reconciliation,risk-alerts}`.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `user_id` | bigint unsigned | FK → users, cascade |
-| `loyalty_program_id` | bigint unsigned | nullable; FK → loyalty_programs, set null |
-| `tier_id` | bigint unsigned | nullable; FK → loyalty_tiers, set null |
-| `points_balance` | bigint | default `0` |
-| `lifetime_points_earned` | bigint | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+ACL catalogs in `config/acl.php` (admin) and `config/tenant_acl.php` (tenant); no vendor ACL.
 
-Unique: `(tenant_id, user_id)`. Indexes: `INDEX(tenant_id, loyalty_program_id)`
+## Tests
 
----
-
-### `loyalty_transactions`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `loyalty_account_id` | bigint unsigned | FK → loyalty_accounts, cascade |
-| `type` | enum(earn, redeem, expire, manual_credit, manual_debit, referral, birthday) | default `earn` |
-| `points` | integer | — |
-| `balance_after` | bigint | default `0` |
-| `reference_id` | bigint unsigned | nullable (nullableMorphs) |
-| `reference_type` | varchar | nullable (nullableMorphs) |
-| `expires_at` | timestamp | nullable |
-| `notes` | varchar | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, loyalty_account_id)`, `INDEX(tenant_id, expires_at)`
-
----
-
-## Services & Contracts
-
-| Interface | Implementation |
-|---|---|
-| `LoyaltyServiceInterface` | `LoyaltyService` |
-
-### Key Service Methods
-- `getOrCreateAccount(User $user, int $tenantId): LoyaltyAccount`
-- `awardPoints(LoyaltyAccount $account, int $points, string $type, $reference): LoyaltyTransaction`
-- `redeemPoints(LoyaltyAccount $account, int $points, Order $order): LoyaltyTransaction`
-- `revokePoints(LoyaltyAccount $account, int $points, $reference): void` — on order cancel/refund
-- `recalculateTier(LoyaltyAccount $account): void`
-- `expirePoints(LoyaltyAccount $account): void` — called by scheduled job
-
-## Points Earning Triggers
-
-| Event | Points Awarded | Notes |
-|---|---|---|
-| `OrderConfirmed` | `FLOOR(grand_total × points_per_currency_unit)` | Main earning mechanism |
-| First order | Bonus points (configurable) | One-time new User bonus |
-| Review published | Configurable bonus | Encourages reviews |
-| Referral signup | Configurable bonus | Both referrer and new User |
-| Birthday | Configurable bonus | Auto-awarded on `users.date_of_birth` |
-| Manual grant | Admin-defined | Tenant admin gesture |
-
-## Checkout Integration
-
-```
-POST /api/user/cart/loyalty-points   { points_to_redeem }
-  → Validate minimum, percentage cap, balance
-  → Calculate discount = points × currency_per_point_redemption
-  → Apply to cart totals
-
-Final order total:
-  grand_total = subtotal
-              - coupon_discount
-              - gift_card_redemption
-              - loyalty_points_discount   ← NEW
-              + tax + shipping
-```
-
-Points confirmed (balance deducted) only on `OrderConfirmed`.
-Released back on `OrderCancelled` before confirmation.
-
-## ACL Permission Keys (`config/acl.php`)
-
-```
-loyalty.program.manage
-loyalty.tiers.manage
-loyalty.accounts.view
-loyalty.accounts.adjust
-loyalty.export
-```
-
-## API Endpoints
-
-```
-// user surface
-GET   /api/user/loyalty/account
-GET   /api/user/loyalty/transactions
-POST  /api/user/cart/loyalty-points   { points_to_redeem }
-DELETE /api/user/cart/loyalty-points
-
-// Tenant admin surface
-GET|PUT      /api/tenant/loyalty/program
-GET|POST     /api/tenant/loyalty/tiers
-GET|PUT|DELETE /api/tenant/loyalty/tiers/{tier}
-GET          /api/tenant/loyalty/accounts
-GET          /api/tenant/loyalty/accounts/{user}
-POST         /api/tenant/loyalty/accounts/{user}/adjust  { points, reason }
-GET          /api/tenant/loyalty/export
-
-// Admin surface
-GET          /api/admin/loyalty/programs
-```
-
-## Scheduled Jobs
-
-| Job | Schedule | Purpose |
-|---|---|---|
-| `ExpireLoyaltyPointsJob` | Daily 01:00 | Find and expire old transactions |
-| `AwardBirthdayPointsJob` | Daily 08:00 | Award birthday bonus to qualifying users |
-
-## Events
-
-| Event | Action |
-|---|---|
-| `PointsEarned` | Notify User of points earned |
-| `PointsExpiring` | Warn User 7 days before expiry |
-| `PointsExpired` | Notify expired points |
-| `LoyaltyTierUpgraded` | Congratulate User, send benefits summary |
-
-## Dependencies
-
-`Core`, `Tenant`, `User`, `Order`, `Notification`
-
----
-
-## Loyalty — Business Feature Brief
-
-### Problem & outcome
-
-Repeat purchase economics: points on qualifying spend, tiers with perks, and redemption as checkout value. Outcome: tenant-scoped earn rules, an append-only points ledger with expiry, tier evaluation, and redemption integrated into the PriceResolver as a payment-like adjustment.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `auth:tenant-api` | Earn rules, tier thresholds, redemption ratios, manual grants | Own tenant |
-| User | `auth:user-api` | View balance/history/tier, redeem at checkout | Own account per tenant |
-| Vendor Admin | — | None in MVP (vendor-funded boosts Phase 2) | — |
-
-**MVP stories:** points accrue on `delivered` (not placed) orders — acceptance: refund claws back proportionally; redemption converts at the tenant ratio, atomically debited; balance never negative; expiry via scheduled job with pre-expiry notification.
-
-**Marketplace scenarios:** points are per `(tenant, user)` — no cross-tenant balances; multi-vendor orders accrue on the full qualifying total (tenant funds the program).
-
-**KPIs / risks / open decisions:** repeat-purchase rate lift, liability (points outstanding × ratio), redemption rate. Risks: earn-redeem loops (no points on the points-paid portion), gaming via cancel-after-earn (accrue on delivery + clawback). Open: tier perks in MVP (free shipping? multiplier?) or points-only first?
+`Modules/Loyalty/tests/{Feature,Unit}/` — schema, isolation, ledger, earning,
+redemption (preview/lifecycle/concurrency), refund clawback, governance,
+adjustments, expiry, notifications, reporting. Registered in `phpunit.xml`.

@@ -1,56 +1,55 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Loyalty\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
 
-class LoyaltyController extends Controller
+final class LoyaltyController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
+    use ApiResponseTrait;
+
+    public function __construct(private readonly LoyaltyAccountServiceInterface $accountService)
     {
-        return view('loyalty::index');
+        Auth::setDefaultDriver('user-api');
+        $this->middleware('auth:user-api');
     }
 
-    /**
-     * Show the form for creating a new resource.
-     */
-    public function create()
+    public function account(Request $request): JsonResponse
     {
-        return view('loyalty::create');
+        $tenantId = (int) $request->user()->tenant_id;
+        $userId = (int) $request->user()->id;
+        $account = $this->accountService->ownAccount($tenantId, $userId);
+
+        return $this->successResponse($account);
     }
 
-    /**
-     * Store a newly created resource in storage.
-     */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function transactions(Request $request): JsonResponse
     {
-        return view('loyalty::show');
+        $tenantId = (int) $request->user()->tenant_id;
+        $userId = (int) $request->user()->id;
+        $history = $this->accountService->ownHistory(
+            $tenantId,
+            $userId,
+            $request->only(['type', 'from', 'to']),
+            (int) $request->integer('per_page', 15)
+        );
+
+        return $this->successResponse($history);
     }
 
-    /**
-     * Show the form for editing the specified resource.
-     */
-    public function edit($id)
+    public function expiringPoints(Request $request): JsonResponse
     {
-        return view('loyalty::edit');
+        $tenantId = (int) $request->user()->tenant_id;
+        $userId = (int) $request->user()->id;
+        $summary = $this->accountService->ownExpiringPoints($tenantId, $userId);
+
+        return $this->successResponse($summary);
     }
-
-    /**
-     * Update the specified resource in storage.
-     */
-    public function update(Request $request, $id) {}
-
-    /**
-     * Remove the specified resource from storage.
-     */
-    public function destroy($id) {}
 }

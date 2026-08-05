@@ -556,6 +556,41 @@ class CartService extends BaseService implements CartServiceInterface
         $this->container->make(GiftCardCheckoutInterface::class)->removeFromCart((int)$cart->tenant_id,(int)$cart->user_id,(int)$cart->id,$applicationId);
     }
 
+    /**
+     * Loyalty redemption preview/apply/remove — resolved through the container
+     * so Cart has no hard dependency on the Loyalty module (degrades gracefully
+     * if Loyalty is disabled). Cart keeps authoritative totals; Loyalty returns
+     * an authorized adjustment + allocation and Cart/Pricing/Tax own the final
+     * payable remainder.
+     */
+    public function previewLoyalty(Cart $cart, int $pointsRequested): array
+    {
+        $cart = $this->recalculate($cart);
+
+        return $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            ->preview((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total)
+            ->toArray();
+    }
+
+    public function applyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array
+    {
+        $cart = $this->recalculate($cart);
+        $result = $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            ->reserve((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total, $idempotencyKey, $policyChecksum);
+
+        // Recalculate so the response reflects the post-reservation totals.
+        $this->recalculate($cart);
+
+        return $result->toArray();
+    }
+
+    public function removeLoyalty(Cart $cart): void
+    {
+        $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            ->releaseCart((int) $cart->tenant_id, (int) $cart->id, 'cart-remove:'.((int) $cart->id).':'.$cart->updated_at->timestamp);
+        $this->recalculate($cart);
+    }
+
     protected function resolveCoupon(): CouponEligibilityInterface
     {
         try {

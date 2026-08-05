@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\Schema;
+
+/**
+ * Tracks consumed loyalty redemptions per order, and their item/vendor monetary
+ * + points allocations. Enables deterministic partial refunds and settlement
+ * funding attribution. All status fields are positive tinyInteger enums.
+ */
+return new class extends Migration
+{
+    public function up(): void
+    {
+        Schema::create('order_loyalty_redemptions', function (Blueprint $table): void {
+            $table->id();
+            $table->uuid('public_id')->unique();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+            $table->unsignedBigInteger('order_id'); // soft ref to orders
+            $table->foreignId('loyalty_account_id')->constrained('loyalty_accounts')->cascadeOnDelete();
+            $table->foreignId('reservation_id')->constrained('loyalty_redemption_reservations')->restrictOnDelete();
+            $table->foreignId('redemption_transaction_id')->nullable()->constrained('loyalty_transactions')->restrictOnDelete();
+            $table->foreignId('program_version_id')->nullable(); // soft ref
+            $table->foreignId('currency_id')->nullable()->constrained('currencies')->restrictOnDelete();
+            $table->bigInteger('points');
+            $table->decimal('value_minor', 12, 2)->default(0);
+            $table->bigInteger('restored_points')->default(0);
+            $table->decimal('restored_value_minor', 12, 2)->default(0);
+            $table->tinyInteger('status')->unsigned()->default(1); // OrderRedemptionStatus
+            $table->timestamps();
+
+            $table->unique(['tenant_id', 'order_id', 'reservation_id']);
+            $table->index(['tenant_id', 'loyalty_account_id']);
+            $table->index(['tenant_id', 'order_id']);
+        });
+
+        Schema::create('order_loyalty_redemption_allocations', function (Blueprint $table): void {
+            $table->id();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
+            $table->foreignId('order_loyalty_redemption_id')->constrained('order_loyalty_redemptions')->cascadeOnDelete();
+            $table->unsignedBigInteger('order_item_id'); // soft ref
+            $table->unsignedBigInteger('vendor_id')->nullable(); // soft ref
+            $table->bigInteger('points');
+            $table->decimal('value_minor', 12, 2)->default(0);
+            $table->bigInteger('restored_points')->default(0);
+            $table->decimal('restored_value_minor', 12, 2)->default(0);
+            $table->unsignedInteger('allocation_order');
+            $table->timestamps();
+
+            $table->unique(['order_loyalty_redemption_id', 'order_item_id']);
+            $table->index(['tenant_id', 'order_item_id']);
+            $table->index(['tenant_id', 'vendor_id']);
+        });
+    }
+
+    public function down(): void
+    {
+        Schema::dropIfExists('order_loyalty_redemption_allocations');
+        Schema::dropIfExists('order_loyalty_redemptions');
+    }
+};

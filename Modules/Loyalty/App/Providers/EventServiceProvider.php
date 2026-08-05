@@ -1,8 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Loyalty\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Loyalty\App\Listeners\ApplyRefundLoyaltyCompensation;
+use Modules\Loyalty\App\Listeners\AwardDeliveredOrderLoyalty;
+use Modules\Order\App\Events\OrderDelivered;
+use Modules\Refund\App\Events\RefundSucceeded;
 
 class EventServiceProvider extends ServiceProvider
 {
@@ -11,7 +17,10 @@ class EventServiceProvider extends ServiceProvider
      *
      * @var array<string, array<int, string>>
      */
-    protected $listen = [];
+    protected $listen = [
+        OrderDelivered::class => [AwardDeliveredOrderLoyalty::class],
+        RefundSucceeded::class => [ApplyRefundLoyaltyCompensation::class],
+    ];
 
     /**
      * Indicates if events should be discovered.
@@ -19,9 +28,4 @@ class EventServiceProvider extends ServiceProvider
      * @var bool
      */
     protected static $shouldDiscoverEvents = true;
-
-    /**
-     * Configure the proper event listeners for email verification.
-     */
-    protected function configureEmailVerification(): void {}
 }
