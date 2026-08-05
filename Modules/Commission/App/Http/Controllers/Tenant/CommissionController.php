@@ -14,6 +14,7 @@ use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionC
 use Modules\Commission\App\Http\Resources\Tenant\Commission\OrderItemCommissionResource;
 use Modules\Commission\App\Jobs\ExportVendorStatementJob;
 use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Order\App\Models\Order;
 
 class CommissionController extends Controller
 {
@@ -90,7 +91,23 @@ class CommissionController extends Controller
             'order_id' => ['required', 'integer', 'min:1'],
         ]);
 
-        $captured = $this->commissionService->captureForOrder((int) $validated['order_id']);
+        $orderId = (int) $validated['order_id'];
+        $tenantId = $this->resolvedTenantId();
+
+        // captureForOrder() has no tenant filter of its own — verify the
+        // order belongs to the calling tenant here, otherwise a tenant
+        // admin could trigger capture against another tenant's order (the
+        // written rows would still land under the order's real tenant_id,
+        // but the trigger itself must not cross tenants).
+        $ownedByTenant = Order::where('id', $orderId)
+            ->where('tenant_id', $tenantId)
+            ->exists();
+
+        if (! $ownedByTenant) {
+            abort(404, __('commission::app.commissions.not-found'));
+        }
+
+        $captured = $this->commissionService->captureForOrder($orderId);
 
         return $this->successResponse(
             ['captured_count' => count($captured)],

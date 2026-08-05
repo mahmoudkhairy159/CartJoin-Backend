@@ -21,6 +21,8 @@ use Tests\TestCase;
  */
 class CommissionBaseBuilderTest extends TestCase
 {
+    use RefreshDatabase;
+
     public function test_tax_exclusive_default_excludes_tax_from_base(): void
     {
         config()->set('commission.base.tax_treatment', 'exclusive');
@@ -100,8 +102,6 @@ class CommissionBaseBuilderTest extends TestCase
      */
     public function test_inherit_follows_tenant_settings_tax_mode(): void
     {
-        $this->refreshDatabase();
-
         config()->set('commission.base.tax_treatment', 'inherit');
         config()->set('commission.base.include_shipping', false);
 
@@ -129,10 +129,5 @@ class CommissionBaseBuilderTest extends TestCase
 
         $this->assertSame(TaxTreatment::EXCLUSIVE, $base->taxTreatment);
         $this->assertSame('100.00', $base->base);
-    }
-
-    private function refreshDatabase(): void
-    {
-        $this->artisan('migrate', ['--force' => true]);
     }
 }

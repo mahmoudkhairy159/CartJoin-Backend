@@ -60,6 +60,39 @@ class OrderItemCommission extends Model
         'created_at' => 'datetime',
     ];
 
+    /**
+     * Columns settlement itself needs to write even on a settled row.
+     * Everything else — the money/snapshot columns — is frozen once settled.
+     */
+    private const SETTLEMENT_OWNED_COLUMNS = ['status', 'settled_at'];
+
+    protected static function booted(): void
+    {
+        // Enforce settled-row immutability at the model layer, not only via
+        // an opt-in helper nothing was calling. Any update touching a column
+        // other than status/settled_at on an already-settled row throws,
+        // per REQ-057-021.
+        static::updating(function (self $commission): void {
+            if (! $commission->isDirty()) {
+                return;
+            }
+
+            $original = $commission->getOriginal('status');
+            $wasSettled = $original instanceof CommissionStatus
+                ? $original === CommissionStatus::SETTLED
+                : (int) $original === CommissionStatus::SETTLED->value;
+
+            if (! $wasSettled) {
+                return;
+            }
+
+            $mutatedColumns = array_diff(array_keys($commission->getDirty()), self::SETTLEMENT_OWNED_COLUMNS);
+            if ($mutatedColumns !== []) {
+                throw new SettledCommissionMutationException($commission);
+            }
+        });
+    }
+
     public function modelFilter(): string
     {
         return $this->provideFilter(OrderItemCommissionFilter::class);

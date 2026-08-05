@@ -188,6 +188,44 @@ class SettlementAndAdjustmentTest extends TestCase
         $commission1->guardNotSettled();
     }
 
+    /**
+     * The guard must be enforced by the model itself, not just available for
+     * a caller to remember to invoke — a direct Eloquent update on a money
+     * column of an already-settled row must throw.
+     */
+    public function test_settled_row_actually_rejects_a_real_mutation_attempt(): void
+    {
+        $captureAction = $this->app->make(CreateOrderItemCommissionAction::class);
+        [$commission1] = $this->captureTwoCommissions($captureAction);
+
+        $commission1->update(['status' => CommissionStatus::SETTLED->value, 'settled_at' => now()]);
+        $commission1->refresh();
+
+        $this->expectException(SettledCommissionMutationException::class);
+        $commission1->update(['commission_amount' => '999.00']);
+    }
+
+    /**
+     * Settlement itself must still be able to stamp status/settled_at on a
+     * row transitioning INTO settled (that path uses a query-builder mass
+     * update, which the model-level guard does not intercept — verified
+     * separately by test_mark_settled_transitions_status_and_is_idempotent).
+     * This confirms the guard does not block re-saving settlement's own
+     * owned columns on an already-settled row.
+     */
+    public function test_settled_row_allows_settlement_owned_columns_to_be_rewritten(): void
+    {
+        $captureAction = $this->app->make(CreateOrderItemCommissionAction::class);
+        [$commission1] = $this->captureTwoCommissions($captureAction);
+
+        $commission1->update(['status' => CommissionStatus::SETTLED->value, 'settled_at' => now()]);
+        $commission1->refresh();
+
+        $commission1->update(['settled_at' => now()->addMinute()]);
+
+        $this->assertTrue(true);
+    }
+
     private function captureTwoCommissions(CreateOrderItemCommissionAction $action): array
     {
         $commissions = [];
