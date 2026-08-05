@@ -37,6 +37,7 @@ final class CommissionPreviewService
             taxAmount: (string) ($input['tax_amount'] ?? '0.00'),
             quantity: (int) ($input['quantity'] ?? 1),
             shippingShare: isset($input['shipping_share']) ? (string) $input['shipping_share'] : null,
+            tenantId: $tenantId,
         );
 
         $calculated = $this->calculator->calculate($rate, $base, (int) ($input['currency_id'] ?? 1));

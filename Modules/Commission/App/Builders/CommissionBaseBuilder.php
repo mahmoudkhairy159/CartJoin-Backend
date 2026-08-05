@@ -8,6 +8,7 @@ use Modules\Commission\App\DTOs\CommissionBase;
 use Modules\Commission\App\Enums\TaxTreatment;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\CommissionPolicy;
+use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * Builds the commission base from frozen order-item snapshots.
@@ -32,18 +33,20 @@ final class CommissionBaseBuilder
      * @param  string  $taxAmount  order_items.tax_amount (per unit)
      * @param  int  $quantity  order_items.quantity
      * @param  string|null  $shippingShare  pro-rata shipping allocated to this line (already computed by the caller)
+     * @param  int|null  $tenantId  required only when the policy's tax_treatment is 'inherit'
      */
     public function build(
         string $lineTotal,
         string $taxAmount,
         int $quantity,
         ?string $shippingShare = null,
+        ?int $tenantId = null,
     ): CommissionBase {
         $lineGross = CommissionMath::num($lineTotal);
         $lineTax = CommissionMath::mul($taxAmount, (string) $quantity); // tax_amount is per-unit
         $lineNet = CommissionMath::sub($lineGross, $lineTax); // tax-exclusive subtotal
 
-        $taxTreatment = $this->resolveTaxTreatment();
+        $taxTreatment = $this->resolveTaxTreatment($tenantId);
 
         // Base starts from the tax-inclusive or tax-exclusive subtotal.
         $base = $taxTreatment === TaxTreatment::INCLUSIVE
@@ -75,9 +78,15 @@ final class CommissionBaseBuilder
 
     /**
      * Resolve the effective tax treatment, following `inherit` to the
-     * tenant's tax_mode when configured.
+     * tenant's actual tenant_settings.tax_mode row when configured.
+     *
+     * `tenant_settings` is a DB table, not a config file — there is no
+     * `config('tenant_settings.tax_mode')` key to read. Without $tenantId
+     * (or without a row for that tenant) this degrades to 'exclusive'
+     * rather than throwing, so preview() and any tenant-less caller stay
+     * usable.
      */
-    private function resolveTaxTreatment(): TaxTreatment
+    private function resolveTaxTreatment(?int $tenantId): TaxTreatment
     {
         $configured = $this->policy->taxTreatment();
 
@@ -85,13 +94,15 @@ final class CommissionBaseBuilder
             return $configured;
         }
 
-        // 'inherit' follows tenant_settings.tax_mode. We read it lazily so
-        // the builder remains testable without a tenant context.
-        $tenantMode = (string) config('tenant_settings.tax_mode', 'exclusive');
+        if ($tenantId === null) {
+            return TaxTreatment::EXCLUSIVE;
+        }
+
+        $tenantMode = (string) (TenantSetting::where('tenant_id', $tenantId)->value('tax_mode') ?? 'exclusive');
 
         return match ($tenantMode) {
             'inclusive' => TaxTreatment::INCLUSIVE,
-            'exclusive' => TaxTreatment::EXCLUSIVE,
+            'exclusive', 'none' => TaxTreatment::EXCLUSIVE,
             default => TaxTreatment::EXCLUSIVE,
         };
     }

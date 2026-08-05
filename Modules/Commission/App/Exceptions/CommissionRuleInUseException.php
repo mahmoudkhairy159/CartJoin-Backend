@@ -10,4 +10,14 @@ class CommissionRuleInUseException extends CommissionConfigurationException
     {
         parent::__construct(__('commission::app.errors.rule-in-use').' [rule_id='.$ruleId.']');
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
+
+    protected function errorKey(): string
+    {
+        return 'rule';
+    }
 }

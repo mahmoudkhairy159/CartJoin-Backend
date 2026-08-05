@@ -206,8 +206,12 @@ class CommissionRuleService
         }
 
         if (! empty($data['product_id'])) {
+            // Tenant-scoped existence check — REQ-057-001 explicitly forbids
+            // a bare `exists`, which would let a rule reference another
+            // tenant's product and leak its existence.
             $exists = DB::table('products')
                 ->where('id', $data['product_id'])
+                ->where('tenant_id', $tenantId)
                 ->exists();
             if (! $exists) {
                 throw InvalidTenantRelationshipException::for('product', (int) $data['product_id']);
@@ -217,6 +221,7 @@ class CommissionRuleService
         if (! empty($data['category_id'])) {
             $exists = DB::table('categories')
                 ->where('id', $data['category_id'])
+                ->where('tenant_id', $tenantId)
                 ->exists();
             if (! $exists) {
                 throw InvalidTenantRelationshipException::for('category', (int) $data['category_id']);

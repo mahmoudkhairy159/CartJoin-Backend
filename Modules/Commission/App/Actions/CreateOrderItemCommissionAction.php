@@ -98,6 +98,7 @@ final class CreateOrderItemCommissionAction
                 (string) $orderItem->line_total,
                 (string) $orderItem->tax_amount,
                 (int) $orderItem->quantity,
+                tenantId: $tenantId,
             );
 
             $calculated = $this->calculator->calculate($rate, $base, $currencyId);

@@ -15,4 +15,14 @@ class SettledCommissionMutationException extends CommissionConfigurationExceptio
             .' [commission_id='.$commission->id.']'
         );
     }
+
+    protected function statusCode(): int
+    {
+        return 409;
+    }
+
+    protected function errorKey(): string
+    {
+        return 'commission';
+    }
 }

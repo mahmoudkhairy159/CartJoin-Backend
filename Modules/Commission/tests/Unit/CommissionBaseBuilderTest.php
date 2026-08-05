@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Commission\Tests\Unit;
 
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Builders\CommissionBaseBuilder;
 use Modules\Commission\App\Enums\TaxTreatment;
 use Modules\Commission\App\Support\CommissionPolicy;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 use Tests\TestCase;
 
 /**
@@ -89,5 +92,47 @@ class CommissionBaseBuilderTest extends TestCase
         $base = $builder->build('-10.00', '0.00', 1);
 
         $this->assertSame('0.00', $base->base);
+    }
+
+    /**
+     * 'inherit' must read the TENANT's actual tenant_settings.tax_mode row,
+     * not a nonexistent config() key — tenant_settings is a database table.
+     */
+    public function test_inherit_follows_tenant_settings_tax_mode(): void
+    {
+        $this->refreshDatabase();
+
+        config()->set('commission.base.tax_treatment', 'inherit');
+        config()->set('commission.base.include_shipping', false);
+
+        $tenant = Tenant::factory()->create();
+        TenantSetting::create([
+            'tenant_id' => $tenant->id,
+            'tax_mode' => 'inclusive',
+            'timezone' => 'UTC',
+        ]);
+
+        $builder = new CommissionBaseBuilder(new CommissionPolicy);
+        $base = $builder->build('115.00', '1.50', 10, null, $tenant->id);
+
+        $this->assertSame(TaxTreatment::INCLUSIVE, $base->taxTreatment);
+        $this->assertSame('115.00', $base->base);
+    }
+
+    public function test_inherit_defaults_to_exclusive_without_tenant_context(): void
+    {
+        config()->set('commission.base.tax_treatment', 'inherit');
+        config()->set('commission.base.include_shipping', false);
+
+        $builder = new CommissionBaseBuilder(new CommissionPolicy);
+        $base = $builder->build('115.00', '1.50', 10);
+
+        $this->assertSame(TaxTreatment::EXCLUSIVE, $base->taxTreatment);
+        $this->assertSame('100.00', $base->base);
+    }
+
+    private function refreshDatabase(): void
+    {
+        $this->artisan('migrate', ['--force' => true]);
     }
 }
