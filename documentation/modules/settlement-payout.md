@@ -1,6 +1,6 @@
 # Settlement Payout Module
 
-> **Status:** Partially scaffolded; implementation is planned by [Feature 058](../../specs/058-settlement-payout/spec.md). Existing models/migrations/filters are not a complete or production-ready workflow.
+> **Status:** Implemented (manual MVP) by [Feature 058](../../specs/058-settlement-payout/spec.md) — settings, transactional generation, persisted approval, manual payout lifecycle, dual-scoped vendor reads, queued jobs/exports, and tests. Provider adapters/webhooks, partial payouts, reserves, FX, and reconciliation imports remain out of scope.
 
 **Namespace:** `Modules\SettlementPayout`
 
@@ -18,9 +18,17 @@ It does not own payment capture, refund execution, commission calculation, payou
 
 ## Current Implementation
 
-Present: `Settlement`, `SettlementLine`, `Payout`, and `PayoutEvent` models; matching migrations; filters; route shells; a stray User resource stub.
+Present (manual MVP):
 
-Missing: services, contracts, repositories, ACL catalogs, Tenant/Vendor/Admin controllers, resources, requests, jobs, settings, lifecycle enforcement, exports, and tests. The current schema also lacks period uniqueness, currency on settlements/lines, persisted approval, deterministic line idempotency, payout destination snapshots, and duplicate-payout protection.
+- **Schema:** `tenant_vendor_settlement_settings` (new) + additive amendments to `settlements`, `settlement_lines`, `payouts`, `payout_events` (currency, lifecycle/audit/snapshot/hash columns, deterministic `source_event_key`, destination snapshots, idempotency, period/payout uniqueness). Existing money stays `decimal(12,2)`; all migrations are reversible.
+- **Domain:** six backed enums; five models (+ `TenantVendorSettlementSetting`) with factories; DTOs and stable-code exceptions; `SettlementMath`, `SourceEventKeyBuilder` support.
+- **Repositories:** scoped Prettus repositories centralising tenant/vendor scope, locking, period-overlap, source-key/payout/reference lookups.
+- **Services:** `SettlementSettingService` (US1 upsert/due-period), `SettlementGenerationService` (US2 idempotent close via `CommissionServiceInterface`), `SettlementPayoutService` (US3–US6 review/approval/lifecycle/admin ops). Cross-module access is contract-only — Commission's public contract was extended with `settlementSources()` for line-level enumeration.
+- **HTTP:** Tenant (settings/settlements/payouts), Admin (cross-tenant reads + hold/release), Vendor (read-only, dual-scoped) controllers, form requests, resources, routes. ACL catalogs merged into `acl`/`tenant-acl`/`vendor-acl`. The out-of-scope User surface was removed.
+- **Jobs:** `DiscoverDueSettlementPeriodsJob` (`maintenance`), `GenerateSettlementJob` (`default`), `ExportSettlementStatementJob` (`exports`) — all scalar-scoped and retry-safe.
+- **Tests:** period resolver (cadence/DST/closing-day), generation (reproducibility/idempotency/no-activity/hash/immutability), approval (eligibility/masking/idempotency), payout lifecycle (transitions/duplicate-reference/terminal-regression), vendor isolation (404 cross-scope).
+
+Still out of scope (deferred): automatic payout-provider adapters/webhooks, partial payouts, rolling reserves, vendor receivables, FX conversion, automated reconciliation imports, dedicated finance dashboard UI, Customer/User APIs.
 
 ## Actors and Isolation
 

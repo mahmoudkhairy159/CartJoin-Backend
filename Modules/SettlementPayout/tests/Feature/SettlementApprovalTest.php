@@ -1,0 +1,199 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\SettlementPayout\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Commission\App\Enums\CommissionStatus;
+use Modules\Commission\App\Models\OrderItemCommission;
+use Modules\Currency\App\Models\Currency;
+use Modules\SettlementPayout\App\Contracts\SettlementGenerationServiceInterface;
+use Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface;
+use Modules\SettlementPayout\App\DTOs\SettlementApprovalData;
+use Modules\SettlementPayout\App\DTOs\SettlementGenerationData;
+use Modules\SettlementPayout\App\DTOs\SettlementPeriod;
+use Modules\SettlementPayout\App\Enums\PayoutStatus;
+use Modules\SettlementPayout\App\Enums\SettlementStatus;
+use Modules\SettlementPayout\App\Exceptions\IneligibleApprovalException;
+use Modules\SettlementPayout\App\Models\Payout;
+use Modules\SettlementPayout\App\Models\Settlement;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Vendor\App\Models\Vendor;
+use Tests\TestCase;
+
+/**
+ * Backs spec US3 / REQ-058-009..011 — approval eligibility, masked immutable
+ * destination snapshot, and one-payout-per-settlement idempotency.
+ */
+class SettlementApprovalTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private SettlementPayoutServiceInterface $service;
+    private SettlementGenerationServiceInterface $generation;
+
+    private Tenant $tenant;
+    private Vendor $vendor;
+    private Currency $currency;
+    private int $accountId;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->service = $this->app->make(SettlementPayoutServiceInterface::class);
+        $this->generation = $this->app->make(SettlementGenerationServiceInterface::class);
+
+        [$this->tenant, $this->vendor, $this->currency] = $this->seedRelationship();
+        $this->accountId = $this->seedPayoutAccount();
+    }
+
+    public function test_approve_creates_one_payout_with_masked_destination(): void
+    {
+        $this->seedCommission('200.00');
+        $statement = $this->generateClosed();
+
+        $payout = $this->service->approve($this->approvalData($statement->id));
+
+        $this->assertSame(PayoutStatus::PENDING, $payout->status);
+        $this->assertSame('200.00', (string) $payout->amount);
+        $this->assertSame($this->currency->id, $payout->currency_id);
+        $this->assertNotEmpty($payout->destination_snapshot['reference']);
+        $this->assertStringContainsString('*', $payout->destination_snapshot['reference']);
+        $statement->refresh();
+        $this->assertSame(SettlementStatus::PAYOUT_PENDING, $statement->status);
+    }
+
+    public function test_repeat_approval_is_idempotent(): void
+    {
+        $this->seedCommission('100.00');
+        $statement = $this->generateClosed();
+        $data = $this->approvalData($statement->id);
+
+        $first = $this->service->approve($data);
+        $second = $this->service->approve($data);
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertCount(1, Payout::where('settlement_id', $statement->id)->get());
+    }
+
+    public function test_approve_rejects_non_positive_amount(): void
+    {
+        // Zero-activity scheduled close -> zero net amount -> ineligible.
+        $statement = $this->generateClosedZero();
+
+        $this->expectException(IneligibleApprovalException::class);
+        $this->service->approve($this->approvalData($statement->id));
+    }
+
+    public function test_approve_rejects_unverified_account(): void
+    {
+        $this->seedCommission('100.00');
+        $statement = $this->generateClosed();
+
+        $unverifiedId = $this->seedPayoutAccount(verified: false);
+
+        $this->expectException(IneligibleApprovalException::class);
+        $this->service->approve($this->approvalData($statement->id, $unverifiedId));
+    }
+
+    // --- Helpers -------------------------------------------------------
+
+    private function seedRelationship(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $vendor = Vendor::factory()->create();
+        $currency = Currency::factory()->create();
+
+        \DB::table('tenant_vendors')->insert([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => 2,
+            'commission_percentage' => 10,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return [$tenant, $vendor, $currency];
+    }
+
+    private function seedPayoutAccount(bool $verified = true): int
+    {
+        return \DB::table('vendor_payout_accounts')->insertGetId([
+            'vendor_id' => $this->vendor->id,
+            'tenant_id' => $this->tenant->id,
+            'provider' => 'bank',
+            'external_account_reference' => 'GB29NWBK60161331926819',
+            'is_verified' => $verified ? 1 : 0,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function seedCommission(string $amount): OrderItemCommission
+    {
+        $commission = new OrderItemCommission();
+        $commission->tenant_id = $this->tenant->id;
+        $commission->vendor_id = $this->vendor->id;
+        $commission->currency_id = $this->currency->id;
+        $commission->order_id = rand(1, 1000000);
+        $commission->order_item_id = rand(1, 1000000);
+        $commission->gross_amount = $amount;
+        $commission->commission_base_amount = $amount;
+        $commission->commission_amount = $amount;
+        $commission->commission_type = 1;
+        $commission->commission_value = '0.00';
+        $commission->resolution_source = 'config_default';
+        $commission->status = CommissionStatus::AVAILABLE->value;
+        $commission->save();
+
+        return $commission;
+    }
+
+    private function generateClosed(): Settlement
+    {
+        $result = $this->generation->generate(new SettlementGenerationData(
+            tenantId: $this->tenant->id,
+            vendorId: $this->vendor->id,
+            currencyId: $this->currency->id,
+            period: $this->period(),
+        ));
+
+        return $result->settlement;
+    }
+
+    private function generateClosedZero(): Settlement
+    {
+        $result = $this->generation->generate(new SettlementGenerationData(
+            tenantId: $this->tenant->id,
+            vendorId: $this->vendor->id,
+            currencyId: $this->currency->id,
+            period: $this->period(),
+            scheduled: true,
+        ));
+
+        return $result->settlement;
+    }
+
+    private function period(): SettlementPeriod
+    {
+        return new SettlementPeriod(
+            start: now()->startOfMonth()->setTimezone('UTC')->toIso8601String(),
+            end: now()->endOfMonth()->setTimezone('UTC')->toIso8601String(),
+            timezone: 'UTC',
+        );
+    }
+
+    private function approvalData(int $settlementId, ?int $accountId = null): SettlementApprovalData
+    {
+        return new SettlementApprovalData(
+            tenantId: $this->tenant->id,
+            settlementId: $settlementId,
+            vendorPayoutAccountId: $accountId ?? $this->accountId,
+            actorId: 1,
+            actorType: 'TenantAdmin',
+            note: 'ok',
+            idempotencyKey: 'approve:'.$settlementId.':test',
+        );
+    }
+}
