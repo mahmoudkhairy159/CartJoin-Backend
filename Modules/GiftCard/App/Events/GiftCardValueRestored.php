@@ -1,2 +1,7 @@
 <?php
-declare(strict_types=1); namespace Modules\GiftCard\App\Events; final class GiftCardValueRestored extends GiftCardEvent {}
+
+declare(strict_types=1);
+
+namespace Modules\GiftCard\App\Events;
+
+final class GiftCardValueRestored extends GiftCardEvent {}

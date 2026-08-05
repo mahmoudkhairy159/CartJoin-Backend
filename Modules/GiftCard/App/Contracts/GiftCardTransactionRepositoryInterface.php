@@ -1,5 +1,12 @@
 <?php
+
 declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Contracts;
+
 use Illuminate\Database\Eloquent\Builder;
-interface GiftCardTransactionRepositoryInterface { public function queryForTenant(int $tenantId): Builder; }
+
+interface GiftCardTransactionRepositoryInterface
+{
+    public function queryForTenant(int $tenantId): Builder;
+}

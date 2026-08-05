@@ -1,7 +1,11 @@
 <?php
+
 declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Http\Resources\Tenant;
-use Illuminate\Http\Request; use Illuminate\Http\Resources\Json\JsonResource;
+
+use Illuminate\Http\Request;
+use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * Exposes policy settings only — the created_by/updated_by actor columns stay

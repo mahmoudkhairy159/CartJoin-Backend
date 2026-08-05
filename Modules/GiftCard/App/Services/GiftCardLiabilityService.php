@@ -1,6 +1,9 @@
 <?php
+
 declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Services;
+
 use Illuminate\Support\Collection;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
@@ -8,6 +11,7 @@ use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
+use Modules\GiftCard\App\Models\GiftCard;
 
 /**
  * Tenant financial liability, split by currency.
@@ -71,7 +75,7 @@ final class GiftCardLiabilityService
      */
     public function overview(): Collection
     {
-        return \Modules\GiftCard\App\Models\GiftCard::query()
+        return GiftCard::query()
             ->selectRaw('tenant_id, currency_id, COUNT(*) cards, SUM(current_balance) liability')
             ->whereNull('legacy_quarantined_at')
             ->whereIn('lifecycle_status', self::outstandingValues())

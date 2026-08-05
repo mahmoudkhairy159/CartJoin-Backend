@@ -39,5 +39,8 @@ class OrderGiftCardRedemption extends Model
         return $this->belongsTo(GiftCard::class, 'gift_card_id');
     }
 
-    public function transaction(): BelongsTo { return $this->belongsTo(GiftCardTransaction::class, 'gift_card_transaction_id'); }
+    public function transaction(): BelongsTo
+    {
+        return $this->belongsTo(GiftCardTransaction::class, 'gift_card_transaction_id');
+    }
 }

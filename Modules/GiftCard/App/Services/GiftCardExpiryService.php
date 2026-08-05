@@ -1,6 +1,9 @@
 <?php
+
 declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Services;
+
 use Illuminate\Support\Facades\DB;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;

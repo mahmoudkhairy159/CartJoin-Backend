@@ -4,23 +4,23 @@ namespace Modules\GiftCard\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\GiftCard\App\Console\Commands\MigrateLegacyGiftCardsCommand;
+use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\Contracts\GiftCardPolicyRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardReservationRepositoryInterface;
-use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
-use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\GiftCard\App\Contracts\GiftCardTransactionRepositoryInterface;
 use Modules\GiftCard\App\Contracts\OrderGiftCardRedemptionRepositoryInterface;
+use Modules\GiftCard\App\Jobs\ExpireGiftCardReservationsJob;
+use Modules\GiftCard\App\Jobs\ExpireGiftCardsJob;
+use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
+use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Repositories\GiftCardPolicyRepository;
 use Modules\GiftCard\App\Repositories\GiftCardRepository;
 use Modules\GiftCard\App\Repositories\GiftCardReservationRepository;
 use Modules\GiftCard\App\Repositories\GiftCardTransactionRepository;
 use Modules\GiftCard\App\Repositories\OrderGiftCardRedemptionRepository;
 use Modules\GiftCard\App\Services\GiftCardService;
-use Modules\GiftCard\App\Jobs\ExpireGiftCardReservationsJob;
-use Modules\GiftCard\App\Jobs\ExpireGiftCardsJob;
-use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
-use Modules\GiftCard\App\Models\GiftCard;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class GiftCardServiceProvider extends ModuleServiceProvider
@@ -75,8 +75,6 @@ class GiftCardServiceProvider extends ModuleServiceProvider
 
     /**
      * Define module schedules.
-     *
-     * @param  $schedule
      */
     protected function configureSchedules(Schedule $schedule): void
     {

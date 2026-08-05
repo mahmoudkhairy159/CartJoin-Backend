@@ -9,8 +9,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Modules\GiftCard\App\Filters\GiftCardTransactionFilter;
 use Modules\GiftCard\App\Enums\GiftCardTransactionType;
+use Modules\GiftCard\App\Filters\GiftCardTransactionFilter;
 use Modules\Tenant\App\Models\Tenant;
 
 class GiftCardTransaction extends Model
@@ -62,8 +62,15 @@ class GiftCardTransaction extends Model
         return $this->morphTo();
     }
 
-    public function actor(): MorphTo { return $this->morphTo(); }
-    public function reversal(): BelongsTo { return $this->belongsTo(self::class, 'reverses_transaction_id'); }
+    public function actor(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function reversal(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'reverses_transaction_id');
+    }
 
     protected static function booted(): void
     {

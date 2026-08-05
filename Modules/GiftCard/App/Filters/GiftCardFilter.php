@@ -39,7 +39,10 @@ class GiftCardFilter extends ModelFilter
         return $this->where('purchaser_user_id', $id);
     }
 
-    public function ownerUserId($id) { return $this->where('owner_user_id', $id); }
+    public function ownerUserId($id)
+    {
+        return $this->where('owner_user_id', $id);
+    }
 
     public function orderId($id)
     {

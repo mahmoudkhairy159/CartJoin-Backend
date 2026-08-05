@@ -69,9 +69,20 @@ class GiftCard extends Model
         return $this->hasMany(GiftCardTransaction::class, 'gift_card_id');
     }
 
-    public function reservations(): HasMany { return $this->hasMany(GiftCardReservation::class); }
-    public function redemptions(): HasMany { return $this->hasMany(OrderGiftCardRedemption::class); }
-    public function currency(): BelongsTo { return $this->belongsTo(Currency::class); }
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(GiftCardReservation::class);
+    }
+
+    public function redemptions(): HasMany
+    {
+        return $this->hasMany(OrderGiftCardRedemption::class);
+    }
+
+    public function currency(): BelongsTo
+    {
+        return $this->belongsTo(Currency::class);
+    }
 
     public function getMaskedCodeAttribute(): string
     {

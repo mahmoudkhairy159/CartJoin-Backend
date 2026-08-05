@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -51,7 +52,7 @@ return new class extends Migration
 
     public function down(): void
     {
-        \Illuminate\Support\Facades\DB::table('gift_cards')->whereNull('code')->update(['code' => \Illuminate\Support\Facades\DB::raw('public_id')]);
+        DB::table('gift_cards')->whereNull('code')->update(['code' => DB::raw('public_id')]);
         Schema::table('gift_cards', function (Blueprint $table): void {
             $table->dropUnique(['tenant_id', 'public_id']);
             $table->dropUnique(['tenant_id', 'code_digest']);

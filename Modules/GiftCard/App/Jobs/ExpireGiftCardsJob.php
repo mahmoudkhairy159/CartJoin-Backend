@@ -1,6 +1,9 @@
 <?php
+
 declare(strict_types=1);
+
 namespace Modules\GiftCard\App\Jobs;
+
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -18,7 +21,7 @@ final class ExpireGiftCardsJob implements ShouldQueue
 {
     use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
 
-    public function __construct(public readonly ?int $tenantId=null)
+    public function __construct(public readonly ?int $tenantId = null)
     {
         $this->onQueue((string) config('giftcard.queues.maintenance', 'maintenance'));
     }

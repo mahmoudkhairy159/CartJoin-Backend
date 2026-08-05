@@ -28,7 +28,13 @@ GiftCard owns tenant-funded digital gift-card instruments: secure issuance, purc
 ## Operations
 
 - `ExpireGiftCardReservationsJob` runs every five minutes on `maintenance`.
-- Tenant reconciliation dispatches daily at 02:30 on `maintenance`.
+- `ExpireGiftCardsJob` runs hourly on `maintenance`: it releases active holds,
+  writes off remaining value with an `EXPIRY_DEBIT`, and moves the card to
+  `expired`. Only cards issued under a policy with `expiry_days` carry an
+  `expires_at`, so tenants without an approved expiry rule are never touched.
+- Tenant reconciliation dispatches daily at 02:30 on `maintenance`. It compares
+  cached balance, ledger balance, active reservations, and order redemption
+  allocations, and reports the specific differences found.
 - Delivery uses `critical`; exports use `exports`.
 - Delivery failures retain active value and retry with exponential delays. A
   missing one-time delivery proof requires controlled support reissue; never log
