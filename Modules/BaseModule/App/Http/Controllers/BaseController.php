@@ -7,6 +7,7 @@ namespace Modules\BaseModule\App\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
@@ -254,7 +255,7 @@ abstract class BaseController extends Controller
     protected function internalServerErrorResponse(Exception $e): JsonResponse
     {
         return $this->errorResponse(
-            [$e->getMessage() ?? ''],
+            [$e->getMessage()],
             __('basemodule::app.something-went-wrong'),
             500,
         );
@@ -262,7 +263,11 @@ abstract class BaseController extends Controller
 
     protected function handleNotFoundException(Exception $e): JsonResponse
     {
-        if (str_contains(strtolower($e->getMessage()), 'not found')) {
+        // Repositories that use findOrFail() surface ModelNotFoundException, whose
+        // message ("No query results for model [...]") does not contain "not found";
+        // without this branch those actions returned 500 instead of 404.
+        if ($e instanceof ModelNotFoundException
+            || str_contains(strtolower($e->getMessage()), 'not found')) {
             return $this->errorResponse(
                 [],
                 $this->notFoundMessage(),

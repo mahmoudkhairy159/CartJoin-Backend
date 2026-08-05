@@ -18,9 +18,7 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
 {
     public function __construct(
         protected CurrencyRepository $currencyRepository
-    ) {
-        $this->model = new Currency;
-    }
+    ) {}
 
     protected function getRepository(): CustomBaseRepository
     {
@@ -38,13 +36,7 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
     {
         $data['created_by'] = Auth::guard('admin-api')->id();
 
-        $record = $this->currencyRepository->createOne($data);
-
-        if (! $record) {
-            throw new Exception(__('basemodule::app.create-failed'));
-        }
-
-        return $record;
+        return parent::createOne($data);
     }
 
     /**
@@ -54,13 +46,7 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
     {
         $data['updated_by'] = Auth::guard('admin-api')->id();
 
-        $updated = $this->currencyRepository->updateOne($data, $id);
-
-        if (! $updated) {
-            throw new Exception(__('basemodule::app.update-failed'));
-        }
-
-        return (bool) $updated;
+        return parent::updateOne($data, $id);
     }
 
     /**

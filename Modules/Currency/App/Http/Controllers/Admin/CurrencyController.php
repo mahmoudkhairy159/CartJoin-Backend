@@ -40,7 +40,7 @@ class CurrencyController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:currencies.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:currencies.create'])->only(['store']);
-        $this->middleware(['permission:currencies.update'])->only(['update', 'show', 'activate', 'deactivate']);
+        $this->middleware(['permission:currencies.update'])->only(['update', 'activate', 'deactivate']);
         $this->middleware(['permission:currencies.destroy'])->only(['destroy']);
     }
 

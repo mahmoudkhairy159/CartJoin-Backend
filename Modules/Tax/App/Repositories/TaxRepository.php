@@ -20,14 +20,6 @@ class TaxRepository extends CustomBaseRepository
     }
 
     /**
-     * Count records matching filters (used for export estimation).
-     */
-    public function countForExport(array $filters = []): int
-    {
-        return $this->model->newQuery()->filter($filters)->count();
-    }
-
-    /**
      * Toggle the is_active status of a tax.
      */
     public function toggleIsActive(int $id): bool
