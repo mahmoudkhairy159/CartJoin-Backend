@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -23,7 +23,7 @@ final class LoyaltyRepositoryIsolationTest extends TestCase
         [$tenantA, , $programA] = $this->loyaltyFixture();
         [$tenantB] = $this->loyaltyFixture();
 
-        $repo = app(LoyaltyProgramRepositoryInterface::class);
+        $repo = app(LoyaltyProgramRepository::class);
         $result = $repo->findByPublicId($tenantB->id, $programA->public_id);
 
         $this->assertNull($result);
@@ -34,7 +34,7 @@ final class LoyaltyRepositoryIsolationTest extends TestCase
         [$tenantA, , , , , $accountA] = $this->loyaltyFixture();
         [$tenantB] = $this->loyaltyFixture();
 
-        $repo = app(LoyaltyAccountRepositoryInterface::class);
+        $repo = app(LoyaltyAccountRepository::class);
         $result = $repo->findByPublicId($tenantB->id, $accountA->public_id);
 
         $this->assertNull($result);
@@ -44,8 +44,8 @@ final class LoyaltyRepositoryIsolationTest extends TestCase
     {
         [$tenant, , $program, , , $account] = $this->loyaltyFixture();
 
-        $programRepo = app(LoyaltyProgramRepositoryInterface::class);
-        $accountRepo = app(LoyaltyAccountRepositoryInterface::class);
+        $programRepo = app(LoyaltyProgramRepository::class);
+        $accountRepo = app(LoyaltyAccountRepository::class);
 
         $this->assertNotNull($programRepo->findByPublicId($tenant->id, $program->public_id));
         $this->assertNotNull($accountRepo->findByPublicId($tenant->id, $account->public_id));
@@ -56,7 +56,7 @@ final class LoyaltyRepositoryIsolationTest extends TestCase
         [$tenantA, , , , , $accountA] = $this->loyaltyFixture();
         [$tenantB] = $this->loyaltyFixture();
 
-        $repo = app(LoyaltyAccountRepositoryInterface::class);
+        $repo = app(LoyaltyAccountRepository::class);
         $countA = $repo->queryForTenant($tenantA->id)->count();
         $countB = $repo->queryForTenant($tenantB->id)->count();
 

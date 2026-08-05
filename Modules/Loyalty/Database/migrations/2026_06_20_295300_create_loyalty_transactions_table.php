@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -8,7 +10,7 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('loyalty_transactions', function (Blueprint $table) {
+        Schema::create('loyalty_transactions', function (Blueprint $table): void {
             $table->id();
 
             $table->unsignedBigInteger('tenant_id');
@@ -17,7 +19,8 @@ return new class extends Migration
             $table->unsignedBigInteger('loyalty_account_id');
             $table->foreign('loyalty_account_id')->references('id')->on('loyalty_accounts')->onDelete('cascade');
 
-            $table->enum('type', ['earn', 'redeem', 'expire', 'manual_credit', 'manual_debit', 'referral', 'birthday'])->default('earn');
+            // LoyaltyTransactionType: positive integer-backed enum (1..15).
+            $table->tinyInteger('type')->unsigned()->default(1);
 
             $table->integer('points');
             $table->bigInteger('balance_after')->default(0);

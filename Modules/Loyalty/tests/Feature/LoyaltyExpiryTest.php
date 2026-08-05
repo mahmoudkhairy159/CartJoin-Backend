@@ -21,13 +21,11 @@ final class LoyaltyExpiryTest extends TestCase
     {
         [$tenant, , , , , $account] = $this->loyaltyFixture(accountBalance: 100);
 
-        $lot = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
-            'loyalty_account_id' => $account->id, 'source_transaction_id' => 1,
-            'original_points' => 100, 'remaining_points' => 100, 'reserved_points' => 40,
-            'earned_at' => now(), 'expires_at' => now()->subDay(),
-            'status' => LoyaltyLotStatus::AVAILABLE->value, 'lock_version' => 0,
-        ]);
+        $lot = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
+            ->where('loyalty_account_id', $account->id)
+            ->firstOrFail();
+        $lot->update(['reserved_points' => 40, 'expires_at' => now()->subDay()]);
+        $account->update(['reserved_points' => 40]);
 
         $service = app(LoyaltyExpiryService::class);
         $service->expireDueLots($tenant->id, $account->id);

@@ -4,14 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\DTOs\RedemptionPreviewResult;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
+use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
+use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
+use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Support\Money;
 
 /**
  * Side-effect-free preview + policy checksum + cap calculation.
@@ -19,9 +23,9 @@ use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 final class LoyaltyEligibilityService
 {
     public function __construct(
-        private LoyaltyProgramRepositoryInterface $programs,
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyProgramRepository $programs,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
     ) {}
 
     public function preview(
@@ -52,6 +56,11 @@ final class LoyaltyEligibilityService
         $applicablePoints = bccomp($cappedValue, $rawValue, 2) === 0
             ? $points
             : $this->valueToPoints($version, $cappedValue);
+        $applicablePoints -= $applicablePoints % $increment;
+        if ($applicablePoints < $minimum) {
+            throw new LoyaltyIneligibleException(trans('loyalty::app.insufficient_points'));
+        }
+        $cappedValue = $this->pointsToValue($version, $applicablePoints);
         $checksum = $this->checksum($version, $account);
 
         return new RedemptionPreviewResult(
@@ -59,17 +68,27 @@ final class LoyaltyEligibilityService
             applicablePoints: $applicablePoints,
             applicableValue: $cappedValue,
             capReason: $capReason,
-            expiryImpact: null,
+            expiryImpact: $this->expiryImpact($tenantId, $account->id, $applicablePoints),
             policyChecksum: $checksum,
-            payableRemainder: bcsub($cartTotal, $cappedValue, 2),
+            payableRemainder: bccomp($cartTotal, $cappedValue, 2) > 0
+                ? bcsub($cartTotal, $cappedValue, 2)
+                : '0.00',
         );
     }
 
     public function resolveAccount(int $tenantId, int $userId, int $currencyId): LoyaltyAccount
     {
-        $program = $this->programs->findActiveForTenant($tenantId)
-            ?? $this->programs->findDefaultForTenant($tenantId)
+        $program = $this->programs->queryForTenant($tenantId)
+            ->where('is_default', 1)
+            ->first()
             ?? throw new LoyaltyIneligibleException(trans('loyalty::app.feature_unavailable'));
+        $windDownRedemptionAllowed = $program->status === LoyaltyProgramStatus::WINDING_DOWN
+            && (int) ($program->metadata['outstanding_points_disposition'] ?? 0)
+                === LoyaltyOutstandingPointsDisposition::REDEEM_DURING_WIND_DOWN->value
+            && $program->wind_down_ends_at?->isFuture() === true;
+        if ($program->status !== LoyaltyProgramStatus::ACTIVE && ! $windDownRedemptionAllowed) {
+            throw new LoyaltyIneligibleException(trans('loyalty::app.program_not_active'));
+        }
         $account = $this->accounts->findForUserProgram($tenantId, $userId, $program->id)
             ?? throw new LoyaltyIneligibleException(trans('loyalty::app.account_not_found'));
         if ($account->status !== LoyaltyAccountStatus::ACTIVE) {
@@ -90,13 +109,12 @@ final class LoyaltyEligibilityService
         /** @var LoyaltyProgramVersion|null $v */
         $v = $this->programs->versionQueryForTenant($tenantId)
             ->where('loyalty_program_id', $programId)
-            ->where('status', 4)
+            ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)
             ->latest('version_number')
-            ->first()
-            ?? $this->programs->versionQueryForTenant($tenantId)
-                ->where('loyalty_program_id', $programId)
-                ->latest('version_number')
-                ->firstOrFail();
+            ->first();
+        if ($v === null) {
+            throw new LoyaltyIneligibleException(trans('loyalty::app.program_not_active'));
+        }
 
         return $v;
     }
@@ -124,9 +142,12 @@ final class LoyaltyEligibilityService
             $capped = $percentageCap;
             $reason = 'percentage_cap';
         }
-        if ($version->amount_cap_minor !== null && bccomp($capped, (string) $version->amount_cap_minor, 2) > 0) {
-            $capped = (string) $version->amount_cap_minor;
-            $reason = 'amount_cap';
+        if ($version->amount_cap_minor !== null) {
+            $amountCap = Money::fromMinor((int) $version->amount_cap_minor);
+            if (bccomp($capped, $amountCap, 2) > 0) {
+                $capped = $amountCap;
+                $reason = 'amount_cap';
+            }
         }
 
         return $capped;
@@ -138,5 +159,29 @@ final class LoyaltyEligibilityService
             $version->id, $version->version_number, $version->checksum ?? '',
             $account->id, $account->lock_version,
         ]));
+    }
+
+    /** @return array<int, array{expires_at:?string,points:int}> */
+    private function expiryImpact(int $tenantId, int $accountId, int $points): array
+    {
+        $remaining = $points;
+        $impact = [];
+        foreach ($this->ledger->fifoAvailableLots($tenantId, $accountId) as $lot) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $available = max(0, (int) $lot->remaining_points - (int) $lot->reserved_points);
+            $take = min($remaining, $available);
+            if ($take === 0) {
+                continue;
+            }
+            $impact[] = [
+                'expires_at' => $lot->expires_at?->toIso8601String(),
+                'points' => $take,
+            ];
+            $remaining -= $take;
+        }
+
+        return $impact;
     }
 }

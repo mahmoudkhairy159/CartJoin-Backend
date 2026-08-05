@@ -35,7 +35,8 @@ final class ReconcileLoyaltyBalancesJob implements ShouldQueue
         \Modules\Loyalty\App\Models\LoyaltyAccount::query()
             ->select('tenant_id')
             ->distinct()
-            ->chunkById($batch, function ($rows) use ($service): void {
+            ->orderBy('tenant_id')
+            ->chunk($batch, function ($rows) use ($service): void {
                 foreach ($rows as $row) {
                     $service->reconcileTenant((int) $row->tenant_id);
                 }

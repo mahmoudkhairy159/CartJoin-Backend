@@ -12,7 +12,7 @@ Loyalty gives each tenant an independent, tenant-funded customer rewards program
 
 ## Problem / Current State
 
-`Modules/Loyalty/` is scaffolded, not implemented. It contains four basic models, five migrations, filters, a translated program name, empty Admin/Tenant/Vendor route files, and a placeholder User resource controller. It has no service/repository contracts, ACL catalogs, real API resources or requests, domain listeners, scheduled jobs, exports, tests, point lots, reservations, versioned rules, tier history, redemption allocations, reconciliation, or reporting.
+`Modules/Loyalty/` was originally scaffolded but not implemented. It contained four basic models, five migrations, filters, a translated program name, empty Admin/Tenant/Vendor route files, and a placeholder User resource controller. It had no application services, tenant-scoped repositories, service/integration contracts, ACL catalogs, real API resources or requests, domain listeners, scheduled jobs, exports, tests, point lots, reservations, versioned rules, tier history, redemption allocations, reconciliation, or reporting. Repository interfaces are intentionally not part of the target architecture; services inject concrete repositories.
 
 The existing schema cannot satisfy the business requirements safely:
 

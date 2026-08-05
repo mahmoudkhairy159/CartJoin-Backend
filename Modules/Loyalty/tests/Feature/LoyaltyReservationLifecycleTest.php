@@ -43,7 +43,7 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $reservation = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->first();
         $this->assertNotNull($reservation);
-        $this->assertSame(LoyaltyReservationStatus::ACTIVE->value, (int) $reservation->status);
+        $this->assertSame(LoyaltyReservationStatus::ACTIVE, $reservation->status);
     }
 
     public function test_reserve_is_idempotent_on_same_key(): void
@@ -70,6 +70,7 @@ final class LoyaltyReservationLifecycleTest extends TestCase
 
         $preview = $service->preview($tenant->id, $user->id, 1, 1, 800, '800.00');
         $service->reserve($tenant->id, $user->id, 9003, 1, 800, '800.00', 'cart:9003:1', $preview->policyChecksum);
+        $service->attachOrder($tenant->id, 9003, 9003);
 
         $first = $service->consume($tenant->id, orderId: 9003, idempotencyKey: 'order:9003');
         $this->assertSame(800, $first->points);
@@ -105,6 +106,6 @@ final class LoyaltyReservationLifecycleTest extends TestCase
 
         $reservation = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->first();
-        $this->assertSame(LoyaltyReservationStatus::RELEASED->value, (int) $reservation->status);
+        $this->assertSame(LoyaltyReservationStatus::RELEASED, $reservation->status);
     }
 }

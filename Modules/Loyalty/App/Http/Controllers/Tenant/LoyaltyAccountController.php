@@ -9,8 +9,12 @@ use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\Account\StoreExportRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\Account\SuspendAccountRequest;
 
 final class LoyaltyAccountController extends Controller
 {
@@ -36,10 +40,10 @@ final class LoyaltyAccountController extends Controller
         return $this->successResponse($this->accounts->showAccount($this->tenantId($request), $account));
     }
 
-    public function suspend(Request $request, string $account): JsonResponse
+    public function suspend(SuspendAccountRequest $request, string $account): JsonResponse
     {
         return $this->successResponse(
-            $this->accounts->suspendAccount($this->tenantId($request), (int) Auth::id(), $account, (string) $request->input('reason', ''))
+            $this->accounts->suspendAccount($this->tenantId($request), (int) Auth::id(), $account, (string) $request->validated('reason'))
         );
     }
 
@@ -70,14 +74,14 @@ final class LoyaltyAccountController extends Controller
         return $this->successResponse($this->reporting->reconciliation($this->tenantId($request)));
     }
 
-    public function storeExport(Request $request): JsonResponse
+    public function storeExport(StoreExportRequest $request): JsonResponse
     {
         return $this->successResponse(
             $this->reporting->requestExport(
                 $this->tenantId($request),
                 (int) Auth::id(),
-                (int) $request->input('report_type', 1),
-                $request->except(['report_type'])
+                (int) $request->validated('report_type'),
+                $request->validated('filters', [])
             ),
             '',
             202
@@ -87,6 +91,16 @@ final class LoyaltyAccountController extends Controller
     public function showExport(Request $request, string $export): JsonResponse
     {
         return $this->successResponse($this->reporting->showExport($this->tenantId($request), $export));
+    }
+
+    public function downloadExport(Request $request, string $export): StreamedResponse
+    {
+        $download = $this->reporting->downloadExport($this->tenantId($request), $export);
+
+        return Storage::disk($download['disk'])->download($download['path'], $download['filename'], [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
     }
 
     private function tenantId(Request $request): int

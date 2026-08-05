@@ -6,10 +6,10 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\DTOs\OrderLoyaltyRedemptionResult;
 use Modules\Loyalty\App\DTOs\RedemptionPreviewResult;
 use Modules\Loyalty\App\DTOs\RedemptionReservationResult;
@@ -18,8 +18,14 @@ use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
+use Modules\Loyalty\App\Exceptions\IdempotencyConflictException;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
+use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
+use Modules\Loyalty\App\Support\Money;
+use Modules\Loyalty\App\Events\PointsReserved;
+use Modules\Loyalty\App\Events\LoyaltyAllocationRecorded;
 
 /**
  * Atomic checkout redemption: side-effect-free preview, lot-backed reservation,
@@ -29,12 +35,13 @@ use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
-        private LoyaltyReservationRepositoryInterface $reservations,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
+        private LoyaltyReservationRepository $reservations,
         private LoyaltyEligibilityService $eligibility,
         private LoyaltyLotAllocationService $lots,
         private LoyaltyLedgerService $ledgerService,
+        private LoyaltyRedemptionAllocationService $allocationService,
     ) {}
 
     public function preview(int $tenantId, int $userId, int $cartId, int $currencyId, int $pointsRequested, string $cartTotal): RedemptionPreviewResult
@@ -48,6 +55,19 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             // Idempotent replay of the same key returns the prior reservation.
             $existing = $this->reservations->findByIdempotencyKey($tenantId, $idempotencyKey);
             if ($existing !== null) {
+                $existing->loadMissing('loyaltyAccount');
+                if ((int) $existing->loyaltyAccount?->user_id !== $userId) {
+                    throw (new ModelNotFoundException)->setModel(LoyaltyRedemptionReservation::class);
+                }
+                if (
+                    (int) $existing->cart_id !== $cartId
+                    || (int) $existing->currency_id !== $currencyId
+                    || (int) $existing->requested_points !== $pointsRequested
+                    || $existing->policy_checksum !== $policyChecksum
+                ) {
+                    throw new IdempotencyConflictException(trans('loyalty::app.duplicate_idempotency'));
+                }
+
                 return $this->toResult($existing, $cartTotal, wasReplay: true);
             }
 
@@ -61,7 +81,7 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             }
 
             // Release any prior active reservation for this cart (one logical application).
-            $prior = $this->reservations->findActiveForCart($tenantId, $cartId);
+            $prior = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
             if ($prior !== null) {
                 $this->releaseReservation($tenantId, $prior);
             }
@@ -87,7 +107,7 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                 'currency_id' => $currencyId,
                 'requested_points' => $pointsRequested,
                 'reserved_points' => $points,
-                'value_minor' => $preview->applicableValue,
+                'value_minor' => Money::toMinor($preview->applicableValue),
                 'status' => LoyaltyReservationStatus::ACTIVE->value,
                 'idempotency_key' => $idempotencyKey,
                 'policy_checksum' => $policyChecksum,
@@ -113,6 +133,14 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                     'last_activity_at' => now(),
                 ]);
 
+            DB::afterCommit(fn () => event(new PointsReserved(
+                $tenantId,
+                $account->public_id,
+                'reservation:'.$reservation->id,
+                now(),
+                ['reservation_public_id' => $reservation->public_id, 'points' => $points],
+            )));
+
             return $this->toResult($reservation, $cartTotal);
         }, 3);
     }
@@ -120,16 +148,46 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
     public function releaseCart(int $tenantId, int $cartId, string $idempotencyKey): void
     {
         DB::transaction(function () use ($tenantId, $cartId): void {
-            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId);
-            if ($reservation !== null) {
-                $this->releaseReservation($tenantId, $reservation);
+            $candidate = $this->reservations->findActiveForCart($tenantId, $cartId);
+            if ($candidate !== null) {
+                $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
+                $reservation = $this->reservations->findByPublicId($tenantId, $candidate->public_id, lock: true);
+                if ($reservation !== null) {
+                    $this->releaseReservation($tenantId, $reservation);
+                }
             }
         }, 3);
     }
 
-    public function consume(int $tenantId, int $orderId, string $idempotencyKey): OrderLoyaltyRedemptionResult
+    public function activeAdjustmentForCart(int $tenantId, int $cartId): string
     {
-        return DB::transaction(function () use ($tenantId, $orderId, $idempotencyKey): OrderLoyaltyRedemptionResult {
+        $reservation = $this->reservations->findActiveForCart($tenantId, $cartId);
+        if ($reservation === null || $reservation->expires_at->isPast()) {
+            return '0.00';
+        }
+
+        return Money::fromMinor((int) $reservation->value_minor);
+    }
+
+    public function attachOrder(int $tenantId, int $cartId, int $orderId): void
+    {
+        DB::transaction(function () use ($tenantId, $cartId, $orderId): void {
+            $reservation = $this->reservations->findActiveForCart($tenantId, $cartId, lock: true);
+            if ($reservation === null) {
+                return;
+            }
+
+            if ($reservation->order_id !== null && (int) $reservation->order_id !== $orderId) {
+                throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
+            }
+
+            $reservation->update(['order_id' => $orderId]);
+        }, 3);
+    }
+
+    public function consume(int $tenantId, int $orderId, string $idempotencyKey, array $items = []): OrderLoyaltyRedemptionResult
+    {
+        return DB::transaction(function () use ($tenantId, $orderId, $idempotencyKey, $items): OrderLoyaltyRedemptionResult {
             // Idempotent replay: return prior consumed redemption.
             $priorRedemption = $this->reservations->findOrderRedemptionByReservation(
                 $tenantId,
@@ -146,6 +204,8 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             if ($reservation === null) {
                 return new OrderLoyaltyRedemptionResult(0, '0.00', '', wasReplay: false);
             }
+            $account = $this->accounts->lockById($tenantId, $reservation->loyalty_account_id)
+                ?? throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
             $reservation = $this->reservations->findByPublicId($tenantId, $reservation->public_id, lock: true)
                 ?? throw new LoyaltyStateConflictException(trans('loyalty::app.reservation_not_active'));
 
@@ -159,9 +219,8 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             }
 
             // Lock the account for the terminal transition.
-            $account = $this->accounts->lockById($tenantId, $reservation->loyalty_account_id);
             $points = $reservation->reserved_points;
-            $value = (string) $reservation->value_minor;
+            $valueMinor = (int) $reservation->value_minor;
 
             // Consume lots.
             $this->lots->consumeAllocations($tenantId, $reservation->id);
@@ -208,11 +267,40 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
                 'program_version_id' => $reservation->program_version_id,
                 'currency_id' => $reservation->currency_id,
                 'points' => $points,
-                'value_minor' => $value,
+                'value_minor' => $valueMinor,
                 'restored_points' => 0,
-                'restored_value_minor' => '0.00',
+                'restored_value_minor' => 0,
                 'status' => 1, // consumed
             ]);
+
+            $allocationRows = $this->allocationService->distributeAcrossItems(
+                Money::fromMinor($valueMinor),
+                $points,
+                $items,
+            );
+            foreach ($allocationRows as $index => $allocation) {
+                OrderLoyaltyRedemptionAllocation::query()->create([
+                    'tenant_id' => $tenantId,
+                    'order_loyalty_redemption_id' => $orderRedemption->id,
+                    'order_item_id' => $allocation['order_item_id'],
+                    'vendor_id' => $allocation['vendor_id'],
+                    'points' => $allocation['points'],
+                    'value_minor' => $allocation['value_minor'],
+                    'restored_points' => 0,
+                    'restored_value_minor' => 0,
+                    'original_quantity' => $allocation['original_quantity'],
+                    'restored_quantity' => 0,
+                    'allocation_order' => $index + 1,
+                ]);
+            }
+            if ($allocationRows !== []) {
+                DB::afterCommit(fn () => event(new LoyaltyAllocationRecorded(
+                    $tenantId,
+                    $orderId,
+                    $orderRedemption->public_id,
+                    $allocationRows,
+                )));
+            }
 
             return $this->toOrderResult($orderRedemption);
         }, 3);
@@ -221,9 +309,13 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
     public function releaseOrder(int $tenantId, int $orderId, string $idempotencyKey): void
     {
         DB::transaction(function () use ($tenantId, $orderId): void {
-            $reservation = $this->reservations->findActiveForOrder($tenantId, $orderId);
-            if ($reservation !== null) {
-                $this->releaseReservation($tenantId, $reservation, (string) $orderId);
+            $candidate = $this->reservations->findActiveForOrder($tenantId, $orderId);
+            if ($candidate !== null) {
+                $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
+                $reservation = $this->reservations->findByPublicId($tenantId, $candidate->public_id, lock: true);
+                if ($reservation !== null) {
+                    $this->releaseReservation($tenantId, $reservation, (string) $orderId);
+                }
             }
         }, 3);
     }
@@ -241,10 +333,18 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
             ->select(['id', 'public_id'])
             ->chunkById($batch, function ($rows) use ($tenantId): void {
                 foreach ($rows as $row) {
-                    $reservation = $this->reservations->findByPublicId($tenantId, $row->public_id, lock: true);
-                    if ($reservation && $reservation->status === LoyaltyReservationStatus::ACTIVE) {
-                        DB::transaction(fn () => $this->expireReservation($tenantId, $reservation), 3);
-                    }
+                    DB::transaction(function () use ($tenantId, $row): void {
+                        $candidate = $this->reservations->findByPublicId($tenantId, $row->public_id);
+                        if ($candidate !== null) {
+                            $this->accounts->lockById($tenantId, $candidate->loyalty_account_id);
+                            $reservation = $this->reservations->findByPublicId($tenantId, $row->public_id, lock: true);
+                        } else {
+                            $reservation = null;
+                        }
+                        if ($reservation && $reservation->status === LoyaltyReservationStatus::ACTIVE) {
+                            $this->expireReservation($tenantId, $reservation);
+                        }
+                    }, 3);
                 }
             });
     }
@@ -298,9 +398,9 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
         return new RedemptionReservationResult(
             reservationPublicId: $reservation->public_id,
             reservedPoints: (int) $reservation->reserved_points,
-            reservedValue: (string) $reservation->value_minor,
+            reservedValue: Money::fromMinor((int) $reservation->value_minor),
             expiresAt: $reservation->expires_at?->toIso8601String() ?? '',
-            payableRemainder: bcsub($cartTotal, (string) $reservation->value_minor, 2),
+            payableRemainder: bcsub($cartTotal, Money::fromMinor((int) $reservation->value_minor), 2),
             allocations: $allocations,
             wasReplay: $wasReplay,
         );
@@ -310,7 +410,7 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
     {
         return new OrderLoyaltyRedemptionResult(
             points: (int) $redemption->points,
-            value: (string) $redemption->value_minor,
+            value: Money::fromMinor((int) $redemption->value_minor),
             orderRedemptionPublicId: $redemption->public_id,
             wasReplay: $wasReplay,
         );

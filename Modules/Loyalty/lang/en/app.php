@@ -28,6 +28,7 @@ return [
     'export_not_ready' => 'The export is not ready for download.',
     'export_expired' => 'The export has expired.',
     'feature_unavailable' => 'Loyalty is not available for this tenant.',
+    'tenant_context_required' => 'A valid X-Tenant-Id storefront context is required.',
 
     'labels' => [
         'status' => [
@@ -63,6 +64,8 @@ return [
     ],
 
     'notifications' => [
+        'expiry_title' => 'Your loyalty points expire soon',
+        'expiry_message' => 'Some of your loyalty points expire within :days days.',
         'points_earned_subject' => 'You earned :points loyalty points',
         'points_expiring_subject' => 'Your loyalty points expire soon',
         'tier_changed_subject' => 'Your loyalty tier is now :tier',

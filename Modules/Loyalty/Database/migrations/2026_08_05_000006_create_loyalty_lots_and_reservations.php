@@ -52,7 +52,7 @@ return new class extends Migration
             $table->foreignId('currency_id')->nullable()->constrained('currencies')->restrictOnDelete();
             $table->bigInteger('requested_points');
             $table->bigInteger('reserved_points');
-            $table->decimal('value_minor', 12, 2)->default(0);
+            $table->unsignedBigInteger('value_minor')->default(0);
             $table->tinyInteger('status')->unsigned()->default(1); // ReservationStatus
             $table->string('idempotency_key', 128);
             $table->string('policy_checksum', 128)->nullable();
@@ -76,6 +76,7 @@ return new class extends Migration
             $table->foreignId('reservation_id')->constrained('loyalty_redemption_reservations')->cascadeOnDelete();
             $table->foreignId('point_lot_id')->constrained('loyalty_point_lots')->cascadeOnDelete();
             $table->bigInteger('points');
+            $table->bigInteger('restored_points')->default(0);
             $table->timestamps();
 
             $table->unique(['reservation_id', 'point_lot_id']);

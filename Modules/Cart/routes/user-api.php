@@ -25,8 +25,8 @@ Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(funct
 
     // Loyalty redemption — preview is read-only; apply/remove manage the
     // active cart reservation via the LoyaltyCheckoutInterface.
-    Route::post('cart/loyalty-redemption/preview', [CartController::class, 'previewLoyalty'])->name('cart.loyalty.preview');
-    Route::put('cart/loyalty-redemption', [CartController::class, 'applyLoyalty'])->name('cart.loyalty.apply');
+    Route::post('cart/loyalty-redemption/preview', [CartController::class, 'previewLoyalty'])->name('cart.loyalty.preview')->middleware('throttle:loyalty-preview');
+    Route::put('cart/loyalty-redemption', [CartController::class, 'applyLoyalty'])->name('cart.loyalty.apply')->middleware('throttle:loyalty-apply');
     Route::delete('cart/loyalty-redemption', [CartController::class, 'removeLoyalty'])->name('cart.loyalty.destroy');
 
     // Cart items

@@ -6,13 +6,12 @@ namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-final class LoyaltyLedgerRepository extends CustomBaseRepository implements LoyaltyLedgerRepositoryInterface
+final class LoyaltyLedgerRepository extends CustomBaseRepository
 {
     public function model(): string
     {

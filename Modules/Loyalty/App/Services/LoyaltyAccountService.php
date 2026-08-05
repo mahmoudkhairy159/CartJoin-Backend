@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
@@ -22,9 +23,10 @@ use Modules\Loyalty\App\Models\LoyaltyAccount;
 final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyProgramRepositoryInterface $programs,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyProgramRepository $programs,
+        private LoyaltyLedgerRepository $ledger,
+        private LoyaltyAuditService $audit,
     ) {}
 
     /**
@@ -40,28 +42,35 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
             throw LoyaltyIneligibleException::for('feature_unavailable');
         }
 
-        $account = $this->accounts->findForUserProgram($tenantId, $userId, $program->id);
-        if ($account !== null) {
-            return $account;
-        }
+        return DB::transaction(function () use ($tenantId, $userId, $program): LoyaltyAccount {
+            // Serialize lazy enrollment on the tenant-owned program row. This
+            // closes the first-event race without relying on a caught unique
+            // constraint exception.
+            $program->newQuery()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($program->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        return LoyaltyAccount::query()->create([
-            'tenant_id' => $tenantId,
-            'public_id' => (string) Str::uuid(),
-            'user_id' => $userId,
-            'loyalty_program_id' => $program->id,
-            'tier_id' => null,
-            'status' => LoyaltyAccountStatus::ACTIVE->value,
-            'points_balance' => 0,
-            'reserved_points' => 0,
-            'lifetime_points_earned' => 0,
-            'qualifying_points' => 0,
-            'qualifying_spend_minor' => 0,
-            'tier_qualified_at' => null,
-            'tier_expires_at' => null,
-            'lock_version' => 0,
-            'last_activity_at' => now(),
-        ]);
+            return $this->accounts->findForUserProgram($tenantId, $userId, $program->id)
+                ?? LoyaltyAccount::query()->create([
+                    'tenant_id' => $tenantId,
+                    'public_id' => (string) Str::uuid(),
+                    'user_id' => $userId,
+                    'loyalty_program_id' => $program->id,
+                    'tier_id' => null,
+                    'status' => LoyaltyAccountStatus::ACTIVE->value,
+                    'points_balance' => 0,
+                    'reserved_points' => 0,
+                    'lifetime_points_earned' => 0,
+                    'qualifying_points' => 0,
+                    'qualifying_spend_minor' => 0,
+                    'tier_qualified_at' => null,
+                    'tier_expires_at' => null,
+                    'lock_version' => 0,
+                    'last_activity_at' => now(),
+                ]);
+        }, 3);
     }
 
     public function ownAccount(int $tenantId, int $userId): array
@@ -178,29 +187,52 @@ final class LoyaltyAccountService implements LoyaltyAccountServiceInterface
 
     public function suspendAccount(int $tenantId, int $actorId, string $accountPublicId, string $reason): array
     {
-        $account = $this->accounts->findByPublicId($tenantId, $accountPublicId, lock: true);
-        if ($account === null) {
-            throw LoyaltyIneligibleException::for('account_not_found');
-        }
-        if ($account->status !== LoyaltyAccountStatus::ACTIVE) {
-            throw LoyaltyStateConflictException::for('invalid_state_transition');
-        }
-        $account->update(['status' => LoyaltyAccountStatus::SUSPENDED->value]);
+        return DB::transaction(function () use ($tenantId, $actorId, $accountPublicId, $reason): array {
+            $account = $this->accounts->findByPublicId($tenantId, $accountPublicId, lock: true);
+            if ($account === null) {
+                throw LoyaltyIneligibleException::for('account_not_found');
+            }
+            if ($account->status !== LoyaltyAccountStatus::ACTIVE) {
+                throw LoyaltyStateConflictException::for('invalid_state_transition');
+            }
+            $account->update(['status' => LoyaltyAccountStatus::SUSPENDED->value]);
+            $this->audit->record(
+                $tenantId,
+                'loyalty.account.suspended',
+                'loyalty_account',
+                $account->public_id,
+                'tenant-api',
+                'tenant_admin',
+                $actorId,
+                reason: $reason,
+            );
 
-        return ['public_id' => $account->public_id, 'status' => LoyaltyAccountStatus::SUSPENDED->key()];
+            return ['public_id' => $account->public_id, 'status' => LoyaltyAccountStatus::SUSPENDED->key()];
+        }, 3);
     }
 
     public function resumeAccount(int $tenantId, int $actorId, string $accountPublicId): array
     {
-        $account = $this->accounts->findByPublicId($tenantId, $accountPublicId, lock: true);
-        if ($account === null) {
-            throw LoyaltyIneligibleException::for('account_not_found');
-        }
-        if ($account->status !== LoyaltyAccountStatus::SUSPENDED) {
-            throw LoyaltyStateConflictException::for('invalid_state_transition');
-        }
-        $account->update(['status' => LoyaltyAccountStatus::ACTIVE->value]);
+        return DB::transaction(function () use ($tenantId, $actorId, $accountPublicId): array {
+            $account = $this->accounts->findByPublicId($tenantId, $accountPublicId, lock: true);
+            if ($account === null) {
+                throw LoyaltyIneligibleException::for('account_not_found');
+            }
+            if ($account->status !== LoyaltyAccountStatus::SUSPENDED) {
+                throw LoyaltyStateConflictException::for('invalid_state_transition');
+            }
+            $account->update(['status' => LoyaltyAccountStatus::ACTIVE->value]);
+            $this->audit->record(
+                $tenantId,
+                'loyalty.account.resumed',
+                'loyalty_account',
+                $account->public_id,
+                'tenant-api',
+                'tenant_admin',
+                $actorId,
+            );
 
-        return ['public_id' => $account->public_id, 'status' => LoyaltyAccountStatus::ACTIVE->key()];
+            return ['public_id' => $account->public_id, 'status' => LoyaltyAccountStatus::ACTIVE->key()];
+        }, 3);
     }
 }

@@ -739,6 +739,7 @@ class RefundService implements RefundServiceInterface
 
             $this->syncCaches($settled->order);
             $this->attemptCommissionClawback($settled);
+            \Modules\Refund\App\Events\RefundSucceeded::dispatch($settled);
 
             return $settled;
         });

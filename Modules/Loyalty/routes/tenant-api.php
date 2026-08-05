@@ -19,6 +19,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         Route::post('versions/{version}/activate', [LoyaltyProgramController::class, 'activateVersion'])->name('versions.activate')->whereUuid('version')->middleware('tenantPermission:loyalty.program.activate');
         Route::post('pause', [LoyaltyProgramController::class, 'pause'])->name('pause')->middleware('tenantPermission:loyalty.program.activate');
         Route::post('resume', [LoyaltyProgramController::class, 'resume'])->name('resume')->middleware('tenantPermission:loyalty.program.activate');
+        Route::post('wind-down', [LoyaltyProgramController::class, 'windDown'])->name('wind-down')->middleware('tenantPermission:loyalty.program.activate');
         Route::post('deactivate', [LoyaltyProgramController::class, 'deactivate'])->name('deactivate')->middleware('tenantPermission:loyalty.program.activate');
     });
 
@@ -54,5 +55,6 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         Route::get('reconciliation', [LoyaltyAccountController::class, 'reconciliation'])->name('reconciliation')->middleware('tenantPermission:loyalty.reconcile');
         Route::post('exports', [LoyaltyAccountController::class, 'storeExport'])->name('exports.store')->middleware('tenantPermission:loyalty.export');
         Route::get('exports/{export}', [LoyaltyAccountController::class, 'showExport'])->name('exports.show')->whereUuid('export')->middleware('tenantPermission:loyalty.export');
+        Route::get('exports/{export}/download', [LoyaltyAccountController::class, 'downloadExport'])->name('exports.download')->whereUuid('export')->middleware('tenantPermission:loyalty.export');
     });
 });

@@ -4,11 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Repositories;
 
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Repositories\Concerns\TenantScopedRepository;
 
-final class LoyaltyAccountRepository extends TenantScopedRepository implements LoyaltyAccountRepositoryInterface
+final class LoyaltyAccountRepository extends TenantScopedRepository
 {
     public function model(): string
     {

@@ -12,6 +12,10 @@ use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -92,6 +96,36 @@ trait CreatesLoyaltyFixtures
             'lock_version' => 0,
             'last_activity_at' => now(),
         ]);
+
+        if ($accountBalance > 0) {
+            $transaction = LoyaltyTransaction::query()->create([
+                'tenant_id' => $tenant->id,
+                'public_id' => (string) Str::uuid(),
+                'loyalty_account_id' => $account->id,
+                'program_version_id' => $version->id,
+                'type' => LoyaltyTransactionType::MIGRATION_CREDIT->value,
+                'points' => $accountBalance,
+                'balance_before' => 0,
+                'balance_after' => $accountBalance,
+                'idempotency_key' => 'fixture:opening:'.$account->id,
+                'source_event_key' => 'fixture:opening:'.$account->id,
+                'effective_at' => now(),
+            ]);
+            LoyaltyPointLot::query()->create([
+                'tenant_id' => $tenant->id,
+                'public_id' => (string) Str::uuid(),
+                'loyalty_account_id' => $account->id,
+                'source_transaction_id' => $transaction->id,
+                'program_version_id' => $version->id,
+                'original_points' => $accountBalance,
+                'remaining_points' => $accountBalance,
+                'reserved_points' => 0,
+                'earned_at' => now(),
+                'expires_at' => now()->addYear(),
+                'status' => LoyaltyLotStatus::AVAILABLE->value,
+                'lock_version' => 0,
+            ]);
+        }
 
         return [$tenant, $currency, $program, $version, $user, $account];
     }

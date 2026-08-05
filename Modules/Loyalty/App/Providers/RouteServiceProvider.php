@@ -6,6 +6,7 @@ namespace Modules\Loyalty\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
@@ -31,16 +32,18 @@ class RouteServiceProvider extends ServiceProvider
     {
         parent::boot();
 
-        RateLimiter::for('loyalty-preview', function (Request $request): string {
+        RateLimiter::for('loyalty-preview', function (Request $request): Limit {
             $tenantId = $this->resolvedTenantId($request);
 
-            return 'loyalty-preview:' . $tenantId . ':' . ($request->user()?->id ?: $request->ip());
+            return Limit::perMinute((int) config('loyalty.rate_limits.preview_per_minute', 30))
+                ->by('loyalty-preview:'.$tenantId.':'.($request->user()?->id ?: $request->ip()));
         });
 
-        RateLimiter::for('loyalty-apply', function (Request $request): string {
+        RateLimiter::for('loyalty-apply', function (Request $request): Limit {
             $tenantId = $this->resolvedTenantId($request);
 
-            return 'loyalty-apply:' . $tenantId . ':' . ($request->user()?->id ?: $request->ip());
+            return Limit::perMinute((int) config('loyalty.rate_limits.apply_per_minute', 10))
+                ->by('loyalty-apply:'.$tenantId.':'.($request->user()?->id ?: $request->ip()));
         });
     }
 
@@ -50,10 +53,15 @@ class RouteServiceProvider extends ServiceProvider
      */
     private function resolvedTenantId(Request $request): string
     {
-        foreach (['tenant-api', 'user-api'] as $guard) {
-            if ($request->user($guard) !== null) {
-                return (string) $request->user($guard)->tenant_id;
-            }
+        if ($request->user('tenant-api') !== null) {
+            return (string) $request->user('tenant-api')->tenant_id;
+        }
+        if ($request->user('user-api') !== null) {
+            $tenantId = filter_var($request->header('X-Tenant-Id'), FILTER_VALIDATE_INT, [
+                'options' => ['min_range' => 1],
+            ]);
+
+            return $tenantId === false ? 'unresolved' : (string) $tenantId;
         }
 
         return 'global';

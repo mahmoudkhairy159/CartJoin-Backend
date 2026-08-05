@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
+use Modules\Loyalty\App\Enums\LoyaltyNotificationDeliveryStatus;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
 
 /**
  * Transactional notification selection + deduplication by tenant + source
@@ -15,7 +17,8 @@ use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
 final class LoyaltyNotificationService
 {
     public function __construct(
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyLedgerRepository $ledger,
+        private NotificationServiceInterface $notifications,
     ) {}
 
     public function sendExpiryReminders(?int $tenantId): void
@@ -29,43 +32,55 @@ final class LoyaltyNotificationService
 
         foreach ($offsets as $days) {
             $cutoff = now()->addDays($days);
-            $baseQuery
+            (clone $baseQuery)
                 ->where('expires_at', '<=', $cutoff)
-                ->select(['tenant_id', 'loyalty_account_id'])
-                ->distinct()
+                ->selectRaw('MIN(id) AS id, tenant_id, loyalty_account_id, MIN(expires_at) AS next_expiry_at')
+                ->groupBy('tenant_id', 'loyalty_account_id')
                 ->chunkById(200, function ($rows) use ($days): void {
                     foreach ($rows as $row) {
-                        $this->queueReminder((int) $row->tenant_id, (int) $row->loyalty_account_id, $days);
+                        $this->queueReminder(
+                            (int) $row->tenant_id,
+                            (int) $row->loyalty_account_id,
+                            $days,
+                            (string) $row->next_expiry_at,
+                        );
                     }
                 });
         }
     }
 
-    private function queueReminder(int $tenantId, int $accountId, int $days): void
+    private function queueReminder(int $tenantId, int $accountId, int $days, string $nextExpiryAt): void
     {
-        $sourceKey = 'expiry-reminder:'.$accountId.':'.$days;
+        $sourceKey = 'expiry-reminder:'.$accountId.':'.$days.':'.substr($nextExpiryAt, 0, 10);
         $templateKey = 'expiring_points';
-        $exists = LoyaltyNotificationDelivery::query()
-            ->where('tenant_id', $tenantId)
-            ->where('source_event_key', $sourceKey)
-            ->where('template_key', $templateKey)
-            ->exists();
-        if ($exists) {
-            return;
-        }
         $account = \Modules\Loyalty\App\Models\LoyaltyAccount::query()
-            ->where('tenant_id', $tenantId)->whereKey($accountId)->first();
-        if ($account === null) {
+            ->where('tenant_id', $tenantId)->whereKey($accountId)->with('user')->first();
+        if ($account === null || $account->user === null) {
             return;
         }
-        LoyaltyNotificationDelivery::query()->create([
+        $delivery = LoyaltyNotificationDelivery::query()->firstOrCreate([
             'tenant_id' => $tenantId,
-            'user_id' => $account->user_id,
             'source_event_key' => $sourceKey,
             'template_key' => $templateKey,
-            'status' => 1, // pending
+        ], [
+            'user_id' => $account->user_id,
+            'status' => LoyaltyNotificationDeliveryStatus::PENDING->value,
         ]);
-        // Queued notification dispatch would go here; durable dedup is the
-        // correctness guarantee, the actual channel send is downstream.
+        if (! $delivery->wasRecentlyCreated) {
+            return;
+        }
+        try {
+            $this->notifications->sendToUser(
+                $account->user,
+                trans('loyalty::app.notifications.expiry_title'),
+                trans('loyalty::app.notifications.expiry_message', ['days' => $days]),
+                ['database'],
+                ['tenant_id' => $tenantId, 'days' => $days, 'expires_at' => $nextExpiryAt],
+            );
+            $delivery->update(['status' => LoyaltyNotificationDeliveryStatus::SENT->value]);
+        } catch (\Throwable $exception) {
+            $delivery->update(['status' => LoyaltyNotificationDeliveryStatus::FAILED->value]);
+            throw $exception;
+        }
     }
 }

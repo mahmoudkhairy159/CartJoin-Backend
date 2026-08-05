@@ -5,14 +5,13 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
-use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyTier;
 use Modules\Loyalty\App\Repositories\Concerns\TenantScopedRepository;
 
-final class LoyaltyProgramRepository extends TenantScopedRepository implements LoyaltyProgramRepositoryInterface
+final class LoyaltyProgramRepository extends TenantScopedRepository
 {
     public function model(): string
     {

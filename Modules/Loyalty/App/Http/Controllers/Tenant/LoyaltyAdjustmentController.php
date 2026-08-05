@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyAdjustmentServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\Adjustment\DecideAdjustmentRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\Adjustment\StoreAdjustmentRequest;
 
 final class LoyaltyAdjustmentController extends Controller
 {
@@ -28,26 +30,26 @@ final class LoyaltyAdjustmentController extends Controller
         );
     }
 
-    public function store(Request $request, string $account): JsonResponse
+    public function store(StoreAdjustmentRequest $request, string $account): JsonResponse
     {
         return $this->successResponse(
-            $this->service->submit($this->tenantId($request), (int) Auth::id(), $account, $request->all()),
+            $this->service->submit($this->tenantId($request), (int) Auth::id(), $account, $request->validated()),
             '',
             201
         );
     }
 
-    public function approve(Request $request, string $adjustment): JsonResponse
+    public function approve(DecideAdjustmentRequest $request, string $adjustment): JsonResponse
     {
         return $this->successResponse(
-            $this->service->approve($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->input('decision_note', ''))
+            $this->service->approve($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'))
         );
     }
 
-    public function reject(Request $request, string $adjustment): JsonResponse
+    public function reject(DecideAdjustmentRequest $request, string $adjustment): JsonResponse
     {
         return $this->successResponse(
-            $this->service->reject($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->input('decision_note', ''))
+            $this->service->reject($this->tenantId($request), (int) Auth::id(), $adjustment, (string) $request->validated('decision_note'))
         );
     }
 

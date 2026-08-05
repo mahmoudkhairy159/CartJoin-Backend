@@ -61,7 +61,7 @@ The design preserves the gates. The additional tables are justified by business 
 - `LoyaltyAdjustmentService`: maker-checker manual commands.
 - `LoyaltyExpiryService`, `LoyaltyNotificationService`, `LoyaltyReconciliationService`, `LoyaltyLiabilityService`, and `LoyaltyExportService`: operational concerns.
 
-Controllers inject only the relevant interface/facade. Services depend on repository interfaces or concrete repositories according to repository conventions; all financial mutation entry points wrap their complete invariant in one database transaction.
+Controllers inject only the relevant service or producer-owned integration interface. Services inject concrete repository classes directly; repository interfaces and repository container bindings are intentionally prohibited. All financial mutation entry points wrap their complete invariant in one database transaction.
 
 ### Checkout boundary
 
@@ -158,7 +158,7 @@ phpunit.xml                            # register Loyalty suite
 
 ## Delivery Phases
 
-1. **Foundation and migration safety**: schema, enums, repositories, legacy backfill, tenant-scoped constraints, interfaces, provider bindings, factories.
+1. **Foundation and migration safety**: schema, enums, concrete repositories, legacy backfill, tenant-scoped constraints, service/integration interfaces, provider bindings, factories.
 2. **Program governance**: program/version lifecycle, tiers/translations, Admin/Tenant APIs, ACL, audit.
 3. **Ledger/accounts/earning**: immutable ledger/lots, account views, delivery listener, first-order bonus, notification, tier evaluation.
 4. **Checkout redemption**: preview/apply/remove, atomic lot reservation, Order consume/release, allocation publication, concurrency hardening.

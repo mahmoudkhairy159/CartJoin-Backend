@@ -23,9 +23,9 @@ class OrderLoyaltyRedemption extends Model
     protected $casts = [
         'status' => LoyaltyOrderRedemptionStatus::class,
         'points' => 'integer',
-        'value_minor' => 'decimal:2',
+        'value_minor' => 'integer',
         'restored_points' => 'integer',
-        'restored_value_minor' => 'decimal:2',
+        'restored_value_minor' => 'integer',
     ];
 
     public function tenant(): BelongsTo

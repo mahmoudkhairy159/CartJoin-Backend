@@ -28,7 +28,7 @@ class LoyaltyRedemptionReservation extends Model
         'status' => LoyaltyReservationStatus::class,
         'requested_points' => 'integer',
         'reserved_points' => 'integer',
-        'value_minor' => 'decimal:2',
+        'value_minor' => 'integer',
         'expires_at' => 'datetime',
         'consumed_at' => 'datetime',
         'released_at' => 'datetime',

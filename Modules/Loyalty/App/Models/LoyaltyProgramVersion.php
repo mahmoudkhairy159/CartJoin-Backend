@@ -100,4 +100,18 @@ class LoyaltyProgramVersion extends Model
     {
         return $this->morphTo();
     }
+
+    protected static function booted(): void
+    {
+        static::updating(function (self $version): void {
+            $lifecycleFields = [
+                'status', 'effective_from', 'effective_to',
+                'approved_by_type', 'approved_by_id',
+            ];
+            if (array_diff(array_keys($version->getDirty()), $lifecycleFields) !== []) {
+                throw new \LogicException('Published loyalty program versions are immutable; create a new version.');
+            }
+        });
+        static::deleting(fn () => throw new \LogicException('Loyalty program versions cannot be deleted.'));
+    }
 }

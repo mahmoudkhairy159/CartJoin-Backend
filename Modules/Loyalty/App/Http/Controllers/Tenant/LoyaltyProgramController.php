@@ -10,6 +10,9 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\Program\BeginProgramWindDownRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\Program\StoreProgramVersionRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\Program\UpdateProgramRequest;
 
 final class LoyaltyProgramController extends Controller
 {
@@ -26,10 +29,10 @@ final class LoyaltyProgramController extends Controller
         return $this->successResponse($this->service->showProgram($this->tenantId($request)));
     }
 
-    public function update(Request $request): JsonResponse
+    public function update(UpdateProgramRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->upsertProgram($this->tenantId($request), (int) Auth::id(), $request->all())
+            $this->service->upsertProgram($this->tenantId($request), (int) Auth::id(), $request->validated())
         );
     }
 
@@ -45,10 +48,10 @@ final class LoyaltyProgramController extends Controller
         return $this->successResponse($this->service->showVersion($this->tenantId($request), $version));
     }
 
-    public function storeVersion(Request $request): JsonResponse
+    public function storeVersion(StoreProgramVersionRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->createDraftVersion($this->tenantId($request), (int) Auth::id(), $request->all()),
+            $this->service->createDraftVersion($this->tenantId($request), (int) Auth::id(), $request->validated()),
             '',
             201
         );
@@ -69,6 +72,13 @@ final class LoyaltyProgramController extends Controller
     public function resume(Request $request): JsonResponse
     {
         return $this->successResponse($this->service->resumeProgram($this->tenantId($request), (int) Auth::id()));
+    }
+
+    public function windDown(BeginProgramWindDownRequest $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->service->beginWindDown($this->tenantId($request), (int) Auth::id(), $request->validated())
+        );
     }
 
     public function deactivate(Request $request): JsonResponse

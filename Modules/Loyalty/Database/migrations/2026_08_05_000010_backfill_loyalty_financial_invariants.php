@@ -36,7 +36,7 @@ return new class extends Migration
                 'tenant_id' => $program->tenant_id,
                 'loyalty_program_id' => $program->id,
                 'version_number' => 1,
-                'status' => $program->status ?? 3, // default active for legacy
+                'status' => in_array((int) ($program->status ?? 1), [3, 4, 5], true) ? 4 : 1,
                 'effective_from' => $program->created_at ?? now(),
                 'earn_numerator' => 1,
                 'earn_denominator' => 1,
@@ -47,6 +47,7 @@ return new class extends Migration
                 'qualification_metric' => 1,
                 'qualification_window_days' => 365,
                 'tenant_timezone' => $program->timezone ?? 'UTC',
+                'checksum' => 'legacy-backfill-v1:'.$program->id,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -86,7 +87,10 @@ return new class extends Migration
                 'idempotency_key' => 'migration:opening:'.$account->id,
                 'source_event_key' => 'migration:opening:'.$account->id,
                 'effective_at' => now(),
-                'metadata' => ['reason' => 'legacy_reconciliation_opening'],
+                'metadata' => json_encode([
+                    'reason' => 'legacy_reconciliation_opening',
+                    'source' => 'loyalty_legacy_backfill',
+                ], JSON_THROW_ON_ERROR),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -123,6 +127,7 @@ return new class extends Migration
                     'cached_balance' => $cachedBalance,
                     'difference' => $difference,
                     'migration_transaction_id' => $txId,
+                    'source' => 'loyalty_legacy_backfill',
                 ]),
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -132,19 +137,37 @@ return new class extends Migration
 
     public function down(): void
     {
-        DB::table('loyalty_transactions')
+        $transactionIds = DB::table('loyalty_transactions')
             ->whereNotNull('idempotency_key')
             ->where('idempotency_key', 'like', 'migration:opening:%')
-            ->delete();
-        DB::table('loyalty_point_lots')
-            ->where('source_transaction_id', function ($q): void {
-                // lots created from migration transactions are cleared above via FK
-            })
-            ->where('public_id', 'like', '%') // no-op guard; actual cleanup is via transaction FK
-            ->delete();
+            ->pluck('id');
+
+        if ($transactionIds->isNotEmpty()) {
+            // Lots restrict deletion of their source transaction, so child rows
+            // must be removed first and only for the migration-owned IDs.
+            DB::table('loyalty_point_lots')
+                ->whereIn('source_transaction_id', $transactionIds)
+                ->delete();
+        }
+
         DB::table('loyalty_risk_alerts')
             ->where('type', 4)
-            ->where('evidence', 'like', '%legacy_reconciliation_opening%')
+            ->where('evidence', 'like', '%loyalty_legacy_backfill%')
             ->delete();
+
+        if ($transactionIds->isNotEmpty()) {
+            DB::table('loyalty_transactions')->whereIn('id', $transactionIds)->delete();
+        }
+
+        $versionIds = DB::table('loyalty_program_versions')
+            ->where('checksum', 'like', 'legacy-backfill-v1:%')
+            ->pluck('id');
+
+        if ($versionIds->isNotEmpty()) {
+            DB::table('loyalty_programs')
+                ->whereIn('current_rule_version_id', $versionIds)
+                ->update(['current_rule_version_id' => null]);
+            DB::table('loyalty_program_versions')->whereIn('id', $versionIds)->delete();
+        }
     }
 };

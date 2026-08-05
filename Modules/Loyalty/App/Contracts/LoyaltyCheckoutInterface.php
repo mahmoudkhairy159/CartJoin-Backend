@@ -29,10 +29,19 @@ interface LoyaltyCheckoutInterface
      */
     public function releaseCart(int $tenantId, int $cartId, string $idempotencyKey): void;
 
+    /** Return the active authorized cart adjustment in major units. */
+    public function activeAdjustmentForCart(int $tenantId, int $cartId): string;
+
+    /** Link the active cart reservation to the immutable order snapshot. */
+    public function attachOrder(int $tenantId, int $cartId, int $orderId): void;
+
     /**
      * Consume an order's active reservation exactly once on confirmation.
      */
-    public function consume(int $tenantId, int $orderId, string $idempotencyKey): OrderLoyaltyRedemptionResult;
+    /**
+     * @param array<int, array{order_item_id: int, vendor_id: ?int, line_total: string, quantity?: int}> $items
+     */
+    public function consume(int $tenantId, int $orderId, string $idempotencyKey, array $items = []): OrderLoyaltyRedemptionResult;
 
     /**
      * Release an order's active reservation on failure/cancellation.

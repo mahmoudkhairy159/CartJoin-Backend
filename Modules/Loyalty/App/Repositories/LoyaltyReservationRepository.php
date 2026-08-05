@@ -6,14 +6,13 @@ namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
-use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
-final class LoyaltyReservationRepository extends CustomBaseRepository implements LoyaltyReservationRepositoryInterface
+final class LoyaltyReservationRepository extends CustomBaseRepository
 {
     public function model(): string
     {
@@ -39,24 +38,26 @@ final class LoyaltyReservationRepository extends CustomBaseRepository implements
         return $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
     }
 
-    public function findActiveForCart(int $tenantId, int $cartId): ?LoyaltyRedemptionReservation
+    public function findActiveForCart(int $tenantId, int $cartId, bool $lock = false): ?LoyaltyRedemptionReservation
     {
         /** @var LoyaltyRedemptionReservation|null */
-        return $this->queryForTenant($tenantId)
+        $query = $this->queryForTenant($tenantId)
             ->where('cart_id', $cartId)
             ->where('status', LoyaltyReservationStatus::ACTIVE->value)
-            ->latest('id')
-            ->first();
+            ->latest('id');
+
+        return ($lock ? $query->lockForUpdate() : $query)->first();
     }
 
-    public function findActiveForOrder(int $tenantId, int $orderId): ?LoyaltyRedemptionReservation
+    public function findActiveForOrder(int $tenantId, int $orderId, bool $lock = false): ?LoyaltyRedemptionReservation
     {
         /** @var LoyaltyRedemptionReservation|null */
-        return $this->queryForTenant($tenantId)
+        $query = $this->queryForTenant($tenantId)
             ->where('order_id', $orderId)
             ->whereIn('status', [LoyaltyReservationStatus::ACTIVE->value, LoyaltyReservationStatus::CONSUMED->value])
-            ->latest('id')
-            ->first();
+            ->latest('id');
+
+        return ($lock ? $query->lockForUpdate() : $query)->first();
     }
 
     public function orderRedemptionQueryForTenant(int $tenantId): Builder

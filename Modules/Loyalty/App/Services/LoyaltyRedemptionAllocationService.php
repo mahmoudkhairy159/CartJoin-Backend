@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyReservationRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
 
 /**
@@ -15,7 +15,7 @@ use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
 final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInterface
 {
     public function __construct(
-        private LoyaltyReservationRepositoryInterface $reservations,
+        private LoyaltyReservationRepository $reservations,
     ) {}
 
     public function forOrder(int $tenantId, int $orderId): array
@@ -25,9 +25,9 @@ final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInter
                 'order_item_id' => (int) $a->order_item_id,
                 'vendor_id' => $a->vendor_id !== null ? (int) $a->vendor_id : null,
                 'points' => (int) $a->points,
-                'value_minor' => (string) $a->value_minor,
+                'value_minor' => (int) $a->value_minor,
                 'restored_points' => (int) $a->restored_points,
-                'restored_value_minor' => (string) $a->restored_value_minor,
+                'restored_value_minor' => (int) $a->restored_value_minor,
             ])->all();
     }
 
@@ -35,8 +35,8 @@ final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInter
      * Distribute a redemption value/points proportionally across order items,
      * distributing the remainder deterministically by stable item order.
      *
-     * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_total: string}>  $items
-     * @return array<int, array{order_item_id: int, vendor_id: ?int, points: int, value_minor: string}>
+     * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_total: string, quantity?: int}>  $items
+     * @return array<int, array{order_item_id: int, vendor_id: ?int, points: int, value_minor: int, original_quantity: int}>
      */
     public function distributeAcrossItems(string $totalValue, int $totalPoints, array $items): array
     {
@@ -49,26 +49,28 @@ final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInter
         }
 
         $allocated = [];
-        $usedValue = '0.00';
+        $totalValueMinor = \Modules\Loyalty\App\Support\Money::toMinor($totalValue);
+        $usedValueMinor = 0;
         $usedPoints = 0;
         $count = count($items);
         foreach ($items as $index => $item) {
             $isLast = $index === $count - 1;
             if ($isLast) {
-                $value = bcsub($totalValue, $usedValue, 2);
+                $valueMinor = $totalValueMinor - $usedValueMinor;
                 $points = $totalPoints - $usedPoints;
             } else {
                 $ratio = bcdiv($item['line_total'], $denominator, 12);
-                $value = bcmul($totalValue, $ratio, 2);
+                $valueMinor = (int) bcmul((string) $totalValueMinor, $ratio, 0);
                 $points = (int) bcmul((string) $totalPoints, $ratio, 0);
             }
-            $usedValue = bcadd($usedValue, $value, 2);
+            $usedValueMinor += $valueMinor;
             $usedPoints += $points;
             $allocated[] = [
                 'order_item_id' => $item['order_item_id'],
                 'vendor_id' => $item['vendor_id'],
                 'points' => $points,
-                'value_minor' => $value,
+                'value_minor' => $valueMinor,
+                'original_quantity' => max(1, (int) ($item['quantity'] ?? 1)),
             ];
         }
 

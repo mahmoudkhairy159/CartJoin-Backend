@@ -43,4 +43,10 @@ class LoyaltyTierHistory extends Model
     {
         return $this->belongsTo(LoyaltyAccount::class, 'loyalty_account_id');
     }
+
+    protected static function booted(): void
+    {
+        static::updating(fn () => throw new \LogicException('Loyalty tier history is append-only.'));
+        static::deleting(fn () => throw new \LogicException('Loyalty tier history is append-only.'));
+    }
 }

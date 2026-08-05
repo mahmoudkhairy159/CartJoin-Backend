@@ -6,7 +6,7 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
@@ -18,7 +18,7 @@ use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
 final class LoyaltyLotAllocationService
 {
     public function __construct(
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyLedgerRepository $ledger,
     ) {}
 
     /**
@@ -32,7 +32,7 @@ final class LoyaltyLotAllocationService
         $allocations = [];
         $remaining = $points;
 
-        foreach ($this->ledger->fifoAvailableLots($tenantId, $accountId) as $lot) {
+        foreach ($this->ledger->fifoAvailableLots($tenantId, $accountId, lock: true) as $lot) {
             if ($remaining <= 0) {
                 break;
             }

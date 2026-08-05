@@ -18,6 +18,8 @@ interface LoyaltyReportingServiceInterface
 
     public function showExport(int $tenantId, string $exportPublicId): array;
 
+    public function downloadExport(int $tenantId, string $exportPublicId): array;
+
     public function platformOverview(array $filters = []): array;
 
     public function platformReconciliation(array $filters = []): array;

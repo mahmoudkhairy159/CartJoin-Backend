@@ -26,6 +26,7 @@ final readonly class RefundItemData
         public int $refundItemId,
         public int $orderItemId,
         public int $quantity,
+        public int $originalQuantity,
         public string $amount,
         public string $taxAmount = '0.00',
     ) {}

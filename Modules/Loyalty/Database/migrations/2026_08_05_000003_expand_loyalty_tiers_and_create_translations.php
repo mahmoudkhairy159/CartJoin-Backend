@@ -45,7 +45,9 @@ return new class extends Migration
                 'code' => $tier->code ?? ('TIER-'.$tier->id),
                 'qualification_metric' => 1,
                 'threshold_value' => $tier->min_points_required ?? 0,
-                'earn_multiplier_numerator' => ($tier->earn_multiplier ?? 1) >= 1 ? (int) round((float) $tier->earn_multiplier * 100) : 1,
+                'earn_multiplier_numerator' => bccomp((string) ($tier->earn_multiplier ?? '1'), '1', 4) >= 0
+                    ? (int) bcmul((string) $tier->earn_multiplier, '100', 0)
+                    : 1,
                 'earn_multiplier_denominator' => 100,
                 'status' => 1,
             ]);

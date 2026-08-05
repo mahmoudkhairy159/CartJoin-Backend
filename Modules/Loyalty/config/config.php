@@ -37,4 +37,5 @@ return [
 
     // Export file retention window.
     'export_retention_days' => (int) env('LOYALTY_EXPORT_RETENTION_DAYS', 7),
+    'export_row_limit' => (int) env('LOYALTY_EXPORT_ROW_LIMIT', 100000),
 ];

@@ -15,11 +15,12 @@ class LoyaltyReservationAllocation extends Model
     public const UPDATED_AT = null; // immutable after reservation terminal transition
 
     protected $fillable = [
-        'tenant_id', 'reservation_id', 'point_lot_id', 'points',
+        'tenant_id', 'reservation_id', 'point_lot_id', 'points', 'restored_points',
     ];
 
     protected $casts = [
         'points' => 'integer',
+        'restored_points' => 'integer',
     ];
 
     public function tenant(): BelongsTo

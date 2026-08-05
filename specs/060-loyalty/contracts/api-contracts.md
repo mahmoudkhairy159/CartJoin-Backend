@@ -36,7 +36,8 @@ User authentication and resolved tenant/cart ownership are mandatory. Rate limit
 | `POST /loyalty/program/versions/{version}/activate` | `loyalty.program.activate` | Validate and schedule/activate effective version |
 | `POST /loyalty/program/pause` | `loyalty.program.activate` | Pause new earning/redemption |
 | `POST /loyalty/program/resume` | `loyalty.program.activate` | Resume under current effective version |
-| `POST /loyalty/program/deactivate` | `loyalty.program.activate` | Require wind-down/expiry/migration disposition |
+| `POST /loyalty/program/wind-down` | `loyalty.program.activate` | Select redeem, published-expiry, or replacement-migration handling for outstanding points and begin wind-down |
+| `POST /loyalty/program/deactivate` | `loyalty.program.activate` | Finalize only after the wind-down deadline/selected handling has completed |
 
 Program/version inputs include rational conversion fields, caps/increments, eligibility/exclusion policies, expiry/restoration, tier settings, notifications, negative floor, rate/earning limits, adjustment thresholds, effective time, and localized program text. `currency_id` and referenced entity IDs are tenant-validated.
 
@@ -75,6 +76,7 @@ Adjustment request: `{points, reason_code, explanation, idempotency_key, credit_
 | `GET /loyalty/reconciliation` | `loyalty.reconcile` | Latest account/ledger/lot differences and alerts |
 | `POST /loyalty/exports` | `loyalty.export` | Queue report export, audit request |
 | `GET /loyalty/exports/{export}` | `loyalty.export` | Tenant-scoped status/download metadata; authorization rechecked |
+| `GET /loyalty/exports/{export}/download` | `loyalty.export` | Stream a completed, unexpired, checksum-verified tenant export without exposing its storage path |
 
 ## Platform Admin surface — `/api/admin/v1`
 

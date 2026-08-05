@@ -6,15 +6,17 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyProgramRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\DTOs\AwardResult;
 use Modules\Loyalty\App\DTOs\AwardedItemResult;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Support\Money;
 
 /**
  * Versioned qualifying-spend earning with rational ratio, floor rounding,
@@ -23,8 +25,8 @@ use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 final class LoyaltyEarningService implements LoyaltyEarningInterface
 {
     public function __construct(
-        private LoyaltyProgramRepositoryInterface $programs,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyProgramRepository $programs,
+        private LoyaltyLedgerRepository $ledger,
         private LoyaltyAccountService $accounts,
         private LoyaltyLedgerService $ledgerService,
     ) {}
@@ -41,6 +43,10 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
 
         return DB::transaction(function () use ($data, $version): AwardResult {
             $account = $this->accounts->ensureAccount($data->tenantId, $data->userId);
+            $isFirstQualifyingOrder = ! $this->ledger->transactionQueryForTenant($data->tenantId)
+                ->where('loyalty_account_id', $account->id)
+                ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)
+                ->exists();
 
             $awardedItems = [];
             $totalAwarded = 0;
@@ -84,9 +90,11 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                         'expires_at' => $expiresAt,
                         'calculation_snapshot' => [
                             'qualifying_spend' => $qualifyingSpend,
+                            'qualifying_spend_minor' => Money::toMinor($qualifyingSpend),
                             'numerator' => $version->earn_numerator,
                             'denominator' => $version->earn_denominator,
                         ],
+                        'qualifying_spend_minor_delta' => Money::toMinor($qualifyingSpend),
                     ],
                 );
 
@@ -97,7 +105,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
             }
 
             // First-order bonus (one credit for the whole order, idempotent).
-            if ($data->isFirstOrder && $version->first_order_bonus_enabled && $version->first_order_bonus_points > 0) {
+            if (($data->isFirstOrder || $isFirstQualifyingOrder) && $version->first_order_bonus_enabled && $version->first_order_bonus_points > 0) {
                 $bonusSourceKey = 'earn:first-order:'.$data->orderId;
                 $bonusExisting = $this->ledger->findTransactionBySourceEventKey($data->tenantId, $bonusSourceKey);
                 if ($bonusExisting === null) {
@@ -129,15 +137,11 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
         /** @var LoyaltyProgramVersion|null $version */
         $version = $this->programs->versionQueryForTenant($tenantId)
             ->where('loyalty_program_id', $programId)
-            ->where('status', 4) // ProgramVersionStatus::ACTIVE
+            ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)
             ->latest('version_number')
             ->first();
         if ($version === null) {
-            // Fall back to the latest version regardless of status (e.g. legacy).
-            $version = $this->programs->versionQueryForTenant($tenantId)
-                ->where('loyalty_program_id', $programId)
-                ->latest('version_number')
-                ->firstOrFail();
+            throw new LoyaltyIneligibleException('No active loyalty program version is available.');
         }
 
         return $version;
@@ -166,11 +170,14 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
         if (! $version->fund_tax) {
             $components = bcsub($components, $item->taxAmount, 2);
         }
-        if (! $version->fund_discount) {
+        if ($version->fund_discount) {
             $components = bcadd($components, $item->discountAmount, 2);
         }
+        // Loyalty-funded value never earns points, regardless of configurable
+        // discount funding, preventing an earn-redeem loop.
+        $components = bcsub($components, $item->loyaltyDiscountAmount, 2);
 
-        return max($components, '0.00');
+        return bccomp($components, '0.00', 2) < 0 ? '0.00' : $components;
     }
 
     /**

@@ -356,11 +356,29 @@ class OrderService extends BaseService implements OrderServiceInterface
             return;
         }
         try {
+            $order->loadMissing('items.product');
+            $items = $order->items
+                ->sortBy('id')
+                ->values()
+                ->map(fn ($item): array => [
+                    'order_item_id' => (int) $item->id,
+                    'vendor_id' => $item->product?->vendor_id !== null
+                        ? (int) $item->product->vendor_id
+                        : null,
+                    'line_total' => (string) $item->line_total,
+                    'quantity' => max(1, (int) $item->quantity),
+                ])
+                ->all();
+
             $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
-                ->consume((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
-        } catch (\Throwable $e) {
-            // Binding missing (module disabled) — degrade gracefully.
-            report($e);
+                ->consume(
+                    (int) $order->tenant_id,
+                    (int) $order->id,
+                    'order-confirmed:'.$order->id,
+                    $items,
+                );
+        } catch (BindingResolutionException) {
+            // Loyalty module is disabled; confirmation remains available.
         }
     }
 
@@ -375,8 +393,8 @@ class OrderService extends BaseService implements OrderServiceInterface
         try {
             $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
                 ->releaseOrder((int) $order->tenant_id, (int) $order->id, $idempotencyKey);
-        } catch (\Throwable $e) {
-            report($e);
+        } catch (BindingResolutionException) {
+            // Loyalty module is disabled; cancellation remains available.
         }
     }
 

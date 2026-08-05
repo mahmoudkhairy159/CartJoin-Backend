@@ -5,13 +5,16 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyOperationsRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
+use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
 use Modules\Loyalty\App\Models\LoyaltyExport;
 
@@ -22,9 +25,10 @@ use Modules\Loyalty\App\Models\LoyaltyExport;
 final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
-        private LoyaltyOperationsRepositoryInterface $operations,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
+        private LoyaltyOperationsRepository $operations,
+        private LoyaltyAuditService $audit,
     ) {}
 
     public function liability(int $tenantId): array
@@ -67,7 +71,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
     {
         $activeAccounts = (int) $this->accounts->queryForTenant($tenantId)->count();
         $earned = (int) $this->ledger->transactionQueryForTenant($tenantId)->where('points', '>', 0)->sum('points');
-        $redeemed = (int) abs((float) $this->ledger->transactionQueryForTenant($tenantId)->where('points', '<', 0)->sum('points'));
+        $redeemed = abs((int) $this->ledger->transactionQueryForTenant($tenantId)->where('points', '<', 0)->sum('points'));
 
         return [
             'active_accounts' => $activeAccounts,
@@ -96,6 +100,16 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
             'expires_at' => now()->addDays((int) config('loyalty.export_retention_days', 7)),
         ]);
         GenerateLoyaltyExportJob::dispatch($tenantId, $export->id);
+        $this->audit->record(
+            $tenantId,
+            'loyalty.export.requested',
+            'loyalty_export',
+            $export->public_id,
+            'tenant-api',
+            'tenant_admin',
+            $actorId,
+            after: ['report_type' => $reportType, 'filters' => $filters],
+        );
 
         return ['public_id' => $export->public_id, 'status' => LoyaltyExportStatus::QUEUED->key()];
     }
@@ -109,10 +123,39 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
         return [
             'public_id' => $export->public_id,
-            'status' => LoyaltyExportStatus::from($export->status)->key(),
-            'storage_path' => $export->storage_path,
+            'status' => $export->status->key(),
+            'download_available' => $export->status === LoyaltyExportStatus::COMPLETED
+                && $export->expires_at?->isFuture() === true,
             'row_count' => $export->row_count,
             'expires_at' => $export->expires_at?->toIso8601String(),
+        ];
+    }
+
+    public function downloadExport(int $tenantId, string $exportPublicId): array
+    {
+        $export = $this->operations->findExportByPublicId($tenantId, $exportPublicId);
+        if ($export === null) {
+            throw LoyaltyIneligibleException::for('account_not_found');
+        }
+        if ($export->status !== LoyaltyExportStatus::COMPLETED
+            || $export->expires_at?->isPast() !== false
+            || empty($export->storage_path)) {
+            throw LoyaltyStateConflictException::for('invalid_state_transition');
+        }
+
+        $disk = Storage::disk($export->storage_disk);
+        if (! $disk->exists($export->storage_path)) {
+            throw LoyaltyStateConflictException::for('invalid_state_transition');
+        }
+        $actualChecksum = hash_file('sha256', $disk->path($export->storage_path));
+        if (! hash_equals((string) $export->checksum, $actualChecksum)) {
+            throw LoyaltyStateConflictException::for('invalid_state_transition');
+        }
+
+        return [
+            'disk' => $export->storage_disk,
+            'path' => $export->storage_path,
+            'filename' => 'loyalty-'.$export->public_id.'.csv',
         ];
     }
 
@@ -131,7 +174,19 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformReconciliation(array $filters = []): array
     {
-        return ['summary' => 'platform reconciliation aggregation placeholder'];
+        $tenantIds = \Modules\Loyalty\App\Models\LoyaltyProgram::query()
+            ->when($filters['tenant_id'] ?? null, fn ($q, $tenantId) => $q->where('tenant_id', (int) $tenantId))
+            ->distinct()
+            ->pluck('tenant_id');
+        $results = $tenantIds->map(
+            fn ($tenantId): array => $this->reconciliation((int) $tenantId)
+        )->all();
+
+        return [
+            'tenants_checked' => count($results),
+            'mismatches' => array_sum(array_column($results, 'mismatches')),
+            'results' => $results,
+        ];
     }
 
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array

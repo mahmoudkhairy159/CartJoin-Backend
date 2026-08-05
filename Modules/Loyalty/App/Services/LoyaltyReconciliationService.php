@@ -6,8 +6,8 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
@@ -20,8 +20,8 @@ use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 final class LoyaltyReconciliationService
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
     ) {}
 
     public function reconcileTenant(int $tenantId): array
@@ -37,6 +37,13 @@ final class LoyaltyReconciliationService
                     if ($ledgerSum !== (int) $account->points_balance) {
                         $this->recordMismatch($tenantId, $account->id, (int) $account->points_balance, $ledgerSum);
                         $mismatches++;
+                    } else {
+                        LoyaltyRiskAlert::query()
+                            ->where('tenant_id', $tenantId)
+                            ->where('loyalty_account_id', $account->id)
+                            ->where('type', 1)
+                            ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value, LoyaltyRiskAlertStatus::INVESTIGATING->value])
+                            ->update(['status' => LoyaltyRiskAlertStatus::RESOLVED->value, 'resolved_at' => now()]);
                     }
                 }
             });
@@ -46,11 +53,13 @@ final class LoyaltyReconciliationService
 
     private function recordMismatch(int $tenantId, int $accountId, int $cached, int $ledgerSum): void
     {
-        LoyaltyRiskAlert::query()->create([
-            'tenant_id' => $tenantId,
-            'public_id' => (string) Str::uuid(),
-            'loyalty_account_id' => $accountId,
-            'type' => 1, // negative_breach / reconciliation
+        $alert = LoyaltyRiskAlert::query()
+            ->where('tenant_id', $tenantId)
+            ->where('loyalty_account_id', $accountId)
+            ->where('type', 1)
+            ->whereIn('status', [LoyaltyRiskAlertStatus::OPEN->value, LoyaltyRiskAlertStatus::INVESTIGATING->value])
+            ->first();
+        $payload = [
             'severity' => 2,
             'status' => LoyaltyRiskAlertStatus::OPEN->value,
             'evidence' => [
@@ -58,6 +67,18 @@ final class LoyaltyReconciliationService
                 'ledger_sum' => $ledgerSum,
                 'difference' => $cached - $ledgerSum,
             ],
-        ]);
+        ];
+        if ($alert !== null) {
+            $alert->update($payload);
+
+            return;
+        }
+
+        LoyaltyRiskAlert::query()->create(array_merge($payload, [
+            'tenant_id' => $tenantId,
+            'public_id' => (string) Str::uuid(),
+            'loyalty_account_id' => $accountId,
+            'type' => 1,
+        ]));
     }
 }

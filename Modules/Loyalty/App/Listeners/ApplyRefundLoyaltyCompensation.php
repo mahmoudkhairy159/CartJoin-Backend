@@ -21,15 +21,19 @@ final class ApplyRefundLoyaltyCompensation implements ShouldQueue
 
     public int $tries = 3;
 
+    public bool $afterCommit = true;
+
     public function __construct(private readonly LoyaltyRefundInterface $refund) {}
 
     public function handle(RefundSucceeded $event): void
     {
         $refund = $event->refund;
+        $refund->loadMissing(['items.orderItem', 'order']);
         $items = $refund->items->map(fn ($item) => new RefundItemData(
             refundItemId: (int) $item->id,
             orderItemId: (int) $item->order_item_id,
             quantity: (int) $item->quantity,
+            originalQuantity: max(1, (int) ($item->orderItem?->quantity ?? $item->quantity)),
             amount: (string) $item->amount,
             taxAmount: (string) ($item->tax_amount ?? '0.00'),
         ))->all();

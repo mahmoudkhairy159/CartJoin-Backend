@@ -6,14 +6,16 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\IdempotencyConflictException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
+use Modules\Loyalty\App\Events\PointsEarned;
+use Modules\Loyalty\App\Events\PointsRedeemed;
 
 /**
  * The sole transactional writer of posted balances, ledger entries, and lots.
@@ -24,8 +26,8 @@ use Modules\Loyalty\App\Models\LoyaltyTransaction;
 final class LoyaltyLedgerService
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
     ) {}
 
     /**
@@ -51,12 +53,25 @@ final class LoyaltyLedgerService
             $existing = $this->ledger->findTransactionByIdempotencyKey($tenantId, $idempotencyKey)
                 ?? ($sourceEventKey !== null ? $this->ledger->findTransactionBySourceEventKey($tenantId, $sourceEventKey) : null);
             if ($existing !== null) {
+                $this->assertSameMutation($existing, $accountId, $type, $signedPoints);
+
                 return $existing;
             }
 
             $account = $this->accounts->lockById($tenantId, $accountId);
             if ($account === null) {
                 throw new \RuntimeException('Loyalty account not found.');
+            }
+
+            // The first check is a fast path. Re-check after the account lock
+            // so concurrent delivery/refund workers cannot both pass the check
+            // and race into the tenant-scoped unique constraint.
+            $existing = $this->ledger->findTransactionByIdempotencyKey($tenantId, $idempotencyKey)
+                ?? ($sourceEventKey !== null ? $this->ledger->findTransactionBySourceEventKey($tenantId, $sourceEventKey) : null);
+            if ($existing !== null) {
+                $this->assertSameMutation($existing, $accountId, $type, $signedPoints);
+
+                return $existing;
             }
 
             $before = (int) $account->points_balance;
@@ -90,11 +105,24 @@ final class LoyaltyLedgerService
                 'lock_version' => DB::raw('lock_version + 1'),
                 'last_activity_at' => now(),
             ];
-            if ($type->isCredit()) {
+            if (in_array($type, [
+                LoyaltyTransactionType::PURCHASE_EARN,
+                LoyaltyTransactionType::FIRST_ORDER_BONUS,
+                LoyaltyTransactionType::REFERRAL_BONUS,
+                LoyaltyTransactionType::BIRTHDAY_BONUS,
+                LoyaltyTransactionType::REVIEW_BONUS,
+                LoyaltyTransactionType::CAMPAIGN_BONUS,
+            ], true)) {
                 $update['lifetime_points_earned'] = DB::raw('lifetime_points_earned + '.max(0, $signedPoints));
-                if ($signedPoints > 0) {
-                    $update['qualifying_points'] = DB::raw('qualifying_points + '.$signedPoints);
-                }
+            }
+            $qualifyingPointsDelta = (int) ($context['qualifying_points_delta']
+                ?? ($type === LoyaltyTransactionType::PURCHASE_EARN ? max(0, $signedPoints) : 0));
+            if ($qualifyingPointsDelta !== 0) {
+                $update['qualifying_points'] = DB::raw('GREATEST(qualifying_points + '.$qualifyingPointsDelta.', 0)');
+            }
+            $qualifyingSpendDelta = (int) ($context['qualifying_spend_minor_delta'] ?? 0);
+            if ($qualifyingSpendDelta !== 0) {
+                $update['qualifying_spend_minor'] = DB::raw('GREATEST(qualifying_spend_minor + '.$qualifyingSpendDelta.', 0)');
             }
             LoyaltyAccount::query()
                 ->where('tenant_id', $tenantId)
@@ -125,7 +153,49 @@ final class LoyaltyLedgerService
                 $afterPosted($transaction, $account);
             }
 
+            $event = match ($type) {
+                LoyaltyTransactionType::PURCHASE_EARN,
+                LoyaltyTransactionType::FIRST_ORDER_BONUS,
+                LoyaltyTransactionType::REFERRAL_BONUS,
+                LoyaltyTransactionType::BIRTHDAY_BONUS,
+                LoyaltyTransactionType::REVIEW_BONUS,
+                LoyaltyTransactionType::CAMPAIGN_BONUS => new PointsEarned(
+                    $tenantId,
+                    $account->public_id,
+                    $sourceEventKey,
+                    now(),
+                    ['transaction_public_id' => $transaction->public_id, 'points' => $signedPoints],
+                ),
+                LoyaltyTransactionType::REDEMPTION_DEBIT,
+                LoyaltyTransactionType::REDEMPTION_RESTORE => new PointsRedeemed(
+                    $tenantId,
+                    $account->public_id,
+                    $sourceEventKey,
+                    now(),
+                    ['transaction_public_id' => $transaction->public_id, 'points' => $signedPoints],
+                ),
+                default => null,
+            };
+            if ($event !== null) {
+                DB::afterCommit(fn () => event($event));
+            }
+
             return $transaction;
         }, 3);
+    }
+
+    private function assertSameMutation(
+        LoyaltyTransaction $existing,
+        int $accountId,
+        LoyaltyTransactionType $type,
+        int $signedPoints,
+    ): void {
+        if (
+            (int) $existing->loyalty_account_id !== $accountId
+            || $existing->type !== $type
+            || (int) $existing->points !== $signedPoints
+        ) {
+            throw new IdempotencyConflictException('The idempotency key was already used for a different loyalty mutation.');
+        }
     }
 }

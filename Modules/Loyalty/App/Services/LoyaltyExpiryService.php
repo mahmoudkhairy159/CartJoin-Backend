@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Modules\Loyalty\App\Contracts\LoyaltyAccountRepositoryInterface;
-use Modules\Loyalty\App\Contracts\LoyaltyLedgerRepositoryInterface;
+use Illuminate\Support\Facades\DB;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
@@ -18,8 +19,8 @@ use Modules\Loyalty\App\Models\LoyaltyPointLot;
 final class LoyaltyExpiryService
 {
     public function __construct(
-        private LoyaltyAccountRepositoryInterface $accounts,
-        private LoyaltyLedgerRepositoryInterface $ledger,
+        private LoyaltyAccountRepository $accounts,
+        private LoyaltyLedgerRepository $ledger,
         private LoyaltyLedgerService $ledgerService,
     ) {}
 
@@ -33,38 +34,47 @@ final class LoyaltyExpiryService
             ->where('expires_at', '<=', now())
             ->get();
 
-        foreach ($lots as $lot) {
-            $expirable = $lot->remaining_points - $lot->reserved_points;
-            if ($expirable <= 0) {
-                continue;
-            }
-            // Post an expiry debit for the unprotected portion.
-            $this->ledgerService->post(
-                tenantId: $tenantId,
-                accountId: $accountId,
-                type: LoyaltyTransactionType::EXPIRY_DEBIT,
-                signedPoints: -$expirable,
-                idempotencyKey: 'expire:lot:'.$lot->id,
-                sourceEventKey: 'expire:lot:'.$lot->id,
-                programVersionId: $lot->program_version_id,
-                context: [
-                    'reference_type' => 'loyalty_point_lot',
-                    'reference_id' => $lot->id,
-                ],
-            );
-            LoyaltyPointLot::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($lot->id)
-                ->update([
-                    'remaining_points' => DB::raw('remaining_points - '.$expirable),
-                    'lock_version' => DB::raw('lock_version + 1'),
+        foreach ($lots as $candidate) {
+            DB::transaction(function () use ($tenantId, $accountId, $candidate): void {
+                // Maintain the global lock order: account first, then lot.
+                $this->accounts->lockById($tenantId, $accountId)
+                    ?? throw new \RuntimeException('Loyalty account not found.');
+                $lot = $this->ledger->lockLotById($tenantId, (int) $candidate->id);
+                if ($lot === null || $lot->status !== LoyaltyLotStatus::AVAILABLE) {
+                    return;
+                }
+
+                $sourceKey = 'expire:lot:'.$lot->id;
+                if ($this->ledger->findTransactionBySourceEventKey($tenantId, $sourceKey) !== null) {
+                    return;
+                }
+
+                $expirable = (int) $lot->remaining_points - (int) $lot->reserved_points;
+                if ($expirable <= 0 || $lot->expires_at === null || $lot->expires_at->isFuture()) {
+                    return;
+                }
+
+                $this->ledgerService->post(
+                    tenantId: $tenantId,
+                    accountId: $accountId,
+                    type: LoyaltyTransactionType::EXPIRY_DEBIT,
+                    signedPoints: -$expirable,
+                    idempotencyKey: $sourceKey,
+                    sourceEventKey: $sourceKey,
+                    programVersionId: $lot->program_version_id,
+                    context: [
+                        'reference_type' => 'loyalty_point_lot',
+                        'reference_id' => $lot->id,
+                    ],
+                );
+                $lot->update([
+                    'remaining_points' => (int) $lot->remaining_points - $expirable,
+                    'status' => (int) $lot->remaining_points - $expirable <= 0
+                        ? LoyaltyLotStatus::EXPIRED->value
+                        : LoyaltyLotStatus::AVAILABLE->value,
+                    'lock_version' => (int) $lot->lock_version + 1,
                 ]);
-            // Flip status if fully consumed.
-            LoyaltyPointLot::query()
-                ->where('tenant_id', $tenantId)
-                ->whereKey($lot->id)
-                ->whereColumn('remaining_points', '<=', 0)
-                ->update(['status' => LoyaltyLotStatus::EXPIRED->value]);
+            }, 3);
         }
     }
 }

@@ -100,6 +100,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
             // Step 4: Calculate totals server-side — never trust client
             $totals = $this->calculateTotals($cartItems, $shippingCost, $cart);
+            $totals = $this->applyLoyaltyAdjustment($tenantId, (int) $cart->id, $totals);
 
             // Step 5 + 6: Reserve inventory and create order atomically
             $order = $this->createOrderWithReservations(
@@ -266,6 +267,32 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
     }
 
     /**
+     * Apply Loyalty's authorized adjustment without letting Loyalty own order,
+     * tax, or gateway totals. The adjustment is already capped at cart total.
+     */
+    protected function applyLoyaltyAdjustment(int $tenantId, int $cartId, array $totals): array
+    {
+        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+            return $totals;
+        }
+
+        try {
+            $value = $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+                ->activeAdjustmentForCart($tenantId, $cartId);
+        } catch (BindingResolutionException) {
+            return $totals;
+        }
+
+        $value = bccomp($value, $totals['grand_total'], 2) > 0
+            ? $totals['grand_total']
+            : $value;
+        $totals['discount_total'] = bcadd($totals['discount_total'], $value, 2);
+        $totals['grand_total'] = $this->clampNegative(bcsub($totals['grand_total'], $value, 2));
+
+        return $totals;
+    }
+
+    /**
      * Create immutable order snapshot + inventory reservations inside the
      * same transaction. Any failure aborts everything (no partial order,
      * no dangling reservation).
@@ -348,7 +375,28 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             $order->forceFill(['grand_total'=>$result->externalRemainder])->save();
         }
 
+        $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $order->id);
+
         return $order;
+    }
+
+    /**
+     * Move the active cart hold onto the order inside the checkout transaction.
+     * A bound Loyalty module is authoritative: domain failures abort checkout
+     * instead of leaving an order whose reserved value can never be consumed.
+     */
+    protected function attachLoyaltyReservation(int $tenantId, int $cartId, int $orderId): void
+    {
+        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+            return;
+        }
+
+        try {
+            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+                ->attachOrder($tenantId, $cartId, $orderId);
+        } catch (BindingResolutionException) {
+            // Loyalty module is disabled; checkout remains available.
+        }
     }
 
     /**

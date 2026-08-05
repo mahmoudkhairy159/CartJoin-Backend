@@ -14,14 +14,17 @@ class OrderLoyaltyRedemptionAllocation extends Model
 
     protected $fillable = [
         'tenant_id', 'order_loyalty_redemption_id', 'order_item_id', 'vendor_id',
-        'points', 'value_minor', 'restored_points', 'restored_value_minor', 'allocation_order',
+        'points', 'value_minor', 'restored_points', 'restored_value_minor',
+        'original_quantity', 'restored_quantity', 'allocation_order',
     ];
 
     protected $casts = [
         'points' => 'integer',
-        'value_minor' => 'decimal:2',
+        'value_minor' => 'integer',
         'restored_points' => 'integer',
-        'restored_value_minor' => 'decimal:2',
+        'restored_value_minor' => 'integer',
+        'original_quantity' => 'integer',
+        'restored_quantity' => 'integer',
         'allocation_order' => 'integer',
     ];
 

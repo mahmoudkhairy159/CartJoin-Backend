@@ -23,7 +23,7 @@ final class LoyaltyController extends Controller
 
     public function account(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
         $userId = (int) $request->user()->id;
         $account = $this->accountService->ownAccount($tenantId, $userId);
 
@@ -32,7 +32,7 @@ final class LoyaltyController extends Controller
 
     public function transactions(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
         $userId = (int) $request->user()->id;
         $history = $this->accountService->ownHistory(
             $tenantId,
@@ -46,10 +46,22 @@ final class LoyaltyController extends Controller
 
     public function expiringPoints(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->user()->tenant_id;
+        $tenantId = $this->tenantId($request);
         $userId = (int) $request->user()->id;
         $summary = $this->accountService->ownExpiringPoints($tenantId, $userId);
 
         return $this->successResponse($summary);
+    }
+
+    private function tenantId(Request $request): int
+    {
+        $tenantId = filter_var($request->header('X-Tenant-Id'), FILTER_VALIDATE_INT, [
+            'options' => ['min_range' => 1],
+        ]);
+        if ($tenantId === false) {
+            abort(422, trans('loyalty::app.tenant_context_required'));
+        }
+
+        return $tenantId;
     }
 }

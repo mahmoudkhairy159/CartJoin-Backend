@@ -37,5 +37,6 @@ final readonly class DeliveredOrderItemData
         public string $lineTotal,
         public string $taxAmount = '0.00',
         public string $discountAmount = '0.00',
+        public string $loyaltyDiscountAmount = '0.00',
     ) {}
 }

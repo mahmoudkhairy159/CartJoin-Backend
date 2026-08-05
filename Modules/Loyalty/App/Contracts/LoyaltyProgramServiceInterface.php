@@ -22,6 +22,8 @@ interface LoyaltyProgramServiceInterface
 
     public function resumeProgram(int $tenantId, int $actorId): array;
 
+    public function beginWindDown(int $tenantId, int $actorId, array $data): array;
+
     public function deactivateProgram(int $tenantId, int $actorId): array;
 
     public function listTiers(int $tenantId, array $filters = [], int $perPage = 15): array;

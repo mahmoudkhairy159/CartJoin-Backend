@@ -10,6 +10,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
+use Modules\Loyalty\App\Http\Requests\Tenant\Tier\StoreTierRequest;
+use Modules\Loyalty\App\Http\Requests\Tenant\Tier\UpdateTierRequest;
 
 final class LoyaltyTierController extends Controller
 {
@@ -33,19 +35,19 @@ final class LoyaltyTierController extends Controller
         return $this->successResponse($this->service->showTier($this->tenantId($request), $tier));
     }
 
-    public function store(Request $request): JsonResponse
+    public function store(StoreTierRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->service->createTier($this->tenantId($request), (int) Auth::id(), $request->all()),
+            $this->service->createTier($this->tenantId($request), (int) Auth::id(), $request->validated()),
             '',
             201
         );
     }
 
-    public function update(Request $request, string $tier): JsonResponse
+    public function update(UpdateTierRequest $request, string $tier): JsonResponse
     {
         return $this->successResponse(
-            $this->service->updateTier($this->tenantId($request), (int) Auth::id(), $tier, $request->all())
+            $this->service->updateTier($this->tenantId($request), (int) Auth::id(), $tier, $request->validated())
         );
     }
 

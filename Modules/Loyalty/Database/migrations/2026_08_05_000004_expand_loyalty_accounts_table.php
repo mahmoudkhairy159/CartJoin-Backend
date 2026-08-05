@@ -49,6 +49,14 @@ return new class extends Migration
             DB::table('loyalty_accounts')->where('id', $account->id)->update(['public_id' => (string) Str::uuid()]);
         });
 
+        if (DB::table('loyalty_accounts')->whereNull('loyalty_program_id')->exists()) {
+            throw new RuntimeException('Cannot enforce loyalty account program ownership: one or more tenants have accounts but no loyalty program.');
+        }
+
+        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->unsignedBigInteger('loyalty_program_id')->nullable(false)->change();
+        });
+
         Schema::table('loyalty_accounts', function (Blueprint $table): void {
             $table->dropUnique(['tenant_id', 'user_id']);
             $table->unique(['tenant_id', 'user_id', 'loyalty_program_id']);
@@ -60,6 +68,10 @@ return new class extends Migration
 
     public function down(): void
     {
+        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->unsignedBigInteger('loyalty_program_id')->nullable()->change();
+        });
+
         Schema::table('loyalty_accounts', function (Blueprint $table): void {
             $table->dropIndex(['tenant_id', 'status']);
             $table->dropIndex(['tenant_id', 'loyalty_program_id', 'status']);

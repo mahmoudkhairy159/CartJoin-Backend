@@ -13,7 +13,29 @@ Every account, rule, points lot, ledger entry, redemption, tier membership, job,
 | Guards | `auth:admin-api`, `auth:tenant-api`, `auth:user-api` |
 | Route files | `admin-api.php`, `tenant-api.php`, `user-api.php` |
 | Priority | P2 — after Order, Payment, Refund, and core pricing are stable |
-| Status | Scaffolded; routes and controllers are stubs |
+| Status | Implemented and hardened through Spec Kit feature `060-loyalty` (2026-08-05 review) |
+
+### 1.1 Implemented baseline
+
+The implementation includes immutable rule versions and ledger entries,
+integer-minor-unit monetary allocations, FIFO lots, atomic cart reservations,
+cart-to-order reservation attachment, deterministic order-item/vendor
+allocations, delivery-time earning, exact partial-refund compensation,
+maker-checker adjustments with password step-up, tenant-scoped reporting,
+queued exports, durable notification deduplication, reconciliation alerts, and
+Admin/Tenant/User APIs. Vendor Loyalty administration remains intentionally out
+of MVP scope.
+
+Program retirement is a separate audited wind-down transition. The tenant must
+persist one positive-integer disposition: redeem through a published deadline,
+expire under published terms, or migrate to a tenant-scoped replacement
+program. Final deactivation is rejected while the deadline is still open or a
+selected migration has not been recorded as complete.
+
+All persisted closed sets use positive integer-backed PHP enums stored in
+unsigned `TINYINT` columns, beginning at value `1`. All persisted Boolean flags
+use unsigned `TINYINT` values restricted to `0|1`; native database ENUM and
+Boolean columns are prohibited.
 
 ## 2. Responsibility and Boundaries
 

@@ -38,20 +38,12 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Register bindings + config merges. Repository/service contracts are bound
-     * to their concrete implementations; integration contracts are satisfied by
-     * their owning services so consumer modules never touch Loyalty models.
+     * Register service and integration contracts. Repositories are concrete
+     * internal dependencies and are resolved directly by the container.
      */
     public function register(): void
     {
         parent::register();
-
-        // Repositories
-        $this->app->bind(Contracts\LoyaltyProgramRepositoryInterface::class, Repositories\LoyaltyProgramRepository::class);
-        $this->app->bind(Contracts\LoyaltyAccountRepositoryInterface::class, Repositories\LoyaltyAccountRepository::class);
-        $this->app->bind(Contracts\LoyaltyLedgerRepositoryInterface::class, Repositories\LoyaltyLedgerRepository::class);
-        $this->app->bind(Contracts\LoyaltyReservationRepositoryInterface::class, Repositories\LoyaltyReservationRepository::class);
-        $this->app->bind(Contracts\LoyaltyOperationsRepositoryInterface::class, Repositories\LoyaltyOperationsRepository::class);
 
         // Controller-facing services
         $this->app->bind(Contracts\LoyaltyProgramServiceInterface::class, Services\LoyaltyProgramService::class);

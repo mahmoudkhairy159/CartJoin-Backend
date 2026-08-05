@@ -26,9 +26,9 @@ return new class extends Migration
             $table->foreignId('program_version_id')->nullable(); // soft ref
             $table->foreignId('currency_id')->nullable()->constrained('currencies')->restrictOnDelete();
             $table->bigInteger('points');
-            $table->decimal('value_minor', 12, 2)->default(0);
+            $table->unsignedBigInteger('value_minor')->default(0);
             $table->bigInteger('restored_points')->default(0);
-            $table->decimal('restored_value_minor', 12, 2)->default(0);
+            $table->unsignedBigInteger('restored_value_minor')->default(0);
             $table->tinyInteger('status')->unsigned()->default(1); // OrderRedemptionStatus
             $table->timestamps();
 
@@ -44,9 +44,11 @@ return new class extends Migration
             $table->unsignedBigInteger('order_item_id'); // soft ref
             $table->unsignedBigInteger('vendor_id')->nullable(); // soft ref
             $table->bigInteger('points');
-            $table->decimal('value_minor', 12, 2)->default(0);
+            $table->unsignedBigInteger('value_minor')->default(0);
             $table->bigInteger('restored_points')->default(0);
-            $table->decimal('restored_value_minor', 12, 2)->default(0);
+            $table->unsignedBigInteger('restored_value_minor')->default(0);
+            $table->unsignedInteger('original_quantity')->default(1);
+            $table->unsignedInteger('restored_quantity')->default(0);
             $table->unsignedInteger('allocation_order');
             $table->timestamps();
 

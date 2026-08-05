@@ -28,6 +28,7 @@ return [
     'export_not_ready' => 'التصدير غير جاهز للتنزيل.',
     'export_expired' => 'انتهت صلاحية التصدير.',
     'feature_unavailable' => 'الولاء غير متاح لهذا المستأجر.',
+    'tenant_context_required' => 'يلزم سياق متجر صالح في ترويسة X-Tenant-Id.',
 
     'labels' => [
         'status' => [
@@ -63,6 +64,8 @@ return [
     ],
 
     'notifications' => [
+        'expiry_title' => 'ستنتهي صلاحية نقاط الولاء قريبًا',
+        'expiry_message' => 'ستنتهي صلاحية بعض نقاط الولاء خلال :days يومًا.',
         'points_earned_subject' => 'لقد كسبت :points نقطة ولاء',
         'points_expiring_subject' => 'تنتهي صلاحية نقاط ولائك قريبًا',
         'tier_changed_subject' => 'مستوى ولائك الآن :tier',

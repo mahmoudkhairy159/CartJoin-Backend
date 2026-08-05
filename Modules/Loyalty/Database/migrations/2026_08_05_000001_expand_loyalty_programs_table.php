@@ -36,8 +36,25 @@ return new class extends Migration
 
         // Backfill public_id for any legacy rows then enforce uniqueness.
         DB::table('loyalty_programs')->whereNull('public_id')->eachById(function ($program): void {
-            DB::table('loyalty_programs')->where('id', $program->id)->update(['public_id' => (string) Str::uuid()]);
+            DB::table('loyalty_programs')->where('id', $program->id)->update([
+                'public_id' => (string) Str::uuid(),
+                'status' => (int) $program->is_active === 1 ? 3 : 6,
+            ]);
         });
+
+        // MVP has exactly one default program per tenant. Prefer the oldest
+        // active legacy program, falling back to the oldest program.
+        DB::table('loyalty_programs')->select('tenant_id')->distinct()->orderBy('tenant_id')->get()
+            ->each(function ($row): void {
+                $defaultId = DB::table('loyalty_programs')
+                    ->where('tenant_id', $row->tenant_id)
+                    ->orderByDesc('is_active')
+                    ->orderBy('id')
+                    ->value('id');
+                if ($defaultId !== null) {
+                    DB::table('loyalty_programs')->where('id', $defaultId)->update(['is_default' => 1]);
+                }
+            });
 
         Schema::table('loyalty_programs', function (Blueprint $table): void {
             // Drop legacy global unique on code, replace with per-tenant unique.

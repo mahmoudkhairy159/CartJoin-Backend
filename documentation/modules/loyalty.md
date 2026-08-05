@@ -2,12 +2,17 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented (spec `060-loyalty`, business-complete). See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented and hardened (spec `060-loyalty`); remaining polish and verification work is tracked honestly in `specs/060-loyalty/tasks.md`. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Loyalty`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api` (no vendor surface)
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php` (`vendor-api.php` intentionally empty)
 **Layering**: `Controller → ServiceInterface → Repository → Model`. Financial mutations route through `LoyaltyLedgerService`, the sole writer of posted balances.
+
+Repositories are concrete, module-internal dependencies injected directly into
+services. Loyalty does not create repository interfaces or register repository
+container bindings; interfaces are reserved for controller-facing services and
+producer-owned cross-module integration boundaries.
 
 ## Responsibility
 
@@ -35,6 +40,11 @@ integer-backed enum whose first value is `1` (`0` is never a valid enum).
 Every persisted Boolean is a `TINYINT` restricted to `0|1`. No native
 database `ENUM` or Boolean column is used.
 
+Points are signed integers. Loyalty-owned monetary persistence uses unsigned
+integer minor units (`value_minor`, `restored_value_minor`, caps, and
+qualifying spend). Decimal strings exist only at Cart, Order, Refund, Pricing,
+and API boundaries and are converted without floating-point arithmetic.
+
 ### Canonical enum mapping
 
 | Enum | Values |
@@ -42,13 +52,15 @@ database `ENUM` or Boolean column is used.
 | `LoyaltyProgramStatus` | 1=draft 2=scheduled 3=active 4=paused 5=winding_down 6=inactive |
 | `LoyaltyProgramVersionStatus` | 1=draft 2=pending_approval 3=scheduled 4=active 5=retired |
 | `LoyaltyAccountStatus` | 1=active 2=suspended 3=closed |
-| `LoyaltyTransactionType` | 1=purchase_arn … 15=migration_debit (15 cases) |
+| `LoyaltyTransactionType` | 1=purchase_earn … 15=migration_debit (15 cases) |
 | `LoyaltyLotStatus` | 1=available 2=reserved 3=consumed 4=expired 5=reversed |
 | `LoyaltyReservationStatus` | 1=active 2=consumed 3=released 4=expired |
 | `LoyaltyOrderRedemptionStatus` | 1=consumed 2=partially_restored 3=restored |
 | `LoyaltyAdjustmentStatus` | 1=pending 2=approved 3=rejected 4=posted 5=cancelled |
 | `LoyaltyRiskAlertStatus` | 1=open 2=investigating 3=resolved 4=dismissed |
 | `LoyaltyExportStatus` | 1=queued 2=processing 3=completed 4=failed 5=expired |
+| `LoyaltyNotificationDeliveryStatus` | 1=pending 2=sent 3=failed |
+| `LoyaltyOutstandingPointsDisposition` | 1=redeem_during_wind_down 2=expire_at_published_deadline 3=migrate_to_replacement_program |
 
 ## Models
 
@@ -79,7 +91,7 @@ All financial mutations wrap their complete invariant in one `DB::transaction(..
 
 ## Integration contracts (producer-owned)
 
-- `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove) and Order (consume/release).
+- `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove) and Order (attach the cart hold, apply the authorized checkout adjustment, consume/release).
 - `LoyaltyEarningInterface` — consumed by the `OrderDelivered` listener.
 - `LoyaltyRefundInterface` — consumed by the `RefundSucceeded` listener.
 - `LoyaltyAllocationInterface` — read-only allocations for SettlementPayout.
@@ -108,7 +120,7 @@ idempotent, `withoutOverlapping()`, on named queues.
 ## API surface
 
 - **User** `/api/user/v1/loyalty/{account,transactions,expiring-points}` + Cart `/api/user/v1/cart/loyalty-redemption/{preview,apply,destroy}`.
-- **Tenant** `/api/tenant/v1/loyalty/{program,program/versions,tiers,accounts,accounts/{id}/adjustments,adjustments,liability,reports/{aging,engagement},reconciliation,exports}`.
+- **Tenant** `/api/tenant/v1/loyalty/{program,program/versions,program/wind-down,tiers,accounts,accounts/{id}/adjustments,adjustments,liability,reports/{aging,engagement},reconciliation,exports}`.
 - **Admin** `/api/admin/v1/loyalty/{overview,reconciliation,risk-alerts}`.
 
 ACL catalogs in `config/acl.php` (admin) and `config/tenant_acl.php` (tenant); no vendor ACL.
@@ -118,3 +130,7 @@ ACL catalogs in `config/acl.php` (admin) and `config/tenant_acl.php` (tenant); n
 `Modules/Loyalty/tests/{Feature,Unit}/` — schema, isolation, ledger, earning,
 redemption (preview/lifecycle/concurrency), refund clawback, governance,
 adjustments, expiry, notifications, reporting. Registered in `phpunit.xml`.
+
+The suite is the required verification gate. It was not executed during the
+2026-08-05 implementation review because repository policy requires explicit
+user approval before running tests.
