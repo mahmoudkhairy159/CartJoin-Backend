@@ -18,6 +18,7 @@ use Modules\GiftCard\App\Repositories\GiftCardTransactionRepository;
 use Modules\GiftCard\App\Repositories\OrderGiftCardRedemptionRepository;
 use Modules\GiftCard\App\Services\GiftCardService;
 use Modules\GiftCard\App\Jobs\ExpireGiftCardReservationsJob;
+use Modules\GiftCard\App\Jobs\ExpireGiftCardsJob;
 use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
 use Modules\GiftCard\App\Models\GiftCard;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -80,6 +81,7 @@ class GiftCardServiceProvider extends ModuleServiceProvider
     protected function configureSchedules(Schedule $schedule): void
     {
         $schedule->job(new ExpireGiftCardReservationsJob, 'maintenance')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->job(new ExpireGiftCardsJob, 'maintenance')->hourly()->withoutOverlapping();
         $schedule->call(fn () => GiftCard::query()->distinct()->pluck('tenant_id')->each(fn ($tenantId) => ReconcileGiftCardsJob::dispatch((int) $tenantId)))->dailyAt('02:30')->name('gift-card-reconciliation')->withoutOverlapping();
     }
 }

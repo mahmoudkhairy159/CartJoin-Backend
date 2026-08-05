@@ -103,7 +103,7 @@ final class GiftCardLiabilityService
             ->selectRaw('currency_id, SUM(amount) reserved')
             ->groupBy('currency_id')
             ->get()
-            ->mapWithKeys(fn ($row): array => [(int) $row->currency_id => (string) ($row->reserved ?? '0.00')])
+            ->mapWithKeys(fn ($row): array => [(int) $row->currency_id => $this->money($row->reserved)])
             ->all();
     }
 
@@ -116,7 +116,7 @@ final class GiftCardLiabilityService
             ->groupBy('currency_id', 'entry_type')
             ->get()
             ->each(function ($row) use (&$totals): void {
-                $totals[(int) $row->currency_id][(int) $row->entry_type] = (string) ($row->total ?? '0.00');
+                $totals[(int) $row->currency_id][(int) $row->entry_type] = $this->money($row->total);
             });
 
         return $totals;
@@ -150,7 +150,7 @@ final class GiftCardLiabilityService
                 ->each(function ($row) use (&$aging, $label): void {
                     $currencyId = (int) $row->currency_id;
                     $aging[$currencyId] ??= self::emptyAging();
-                    $aging[$currencyId][$label] = (string) ($row->total ?? '0.00');
+                    $aging[$currencyId][$label] = $this->money($row->total);
                 });
         }
 
@@ -169,9 +169,15 @@ final class GiftCardLiabilityService
         return array_map(static fn (GiftCardStatus $status): int => $status->value, self::OUTSTANDING);
     }
 
+    /** Normalise a raw SQL aggregate into a 2-decimal bcmath string. */
+    private function money(mixed $amount): string
+    {
+        return bcadd((string) ($amount ?? '0'), '0', 2);
+    }
+
     /** Ledger debits are stored signed; reports present magnitudes. */
     private function magnitude(string $amount): string
     {
-        return bccomp($amount, '0.00', 2) < 0 ? bcmul($amount, '-1', 2) : bcadd($amount, '0.00', 2);
+        return bccomp($amount, '0.00', 2) < 0 ? bcmul($amount, '-1', 2) : $this->money($amount);
     }
 }
