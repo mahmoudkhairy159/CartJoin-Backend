@@ -20,7 +20,7 @@ It does not own payment capture, refund execution, commission calculation, payou
 
 Present (manual MVP):
 
-- **Schema:** `tenant_vendor_settlement_settings` (new) + additive amendments to `settlements`, `settlement_lines`, `payouts`, `payout_events` (currency, lifecycle/audit/snapshot/hash columns, deterministic `source_event_key`, destination snapshots, idempotency, period/payout uniqueness). Existing money stays `decimal(12,2)`; all migrations are reversible.
+- **Schema:** `tenant_vendor_settlement_settings` (new) plus the finalized definitions in the original `settlements`, `settlement_lines`, `payouts`, and `payout_events` create migrations (currency, lifecycle/audit/snapshot/hash columns, deterministic `source_event_key`, destination snapshots, idempotency, period/payout uniqueness). Existing money stays `decimal(12,2)`; all migrations are reversible.
 - **Domain:** six backed enums; five models (+ `TenantVendorSettlementSetting`) with factories; DTOs and stable-code exceptions; `SettlementMath`, `SourceEventKeyBuilder` support.
 - **Repositories:** scoped Prettus repositories centralising tenant/vendor scope, locking, period-overlap, source-key/payout/reference lookups.
 - **Services:** `SettlementSettingService` (US1 upsert/due-period), `SettlementGenerationService` (US2 idempotent close via `CommissionServiceInterface`), `SettlementPayoutService` (US3–US6 review/approval/lifecycle/admin ops). Cross-module access is contract-only — Commission's public contract was extended with `settlementSources()` for line-level enumeration.
@@ -74,7 +74,7 @@ Approval and payout creation occur atomically. Recording a paid payout and marki
 
 ## Data Model Direction
 
-Feature 058 retains and amends the four existing tables and adds `tenant_vendor_settlement_settings`.
+Feature 058 finalizes the four existing create-table migrations in place and adds `tenant_vendor_settlement_settings`. All enums are integer-backed/unsigned-tinyint columns. Stored flags are unsigned tiny integers (`0|1`), not database booleans.
 
 | Table | Purpose | Required identity/idempotency |
 |---|---|---|
@@ -84,7 +84,7 @@ Feature 058 retains and amends the four existing tables and adds `tenant_vendor_
 | `payouts` | Manual transfer and destination snapshot | unique tenant settlement; unique idempotency key/reference scopes |
 | `payout_events` | Append-only transition evidence | global unique idempotency key |
 
-Money follows the project's fixed-decimal/bcmath policy. Migrations are additive, reversible, and compatible with MySQL and SQLite tests.
+Money follows the project's fixed-decimal/bcmath policy. Migrations are reversible and compatible with MySQL and SQLite tests.
 
 ## Integrations
 

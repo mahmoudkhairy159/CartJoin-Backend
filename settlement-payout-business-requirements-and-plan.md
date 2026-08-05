@@ -133,7 +133,7 @@ No transition may skip its eligibility checks. `paid` and `cancelled` payouts ar
 
 ## 8. MVP Data Model
 
-The existing four tables are retained and amended; one settings table is added.
+Because the project is pre-production, the four original create-table migrations are updated in place; one settings create migration is added. No follow-up amendment migrations are retained.
 
 ### `tenant_vendor_settlement_settings`
 
@@ -155,7 +155,7 @@ Enforce the settlement relationship, add payout number, payout-account ID, maske
 
 Retain global idempotency uniqueness, add event occurrence/processing timestamps and sanitized failure metadata. Payloads must be redacted and contain no credentials.
 
-All new migrations are additive, module-scoped, reversible, and compatible with MySQL and the SQLite PHPUnit environment.
+All migrations are module-scoped, reversible, and compatible with MySQL and the SQLite PHPUnit environment. Every backed enum is integer-backed and stored in an unsigned tiny integer column. Stored binary flags use unsigned tiny integers (`0` or `1`), never database boolean columns.
 
 ## 9. API and Permissions
 
@@ -203,7 +203,7 @@ Optional dependencies degrade safely: Notification, AuditLog, MediaUpload, and R
 
 ## 11. Delivery Plan
 
-1. **Schema and domain:** additive migrations, enums, state transition rules, immutable-line protections, repositories, factories.
+1. **Schema and domain:** consolidate the final pre-production schema into the original create migrations, add the settings create migration, implement integer-backed enums/state transitions, immutable-line protections, repositories, and factories.
 2. **Settings and generation:** per-relationship settings, period resolver, Commission adapter, idempotent transactional generation, scheduled discovery.
 3. **Review and approval:** statement reads, disputes, adjustments, approval snapshot/checksum, verified payout-account selection.
 4. **Manual payout MVP:** payout creation, processing/paid/failed/retry lifecycle, destination snapshots, payout events.

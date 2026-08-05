@@ -12,10 +12,10 @@ Format: `[ID] [P?] [Story] exact deliverable`.
 
 - [ ] T001 Confirm feature branch/worktree and preserve unrelated user changes.
 - [ ] T002 Register `Modules/SettlementPayout/tests` in `phpunit.xml`.
-- [ ] T003 Add migration creating `tenant_vendor_settlement_settings` exactly as `data-model.md` §1, including unique/indexes and reversible `down()`.
-- [ ] T004 Add migration amending `settlements` exactly as `data-model.md` §2, including currency, lifecycle/audit/snapshot/hash columns and unique period/number indexes; reversible `down()`.
-- [ ] T005 Add migration amending `settlement_lines` exactly as `data-model.md` §3, including deterministic source key and tenant/vendor/currency indexes; reversible `down()`.
-- [ ] T006 Add migration amending `payouts` and `payout_events` exactly as `data-model.md` §§4–5, including destination/idempotency/manual-evidence/lifecycle columns and uniqueness; reversible `down()`.
+- [ ] T003 Add the `tenant_vendor_settlement_settings` create migration exactly as `data-model.md` §1, including integer cadence/`is_enabled`, unique/indexes, and reversible `down()`.
+- [ ] T004 Consolidate the final `settlements` schema into `2026_06_20_292000_create_settlements_table.php`, including integer status, currency, lifecycle/audit/snapshot/hash columns, and unique period/number indexes.
+- [ ] T005 Consolidate the final `settlement_lines` schema into `2026_06_20_292100_create_settlement_lines_table.php`, including integer line type, deterministic source key, and tenant/vendor/currency indexes.
+- [ ] T006 Consolidate the final `payouts` and `payout_events` schemas into their original create migrations, using integer statuses/event types/processing status; remove superseded amendment migrations.
 - [ ] T007 [P] Create standard-helper enums `SettlementCadence`, `SettlementStatus`, `SettlementLineType`, `PayoutStatus`, `PayoutEventType`, `PayoutEventProcessingStatus`.
 - [ ] T008 Update all four models and add `TenantVendorSettlementSetting`: strict types, fillables/casts/filter relationships, model filters, factories.
 - [ ] T009 Add DTOs/exceptions from `data-model.md` §§7–8, with stable exception/error codes.

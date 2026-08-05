@@ -6,6 +6,7 @@ namespace Modules\SettlementPayout\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\SettlementPayout\App\Enums\SettlementStatus;
 use Modules\SettlementPayout\App\Models\Settlement;
 
 class SettlementRepository extends CustomBaseRepository
@@ -76,7 +77,7 @@ class SettlementRepository extends CustomBaseRepository
         return Settlement::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
             ->where('currency_id', $currencyId)
-            ->whereIn('status', ['closed', 'approved', 'payout_pending', 'paid'])
+            ->whereIn('status', SettlementStatus::immutable())
             ->orderByDesc('period_end')
             ->first();
     }

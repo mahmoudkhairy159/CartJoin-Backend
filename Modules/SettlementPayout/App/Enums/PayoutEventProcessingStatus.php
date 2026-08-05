@@ -11,11 +11,11 @@ namespace Modules\SettlementPayout\App\Enums;
  *  ignored   ── a duplicate idempotency key; prior result returned
  *  failed    ── processing failed (sanitized failure_message recorded)
  */
-enum PayoutEventProcessingStatus: string
+enum PayoutEventProcessingStatus: int
 {
-    case PROCESSED = 'processed';
-    case IGNORED = 'ignored';
-    case FAILED = 'failed';
+    case PROCESSED = 1;
+    case IGNORED = 2;
+    case FAILED = 3;
 
     public function label(): string
     {
@@ -46,7 +46,11 @@ enum PayoutEventProcessingStatus: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

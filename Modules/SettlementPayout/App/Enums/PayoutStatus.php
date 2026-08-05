@@ -20,14 +20,14 @@ namespace Modules\SettlementPayout\App\Enums;
  *  held       -> pending | cancelled
  *  failed     -> pending (retry)
  */
-enum PayoutStatus: string
+enum PayoutStatus: int
 {
-    case PENDING = 'pending';
-    case PROCESSING = 'processing';
-    case HELD = 'held';
-    case PAID = 'paid';
-    case FAILED = 'failed';
-    case CANCELLED = 'cancelled';
+    case PENDING = 1;
+    case PROCESSING = 2;
+    case HELD = 3;
+    case PAID = 4;
+    case FAILED = 5;
+    case CANCELLED = 6;
 
     public function label(): string
     {
@@ -66,7 +66,11 @@ enum PayoutStatus: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

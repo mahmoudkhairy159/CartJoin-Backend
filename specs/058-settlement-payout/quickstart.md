@@ -7,7 +7,7 @@ These scenarios are for the later human implementation pass. Replace placeholder
 ```bash
 curl -X PUT /api/tenant/v1/settlement-settings/7 \
   -H "Authorization: Bearer <tenant-token>" -H "Content-Type: application/json" \
-  -d '{"currency_id":1,"cadence":"weekly","timezone":"Africa/Cairo","closing_day":7,"payout_delay_days":2,"minimum_payout_amount":"100.00","is_enabled":true}'
+  -d '{"currency_id":1,"cadence":1,"timezone":"Africa/Cairo","closing_day":7,"payout_delay_days":2,"minimum_payout_amount":"100.00","is_enabled":1}'
 ```
 
 Expect 200, resolved tenant scope, and no tenant field accepted from input.

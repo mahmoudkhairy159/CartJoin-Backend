@@ -32,8 +32,9 @@ return new class extends Migration
                 ->constrained('currencies')
                 ->restrictOnDelete();
 
-            // SettlementCadence enum: weekly, biweekly, monthly, manual.
-            $table->string('cadence', 16);
+            // SettlementCadence enum (int-backed): weekly=1, biweekly=2, monthly=3, manual=4.
+            // @see \Modules\SettlementPayout\App\Enums\SettlementCadence
+            $table->unsignedTinyInteger('cadence');
 
             // Valid IANA identifier, interpreted by SettlementPeriodResolver.
             $table->string('timezone');
@@ -46,7 +47,8 @@ return new class extends Migration
             // Non-negative payout threshold (decimal(12,2) to match the finance schema).
             $table->decimal('minimum_payout_amount', 12, 2)->default('0.00');
 
-            $table->boolean('is_enabled')->default(true);
+            // Boolean stored as unsignedTinyInteger (project convention).
+            $table->unsignedTinyInteger('is_enabled')->default(1);
 
             $table->timestamps();
 

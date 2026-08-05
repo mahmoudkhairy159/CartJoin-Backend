@@ -36,7 +36,7 @@ class DiscoverDueSettlementPeriodsJob implements ShouldQueue
         // Scheduled cadences only (manual relationships are generated on demand).
         $relationships = DB::table('tenant_vendor_settlement_settings')
             ->whereIn('cadence', SettlementCadence::scheduled())
-            ->where('is_enabled', true)
+            ->where('is_enabled', 1)
             ->get(['tenant_id', 'vendor_id', 'currency_id']);
 
         foreach ($relationships as $rel) {

@@ -26,7 +26,7 @@ class TenantVendorSettlementSettingFactory extends Factory
             'closing_day' => 1,
             'payout_delay_days' => 0,
             'minimum_payout_amount' => '0.00',
-            'is_enabled' => true,
+            'is_enabled' => 1,
         ];
     }
 }

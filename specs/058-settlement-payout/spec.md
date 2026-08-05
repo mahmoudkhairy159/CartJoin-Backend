@@ -146,7 +146,7 @@ As a Platform Finance Admin, I can filter held, failed, stale, or evidence-missi
 - Cross-module integration uses public contracts; controllers never touch sibling models/repositories.
 - Services own financial transactions/state machines; repositories own scoped persistence.
 - All PHP files use strict types; money uses fixed decimals and bcmath; no floats.
-- Migrations are additive/reversible/module-scoped and test on MySQL semantics plus SQLite.
+- The project is pre-production, so the final schema is consolidated into the original create migrations; migrations remain reversible/module-scoped and test on MySQL semantics plus SQLite. Enum columns and stored binary flags use unsigned tiny integers.
 
 ## Key Entities
 

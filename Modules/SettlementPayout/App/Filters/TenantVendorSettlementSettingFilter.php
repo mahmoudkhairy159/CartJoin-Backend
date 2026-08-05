@@ -30,15 +30,6 @@ class TenantVendorSettlementSettingFilter extends ModelFilter
 
     public function isEnabled($enabled)
     {
-        return $this->where('is_enabled', $this->toBool($enabled));
-    }
-
-    private function toBool($value): bool
-    {
-        if (is_bool($value)) {
-            return $value;
-        }
-
-        return filter_var($value, FILTER_VALIDATE_BOOLEAN);
+        return $this->where('is_enabled', (int) $enabled);
     }
 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\SettlementPayout\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\SettlementPayout\App\Enums\PayoutStatus;
 
 class PayoutFilter extends ModelFilter
 {
@@ -58,7 +59,7 @@ class PayoutFilter extends ModelFilter
      */
     public function staleProcessing($hours): static
     {
-        return $this->where('status', 'processing')
+        return $this->where('status', PayoutStatus::PROCESSING->value)
             ->where('processing_at', '<=', now()->subHours((int) $hours));
     }
 
@@ -67,7 +68,7 @@ class PayoutFilter extends ModelFilter
      */
     public function paidMissingEvidence(): static
     {
-        return $this->where('status', 'paid')
+        return $this->where('status', PayoutStatus::PAID->value)
             ->whereNull('transfer_reference');
     }
 

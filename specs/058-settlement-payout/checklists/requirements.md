@@ -30,7 +30,7 @@
 
 ## Plan Readiness
 
-- [x] Data model identifies additive migrations, columns, constraints, enums, DTOs, contracts, and invariants.
+- [x] Data model identifies the finalized create migrations, columns, constraints, integer-backed enums/flags, DTOs, contracts, and invariants.
 - [x] API contract identifies every MVP route, permission, input, output, and error semantic.
 - [x] Plan phases have measurable completion criteria and explicit dependencies.
 - [x] Tasks use concrete paths/components and map to the revised requirements.

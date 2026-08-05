@@ -41,7 +41,7 @@ class TenantVendorSettlementSetting extends Model
         'closing_day' => 'integer',
         'payout_delay_days' => 'integer',
         'minimum_payout_amount' => 'decimal:2',
-        'is_enabled' => 'boolean',
+        'is_enabled' => 'integer',
     ];
 
     public function modelFilter(): string

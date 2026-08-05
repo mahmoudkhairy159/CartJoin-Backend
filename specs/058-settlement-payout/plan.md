@@ -4,7 +4,7 @@
 
 ## Summary
 
-Correct the partially scaffolded SettlementPayout module into a tenant-safe, auditable manual-payout workflow. Add one relationship-settings table and additive amendments to the four existing finance tables; build the mandatory service/repository/contracts stack; integrate directly with the real Commission and Vendor service contracts; implement transactional settlement generation, persisted approval, disputes, carry-forward, payout destination snapshots, manual transfer state transitions, scoped APIs, queued jobs/exports, and PHPUnit coverage.
+Correct the partially scaffolded SettlementPayout module into a tenant-safe, auditable manual-payout workflow. Finalize the four original finance create migrations in place and add one relationship-settings create migration; build the mandatory service/repository/contracts stack; integrate directly with the real Commission and Vendor service contracts; implement transactional settlement generation, persisted approval, disputes, carry-forward, payout destination snapshots, manual transfer state transitions, scoped APIs, queued jobs/exports, and PHPUnit coverage.
 
 Automatic payout providers/webhooks, partial payouts, reserves, FX, and advanced reconciliation are excluded.
 
@@ -14,7 +14,7 @@ Automatic payout providers/webhooks, partial payouts, reserves, FX, and advanced
 
 **Architecture:** `Controller → ServiceInterface → Service → Repository → Model`; Prettus repositories; eloquentfilter.
 
-**Storage:** shared MySQL; SQLite in-memory tests; additive reversible module migrations.
+**Storage:** shared MySQL; SQLite in-memory tests; reversible module create migrations finalized in place because the project is pre-production.
 
 **Money:** fixed decimal strings and bcmath; no floats. Existing 12,2 columns remain to avoid a destructive narrowing; new money columns match the existing finance-table precision.
 
@@ -34,7 +34,7 @@ Automatic payout providers/webhooks, partial payouts, reserves, FX, and advanced
 - **II Module-First — PASS:** all business code remains in SettlementPayout; sibling modules are consumed only through public contracts.
 - **III Conventions — PASS:** Form Requests, resources/collections, filters, enums with helper set, ApiResponseTrait, strict types.
 - **IV Guards/RBAC — PASS:** every external route has the correct guard and exactly one surface ACL middleware; Vendor routes are read-only and dual-scoped.
-- **V Migration Discipline — PASS:** one new create migration plus additive alter migrations; reversible; existing money columns are not destructively narrowed.
+- **V Migration Discipline — PASS:** the four original create migrations hold the final schema, one new settings create migration is reversible, and no obsolete amendment migrations remain. Existing money precision is not narrowed.
 - **VI API Consistency — PASS:** `/api/{admin,tenant,vendor}/v1` routes and `<surface>-api.*` names; no User surface.
 - **VII Observability/Testability — PASS:** append-only payout events, sanitized failure context, queued long work, unit/feature/concurrency/idempotency tests.
 
@@ -70,7 +70,7 @@ Modules/SettlementPayout/
 │   ├── Models/ (+ TenantVendorSettlementSetting)
 │   ├── Observers/ or model guards for immutable settlement lines
 │   └── Providers/SettlementPayoutServiceProvider.php
-├── Database/migrations/ (one create + additive table amendments)
+├── Database/migrations/ (five final create-table migrations; no amendment migrations)
 ├── Database/Factories/
 ├── config/{config,acl,tenant_acl,vendor_acl}.php
 ├── routes/{admin-api,tenant-api,vendor-api}.php
@@ -83,7 +83,7 @@ Remove the out-of-scope User controller and stop registering `user-api.php` for 
 
 ### Phase 1 — Schema and domain foundation
 
-Add settings and additive finance-table migrations, enums, casts, relationships, DTOs, exceptions, factories, scoped repositories, bindings, and immutable-line enforcement. Completion: migrations are reversible and uniqueness/foreign-key design matches `data-model.md`.
+Finalize the four original finance create migrations, add the settings create migration, and implement integer-backed enums, integer `0|1` flags, casts, relationships, DTOs, exceptions, factories, scoped repositories, bindings, and immutable-line enforcement. Completion: migrations are reversible and uniqueness/foreign-key design matches `data-model.md`.
 
 ### Phase 2 — Settings and period resolution
 
@@ -140,4 +140,4 @@ Planning validation is document-only. Human implementation shall run targeted Se
 
 ## Complexity Tracking
 
-No constitution violations. The additional settings table and additive columns are required domain state, not speculative abstraction. Provider-specific tables are intentionally deferred.
+No constitution violations. The settings table and consolidated finance columns are required domain state, not speculative abstraction. Provider-specific tables are intentionally deferred.

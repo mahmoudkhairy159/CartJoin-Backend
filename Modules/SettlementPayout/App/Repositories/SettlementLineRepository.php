@@ -35,7 +35,7 @@ class SettlementLineRepository extends CustomBaseRepository
         $query = SettlementLine::where('tenant_id', $tenantId)
             ->where('vendor_id', $vendorId)
             ->where('currency_id', $currencyId)
-            ->where('line_type', 'carry_forward')
+            ->where('line_type', SettlementLineType::CARRY_FORWARD->value)
             ->whereNull('original_settlement_line_id');
 
         if ($beforePeriodEnd !== null) {

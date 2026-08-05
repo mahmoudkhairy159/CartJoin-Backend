@@ -7,16 +7,16 @@ namespace Modules\SettlementPayout\App\Enums;
 /**
  * Kind of transition recorded on a PayoutEvent (append-only evidence).
  */
-enum PayoutEventType: string
+enum PayoutEventType: int
 {
-    case CREATED = 'created';
-    case PROCESSING = 'processing';
-    case HELD = 'held';
-    case RELEASED = 'released';
-    case PAID = 'paid';
-    case FAILED = 'failed';
-    case RETRIED = 'retried';
-    case CANCELLED = 'cancelled';
+    case CREATED = 1;
+    case PROCESSING = 2;
+    case HELD = 3;
+    case RELEASED = 4;
+    case PAID = 5;
+    case FAILED = 6;
+    case RETRIED = 7;
+    case CANCELLED = 8;
 
     public function label(): string
     {
@@ -52,7 +52,11 @@ enum PayoutEventType: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

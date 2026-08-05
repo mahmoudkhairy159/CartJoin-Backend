@@ -13,16 +13,16 @@ namespace Modules\SettlementPayout\App\Enums;
  * Sign is enforced at the service boundary per REQ-058-005 — positive vendor
  * credits and negative deductions.
  */
-enum SettlementLineType: string
+enum SettlementLineType: int
 {
-    case SALE = 'sale';
-    case COMMISSION = 'commission';
-    case REFUND = 'refund';
-    case RETURN = 'return';
-    case CHARGEBACK = 'chargeback';
-    case FEE = 'fee';
-    case MANUAL_ADJUSTMENT = 'manual_adjustment';
-    case CARRY_FORWARD = 'carry_forward';
+    case SALE = 1;
+    case COMMISSION = 2;
+    case REFUND = 3;
+    case RETURN = 4;
+    case CHARGEBACK = 5;
+    case FEE = 6;
+    case MANUAL_ADJUSTMENT = 7;
+    case CARRY_FORWARD = 8;
 
     public function label(): string
     {
@@ -58,7 +58,11 @@ enum SettlementLineType: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

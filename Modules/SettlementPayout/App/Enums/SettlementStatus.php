@@ -18,15 +18,15 @@ namespace Modules\SettlementPayout\App\Enums;
  * `closed`, `approved`, `payout_pending`, and `paid` statements have
  * immutable lines (REQ-058-007).
  */
-enum SettlementStatus: string
+enum SettlementStatus: int
 {
-    case GENERATING = 'generating';
-    case CLOSED = 'closed';
-    case APPROVED = 'approved';
-    case PAYOUT_PENDING = 'payout_pending';
-    case PAID = 'paid';
-    case DISPUTED = 'disputed';
-    case FAILED = 'failed';
+    case GENERATING = 1;
+    case CLOSED = 2;
+    case APPROVED = 3;
+    case PAYOUT_PENDING = 4;
+    case PAID = 5;
+    case DISPUTED = 6;
+    case FAILED = 7;
 
     public function label(): string
     {
@@ -74,7 +74,11 @@ enum SettlementStatus: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

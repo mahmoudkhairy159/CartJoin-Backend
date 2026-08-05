@@ -12,12 +12,12 @@ namespace Modules\SettlementPayout\App\Enums;
  *  monthly  ── closing_day is a month day (1..28)
  *  manual   ── no automatic period; generated on demand
  */
-enum SettlementCadence: string
+enum SettlementCadence: int
 {
-    case WEEKLY = 'weekly';
-    case BIWEEKLY = 'biweekly';
-    case MONTHLY = 'monthly';
-    case MANUAL = 'manual';
+    case WEEKLY = 1;
+    case BIWEEKLY = 2;
+    case MONTHLY = 3;
+    case MANUAL = 4;
 
     public function label(): string
     {
@@ -61,7 +61,11 @@ enum SettlementCadence: string
 
     public static function isValidValue(int|string $value): bool
     {
-        return in_array((string) $value, self::getValues(), true);
+        if (! is_numeric($value)) {
+            return false;
+        }
+
+        return in_array((int) $value, self::getValues(), true);
     }
 
     public static function isValidName(string $name): bool

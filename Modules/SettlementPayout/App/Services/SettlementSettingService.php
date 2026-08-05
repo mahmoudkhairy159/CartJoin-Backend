@@ -37,7 +37,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
     {
         $this->assertApprovedRelationship($tenantId, $vendorId);
 
-        $cadence = SettlementCadence::from((string) ($data['cadence'] ?? SettlementCadence::WEEKLY->value));
+        $cadence = SettlementCadence::from((int) ($data['cadence'] ?? SettlementCadence::WEEKLY->value));
         $timezone = (string) ($data['timezone'] ?? 'UTC');
         $closingDay = isset($data['closing_day']) ? (int) $data['closing_day'] : null;
 
@@ -76,7 +76,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
                 'closing_day' => $closingDay,
                 'payout_delay_days' => $delay,
                 'minimum_payout_amount' => $minimum,
-                'is_enabled' => (bool) ($data['is_enabled'] ?? true),
+                'is_enabled' => (int) ($data['is_enabled'] ?? 1),
             ];
 
             if ($existing instanceof TenantVendorSettlementSetting) {
@@ -95,7 +95,7 @@ class SettlementSettingService implements SettlementSettingServiceInterface
     public function resolveDuePeriod(int $tenantId, int $vendorId): ?SettlementPeriod
     {
         $setting = $this->settings->findForRelationship($tenantId, $vendorId);
-        if ($setting === null || ! $setting->is_enabled) {
+        if ($setting === null || $setting->is_enabled !== 1) {
             return null;
         }
 

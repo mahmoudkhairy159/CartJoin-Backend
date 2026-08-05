@@ -22,7 +22,7 @@ class UpsertSettlementSettingRequest extends BaseFormRequest
             'closing_day' => ['nullable', 'integer', 'min:1', 'max:31'],
             'payout_delay_days' => ['nullable', 'integer', 'min:0', 'max:365'],
             'minimum_payout_amount' => ['nullable', 'string', 'regex:'.$moneyRegex],
-            'is_enabled' => ['nullable', 'boolean'],
+            'is_enabled' => ['nullable', 'integer', Rule::in([0, 1])],
         ];
     }
 }
