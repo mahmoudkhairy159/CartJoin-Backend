@@ -44,13 +44,18 @@ final class LoyaltyExpiryService
                     return;
                 }
 
-                $sourceKey = 'expire:lot:'.$lot->id;
-                if ($this->ledger->findTransactionBySourceEventKey($tenantId, $sourceKey) !== null) {
+                $expirable = (int) $lot->remaining_points - (int) $lot->reserved_points;
+                if ($expirable <= 0 || $lot->expires_at === null || $lot->expires_at->isFuture()) {
                     return;
                 }
 
-                $expirable = (int) $lot->remaining_points - (int) $lot->reserved_points;
-                if ($expirable <= 0 || $lot->expires_at === null || $lot->expires_at->isFuture()) {
+                // The key carries the remaining balance the debit is computed
+                // against, so a retry of the same pass is deduped while a later
+                // pass over a residual left behind by a then-active reservation
+                // is still able to expire (a bare `expire:lot:{id}` key made
+                // those released points immortal).
+                $sourceKey = 'expire:lot:'.$lot->id.':'.$lot->remaining_points;
+                if ($this->ledger->findTransactionBySourceEventKey($tenantId, $sourceKey) !== null) {
                     return;
                 }
 

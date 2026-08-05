@@ -24,16 +24,26 @@ final class LoyaltyNotificationService
     public function sendExpiryReminders(?int $tenantId): void
     {
         $offsets = array_map('intval', (array) config('loyalty.reminder_offset_days', [7, 30, 60]));
+        sort($offsets);
         $baseQuery = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
             ->where('status', LoyaltyLotStatus::AVAILABLE->value)
             ->whereColumn('reserved_points', '<', 'remaining_points')
             ->whereNotNull('expires_at')
+            // Points that already lapsed are the expiry job's business, not the
+            // reminder's.
+            ->where('expires_at', '>', now())
             ->when($tenantId, fn ($q, $t) => $q->where('tenant_id', $t));
 
+        // Each offset owns a half-open window ending at its own cutoff and
+        // starting at the previous (smaller) offset's cutoff. A cumulative
+        // `expires_at <= cutoff` made every lot match every offset, so a single
+        // batch of points triggered one reminder per configured offset.
+        $previousCutoff = null;
         foreach ($offsets as $days) {
             $cutoff = now()->addDays($days);
             (clone $baseQuery)
                 ->where('expires_at', '<=', $cutoff)
+                ->when($previousCutoff, fn ($q, $floor) => $q->where('expires_at', '>', $floor))
                 ->selectRaw('MIN(id) AS id, tenant_id, loyalty_account_id, MIN(expires_at) AS next_expiry_at')
                 ->groupBy('tenant_id', 'loyalty_account_id')
                 ->chunkById(200, function ($rows) use ($days): void {
@@ -46,6 +56,7 @@ final class LoyaltyNotificationService
                         );
                     }
                 });
+            $previousCutoff = $cutoff;
         }
     }
 

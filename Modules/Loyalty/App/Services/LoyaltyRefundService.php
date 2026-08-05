@@ -30,11 +30,14 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         private LoyaltyLedgerRepository $ledger,
         private LoyaltyAccountRepository $accounts,
         private LoyaltyLedgerService $ledgerService,
+        private LoyaltyTierEvaluationService $tiers,
+        private LoyaltyLotAllocationService $lots,
     ) {}
 
     public function applySuccessfulRefund(SuccessfulRefundData $data): RefundLoyaltyResult
     {
-        return DB::transaction(function () use ($data): RefundLoyaltyResult {
+        $evaluateAccountId = null;
+        $result = DB::transaction(function () use ($data, &$evaluateAccountId): RefundLoyaltyResult {
             $sourceKey = $data->sourceEventKey ?? 'refund:'.$data->refundId;
             $alreadyProcessed = $this->ledger->transactionQueryForTenant($data->tenantId)
                     ->where('source_event_key', 'like', $sourceKey.':redemption:lot:%')
@@ -77,6 +80,8 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 $sourceKey,
             );
 
+            $evaluateAccountId = $reversedPoints > 0 ? (int) $account->id : null;
+
             return new RefundLoyaltyResult(
                 redemptionRestoredPoints: $restoredPoints,
                 redemptionRestoredValue: Money::fromMinor($restoredValueMinor),
@@ -84,6 +89,15 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 cappedAtFloor: $cappedAtFloor,
             );
         }, 3);
+
+        // BR-LY-013.5: a clawback can drop the account below its tier threshold,
+        // so qualification is re-evaluated post-commit rather than waiting for
+        // the nightly reconciliation job.
+        if ($evaluateAccountId !== null) {
+            $this->tiers->evaluateForAccount($data->tenantId, $evaluateAccountId);
+        }
+
+        return $result;
     }
 
     /** @return array{0:int,1:int} */
@@ -266,7 +280,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)
                 ->where('reference_type', 'order_item')
                 ->where('reference_id', $item->orderItemId)
-                ->get(['points', 'calculation_snapshot']);
+                ->get(['id', 'points', 'calculation_snapshot']);
             $earned = (int) $earningTransactions->sum('points');
             if ($earned <= 0) {
                 continue;
@@ -312,6 +326,15 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                 continue;
             }
 
+            // Unwind the lots the reversed points came from before posting the
+            // ledger debit, keeping sum(lots.remaining) aligned with the balance.
+            $lotsDebited = $this->lots->debitLots(
+                $data->tenantId,
+                (int) $account->id,
+                $toReverse,
+                $earningTransactions->pluck('id')->map(fn ($id): int => (int) $id)->all(),
+            );
+
             $this->ledgerService->post(
                 tenantId: $data->tenantId,
                 accountId: $account->id,
@@ -328,6 +351,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
                         'refund_quantity' => $item->quantity,
                         'original_quantity' => $item->originalQuantity,
                         'qualifying_spend_minor_reversed' => $spendToReverseMinor,
+                        'lot_points_debited' => $lotsDebited,
                     ],
                     'qualifying_points_delta' => -$toReverse,
                     'qualifying_spend_minor_delta' => -$spendToReverseMinor,

@@ -52,6 +52,21 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             $threshold = (int) $version->adjustment_threshold_points;
             $signed = (int) $data['points']; // may be negative
             $abs = abs($signed);
+            $idempotencyKey = (string) ($data['idempotency_key'] ?? 'adjust:'.Str::uuid());
+
+            // BR-LY-015.2: replaying a submission must return the original
+            // request rather than posting a second adjustment. Without this the
+            // (tenant_id, idempotency_key) unique index surfaced as a 500.
+            $replay = $this->operations->adjustmentQueryForTenant($tenantId)
+                ->where('idempotency_key', $idempotencyKey)
+                ->first();
+            if ($replay !== null) {
+                if ((int) $replay->loyalty_account_id !== (int) $account->id || (int) $replay->points !== $signed) {
+                    throw new LoyaltyStateConflictException(trans('loyalty::app.duplicate_idempotency'));
+                }
+
+                return ['public_id' => $replay->public_id, 'status' => $replay->status->key()];
+            }
 
             $request = LoyaltyAdjustmentRequest::query()->create([
                 'tenant_id' => $tenantId,
@@ -68,7 +83,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                     : LoyaltyAdjustmentStatus::APPROVED->value,
                 'maker_type' => 'tenant_admin',
                 'maker_id' => $actorId,
-                'idempotency_key' => $data['idempotency_key'] ?? 'adjust:'.Str::uuid(),
+                'idempotency_key' => $idempotencyKey,
             ]);
 
             if ($threshold <= 0 || $abs <= $threshold) {
@@ -187,6 +202,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
                 'reference_id' => $request->id,
                 'actor_type' => 'tenant_admin',
                 'actor_id' => $actorId,
+                'expires_at' => $signed > 0 ? $this->creditExpiry($request, $version) : null,
             ],
         );
         $request->update([
@@ -197,5 +213,21 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
             'decided_at' => now(),
             'posted_transaction_id' => $tx->id,
         ]);
+    }
+
+    /**
+     * BR-LY-015.2: a manual credit carries an expiry rule. Policy is
+     * 1 = follow the program version's expiry window, 2 = the explicit date
+     * captured on the request, 3 = never expires.
+     */
+    private function creditExpiry($request, $version): ?\Illuminate\Support\Carbon
+    {
+        return match ((int) $request->credit_expiry_policy) {
+            2 => $request->credit_expires_at,
+            3 => null,
+            default => $version?->expiry_days !== null
+                ? now()->addDays((int) $version->expiry_days)
+                : null,
+        };
     }
 }

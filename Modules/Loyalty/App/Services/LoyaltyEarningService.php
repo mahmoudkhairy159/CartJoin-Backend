@@ -16,6 +16,7 @@ use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Models\LoyaltyTier;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -29,6 +30,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
         private LoyaltyLedgerRepository $ledger,
         private LoyaltyAccountService $accounts,
         private LoyaltyLedgerService $ledgerService,
+        private LoyaltyTierEvaluationService $tiers,
     ) {}
 
     public function awardDeliveredItems(DeliveredOrderData $data): AwardResult
@@ -41,8 +43,12 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
 
         $version = $this->resolveActiveVersion($data->tenantId, $program->id);
 
-        return DB::transaction(function () use ($data, $version): AwardResult {
+        $evaluateAccountId = null;
+        $result = DB::transaction(function () use ($data, $version, &$evaluateAccountId): AwardResult {
             $account = $this->accounts->ensureAccount($data->tenantId, $data->userId);
+            // The tier held at delivery time determines the earn multiplier; it
+            // is snapshotted per award so the credit stays reproducible.
+            $tier = $this->resolveTier($data->tenantId, $account->tier_id);
             $isFirstQualifyingOrder = ! $this->ledger->transactionQueryForTenant($data->tenantId)
                 ->where('loyalty_account_id', $account->id)
                 ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)
@@ -69,7 +75,8 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 }
 
                 $qualifyingSpend = $this->qualifyingSpend($version, $item);
-                $points = $this->calculatePoints($version, $qualifyingSpend);
+                $basePoints = $this->calculatePoints($version, $qualifyingSpend);
+                $points = $this->applyTierMultiplier($basePoints, $tier);
                 if ($points <= 0) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, null, eligible: false, reason: 'zero_points');
                     continue;
@@ -93,7 +100,15 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                             'qualifying_spend_minor' => Money::toMinor($qualifyingSpend),
                             'numerator' => $version->earn_numerator,
                             'denominator' => $version->earn_denominator,
+                            'base_points' => $basePoints,
+                            'tier_id' => $tier?->id,
+                            'tier_multiplier_numerator' => (int) ($tier->earn_multiplier_numerator ?? 1),
+                            'tier_multiplier_denominator' => (int) ($tier->earn_multiplier_denominator ?? 1),
                         ],
+                        // Tier qualification tracks pre-multiplier activity so a
+                        // tier's own multiplier cannot ratchet the account into
+                        // an ever-higher tier.
+                        'qualifying_points_delta' => $basePoints,
                         'qualifying_spend_minor_delta' => Money::toMinor($qualifyingSpend),
                     ],
                 );
@@ -128,8 +143,45 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 }
             }
 
+            $evaluateAccountId = $totalAwarded > 0 ? (int) $account->id : null;
+
             return new AwardResult($totalAwarded, $primaryTransactionId, $primaryLotId, $awardedItems, $wasReplay);
         }, 3);
+
+        // BR-LY-013.5: qualification is re-evaluated after an eligible earning
+        // event, not only by the nightly reconciliation job. Runs post-commit so
+        // the evaluation reads the committed ledger.
+        if ($evaluateAccountId !== null) {
+            $this->tiers->evaluateForAccount($data->tenantId, $evaluateAccountId);
+        }
+
+        return $result;
+    }
+
+    private function resolveTier(int $tenantId, ?int $tierId): ?LoyaltyTier
+    {
+        if ($tierId === null) {
+            return null;
+        }
+
+        /** @var LoyaltyTier|null */
+        return $this->programs->tierQueryForTenant($tenantId)->find($tierId);
+    }
+
+    /**
+     * BR-LY-005: earned_points = floor(base_points × tier_multiplier).
+     * The multiplier is a rational pair so no floating-point value is involved.
+     */
+    private function applyTierMultiplier(int $basePoints, ?LoyaltyTier $tier): int
+    {
+        if ($basePoints <= 0 || $tier === null) {
+            return max(0, $basePoints);
+        }
+
+        $numerator = max(1, (int) $tier->earn_multiplier_numerator);
+        $denominator = max(1, (int) $tier->earn_multiplier_denominator);
+
+        return intdiv($basePoints * $numerator, $denominator);
     }
 
     private function resolveActiveVersion(int $tenantId, int $programId): LoyaltyProgramVersion

@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
@@ -27,15 +28,39 @@ final class LoyaltyReconciliationService
     public function reconcileTenant(int $tenantId): array
     {
         $mismatches = 0;
+        $batch = (int) config('loyalty.reconciliation_batch_size', 500);
         $this->accounts->queryForTenant($tenantId)
-            ->select(['id', 'points_balance'])
-            ->chunkById(200, function ($accounts) use ($tenantId, &$mismatches): void {
+            ->select(['id', 'points_balance', 'reserved_points'])
+            ->chunkById($batch, function ($accounts) use ($tenantId, &$mismatches): void {
                 foreach ($accounts as $account) {
                     $ledgerSum = (int) $this->ledger->transactionQueryForTenant($tenantId)
                         ->where('loyalty_account_id', $account->id)
                         ->sum('points');
-                    if ($ledgerSum !== (int) $account->points_balance) {
-                        $this->recordMismatch($tenantId, $account->id, (int) $account->points_balance, $ledgerSum);
+                    $lotSum = (int) $this->ledger->lotQueryForTenant($tenantId)
+                        ->where('loyalty_account_id', $account->id)
+                        ->whereIn('status', [
+                            LoyaltyLotStatus::AVAILABLE->value,
+                            LoyaltyLotStatus::RESERVED->value,
+                        ])
+                        ->sum('remaining_points');
+                    $reservedSum = (int) $this->reservationsHeld($tenantId, (int) $account->id);
+
+                    // A positive balance must be fully backed by live lots, and
+                    // the account's reserved projection must equal the points
+                    // actually held by active reservations (BR-LY-018).
+                    $lotDrift = max(0, (int) $account->points_balance) !== $lotSum;
+                    $reservedDrift = (int) $account->reserved_points !== $reservedSum;
+
+                    if ($ledgerSum !== (int) $account->points_balance || $lotDrift || $reservedDrift) {
+                        $this->recordMismatch(
+                            $tenantId,
+                            $account->id,
+                            (int) $account->points_balance,
+                            $ledgerSum,
+                            $lotSum,
+                            (int) $account->reserved_points,
+                            $reservedSum,
+                        );
                         $mismatches++;
                     } else {
                         LoyaltyRiskAlert::query()
@@ -51,8 +76,27 @@ final class LoyaltyReconciliationService
         return ['tenant_id' => $tenantId, 'mismatches' => $mismatches];
     }
 
-    private function recordMismatch(int $tenantId, int $accountId, int $cached, int $ledgerSum): void
+    /**
+     * Points currently held by active, unexpired reservations for the account.
+     */
+    private function reservationsHeld(int $tenantId, int $accountId): int
     {
+        return (int) \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+            ->where('tenant_id', $tenantId)
+            ->where('loyalty_account_id', $accountId)
+            ->where('status', LoyaltyReservationStatus::ACTIVE->value)
+            ->sum('reserved_points');
+    }
+
+    private function recordMismatch(
+        int $tenantId,
+        int $accountId,
+        int $cached,
+        int $ledgerSum,
+        int $lotSum = 0,
+        int $cachedReserved = 0,
+        int $reservedSum = 0,
+    ): void {
         $alert = LoyaltyRiskAlert::query()
             ->where('tenant_id', $tenantId)
             ->where('loyalty_account_id', $accountId)
@@ -66,6 +110,11 @@ final class LoyaltyReconciliationService
                 'cached_balance' => $cached,
                 'ledger_sum' => $ledgerSum,
                 'difference' => $cached - $ledgerSum,
+                'lot_remaining_sum' => $lotSum,
+                'lot_difference' => max(0, $cached) - $lotSum,
+                'cached_reserved' => $cachedReserved,
+                'active_reservation_sum' => $reservedSum,
+                'reserved_difference' => $cachedReserved - $reservedSum,
             ],
         ];
         if ($alert !== null) {

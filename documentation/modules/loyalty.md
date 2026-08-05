@@ -89,6 +89,27 @@ and API boundaries and are converted without floating-point arithmetic.
 
 All financial mutations wrap their complete invariant in one `DB::transaction(..., 3)` with account-then-lot locking.
 
+### Earning and tier interaction
+
+`earned_points = floor(floor(qualifying_spend × earn_num / earn_den) × tier_mult_num / tier_mult_den)`,
+using the tier held at delivery time. Both the base points and the applied tier
+multiplier are written to the transaction's `calculation_snapshot` so the award
+stays reproducible.
+
+Tier **qualification** deliberately accumulates pre-multiplier base points (and
+subtracts `EARN_REVERSAL` entries within the window) so a tier's own multiplier
+cannot ratchet an account into an ever-higher tier and refunded spend stops
+qualifying. Qualification is re-evaluated immediately after an earning event and
+after a refund clawback, in addition to the nightly `RecalculateLoyaltyTiersJob`.
+
+### Lot-balance invariant
+
+Every ledger debit reduces lot `remaining_points`: reservation consumption via
+allocations, expiry via `LoyaltyExpiryService`, and refund clawback via
+`LoyaltyLotAllocationService::debitLots()`. `ReconcileLoyaltyBalancesJob` asserts
+three invariants per account — ledger sum vs `points_balance`, live lot remaining
+vs positive balance, and `reserved_points` vs active reservation holds.
+
 ## Integration contracts (producer-owned)
 
 - `LoyaltyCheckoutInterface` — consumed by Cart (preview/apply/remove) and Order (attach the cart hold, apply the authorized checkout adjustment, consume/release).

@@ -61,6 +61,69 @@ final class LoyaltyLotAllocationService
     }
 
     /**
+     * Debit unreserved lot balance for a ledger debit that is not backed by a
+     * reservation (earn reversal / clawback). Lots created by the reversed
+     * earning transactions are drained first so the reversal unwinds the exact
+     * points it is compensating; any shortfall falls through to FIFO order.
+     *
+     * Without this, `sum(lots.remaining)` drifts permanently above
+     * `points_balance` after a clawback and the orphaned lots later expire,
+     * pushing the account below its configured negative floor.
+     *
+     * @param  array<int, int>  $preferredSourceTransactionIds
+     * @return int points actually debited (may be less than requested when the
+     *             account's unreserved lot balance is short)
+     */
+    public function debitLots(
+        int $tenantId,
+        int $accountId,
+        int $points,
+        array $preferredSourceTransactionIds = [],
+    ): int {
+        $remaining = max(0, $points);
+        if ($remaining === 0) {
+            return 0;
+        }
+
+        $lots = $this->ledger->fifoAvailableLots($tenantId, $accountId, lock: true);
+        if ($preferredSourceTransactionIds !== []) {
+            $lots = $lots->sortBy(
+                fn (LoyaltyPointLot $lot): int => in_array(
+                    (int) $lot->source_transaction_id,
+                    $preferredSourceTransactionIds,
+                    true,
+                ) ? 0 : 1
+            )->values();
+        }
+
+        foreach ($lots as $lot) {
+            if ($remaining <= 0) {
+                break;
+            }
+            $available = (int) $lot->remaining_points - (int) $lot->reserved_points;
+            if ($available <= 0) {
+                continue;
+            }
+            $take = min($available, $remaining);
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($lot->id)
+                ->update([
+                    'remaining_points' => DB::raw('remaining_points - '.$take),
+                    'lock_version' => DB::raw('lock_version + 1'),
+                ]);
+            LoyaltyPointLot::query()
+                ->where('tenant_id', $tenantId)
+                ->whereKey($lot->id)
+                ->where('remaining_points', '<=', 0)
+                ->update(['status' => LoyaltyLotStatus::REVERSED->value]);
+            $remaining -= $take;
+        }
+
+        return $points - $remaining;
+    }
+
+    /**
      * Restore reserved points back to lots (on reservation release/expire).
      */
     public function restoreAllocations(int $tenantId, int $reservationId): void
@@ -103,11 +166,13 @@ final class LoyaltyLotAllocationService
                     'lock_version' => DB::raw('lock_version + 1'),
                 ]);
 
-            // If the lot is now fully consumed, flip status.
+            // If the lot is now fully consumed, flip status. This compares the
+            // column to the literal 0 — `whereColumn` would quote 0 as a column
+            // identifier (SQL error on MySQL, always-false on SQLite).
             LoyaltyPointLot::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($allocation->point_lot_id)
-                ->whereColumn('remaining_points', '<=', 0)
+                ->where('remaining_points', '<=', 0)
                 ->update(['status' => LoyaltyLotStatus::CONSUMED->value]);
         }
     }

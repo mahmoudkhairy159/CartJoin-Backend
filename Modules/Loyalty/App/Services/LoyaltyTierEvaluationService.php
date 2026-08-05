@@ -44,17 +44,31 @@ final class LoyaltyTierEvaluationService
             $metric = $version->qualification_metric ?? LoyaltyQualificationMetric::ROLLING_POINTS;
             $windowEnd = now();
             $windowStart = $windowEnd->copy()->subDays(max(1, (int) $version->qualification_window_days));
+            // Earn reversals are included so refunded/returned spend no longer
+            // qualifies the account for a tier it did not really reach
+            // (BR-LY-013.5). Points use the pre-multiplier base so a tier's own
+            // multiplier cannot ratchet qualification upward.
             $qualifyingTransactions = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()
                 ->where('tenant_id', $tenantId)
                 ->where('loyalty_account_id', $accountId)
-                ->where('type', LoyaltyTransactionType::PURCHASE_EARN->value)
+                ->whereIn('type', [
+                    LoyaltyTransactionType::PURCHASE_EARN->value,
+                    LoyaltyTransactionType::EARN_REVERSAL->value,
+                ])
                 ->whereBetween('effective_at', [$windowStart, $windowEnd])
-                ->get(['points', 'calculation_snapshot']);
+                ->get(['type', 'points', 'calculation_snapshot']);
             $qualifyingValue = $metric === LoyaltyQualificationMetric::ROLLING_SPEND
                 ? (int) $qualifyingTransactions->sum(
-                    fn ($transaction): int => (int) ($transaction->calculation_snapshot['qualifying_spend_minor'] ?? 0)
+                    fn ($transaction): int => $transaction->type === LoyaltyTransactionType::EARN_REVERSAL
+                        ? -(int) ($transaction->calculation_snapshot['qualifying_spend_minor_reversed'] ?? 0)
+                        : (int) ($transaction->calculation_snapshot['qualifying_spend_minor'] ?? 0)
                 )
-                : (int) $qualifyingTransactions->sum('points');
+                : (int) $qualifyingTransactions->sum(
+                    fn ($transaction): int => $transaction->type === LoyaltyTransactionType::EARN_REVERSAL
+                        ? (int) $transaction->points
+                        : (int) ($transaction->calculation_snapshot['base_points'] ?? $transaction->points)
+                );
+            $qualifyingValue = max(0, $qualifyingValue);
 
             // Find the highest tier whose threshold is met, in threshold order.
             $tier = $this->programs->tierQueryForTenant($tenantId)
@@ -68,6 +82,12 @@ final class LoyaltyTierEvaluationService
 
             $newTierId = $tier?->id;
             if ($newTierId === $account->tier_id) {
+                // Re-qualified at the same tier: cancel any pending downgrade
+                // grace deadline so it cannot fire later against stale data.
+                if ($account->tier_expires_at !== null) {
+                    $account->update(['tier_expires_at' => null]);
+                }
+
                 return; // no change, no history row
             }
 

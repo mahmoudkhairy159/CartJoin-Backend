@@ -390,10 +390,17 @@ final class LoyaltyRedemptionService implements LoyaltyCheckoutInterface
 
     private function toResult(LoyaltyRedemptionReservation $reservation, string $cartTotal, bool $wasReplay = false): RedemptionReservationResult
     {
-        $allocations = $reservation->allocations->map(fn ($a) => new ReservationAllocationSummary(
-            lotPublicId: \Modules\Loyalty\App\Models\LoyaltyPointLot::find($a->point_lot_id)?->public_id ?? '',
-            points: (int) $a->points,
-        ))->all();
+        // Eager-load through the tenant-scoped relation: an unscoped
+        // `LoyaltyPointLot::find()` per allocation was both an N+1 and a
+        // cross-tenant read of another tenant's lot public id.
+        $reservation->loadMissing('allocations.pointLot');
+        $allocations = $reservation->allocations
+            ->map(fn ($a) => new ReservationAllocationSummary(
+                lotPublicId: $a->pointLot?->tenant_id === $reservation->tenant_id
+                    ? (string) $a->pointLot->public_id
+                    : '',
+                points: (int) $a->points,
+            ))->all();
 
         return new RedemptionReservationResult(
             reservationPublicId: $reservation->public_id,
