@@ -6,7 +6,18 @@ use Modules\GiftCard\App\Enums\GiftCardStatus;
 use Modules\GiftCard\App\Models\GiftCard;
 final class GiftCardStateService
 {
-    private const TRANSITIONS=[1=>[2,6],2=>[3,6],3=>[4,5,6,7],7=>[3,6],4=>[3],5=>[],6=>[]];
+    /**
+     * Allowed lifecycle transitions keyed by GiftCardStatus value.
+     *
+     * Depletion is a balance projection rather than a terminal state: a depleted
+     * card may be re-credited back to active, expire, or be cancelled. Expired
+     * and cancelled are terminal.
+     */
+    private const TRANSITIONS=[1=>[2,6],2=>[3,6],3=>[4,5,6,7],7=>[3,5,6],4=>[3,5,6],5=>[],6=>[]];
+
+    /** States that still accept tenant financial commands (adjust/suspend/cancel). */
+    private const OPERABLE=[GiftCardStatus::ACTIVE,GiftCardStatus::DEPLETED,GiftCardStatus::SUSPENDED,GiftCardStatus::PENDING_PAYMENT,GiftCardStatus::PENDING_ACTIVATION];
+
     public function transition(GiftCard $card,GiftCardStatus $to): void
     {
         $from=$card->lifecycle_status instanceof GiftCardStatus?$card->lifecycle_status->value:(int)$card->lifecycle_status;
@@ -14,5 +25,10 @@ final class GiftCardStateService
         if (!in_array($to->value,self::TRANSITIONS[$from]??[],true)) throw ValidationException::withMessages(['status'=>__('giftcard::app.invalid_state_transition')]);
         $card->forceFill(['lifecycle_status'=>$to->value,$this->timestampField($to)=>now(),'lock_version'=>$card->lock_version+1])->save();
     }
-    private function timestampField(GiftCardStatus $status): string { return match($status){ GiftCardStatus::ACTIVE=>'activated_at', GiftCardStatus::DEPLETED=>'depleted_at', GiftCardStatus::EXPIRED=>'expires_at', GiftCardStatus::CANCELLED=>'cancelled_at', GiftCardStatus::SUSPENDED=>'suspended_at', default=>'updated_at' }; }
+    public function status(GiftCard $card): GiftCardStatus { return $card->lifecycle_status instanceof GiftCardStatus?$card->lifecycle_status:GiftCardStatus::from((int)$card->lifecycle_status); }
+
+    /** Reject commands against terminal (expired/cancelled) cards before any ledger work. */
+    public function assertOperable(GiftCard $card): void { if(!in_array($this->status($card),self::OPERABLE,true)) throw ValidationException::withMessages(['status'=>__('giftcard::app.card_not_operable')]); }
+
+    private function timestampField(GiftCardStatus $status): string { return match($status){ GiftCardStatus::ACTIVE=>'activated_at', GiftCardStatus::DEPLETED=>'depleted_at', GiftCardStatus::EXPIRED=>'expired_at', GiftCardStatus::CANCELLED=>'cancelled_at', GiftCardStatus::SUSPENDED=>'suspended_at', default=>'updated_at' }; }
 }
