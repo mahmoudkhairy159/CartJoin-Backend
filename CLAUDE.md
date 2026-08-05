@@ -22,7 +22,7 @@ Every module — whether it already has business logic or not — goes through t
 /speckit.constitution (verify/amend only if a real gap is found) → /speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues
 ```
 
-**`/speckit.implement` and `/speckit.converge` are never run by the agent as part of routine module work — only a human runs them, deliberately, per module.** This is a hard rule, not a suggestion.
+**`/speckit.implement` and `/speckit.converge` are never run automatically by the agent as part of routine module work. An agent may run either command only when the user explicitly requests it, deliberately, for a named module.** This is a hard rule, not a suggestion.
 
 - For a module that **already has code**, the spec's job is to audit it against `documentation/` (architecture, business-rules, api-reference, the relevant `documentation/modules/<name>.md`, `ai-context.md`, `multitenancy.md`) and against `.specify/memory/constitution.md`, then spec out the refactor to close any gap — not to re-describe the feature from scratch.
 - For a module with **no real code yet**, the spec is written from `documentation/` plus the nearest already-audited/implemented sibling module as the pattern reference (name 1–2 concrete siblings to imitate, e.g. "Order should mirror Cart's service/repository split and Shipping's polymorphic linkage pattern").
@@ -300,4 +300,3 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 | `documentation/postman/_build_vendor.cjs` | Regenerate Vendor collection from routes |
 | `documentation/postman/_verify_routes.cjs` | Verify Postman routes against live route list |
 | `documentation/postman/.gitignore` | Postman folder gitignore |
-

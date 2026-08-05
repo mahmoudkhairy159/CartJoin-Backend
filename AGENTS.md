@@ -25,9 +25,10 @@ same fixed pipeline before a human writes or approves code:
 /speckit.constitution (verify/amend only if a real gap is found) → /speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues
 ```
 
-**`/speckit.implement` and `/speckit.converge` are never run by the agent as part
-of routine module work — only a human runs them, deliberately, per module.** This
-is a hard rule, not a suggestion.
+**`/speckit.implement` and `/speckit.converge` are never run automatically by the
+agent as part of routine module work. An agent may run either command only when
+the user explicitly requests it, deliberately, for a named module.** This is a
+hard rule, not a suggestion.
 
 - For a module that **already has code**, the spec's job is to audit it against
   `documentation/` (architecture, business-rules, api-reference, the relevant
