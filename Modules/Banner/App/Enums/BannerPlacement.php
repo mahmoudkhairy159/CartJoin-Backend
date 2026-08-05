@@ -47,17 +47,15 @@ enum BannerPlacement: int
      */
     public static function fromKey(?string $key): ?self
     {
-        if ($key === null) {
-            return null;
-        }
-
-        foreach (self::cases() as $case) {
-            if ($case->key() === $key) {
-                return $case;
-            }
-        }
-
-        return null;
+        return match ($key) {
+            'homepage_hero' => self::HOMEPAGE_HERO,
+            'homepage_promo' => self::HOMEPAGE_PROMO,
+            'category_top' => self::CATEGORY_TOP,
+            'product_page_side' => self::PRODUCT_PAGE_SIDE,
+            'popup' => self::POPUP,
+            'sidebar_sticky' => self::SIDEBAR_STICKY,
+            default => null,
+        };
     }
 
     public static function values(): array
