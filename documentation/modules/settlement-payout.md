@@ -1,165 +1,123 @@
 # Settlement Payout Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Status:** Partially scaffolded; implementation is planned by [Feature 058](../../specs/058-settlement-payout/spec.md). Existing models/migrations/filters are not a complete or production-ready workflow.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+**Namespace:** `Modules\SettlementPayout`
 
-**Namespace**: `Modules\SettlementPayout`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
-**Priority**: P1 - vendor marketplace financial operations
+**Guards:** `admin-api`, `tenant-api`, `vendor-api`
+
+**Priority:** P1 — marketplace finance
+
+**Business baseline:** [Settlement Payout business requirements and delivery plan](../../settlement-payout-business-requirements-and-plan.md)
 
 ## Responsibility
 
-Groups captured order revenue, commissions, refunds, fees, and adjustments into vendor payout statements. Supports payout scheduling, approval, export, provider references, and reconciliation.
+Create immutable, currency-specific settlement statements for one tenant-vendor relationship, approve payable statements, and record manual vendor payouts against verified per-relationship payout accounts. The module owns settlement periods, signed statement lines, settlement/payout lifecycle, manual transfer evidence, and finance-facing reconciliation exceptions.
 
-## Models
+It does not own payment capture, refund execution, commission calculation, payout-account credential management, or automatic provider transfers. Payment/Refund feed Commission; SettlementPayout consumes Commission's public contract. Vendor owns payout accounts.
 
-| Model | Table | Key Fields |
+## Current Implementation
+
+Present: `Settlement`, `SettlementLine`, `Payout`, and `PayoutEvent` models; matching migrations; filters; route shells; a stray User resource stub.
+
+Missing: services, contracts, repositories, ACL catalogs, Tenant/Vendor/Admin controllers, resources, requests, jobs, settings, lifecycle enforcement, exports, and tests. The current schema also lacks period uniqueness, currency on settlements/lines, persisted approval, deterministic line idempotency, payout destination snapshots, and duplicate-payout protection.
+
+## Actors and Isolation
+
+| Actor | Capabilities | Scope |
 |---|---|---|
-| `Settlement` | `settlements` | `tenant_id`, `vendor_id`, `period_start`, `period_end`, `gross_amount`, `commission_amount`, `net_amount`, `status` |
-| `SettlementLine` | `settlement_lines` | `tenant_id`, `settlement_id`, `source_type`, `source_id`, `amount`, `description` |
-| `Payout` | `payouts` | `tenant_id`, `vendor_id`, `settlement_id`, `amount`, `currency_id` (FK→currencies), `provider`, `status`, `paid_at` |
-| `PayoutEvent` | `payout_events` | `tenant_id`, `payout_id`, `event_type`, `payload`, `idempotency_key` |
+| Platform Finance Admin | Cross-tenant reads, exception review, payout hold/release | Permission-gated |
+| Tenant Finance Admin | Settings, generation, review, approval, dispute, adjustment, manual payout | Resolved tenant |
+| Vendor Admin | Read/export own statements and payouts | Auth vendor + resolved tenant + approved relationship |
+| System | Scheduled generation, exports, notifications | Explicit tenant/vendor IDs |
 
-## Database Tables
+`tenant_id` is never accepted from request data. Repository lookups apply tenant scope before returning a record. Vendor reads additionally apply vendor scope and approved membership. Wrong-scope access returns 404. There is no Customer/User surface.
 
-### `settlements`
+## Business Rules
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `vendor_id` | bigint unsigned | soft ref (no FK) |
-| `period_start` | date | — |
-| `period_end` | date | — |
-| `gross_amount` | decimal(12,2) | default `0` |
-| `commission_amount` | decimal(12,2) | default `0` |
-| `net_amount` | decimal(12,2) | default `0` |
-| `status` | enum(open, closed, paid, disputed) | default `open` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+1. A settlement is unique by tenant, vendor, currency, and half-open period `[start, end)`.
+2. One currency is allowed per settlement; no currency conversion occurs in MVP.
+3. Vendor credits are positive lines; commission/refund/return/fee deductions are negative.
+4. `net_amount` equals the bcmath sum of immutable lines.
+5. Each source financial effect has a deterministic tenant-unique `source_event_key` and can be included once.
+6. Closed and later settlements cannot be edited. Corrections enter a future settlement.
+7. A negative or below-minimum balance carries forward and creates no payout.
+8. Approval is a persisted `closed → approved` transition with actor, timestamp, note, and calculation hash.
+9. Approval requires a verified payout account matching both tenant and vendor.
+10. A settlement has at most one payout in MVP. Partial payouts are not supported.
+11. A payout snapshots masked destination details so later account changes cannot redirect it.
+12. Manual payout completion requires a unique external reference and transfer timestamp. Proof is optional until MediaUpload integration is available.
+13. Paid and cancelled payouts are terminal; duplicate payout events are no-ops.
 
-Indexes: `INDEX(tenant_id, vendor_id)`, `INDEX(tenant_id, status)`, `INDEX(tenant_id, period_start, period_end)`
+## Lifecycle
 
----
+```text
+Settlement: generating → closed → approved → payout_pending → paid
+                            ↘ disputed → closed
+            generating → failed
 
-### `settlement_lines`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `settlement_id` | bigint unsigned | FK → settlements, cascade |
-| `source_id` | bigint unsigned | nullable (nullableMorphs) |
-| `source_type` | varchar | nullable (nullableMorphs) |
-| `amount` | decimal(12,2) | default `0` |
-| `description` | varchar | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, settlement_id)`
-
----
-
-### `payouts`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `vendor_id` | bigint unsigned | soft ref (no FK) |
-| `settlement_id` | bigint unsigned | nullable (soft ref, no FK) |
-| `amount` | decimal(12,2) | default `0` |
-| `currency_id` | bigint unsigned | FK → currencies, restrict |
-| `provider` | varchar | nullable |
-| `provider_reference` | varchar | nullable |
-| `status` | enum(pending, processing, paid, failed, cancelled) | default `pending` |
-| `paid_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, vendor_id)`, `INDEX(tenant_id, status)`, `INDEX(settlement_id)`
-
----
-
-### `payout_events`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `payout_id` | bigint unsigned | FK → payouts, cascade |
-| `event_type` | varchar | — |
-| `payload` | json | nullable |
-| `idempotency_key` | varchar | unique |
-| `created_at` | timestamp | useCurrent |
-
-Indexes: `INDEX(tenant_id, payout_id)`, `INDEX(tenant_id, event_type)`
-
----
-
-## Key Workflows
-
-1. **Period close** — `GenerateSettlementJob` (scheduled, per tenant's
-   configured payout cadence — weekly/biweekly/monthly) aggregates
-   `order_item_commissions` and `commission_adjustments` for a vendor within
-   `[period_start, period_end]` into a `Settlement` (`status = open` →
-   `closed` once the job finishes writing `SettlementLine` rows).
-2. **Approval** — tenant admin reviews a `closed` settlement and approves it
-   for payout, or flags it `disputed` (e.g. pending refund investigation).
-3. **Payout execution** — an approved settlement creates a `Payout` in
-   `pending`; `PayoutService::execute()` calls the configured payout
-   provider adapter using the vendor's `vendor_payout_accounts` credentials,
-   and records `PayoutEvent`s (idempotency-keyed) as the provider confirms.
-4. **Late adjustment** — a refund/chargeback that lands after a settlement
-   has closed is **not** retroactively edited; it is carried into the
-   vendor's *next* settlement as a negative `SettlementLine`.
-
-## API Endpoints (planned)
-
-```
-GET   /api/tenant/v1/settlements                    tenantPermission:settlements.show
-POST  /api/tenant/v1/settlements/{id}/approve        tenantPermission:settlements.approve
-GET   /api/vendor/v1/settlements                     vendorPermission:settlements.show — own vendor, current tenant only
-GET   /api/vendor/v1/payouts                         vendorPermission:payouts.show
-GET   /api/admin/v1/payouts/reconciliation           permission:payouts.reconcile — cross-tenant failed/disputed view
+Payout: pending → processing → paid
+                          ↘ failed → pending (retry)
+        pending → held → pending
+        pending|processing → cancelled
 ```
 
-## Rules
+Approval and payout creation occur atomically. Recording a paid payout and marking its settlement paid also occur atomically.
 
-- A payout belongs to one vendor and one tenant relationship.
-- Vendor admins can view only settlements for their vendor in the current tenant.
-- Refunds, chargebacks, and returns after settlement create adjustments in a later settlement.
-- Payout credentials are stored in `vendor_payout_accounts` and encrypted.
-- A settlement cannot be re-opened once `paid` — corrections always flow forward into the next period, preserving an immutable financial trail.
+## Data Model Direction
+
+Feature 058 retains and amends the four existing tables and adds `tenant_vendor_settlement_settings`.
+
+| Table | Purpose | Required identity/idempotency |
+|---|---|---|
+| `tenant_vendor_settlement_settings` | Cadence, timezone, closing rule, payout delay, minimum, currency | unique `(tenant_id, vendor_id)` |
+| `settlements` | Period statement and approval snapshot | unique `(tenant_id, vendor_id, currency_id, period_start, period_end)` |
+| `settlement_lines` | Signed, traceable ledger | unique `(tenant_id, source_event_key)` |
+| `payouts` | Manual transfer and destination snapshot | unique tenant settlement; unique idempotency key/reference scopes |
+| `payout_events` | Append-only transition evidence | global unique idempotency key |
+
+Money follows the project's fixed-decimal/bcmath policy. Migrations are additive, reversible, and compatible with MySQL and SQLite tests.
+
+## Integrations
+
+- **Commission (hard):** `CommissionServiceInterface::settlementTotals()` and `markSettled()`; manual corrections are Commission adjustments. SettlementPayout never imports Commission Eloquent models into controllers.
+- **Vendor (hard):** `VendorPayoutAccountServiceInterface`; account must match tenant/vendor and be verified.
+- **Currency (hard):** currency identity/precision.
+- **Notification, AuditLog, MediaUpload, Reports (optional):** integrate when bound; core finance transitions do not fail if an optional module is unavailable.
+
+Automatic provider transfers/webhooks, reserves, partial payouts, FX, vendor receivables, and imported reconciliation cases are deferred.
+
+## Planned API
+
+### Tenant
+
+- settlement settings: show/upsert;
+- settlements: list, show, generate, approve, dispute, resolve dispute, create future adjustment;
+- payouts: list, show, process, record paid, retry;
+- queued statement export.
+
+### Vendor
+
+Read-only settlement and payout list/detail plus queued export, dual-scoped to the selected workspace.
+
+### Admin
+
+Cross-tenant read/reconciliation filters and explicit payout hold/release actions.
+
+Routes use project prefixes/names, `ApiResponseTrait`, ACL middleware, Form Requests with the custom 422 envelope, API Resources, and eloquentfilter.
+
+## Operations and Testing
+
+Due-period discovery, settlement generation, exports, and notifications are queued. Jobs carry scalar tenant/vendor IDs and are safe to retry. Feature 058 must register its test directory in `phpunit.xml` and cover authentication, permissions, wrong-scope 404s, validation, generation/approval/payout state machines, immutable lines, verified-account enforcement, concurrency, carry-forward, and idempotency.
 
 ## Dependencies
 
-`Vendor`, `Commission`, `Order`, `Refund`, `Currency`, `AuditLog`.
+Hard: `Commission`, `Vendor`, `Currency`, `Tenant`, `VendorAdmin`.
 
-## TODOs
+Upstream data flow: `Order → Payment/Refund → Commission → SettlementPayout`.
 
-- [ ] Add settlement closing job and approval workflow.
-- [ ] Add payout provider adapter contract.
-- [ ] Add reconciliation dashboard for failed or disputed payouts.
+Optional consumers/integrations: `Notification`, `AuditLog`, `MediaUpload`, `Reports`, `Dashboard`.
 
----
+## Delivery Reference
 
-## SettlementPayout — Business Feature Brief
-
-### Problem & outcome
-
-Vendors must get paid what they're owed, on schedule, with a statement that survives an audit. Outcome: settlement periods per tenant-vendor pair aggregating captured sales − commission − refunds − adjustments, a payout state machine (`open → closed → approved → paid`), and immutable statements against verified payout accounts.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `auth:tenant-api` | Close/approve settlements, record payouts, adjustments | Own tenant |
-| Vendor Admin | `auth:vendor-api` | View own statements/balances per workspace; manage payout account (verification via Vendor module) | Own vendor + current tenant |
-| Platform Admin | `auth:admin-api` | Cross-tenant reconciliation, holds | All tenants |
-
-**MVP stories:** scheduled job closes periods per `payout_schedule` (pivot setting) — acceptance: closed statement lines reference every contributing order/refund/commission row; totals reproducible from sources; payout only to a **verified** payout account; wrong-workspace statement → **404**.
-
-**Marketplace scenarios:** the same vendor has independent settlement calendars and balances per tenant; refund after period close lands as an adjustment in the next open period, never rewrites a closed statement.
-
-**KPIs / risks / open decisions:** payout latency, balance aging, adjustment volume. Risks: negative balances after heavy refunds (carry forward vs invoice vendor); duplicate payout execution (idempotent payout reference). Open: manual bank-transfer recording in MVP vs gateway payouts (Stripe Connect-style) later? holdback/reserve percentage policy?
+The authoritative requirements, scope decisions, phases, and definition of done are in [settlement-payout-business-requirements-and-plan.md](../../settlement-payout-business-requirements-and-plan.md). The executable spec-kit artifacts are under [specs/058-settlement-payout](../../specs/058-settlement-payout/).

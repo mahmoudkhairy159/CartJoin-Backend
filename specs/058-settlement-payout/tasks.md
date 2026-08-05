@@ -1,120 +1,88 @@
-# Tasks: SettlementPayout Module — Implementation
+# Tasks: SettlementPayout Manual Settlement and Payout MVP
 
-**Input**: Design documents from `/specs/058-settlement-payout/`
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
+**Replanned:** 2026-08-05
 
-**Tests**: Included — net-new business logic; Constitution Principle VII requires coverage from day one.
+**Input:** all artifacts in `specs/058-settlement-payout/`
 
-**Organization**: US1 = Settlement Generation, US2 = Approval and Payout Execution, US3 = Late Adjustment Handling, US4 = Settlement Window Configuration, US5 = Vendor-Scoped Read Access.
+**Execution:** Human-run `/speckit.implement` only. Tests are specified but must not be run without repository-owner approval.
 
-## Format: `[ID] [P?] [Story] Description`
+Format: `[ID] [P?] [Story] exact deliverable`.
 
-## Phase 1: Setup
+## Phase 1 — Schema and setup
 
-- [ ] T001 Confirm current branch is `058-settlement-payout` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/SettlementPayout/tests` test suite entry to `phpunit.xml`
-- [ ] T003 Create `Modules/SettlementPayout/App/Enums/{SettlementStatus,PayoutStatus}.php` — backed enums with the standard helper set
-- [ ] T004 Add enum casts to `Settlement`/`Payout` models
-- [ ] T005 Remove `Modules/SettlementPayout/App/Http/Controllers/User/SettlementPayoutController.php` and empty `Modules/SettlementPayout/routes/user-api.php` (no User surface per doc's Actors table)
-- [ ] T006 Create `Modules/SettlementPayout/App/Exceptions/FeatureUnavailableException.php` (for lazy Commission consumption, mirroring `053-order-return`'s exception)
+- [ ] T001 Confirm feature branch/worktree and preserve unrelated user changes.
+- [ ] T002 Register `Modules/SettlementPayout/tests` in `phpunit.xml`.
+- [ ] T003 Add migration creating `tenant_vendor_settlement_settings` exactly as `data-model.md` §1, including unique/indexes and reversible `down()`.
+- [ ] T004 Add migration amending `settlements` exactly as `data-model.md` §2, including currency, lifecycle/audit/snapshot/hash columns and unique period/number indexes; reversible `down()`.
+- [ ] T005 Add migration amending `settlement_lines` exactly as `data-model.md` §3, including deterministic source key and tenant/vendor/currency indexes; reversible `down()`.
+- [ ] T006 Add migration amending `payouts` and `payout_events` exactly as `data-model.md` §§4–5, including destination/idempotency/manual-evidence/lifecycle columns and uniqueness; reversible `down()`.
+- [ ] T007 [P] Create standard-helper enums `SettlementCadence`, `SettlementStatus`, `SettlementLineType`, `PayoutStatus`, `PayoutEventType`, `PayoutEventProcessingStatus`.
+- [ ] T008 Update all four models and add `TenantVendorSettlementSetting`: strict types, fillables/casts/filter relationships, model filters, factories.
+- [ ] T009 Add DTOs/exceptions from `data-model.md` §§7–8, with stable exception/error codes.
+- [ ] T010 Create repository contracts and Prettus repositories for settings, settlements, lines, payouts, events; centralize resolved tenant/vendor scope, locks, list filters, period overlap, source/payout/reference lookups.
+- [ ] T011 Bind all service/repository interfaces and merge `config.php`, `acl.php`, `tenant_acl.php`, `vendor_acl.php` in `SettlementPayoutServiceProvider`.
+- [ ] T012 Add immutable-line enforcement at the service/model boundary; test that update/delete fails after parent `closed`.
 
----
+## Phase 2 — US1 settings and periods
 
-## Phase 2: US4 — Settlement Window Configuration (foundational)
+- [ ] T013 [US1] Implement `SettlementSettingServiceInterface` get/list/upsert using resolved tenant and route vendor; validate approved relationship, currency, cadence, timezone, closing-day semantics, delay, minimum.
+- [ ] T014 [US1] Implement `SettlementPeriodResolver` for weekly/biweekly/monthly/manual half-open UTC windows and DST-safe configured-timezone boundaries.
+- [ ] T015 [US1] Implement `DiscoverDueSettlementPeriodsJob` on `maintenance`, carrying scalar scope and dispatching generation jobs after commit/idempotently.
+- [ ] T016 [US1] Add Tenant settings requests/controller/resources/routes and `settlement-settings.show|update` ACL entries.
+- [ ] T017 [US1] Unit/feature tests for cadence boundaries, DST, invalid timezone/day, tenant derivation, relationship scope, unique upsert, 401/403/404/422/success.
 
-**Goal**: A settlement-cadence source exists before generation builds on top of it.
+## Phase 3 — US2 generation
 
-- [ ] T007 [US4] Add `settlementpayout.default_period_days` to `Modules/SettlementPayout/config/config.php`, isolated behind a single method on the service for future per-tenant-vendor override
+- [ ] T018 [US2] Define `SettlementGenerationServiceInterface` and Commission adapter using real `CommissionServiceInterface`; extend Commission's public contract only if source-row enumeration is not currently exposed—no direct sibling-model query.
+- [ ] T019 [US2] Implement deterministic source-event key and canonical calculation-hash builders using decimal strings/bcmath.
+- [ ] T020 [US2] Implement transactional `generate`: lock/create period, collect eligible sources, create signed lines, derive totals/snapshot/hash, call `markSettled()`, close; rollback all effects on failure.
+- [ ] T021 [US2] Implement scheduled-zero vs ad-hoc-no-activity behavior and overlap rejection.
+- [ ] T022 [US2] Implement negative/below-minimum carry-forward source keys and exactly-once future consumption.
+- [ ] T023 [US2] Add `GenerateSettlementJob` on `default` with explicit IDs, safe retry/backoff, structured sanitized reporting.
+- [ ] T024 [US2] Add Tenant settlement list/show/generate requests/controller/resources/routes and `settlements.show|create` ACL entries.
+- [ ] T025 [US2] Tests for reproducibility, sign/currency rules, zero activity modes, rollback, repeat/race generation, duplicate source keys, carry-forward, immutable prior statements.
 
-**Checkpoint**: US4 foundation complete.
+## Phase 4 — US3 review and approval
 
----
+- [ ] T026 [US3] Implement settlement dispute and resolution state transitions with actor/reason/timestamps and invalid-transition protection.
+- [ ] T027 [US3] Implement future manual adjustment by calling Commission's public `recordAdjustment()` contract; never insert into a closed statement.
+- [ ] T028 [US3] Add/extend Vendor-owned service contract method to fetch a verified payout account by tenant/vendor/id (or validate via existing scoped public list/find methods); implement in Vendor module and retain masking.
+- [ ] T029 [US3] Implement approval eligibility and checksum revalidation; persist approval actor/time/note and atomically create one payout with verified account ID, masked destination snapshot, amount/currency, stable idempotency key.
+- [ ] T030 [US3] Add approve/dispute/resolve/adjust requests/routes and `settlements.approve|dispute|resolve-dispute|adjust` ACL entries.
+- [ ] T031 [US3] Tests for each eligibility failure, wrong-scope account, snapshot masking/stability, repeat/race approval, dispute/resolution, manual adjustment future inclusion.
 
-## Phase 3: US1 — Settlement Generation
+## Phase 5 — US4 manual payout and US6 operations
 
-**Goal**: A settlement's totals are always reproducible from its own lines.
+- [ ] T032 [US4] Implement payout process/paid/fail/retry/cancel transition service with row locks and stable state rules.
+- [ ] T033 [US4] Implement append-only idempotent `PayoutEvent` recording; sanitize metadata; prevent terminal regression.
+- [ ] T034 [US4] Implement manual completion reference uniqueness and atomic payout+settlement paid transition.
+- [ ] T035 [US6] Implement Admin/Tenant payout hold/release and reconciliation filters for held, failed, stale processing, and paid missing evidence.
+- [ ] T036 [US4] Add Tenant payout requests/controllers/resources/routes and `payouts.show|update|retry` ACL entries.
+- [ ] T037 [US6] Add Admin list/reconciliation/hold routes/controllers/resources and `settlements.show-all`, `payouts.show-all|reconcile|hold` ACL entries.
+- [ ] T038 [US4] Tests for every transition, duplicate event/completion, duplicate reference, terminal regression, stale filter, hold authorization, masked destination, atomic paid update.
 
-- [ ] T008 [US1] Create `Modules/SettlementPayout/App/Contracts/SettlementPayoutServiceInterface.php`
-- [ ] T009 [US1] Create `Modules/SettlementPayout/App/Repositories/{SettlementRepository,SettlementLineRepository}.php` extending `CustomBaseRepository`
-- [ ] T010 [US1] Implement `SettlementPayoutService::generateSettlement()`: resolves `Modules\Commission\App\Contracts\CommissionServiceInterface` lazily via the container, wrapping `BindingResolutionException` in `FeatureUnavailableException`; aggregates `order_item_commissions`/`commission_adjustments` for the vendor/period into a `closed` `Settlement` with one `SettlementLine` per source row, computing totals via `bcmath` (depends on T003-T008)
-- [ ] T011 [US1] Feature test: a closed settlement's `net_amount` equals the sum of its own `SettlementLine` rows; a period with zero contributing rows still produces a `Settlement` with `net_amount = 0`; `FeatureUnavailableException` surfaces cleanly if Commission isn't bound, in `Modules/SettlementPayout/tests/Feature/SettlementGenerationTest.php` (depends on T008-T010)
+## Phase 6 — US5 vendor reads, exports, optional integrations
 
-**Checkpoint**: US1 complete.
+- [ ] T039 [US5] Implement Vendor scoped settlement/payout list/find service paths enforcing vendor + resolved tenant + approved link in repositories.
+- [ ] T040 [US5] Add Vendor read-only controllers/resources/routes and `settlements.show|export`, `payouts.show` vendor ACL entries; prove no mutation routes.
+- [ ] T041 Implement queued CSV statement export on `exports`; re-check scope/permission at artifact access; audit request without exposing credentials.
+- [ ] T042 Implement optional after-commit Notification/AuditLog hooks using guarded contracts; core transactions succeed if unbound.
+- [ ] T043 Remove `App/Http/Controllers/User/SettlementPayoutController.php`; stop registering User routes and remove unused view-route behavior.
+- [ ] T044 Tests for vendor cross-tenant/cross-vendor/unapproved-link 404s, export authorization at request/download, optional dependency absence, 401/403 matrix.
 
----
+## Phase 7 — Documentation and verification
 
-## Phase 4: US2 — Approval and Payout Execution
+- [ ] T045 Add English/Arabic labels/messages for enums, validation, ACL, stable domain errors.
+- [ ] T046 Review all filters/indexes/resources for list performance and sensitive-field redaction; add pagination defaults.
+- [ ] T047 Add operational documentation for schedules, retries, failed/stale payouts, disputes, carry-forward, and manual evidence.
+- [ ] T048 Regenerate all affected Postman collections from live routes and run route verifier during human implementation.
+- [ ] T049 With owner approval, run targeted SettlementPayout tests, approved migration up/down verification, and Pint; record results.
+- [ ] T050 Execute every `quickstart.md` scenario in the approved environment and reconcile any artifact drift.
 
-**Goal**: A payout can never be approved/executed against an unverified payout account; payout events are processed idempotently.
+## Dependency Order
 
-- [ ] T012 [US2] Create `Modules/SettlementPayout/App/Repositories/{PayoutRepository,PayoutEventRepository}.php`
-- [ ] T013 [US2] Implement `SettlementPayoutService::approve()`: calls `Modules\Vendor\App\Contracts\VendorPayoutAccountServiceInterface` directly (real, hard dependency) to check for at least one `is_verified = true` account; rejects with a specific reason if none exists; otherwise creates a `pending` `Payout`
-- [ ] T014 [US2] Implement `SettlementPayoutService::execute()` (records `provider_reference`, transitions `Payout` toward `paid`/`failed`) and `recordPayoutEvent()` (idempotent on `idempotency_key`, no-op on duplicate); once a `Payout` reaches `paid`, its parent `Settlement` also transitions to `paid`
-- [ ] T015 [US2] Feature test: approval fails with a specific reason for an unverified-account vendor and succeeds (creating exactly one `Payout`) for a verified one; a duplicate `idempotency_key` payout event never double-processes; `Settlement` never shows `paid` while its `Payout` is still `pending`/`processing`, in `Modules/SettlementPayout/tests/Feature/PayoutApprovalTest.php` and `PayoutEventIdempotencyTest.php` (depends on T012-T014)
+T003–T012 → T013–T017 → T018–T025 → T026–T031 → T032–T038. T039–T044 depend on stable read/lifecycle services. Documentation/resources/tests marked `[P]` may proceed in parallel only where they do not change a shared contract. T028 is cross-module but producer-owned and must land before approval integration.
 
-**Checkpoint**: US2 complete.
+## MVP Completion Gate
 
----
-
-## Phase 5: US3 — Late Adjustment Handling
-
-**Goal**: A closed/paid settlement's stored totals never change after the fact.
-
-- [ ] T016 [US3] Implement `SettlementPayoutService::dispute()` (marks `disputed`) and ensure `generateSettlement()` for a new period picks up any Commission adjustment rows dated after a prior period's close as a negative line in the *new* period, never editing the prior `Settlement`/`SettlementLine` rows
-- [ ] T017 [US3] Feature test: a refund/adjustment dated after period close produces a negative line in the next generated settlement, not a modification to the closed one — the closed settlement's totals are byte-identical before/after, in `Modules/SettlementPayout/tests/Feature/LateAdjustmentTest.php` (depends on T010, T016)
-
-**Checkpoint**: US3 complete.
-
----
-
-## Phase 6: US5 — Vendor-Scoped Read Access
-
-**Goal**: Vendor visibility never crosses vendor or tenant boundaries.
-
-- [ ] T018 [US5] Add a `whereOwnedByVendor(int $vendorId, int $tenantId)` scope/method to `SettlementRepository`/`PayoutRepository` (both tables already store `vendor_id` directly, no join needed) + resolved `tenant_id` + `tenant_vendors.approved` check
-- [ ] T019 [US5] Create `Modules/SettlementPayout/App/Http/Controllers/Vendor/SettlementPayoutController.php` (index/show — read-only, settlements + payouts)
-- [ ] T020 [US5] Feature test: cross-vendor/cross-tenant access returns 404; own-vendor access succeeds, in `Modules/SettlementPayout/tests/Feature/VendorScopingTest.php` (depends on T018-T019)
-
-**Checkpoint**: US5 complete.
-
----
-
-## Phase 7: RBAC and Surfaces (cross-cutting)
-
-- [ ] T021 Create `Modules/SettlementPayout/config/{acl,tenant_acl,vendor_acl}.php` registering the doc's permission keys (`settlements.*`, `payouts.show`, `payouts.execute`, `payouts.reconcile`)
-- [ ] T022 Register configs + bind `SettlementPayoutServiceInterface` in `SettlementPayoutServiceProvider`
-- [ ] T023 Create `Modules/SettlementPayout/App/Http/Controllers/{Admin,Tenant}/{Payout,Settlement}Controller.php` (Admin: reconciliation, read-only cross-tenant; Tenant: generate/approve/dispute/execute) and wire `admin-api.php`/`tenant-api.php`/`vendor-api.php`
-- [ ] T024 Create `Modules/SettlementPayout/App/Http/Requests/Tenant/Settlement/*Request.php` with `failedValidation()` overrides
-- [ ] T025 Create `Modules/SettlementPayout/App/resources/{Admin,Tenant,Vendor}/{Settlement,Payout}/*Resource*.php`
-- [ ] T026 Feature test: guard + permission matrix (401/403) across all three surfaces, in `Modules/SettlementPayout/tests/Feature/SettlementPayoutControllerTest.php` (depends on T021-T025)
-
----
-
-## Phase 8: Polish & Cross-Cutting Concerns
-
-- [ ] T027 [P] Run `./vendor/bin/pint` against all new `Modules/SettlementPayout` files
-- [ ] T028 Run `specs/058-settlement-payout/quickstart.md` scenarios end-to-end
-- [ ] T029 Correct `documentation/modules/settlement-payout.md`: reconcile the Business Feature Brief's `approved`-status contradiction with the actual schema per Clarifications; update the stale "Scaffolded" status banner
-- [ ] T030 Update `specs/SPEC-KIT-BACKLOG.md` row for `058-settlement-payout` to `issued` once GitHub issues are created
-
----
-
-## Dependencies & Execution Order
-
-- **Setup (Phase 1)**: No dependencies.
-- **US4 (Phase 2)**: Foundational — the cadence source must exist before generation builds on it.
-- **US1 (Phase 3)**: Depends on US4.
-- **US2 (Phase 4)**: Depends on US1 (approval needs a closed settlement to approve).
-- **US3 (Phase 5)**: Depends on US1/US2 (late adjustments interact with generation's period logic).
-- **US5 (Phase 6)**: Depends on US1/US2 existing (reads their data).
-- **RBAC/Surfaces (Phase 7)**: Depends on US1-US5.
-- **Polish (Phase 8)**: Depends on all desired stories being complete.
-
-## Implementation Strategy
-
-### MVP First
-
-1. Setup → US4 (cadence config) → US1 (settlement generation) — the core: a settlement's totals are correct and reproducible.
-2. **STOP and VALIDATE** with quickstart.md scenario 1.
-3. US2 (approval/payout execution) — validate with quickstart.md scenarios 2–3.
-4. US3 (late adjustments) → US5 (vendor scoping) → RBAC/Surfaces — validate with quickstart.md scenarios 4–5; this closes out SettlementPayout end to end.
+All T001–T050 are required for the manual MVP. Provider adapters/webhooks, payout attempts, reserves, partial payouts, FX, and reconciliation imports are excluded and must not be silently added during implementation.

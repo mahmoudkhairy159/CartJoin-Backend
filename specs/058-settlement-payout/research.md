@@ -1,85 +1,73 @@
-# Research: SettlementPayout Module Implementation
+# Research: SettlementPayout Replan
 
-## R1 — Resolving the state-machine contradiction
+**Reviewed:** 2026-08-05
 
-**Decision**: Approval is an action (creates a `Payout` row), not a fifth
-persisted `Settlement` status; the schema's actual four values
-(`open`/`closed`/`paid`/`disputed`) are authoritative.
+## R1 — Module reality
 
-**Evidence**: `settlements` migration's `status` enum:
-`['open', 'closed', 'paid', 'disputed']`. The doc's Business Feature Brief
-states the machine as `open → closed → approved → paid`. The doc's own
-main "Key Workflows" section (workflow #2, "Approval") already describes
-approval as "tenant admin reviews a closed settlement and approves it for
-payout" — consistent with approval being the trigger for creating a
-`Payout`, not a status change on the `Settlement` itself.
+**Finding:** The module has four models/migrations/filters but no production architecture or API. The User controller is a generated view stub outside the actor model.
 
-**Rationale**: The schema settles it — there is no fifth value to write.
-Reading "approved" in the Brief as shorthand for "a Payout now exists"
-reconciles both doc sections without adding an unused/unreachable enum
-value.
+**Decision:** Treat 058 as IMPLEMENT with schema correction, not an audit and not an empty scaffold. Remove the User surface.
 
-**Alternatives considered**: Add `approved` to the schema — rejected per
-Clarifications; would require a migration for a status this rollout's
-"smallest correct fix" philosophy doesn't support introducing without a
-concrete need beyond doc-literalism.
+## R2 — Approval state
 
-## R2 — Dependency reality: hard vs. lazy
+**Finding:** Project finance requirements distinguish settlement review/approval from payout creation/execution. The old 058 spec treated approval as “a payout exists” because the original enum lacked `approved`.
 
-**Decision**: `VendorPayoutAccountServiceInterface` (Vendor, real) is a hard
-dependency, injected directly. `CommissionServiceInterface` (Commission,
-057 — specced this same tier, not yet implemented) is consumed lazily.
+**Decision:** Amend the schema and persist `approved`, approval actor/time/note/hash. A missing enum value is a scaffold gap, not authoritative business intent.
 
-**Evidence**: `Modules/Vendor/App/Contracts/VendorPayoutAccountServiceInterface.php`
-exists with full CRUD, `verify()`/`unverify()`, vendor/tenant-scoped
-lookups — genuinely real, shipped code. `Modules/Commission/App/Contracts/`
-does not exist yet (057 is specced only, per this rollout's human-run
-`/speckit.implement` rule).
+## R3 — Schedule ownership
 
-**Rationale**: Matches the established rollout convention (`053-order-return`'s
-mixed Inventory-hard/Refund-lazy consumption) — a producer's "real" status
-is determined by whether its interface and implementation actually exist in
-the codebase today, not by whether it has a spec.
+**Finding:** No `payout_schedule` exists on `tenant_vendors`. A module-global day count cannot support different schedules/currencies/minimums for the same vendor across tenants.
 
-## R3 — Missing `payout_schedule` config source
+**Decision:** Add `tenant_vendor_settlement_settings`, owned by SettlementPayout, unique on tenant/vendor. Snapshot effective settings into each settlement.
 
-**Decision**: `settlementpayout.default_period_days` config value, interim,
-isolated to one method.
+## R4 — Integration reality
 
-**Evidence**: `grep -rln "payout_schedule"` across `Modules/Vendor` and
-`Modules/Tenant` returns no matches — no such pivot column exists anywhere.
+**Finding:** Commission now has a real `CommissionServiceInterface` with `settlementTotals()` and `markSettled()`; Vendor has a real scoped payout-account service. The old lazy Commission dependency is stale.
 
-**Rationale**: Mirrors `053-order-return`'s `orderreturn.return_window_days`
-pattern exactly — the smallest correct interim source, structured so a real
-per-tenant-vendor setting can replace it later without changing
-`generateSettlement()`'s signature.
+**Decision:** Both are hard service-contract dependencies. If the Vendor contract lacks an efficient verified-account selector, extend the Vendor-owned interface/implementation in a dedicated task; never import its repository/model into SettlementPayout.
 
-## R4 — Confirming `payout_events.idempotency_key`'s global uniqueness is correct
+## R5 — Source of financial truth
 
-**Decision**: No change — the bare `unique()` constraint is correct as-is.
+**Finding:** Payment and Refund data flow into Commission, which owns captured commission rows, signed adjustments, currency, settlement state, and immutability. Directly aggregating Order/Payment/Refund would duplicate logic and violate module boundaries.
 
-**Evidence**: `specs/051-payment/data-model.md` documents
-`payment_events.idempotency_key` as `"{provider}:{provider_event_id}"`,
-computed at ingestion, also globally unique (not tenant-scoped) — this is
-the established, correct precedent for provider-webhook idempotency keys in
-this codebase, since a provider's own event ID is already globally unique
-regardless of which tenant it belongs to.
+**Decision:** Commission is SettlementPayout's source boundary. One statement line maps to one Commission source/effect; `source_event_key` prevents repeat inclusion.
 
-**Rationale**: Unlike Tax's `code` (054) — a tenant-configurable human
-value where global uniqueness genuinely blocked legitimate cross-tenant
-reuse — a provider event ID has no analogous "same value, different
-legitimate tenant" collision scenario. Checking this was worthwhile given
-the pattern-matching risk (seeing "unique()" and assuming the same bug as
-Tax), but it is confirmed correct.
+## R6 — Idempotency constraints
 
-## R5 — MVP payout execution scope
+**Finding:** The original schema has no unique period, line source, or settlement payout constraint. The global payout-event idempotency key is safe when generated as a namespaced platform key, but manual references require scoped uniqueness.
 
-**Decision**: Manual/external payout recording only (tenant admin records a
-`provider_reference` and marks a payout `paid`), not a live gateway
-integration.
+**Decision:** Add composite period/source/payout/reference constraints. Keep global event idempotency uniqueness and define keys internally, never from tenant input alone.
 
-**Rationale**: Per the doc's own explicitly listed open decision ("manual
-bank-transfer recording in MVP vs gateway payouts later"), and consistent
-with this rollout's "smallest MVP" resolution philosophy — building a
-Stripe-Connect-style live integration is a substantially larger scope than
-a gap-closing IMPLEMENT spec should take on unilaterally.
+## R7 — Money precision
+
+**Finding:** Existing finance migrations use `decimal(12,2)` while current project guidance says fixed decimal/bcmath and commonly names `DECIMAL(10,2)`. Narrowing existing ledger columns risks overflow/data loss.
+
+**Decision:** Preserve existing 12,2 columns and use matching precision for new settlement money fields. The non-negotiable invariant is fixed decimals plus bcmath, never floats. Record this exception as compatibility, not a new money convention.
+
+## R8 — Manual payout boundary
+
+**Finding:** A full provider implementation requires provider selection, secrets, adapter contract, webhook signature verification, uncertain outcomes, attempts, and reconciliation imports. None is necessary to prove a correct manual payout ledger.
+
+**Decision:** MVP is manual transfer recording with processing/failed/retry/paid, unique reference, optional proof, destination snapshot, and internal events. Provider automation is a later spec amendment.
+
+## R9 — Negative/below-minimum balances
+
+**Finding:** Partial payouts, reserve consumption, and vendor receivables add policy/schema beyond current dependencies.
+
+**Decision:** Carry the entire signed balance forward exactly once and create no payout. One currency per chain; no implicit FX.
+
+## R10 — Empty periods
+
+**Finding:** Always creating empty ad-hoc statements produces noise, while scheduled closing benefits from a continuous audit trail.
+
+**Decision:** Scheduled due periods may close at zero; ad-hoc empty generation returns no activity without a row.
+
+## R11 — Optional capabilities
+
+**Finding:** AuditLog, MediaUpload, Reports, and advanced reconciliation are not safe hard blockers for core payout recording.
+
+**Decision:** Core events provide an append-only audit baseline. Optional integrations resolve defensively and run after commit; proof attachment is optional but transfer reference/time are mandatory.
+
+## R12 — Concurrency strategy
+
+**Decision:** Use database uniqueness and transactional locking/atomic create as primary controls. Queue uniqueness/distributed locks may reduce duplicate work but cannot be the financial guarantee. Tests must exercise duplicate generation, concurrent approval, and duplicate manual completion.

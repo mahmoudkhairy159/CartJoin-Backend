@@ -1,49 +1,74 @@
-# Quickstart: Verifying the SettlementPayout Implementation
+# Quickstart: Verify SettlementPayout Manual MVP
 
-## REQ-058-001 — Settlement generation reproducibility
+These scenarios are for the later human implementation pass. Replace placeholders with seeded IDs/tokens. Do not send `tenant_id` in bodies.
+
+## 1. Configure a relationship
+
+```bash
+curl -X PUT /api/tenant/v1/settlement-settings/7 \
+  -H "Authorization: Bearer <tenant-token>" -H "Content-Type: application/json" \
+  -d '{"currency_id":1,"cadence":"weekly","timezone":"Africa/Cairo","closing_day":7,"payout_delay_days":2,"minimum_payout_amount":"100.00","is_enabled":true}'
+```
+
+Expect 200, resolved tenant scope, and no tenant field accepted from input.
+
+## 2. Generate and reproduce
 
 ```bash
 curl -X POST /api/tenant/v1/settlements/generate \
-  -H "Authorization: Bearer <tenant-admin-jwt>" -H "Content-Type: application/json" \
-  -d '{"vendor_id": 7, "period_start": "2026-06-01", "period_end": "2026-06-30"}'
-# Expect: 201; the returned settlement's net_amount equals the sum of its own lines[].amount.
+  -H "Authorization: Bearer <tenant-token>" -H "Content-Type: application/json" \
+  -d '{"vendor_id":7,"currency_id":1,"period_start":"2026-08-01T00:00:00Z","period_end":"2026-08-08T00:00:00Z"}'
 ```
 
-## REQ-058-002 — Approval gated on verified payout account
+Expect 201 (or existing-result 200 on repeat), one period row, unique source keys, `closed`, and `net_amount == bcmath SUM(lines.amount)`. Concurrent repeats must return the same settlement.
+
+## 3. Approval eligibility and idempotency
 
 ```bash
-curl -X POST /api/tenant/v1/settlements/{id}/approve -H "Authorization: Bearer <tenant-admin-jwt>"
-# For a vendor with NO verified VendorPayoutAccount: expect a specific rejection reason, no Payout created.
-# For a vendor WITH one: expect 200/201 and exactly one new Payout row.
+curl -X POST /api/tenant/v1/settlements/<id>/approve \
+  -H "Authorization: Bearer <tenant-token>" -H "Idempotency-Key: approve-settlement-<id>" \
+  -H "Content-Type: application/json" \
+  -d '{"payout_account_id":42,"note":"Reviewed against weekly statement"}'
 ```
 
-## REQ-058-003 — Idempotent payout event processing
+Expect 422 and no writes for an unverified/wrong-scope account. With a verified same-scope account, expect one `approved` settlement and one `pending` payout; a repeat/concurrent call returns that payout.
+
+## 4. Manual transfer
 
 ```bash
-php artisan tinker
->>> $svc = app(\Modules\SettlementPayout\App\Contracts\SettlementPayoutServiceInterface::class);
->>> $svc->recordPayoutEvent($payoutId, 'paid', [], 'manual:ref-123');
->>> $svc->recordPayoutEvent($payoutId, 'paid', [], 'manual:ref-123'); // duplicate
-# Expect: exactly one payout_events row for this idempotency_key; Payout transitions to paid exactly once.
+curl -X POST /api/tenant/v1/payouts/<id>/process \
+  -H "Authorization: Bearer <tenant-token>" -H "Idempotency-Key: process-payout-<id>"
+
+curl -X POST /api/tenant/v1/payouts/<id>/record-paid \
+  -H "Authorization: Bearer <tenant-token>" -H "Idempotency-Key: paid-payout-<id>" \
+  -H "Content-Type: application/json" \
+  -d '{"provider":"bank_transfer","transfer_reference":"BANK-2026-00091","transferred_at":"2026-08-10T11:00:00Z","note":"Treasury batch 44"}'
 ```
 
-## REQ-058-004 — Late adjustment carries forward
+Expect payout and settlement paid atomically, a masked destination, and one event per key. Repeating the completion is a no-op; reusing the reference for another payout is rejected.
+
+## 5. Late correction and carry-forward
+
+Create a post-close Commission adjustment for the same tenant/vendor/currency, then generate the next period. Expect the old settlement and hash unchanged and one negative adjustment line in the new period. For a negative or below-minimum statement, expect no payout and one carry-forward line in the following period.
+
+## 6. Isolation and permissions
 
 ```bash
-# Simulate a refund landing after period close (via Commission's reverse(), once real)
-# Expect: the closed settlement's stored totals are unchanged; a negative
-# SettlementLine appears in the NEXT generated settlement for that vendor.
+curl /api/vendor/v1/settlements/<tenant-b-id> \
+  -H "Authorization: Bearer <vendor-token>" -H "X-Tenant-ID: <tenant-a-id>"
 ```
 
-## REQ-058-006 — Vendor scoping
+Expect 404. Also verify 401 without auth, 403 without each ACL key, and Vendor mutation routes do not exist.
+
+## 7. Human verification commands
+
+Run only with repository-owner approval:
 
 ```bash
-curl /api/vendor/v1/settlements/{another-vendors-settlement-id} -H "Authorization: Bearer <vendor-admin-jwt>" -H "X-Tenant-Id: 1"
-# Expect: 404, not 403.
+php artisan test Modules/SettlementPayout/tests
+./vendor/bin/pint --test Modules/SettlementPayout
+php artisan route:list --path=settlements
+php artisan route:list --path=payouts
 ```
 
-## Regression check
-
-```bash
-php artisan test Modules/SettlementPayout/tests/Feature/
-```
+Also verify migration up/down in the approved test environment and regenerate/verify Postman collections after routes exist.

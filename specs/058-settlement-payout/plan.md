@@ -1,112 +1,143 @@
-# Implementation Plan: SettlementPayout Module — Implementation
+# Implementation Plan: SettlementPayout Module — Manual Settlement and Payout MVP
 
-**Branch**: `058-settlement-payout` | **Date**: 2026-07-10 | **Spec**: [spec.md](spec.md)
-
-**Input**: Feature specification from `/specs/058-settlement-payout/spec.md`
+**Branch:** `058-settlement-payout` | **Replanned:** 2026-08-05 | **Spec:** [spec.md](spec.md)
 
 ## Summary
 
-SettlementPayout aggregates a vendor's revenue/commission/refund/adjustment
-activity into period settlements and executes payouts against verified
-payout accounts. Models/migrations already match the doc's schema; this
-plan adds the full Controller→Service→Repository→Contract stack (removing
-the stray out-of-scope User controller), new `SettlementStatus`/
-`PayoutStatus` enums, hard-binds Vendor's real `VendorPayoutAccountServiceInterface`,
-lazily consumes Commission's (057) specced-but-unbuilt `CommissionServiceInterface`,
-and resolves the doc's `approved`-vs-schema state-machine contradiction by
-treating approval as an action, not a new persisted status.
+Correct the partially scaffolded SettlementPayout module into a tenant-safe, auditable manual-payout workflow. Add one relationship-settings table and additive amendments to the four existing finance tables; build the mandatory service/repository/contracts stack; integrate directly with the real Commission and Vendor service contracts; implement transactional settlement generation, persisted approval, disputes, carry-forward, payout destination snapshots, manual transfer state transitions, scoped APIs, queued jobs/exports, and PHPUnit coverage.
+
+Automatic payout providers/webhooks, partial payouts, reserves, FX, and advanced reconciliation are excluded.
 
 ## Technical Context
 
-**Language/Version**: PHP 8.1+, Laravel 12 (existing codebase — no change)
+**Language/runtime:** PHP ^8.2, Laravel 12, strict types.
 
-**Primary Dependencies**: `nwidart/laravel-modules`, `prettus/laravel-repository`, `tucker-eric/eloquentfilter` (filters already exist) — no new dependency.
+**Architecture:** `Controller → ServiceInterface → Service → Repository → Model`; Prettus repositories; eloquentfilter.
 
-**Storage**: MySQL/MariaDB. No new migration — existing `settlements`, `settlement_lines`, `payouts`, `payout_events` schema is sufficient (confirmed no `approved` column/value needed per Clarifications).
+**Storage:** shared MySQL; SQLite in-memory tests; additive reversible module migrations.
 
-**Testing**: PHPUnit feature tests under `Modules/SettlementPayout/tests/Feature` (registered in `phpunit.xml`).
+**Money:** fixed decimal strings and bcmath; no floats. Existing 12,2 columns remain to avoid a destructive narrowing; new money columns match the existing finance-table precision.
 
-**Target Platform**: Existing Laravel API — new Admin/Tenant/Vendor guards; no User guard (removes the out-of-scope stub).
+**Auth:** `admin-api`, `tenant-api`, `vendor-api`; custom ACL catalogs.
 
-**Performance Goals**: None targeted beyond standard indexed lookups already present on the existing tables.
+**Queues:** generation/notifications on `default`, exports on `exports`, scheduled discovery on `maintenance`.
 
-**Constraints**: All money math via `bcmath`. A closed/paid settlement's stored totals must never change after the fact (REQ-058-004) — late adjustments always land in a new settlement, never an edit to an existing one.
+**Hard integrations:** `CommissionServiceInterface`, `VendorPayoutAccountServiceInterface`, Currency identity, tenant/vendor context.
 
-**Scale/Scope**: One new Contract/Service/Repository set, two new backed enums, ACL configs for three guards, no new migrations. One hard cross-module dependency (Vendor's real `VendorPayoutAccountServiceInterface`), one lazy cross-module dependency (Commission's specced-but-unbuilt `CommissionServiceInterface`).
+**Optional integrations:** Notification, AuditLog, MediaUpload, Reports; guarded resolution and after-commit dispatch.
+
+**Testing:** PHPUnit; register `Modules/SettlementPayout/tests` in `phpunit.xml`; no tests are run by this planning change.
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+- **I Tenant Isolation — PASS:** all tenant/vendor constraints live in repositories; body tenant IDs are ignored/rejected; wrong scope is 404; jobs carry scalar scope.
+- **II Module-First — PASS:** all business code remains in SettlementPayout; sibling modules are consumed only through public contracts.
+- **III Conventions — PASS:** Form Requests, resources/collections, filters, enums with helper set, ApiResponseTrait, strict types.
+- **IV Guards/RBAC — PASS:** every external route has the correct guard and exactly one surface ACL middleware; Vendor routes are read-only and dual-scoped.
+- **V Migration Discipline — PASS:** one new create migration plus additive alter migrations; reversible; existing money columns are not destructively narrowed.
+- **VI API Consistency — PASS:** `/api/{admin,tenant,vendor}/v1` routes and `<surface>-api.*` names; no User surface.
+- **VII Observability/Testability — PASS:** append-only payout events, sanitized failure context, queued long work, unit/feature/concurrency/idempotency tests.
 
-- **Principle I (Tenant Isolation)** — REQ-058-006 dual-scopes every Vendor Admin read (`vendor_id` + resolved `tenant_id` + `tenant_vendors.approved`); wrong-scope access returns 404, not 403.
-- **Principle II (Module-First Architecture)** — Full stack; `generateSettlement()` consumes Commission's specced-but-unbuilt `CommissionServiceInterface` lazily via `FeatureUnavailableException` (mirrors `053`'s Refund consumption); `execute()`'s payout-account gate calls Vendor's real `VendorPayoutAccountServiceInterface` directly (mirrors `053`'s Inventory consumption — a genuinely-real producer, hard-bound).
-- **Principle III (Convention Over Invention)** — New `SettlementStatus` (`open`/`closed`/`paid`/`disputed`) and `PayoutStatus` (`pending`/`processing`/`paid`/`failed`/`cancelled`) backed enums with the full standard helper set.
-- **Principle IV (Layered Guards and RBAC)** — New `config/acl.php`/`tenant_acl.php`/`vendor_acl.php` registering the doc's permission keys (`settlements.*`, `payouts.show`, `payouts.reconcile`); no User guard, correcting the current out-of-scope stub.
-- **Principle V (Migration Discipline)** — No new migration; existing schema is sufficient per the Clarifications resolution (approval is an action, not a new enum value).
-- **Principle VI (API Surface Consistency)** — Routes follow `api/{admin,tenant,vendor}/v1/...` prefixes and `<surface>-api.<entity>.<action>` naming.
-- **Principle VII (Observability and Testability)** — Feature tests from day one for settlement generation reproducibility, payout-account gating, idempotent payout-event processing, and late-adjustment carry-forward.
+The post-design check also passes. No constitutional exception is required.
 
-No violations requiring Complexity Tracking justification.
+## Architecture Decisions
+
+1. **Relationship settings are SettlementPayout-owned.** A global config default cannot model independent vendor calendars across tenants.
+2. **Approval is persisted.** `closed → approved` carries actor/time/hash and is distinct from payout execution.
+3. **Commission is the finance source boundary.** SettlementPayout calls its public query/settle methods and does not query Order/Payment/Refund models.
+4. **Database constraints are the primary idempotency control.** Job uniqueness/locks supplement, not replace, period/source/payout/reference uniqueness.
+5. **Manual payout is the MVP.** PayoutEvent records internal transitions now; provider webhook fields/attempt tables wait for a later amendment.
+6. **Existing decimal(12,2) is preserved.** Narrowing live financial columns to 10,2 is destructive; bcmath and consistent decimal casts meet the no-float invariant.
 
 ## Project Structure
 
-### Documentation (this feature)
-
 ```text
-specs/058-settlement-payout/
-├── plan.md
-├── research.md
-├── data-model.md
-├── quickstart.md
-├── contracts/
-└── tasks.md   # /speckit.tasks — not created here
+Modules/SettlementPayout/
+├── App/
+│   ├── Contracts/
+│   │   ├── SettlementPayoutServiceInterface.php
+│   │   ├── SettlementGenerationServiceInterface.php
+│   │   └── repositories for settings, settlements, lines, payouts, events
+│   ├── DTOs/ (period, generation result, approval, manual transfer)
+│   ├── Enums/ (cadence, settlement/line/payout/event status/type)
+│   ├── Exceptions/ (invalid transition, duplicate period, ineligible payout)
+│   ├── Repositories/ (all scope and locking queries)
+│   ├── Services/ (period resolver, generation, lifecycle façade)
+│   ├── Jobs/ (discover due periods, generate, export, notify)
+│   ├── Http/Controllers/{Admin,Tenant,Vendor}/
+│   ├── Http/Requests/{Tenant,Admin}/
+│   ├── Http/Resources/{Admin,Tenant,Vendor}/
+│   ├── Models/ (+ TenantVendorSettlementSetting)
+│   ├── Observers/ or model guards for immutable settlement lines
+│   └── Providers/SettlementPayoutServiceProvider.php
+├── Database/migrations/ (one create + additive table amendments)
+├── Database/Factories/
+├── config/{config,acl,tenant_acl,vendor_acl}.php
+├── routes/{admin-api,tenant-api,vendor-api}.php
+└── tests/{Feature,Unit}/
 ```
 
-### Source Code (repository root)
+Remove the out-of-scope User controller and stop registering `user-api.php` for this module. Keep no business logic in root `app/`.
 
-```text
-Modules/SettlementPayout/App/
-├── Enums/
-│   ├── SettlementStatus.php            # NEW — open/closed/paid/disputed
-│   └── PayoutStatus.php                 # NEW — pending/processing/paid/failed/cancelled
-├── Contracts/
-│   ├── SettlementPayoutServiceInterface.php  # NEW — generateSettlement(), approve(), execute(), recordPayoutEvent()
-│   └── Exceptions/FeatureUnavailableException.php  # NEW — for lazy Commission consumption
-├── Services/
-│   └── SettlementPayoutService.php     # NEW
-├── Repositories/
-│   ├── SettlementRepository.php         # NEW — extends CustomBaseRepository
-│   ├── SettlementLineRepository.php     # NEW
-│   ├── PayoutRepository.php             # NEW
-│   └── PayoutEventRepository.php        # NEW
-├── Http/
-│   ├── Controllers/
-│   │   ├── Admin/PayoutController.php           # NEW (reconciliation, read-only)
-│   │   ├── Tenant/SettlementController.php      # NEW (generate/approve)
-│   │   ├── Tenant/PayoutController.php          # NEW (execute/record)
-│   │   └── Vendor/SettlementPayoutController.php  # NEW (read-only)
-│   └── Requests/Tenant/Settlement/*Request.php  # NEW, with failedValidation() override
-├── resources/{Admin,Tenant,Vendor}/{Settlement,Payout}/  # NEW — Resource + Collection
-└── Providers/SettlementPayoutServiceProvider.php  # MODIFIED — register configs, bind interfaces
+## Implementation Phases
 
-Modules/SettlementPayout/App/Http/Controllers/User/SettlementPayoutController.php  # REMOVED — out-of-scope stub
+### Phase 1 — Schema and domain foundation
 
-Modules/SettlementPayout/config/
-├── acl.php           # NEW
-├── tenant_acl.php     # NEW
-└── vendor_acl.php     # NEW
+Add settings and additive finance-table migrations, enums, casts, relationships, DTOs, exceptions, factories, scoped repositories, bindings, and immutable-line enforcement. Completion: migrations are reversible and uniqueness/foreign-key design matches `data-model.md`.
 
-Modules/SettlementPayout/routes/{admin,tenant,vendor}-api.php  # MODIFIED — wire real routes
-Modules/SettlementPayout/routes/user-api.php                    # MODIFIED — emptied (no User surface)
+### Phase 2 — Settings and period resolution
 
-Modules/SettlementPayout/tests/Feature/  # NEW — SettlementGenerationTest, PayoutApprovalTest, PayoutEventIdempotencyTest, LateAdjustmentTest, VendorScopingTest
-```
+Implement resolved-tenant settings upsert/read, cadence validation, timezone-aware half-open periods, due-period discovery, overlap rejection, and schedule snapshots. Completion: weekly/biweekly/monthly/manual and DST unit cases pass.
 
-**Structure Decision**: No new migrations. Full stack added within
-`Modules/SettlementPayout`; the stray User controller/route file is removed.
-`Modules/SettlementPayout/tests` must be added to `phpunit.xml`'s testsuites
-(confirmed not currently present).
+### Phase 3 — Transactional settlement generation
+
+Integrate Commission totals/source records through its public boundary, create deterministic line keys, calculate/hash totals, coordinate `markSettled()`, close atomically, and implement due/ad-hoc empty-period behavior. Add generation job and concurrency/idempotency tests. Completion: repeat/race generation produces one reproducible statement.
+
+### Phase 4 — Review, adjustments, disputes, and approval
+
+Implement tenant reads, future Commission adjustments, dispute/resolution, approval eligibility, verified same-scope payout account selection, persisted approval, and atomic unique payout creation/destination snapshot. Completion: invalid states return 422 and concurrent approval creates one payout.
+
+### Phase 5 — Manual payout lifecycle
+
+Implement process, paid, failed, retry, hold/release, cancel transitions; scoped reference/idempotency uniqueness; append-only events; atomic settlement paid transition; stale/failed/evidence exception filters. Completion: paid/cancelled states never regress and duplicates are no-ops.
+
+### Phase 6 — API surfaces, exports, notifications
+
+Build ACL configs, requests, resources, controllers, routes, filters, queued CSV exports, optional after-commit notifications/audit calls, and remove User surface. Completion: complete 401/403/404/422/success matrix and masked responses.
+
+### Phase 7 — Verification and operational documentation
+
+Register PHPUnit suite, finish feature/unit/concurrency tests, add logs/metrics/runbook guidance, update module docs and Postman regeneration/verification tasks. Completion: all artifacts agree and quickstart scenarios are executable after human implementation.
+
+## Dependencies and Ordering
+
+`057 Commission` and Vendor payout-account contracts must be implemented/bound before Phase 3/4 integration tests. Phase 1 → 2 → 3 → 4 → 5 is sequential. Within each phase, resources/requests/tests may run in parallel after the underlying contract is stable. Phase 6 depends on service methods; Phase 7 depends on all MVP phases.
+
+## Risks and Controls
+
+| Risk | Control |
+|---|---|
+| Duplicate settlement/payout under concurrency | composite unique indexes, lock/atomic insert, idempotent service return |
+| Commission marked settled but statement not closed | one coordinated transaction; after-failure rollback test |
+| Cross-tenant finance leak | repository scope, dual-scope vendor membership, 404 tests |
+| Account changed after approval | payout account ID + masked immutable snapshot |
+| Duplicate manual transfer | scoped unique external reference + transition idempotency key |
+| Optional module unavailable | guarded contract resolution after commit; core write succeeds |
+| SQLite/MySQL divergence | avoid unsupported CHECK reliance; feature tests plus migration review |
+| Stale processing payout | reconciliation filters and explicit human resolution; no automatic failure |
+
+## Files Affected
+
+- All existing `Modules/SettlementPayout` models, filters, provider, routes, config, and migrations as enumerated in tasks.
+- New module contracts/DTOs/enums/exceptions/repositories/services/jobs/requests/resources/controllers/factories/tests.
+- `phpunit.xml` test-suite registration.
+- `documentation/modules/settlement-payout.md` and all `specs/058-settlement-payout` artifacts.
+- Postman collection files only during the later human implementation/regeneration task.
+
+## Validation
+
+Planning validation is document-only. Human implementation shall run targeted SettlementPayout PHPUnit tests, route/Postman verification, Pint, migration fresh/rollback verification, and the quickstart. The agent does not run `/speckit.implement`, `/speckit.converge`, or tests as part of this replan.
 
 ## Complexity Tracking
 
-*No Constitution Check violations requiring justification.*
+No constitution violations. The additional settings table and additive columns are required domain state, not speculative abstraction. Provider-specific tables are intentionally deferred.
