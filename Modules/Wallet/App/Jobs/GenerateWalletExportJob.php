@@ -84,19 +84,45 @@ final class GenerateWalletExportJob implements ShouldQueue
         }
     }
 
+    /**
+     * Collect export rows, bounded by wallet.export_row_limit.
+     *
+     * The limit is enforced here rather than left implicit: an unbounded get()
+     * over a large tenant's ledger loads every row into memory at once and can
+     * exhaust the worker. Rows are read in id order so a truncated export is
+     * deterministic, and the ordering is stable across retries.
+     */
     private function collectRows(WalletExport $export): array
     {
-        return match ($export->export_type) {
+        $limit = max(1, (int) config('wallet.export_row_limit', 100000));
+
+        $query = match ($export->export_type) {
             'ledger' => WalletLedgerEntry::query()
                 ->where('tenant_id', $export->tenant_id)
-                ->get(['public_id', 'entry_type', 'amount', 'balance_after', 'description', 'created_at'])
-                ->map(fn ($r) => $r->toArray())->all(),
+                ->select(['public_id', 'entry_type', 'amount', 'balance_after', 'description', 'created_at']),
             'accounts' => WalletAccount::query()
                 ->where('tenant_id', $export->tenant_id)
-                ->get(['public_id', 'user_id', 'currency_id', 'balance', 'held_balance', 'status'])
-                ->map(fn ($r) => $r->toArray())->all(),
-            default => [],
+                ->select(['public_id', 'user_id', 'currency_id', 'balance', 'held_balance', 'status']),
+            default => null,
         };
+
+        if ($query === null) {
+            return [];
+        }
+
+        $rows = [];
+        $query->orderBy('id')->chunk(1000, function ($chunk) use (&$rows, $limit): bool {
+            foreach ($chunk as $record) {
+                $rows[] = $record->toArray();
+                if (count($rows) >= $limit) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+
+        return $rows;
     }
 
     /**

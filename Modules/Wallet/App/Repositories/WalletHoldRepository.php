@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
 use Modules\Wallet\App\Models\WalletHold;
 use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
 
@@ -49,7 +50,7 @@ final class WalletHoldRepository extends TenantScopedRepository
         /** @var WalletHold|null $result */
         $result = $this->queryForTenant($tenantId)
             ->where('cart_id', $cartId)
-            ->where('status', 1)
+            ->where('status', WalletHoldStatus::ACTIVE->value)
             ->first();
 
         return $result;
@@ -70,7 +71,7 @@ final class WalletHoldRepository extends TenantScopedRepository
     {
         $sum = (string) $this->queryForTenant($tenantId)
             ->where('wallet_account_id', $accountId)
-            ->where('status', 1)
+            ->where('status', WalletHoldStatus::ACTIVE->value)
             ->sum('amount');
 
         return bcadd($sum, '0', 2);
@@ -79,7 +80,7 @@ final class WalletHoldRepository extends TenantScopedRepository
     public function dueForExpiry(int $tenantId): Builder
     {
         return $this->queryForTenant($tenantId)
-            ->where('status', 1)
+            ->where('status', WalletHoldStatus::ACTIVE->value)
             ->where('expires_at', '<=', now());
     }
 

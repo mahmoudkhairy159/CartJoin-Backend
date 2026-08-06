@@ -8,10 +8,10 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Modules\Wallet\App\Enums\WalletHoldStatus;
-use Modules\Wallet\App\Filters\WalletHoldFilter;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Filters\WalletHoldFilter;
 
 /**
  * WalletHold — time-limited checkout reservation (T026).

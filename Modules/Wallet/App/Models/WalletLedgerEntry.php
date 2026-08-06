@@ -9,10 +9,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Modules\Wallet\App\Enums\WalletLedgerEntryType;
-use Modules\Wallet\App\Filters\WalletLedgerEntryFilter;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Wallet\App\Enums\WalletLedgerEntryType;
+use Modules\Wallet\App\Filters\WalletLedgerEntryFilter;
 
 /**
  * WalletLedgerEntry — immutable posted value event (T026).

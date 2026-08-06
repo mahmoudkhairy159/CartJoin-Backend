@@ -56,6 +56,7 @@ final class WalletCheckoutService implements WalletCheckoutInterface
         private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletOrderAllocationService $allocationService,
         private readonly WalletReconciliationService $reconciliation,
+        private readonly CartContextInterface $cart,
     ) {}
 
     public function preview(WalletPreviewData $data): WalletPreviewResult
@@ -201,7 +202,14 @@ final class WalletCheckoutService implements WalletCheckoutInterface
     public function attachOrder(WalletAttachOrderData $data): void
     {
         $this->assertPreviewAmounts($data->eligibleRemainder, $data->walletAmount);
-        if (! Money::eq(Money::add($data->walletAmount, $data->externalAmount), $data->eligibleRemainder)) {
+
+        // Tender invariant (data model §5): both legs are non-negative and sum
+        // to the eligible remainder. A Wallet leg larger than the remainder
+        // would otherwise persist a negative external_amount and let the order
+        // claim more Wallet tender than it is payable for.
+        if (! Money::isValidAmount($data->externalAmount)
+            || Money::gt($data->walletAmount, $data->eligibleRemainder)
+            || ! Money::eq(Money::add($data->walletAmount, $data->externalAmount), $data->eligibleRemainder)) {
             throw new WalletInvalidAmountException;
         }
 
@@ -482,16 +490,19 @@ final class WalletCheckoutService implements WalletCheckoutInterface
 
     /**
      * Resolve the active cart id, currency, and payable remainder for a user.
-     * Lazily resolves the Cart module's service so Wallet has no hard Cart
-     * dependency at the class level (Octane-safe, optional-module-aware).
+     *
+     * Cart is a hard dependency of the Wallet checkout surface (spec
+     * "Dependencies: Requires ... Cart"): the customer-facing preview/apply
+     * endpoints have no meaning without an authoritative payable remainder, so
+     * an unbound Cart contract is a configuration error and must surface rather
+     * than silently degrade to a zero remainder.
      *
      * @return array{0: ?int, 1: int, 2: string}
      */
     private function resolveCartContext(int $tenantId, int $userId, array $input): array
     {
         // Cart owns the tenant/user-scoped payable calculation; request totals are ignored.
-        $cart = app(CartContextInterface::class);
-        $context = $cart->activePayableContext($tenantId, $userId);
+        $context = $this->cart->activePayableContext($tenantId, $userId);
         $currencyId = (int) $context['currency_id'];
 
         if (isset($input['currency_id']) && (int) $input['currency_id'] !== $currencyId) {
@@ -499,8 +510,6 @@ final class WalletCheckoutService implements WalletCheckoutInterface
         }
 
         return [(int) $context['cart_id'], $currencyId, (string) $context['payable_remainder']];
-
-        // Cart module unavailable or no active cart — surface as no eligible remainder.
     }
 
     /**

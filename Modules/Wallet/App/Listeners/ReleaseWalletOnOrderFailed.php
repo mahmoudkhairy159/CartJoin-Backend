@@ -20,6 +20,7 @@ final class ReleaseWalletOnOrderFailed implements ShouldQueue
     use InteractsWithQueue;
 
     public int $tries = 3;
+
     public bool $afterCommit = true;
 
     public function __construct(

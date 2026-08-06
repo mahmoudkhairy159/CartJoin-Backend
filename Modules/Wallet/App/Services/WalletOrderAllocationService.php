@@ -49,49 +49,96 @@ final class WalletOrderAllocationService
             throw WalletStateConflictException::forCode('wallet-tender-mismatch', 'wallet::app.wallet-tender-mismatch');
         }
 
+        if (! Money::gt($total, Money::zero()) || ! Money::gt($lineTotal, Money::zero())) {
+            return [];
+        }
+
+        $shares = $this->largestRemainderShares($items, $total, $lineTotal);
+
         $rank = 0;
-        $allocated = Money::zero();
         $results = [];
-        $count = count($items);
-        $position = 0;
 
-        foreach ($items as $item) {
-            $position++;
-            $isLast = $position === $count;
-
-            if ($isLast) {
-                // Final eligible line absorbs the exact remainder.
-                $share = Money::sub($total, $allocated);
-            } else {
-                // Pro-rata share to 2 decimals.
-                $ratio = Money::lte($lineTotal, Money::zero())
-                    ? '0'
-                    : bcdiv($item['line_amount'], $lineTotal, 10);
-                $share = bcmul($total, $ratio, 2);
+        foreach ($items as $index => $item) {
+            $share = $shares[$index];
+            if (! Money::gt($share, Money::zero())) {
+                continue;
             }
 
-            if (Money::gt($share, Money::zero())) {
-                $rank++;
-                OrderWalletPaymentAllocation::query()->create([
-                    'tenant_id' => (int) $payment->tenant_id,
-                    'order_wallet_payment_id' => $payment->id,
-                    'order_item_id' => (int) $item['order_item_id'],
-                    'vendor_id' => $item['vendor_id'] ?? null,
-                    'allocated_amount' => $share,
-                    'restored_amount' => '0.00',
-                    'allocation_rank' => $rank,
-                ]);
+            $rank++;
+            OrderWalletPaymentAllocation::query()->create([
+                'tenant_id' => (int) $payment->tenant_id,
+                'order_wallet_payment_id' => $payment->id,
+                'order_item_id' => (int) $item['order_item_id'],
+                'vendor_id' => $item['vendor_id'] ?? null,
+                'allocated_amount' => $share,
+                'restored_amount' => '0.00',
+                'allocation_rank' => $rank,
+            ]);
 
-                $allocated = Money::add($allocated, $share);
-                $results[] = [
-                    'order_item_id' => (int) $item['order_item_id'],
-                    'vendor_id' => $item['vendor_id'] ?? null,
-                    'allocated_amount' => $share,
-                    'allocation_rank' => $rank,
-                ];
-            }
+            $results[] = [
+                'order_item_id' => (int) $item['order_item_id'],
+                'vendor_id' => $item['vendor_id'] ?? null,
+                'allocated_amount' => $share,
+                'allocation_rank' => $rank,
+            ];
         }
 
         return $results;
+    }
+
+    /**
+     * Distribute `$total` across the lines by the largest-remainder method.
+     *
+     * Each line first receives its pro-rata share truncated to two decimals.
+     * The residual cents left by truncation are then handed out one cent at a
+     * time to the lines with the largest fractional remainder, breaking ties on
+     * the lowest order_item_id so the outcome is reproducible for a given input.
+     *
+     * This keeps every line within one cent of its exact proportional share.
+     * The previous "last line absorbs the whole residual" approach could push a
+     * small trailing line far above its share, which then silently capped the
+     * proportional refund restoration of every other line (REQ-061-012/013).
+     *
+     * @param  array<int, array{order_item_id: int, line_amount: string}>  $items
+     * @return array<int, string> shares keyed by the same index as $items
+     */
+    private function largestRemainderShares(array $items, string $total, string $lineTotal): array
+    {
+        $shares = [];
+        $remainders = [];
+        $allocated = Money::zero();
+
+        foreach ($items as $index => $item) {
+            // High-precision exact share, then truncate to the money scale.
+            $exact = bcdiv(bcmul($total, (string) $item['line_amount'], 10), $lineTotal, 10);
+            $floor = Money::normalize($exact);
+
+            $shares[$index] = $floor;
+            $remainders[$index] = bcsub($exact, $floor, 10);
+            $allocated = Money::add($allocated, $floor);
+        }
+
+        // Residual is always a whole number of cents and strictly less than the
+        // line count, so this loop terminates.
+        $residual = Money::sub($total, $allocated);
+
+        $order = array_keys($items);
+        usort($order, static function (int $a, int $b) use ($remainders, $items): int {
+            $comparison = bccomp($remainders[$b], $remainders[$a], 10);
+
+            return $comparison !== 0
+                ? $comparison
+                : ((int) $items[$a]['order_item_id'] <=> (int) $items[$b]['order_item_id']);
+        });
+
+        $position = 0;
+        while (Money::gt($residual, Money::zero()) && $position < count($order)) {
+            $index = $order[$position];
+            $shares[$index] = Money::add($shares[$index], '0.01');
+            $residual = Money::sub($residual, '0.01');
+            $position++;
+        }
+
+        return $shares;
     }
 }

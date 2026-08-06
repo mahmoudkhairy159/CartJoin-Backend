@@ -9,11 +9,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Currency\App\Models\Currency;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Wallet\App\Enums\WalletAdjustmentDirection;
 use Modules\Wallet\App\Enums\WalletAdjustmentStatus;
 use Modules\Wallet\App\Filters\WalletAdjustmentRequestFilter;
-use Modules\Currency\App\Models\Currency;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * WalletAdjustmentRequest — maker-checker manual adjustment (T027).

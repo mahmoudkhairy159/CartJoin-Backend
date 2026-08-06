@@ -9,9 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Wallet\App\Enums\WalletExportStatus;
 use Modules\Wallet\App\Filters\WalletExportFilter;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * WalletExport — queued export lifecycle (T028).

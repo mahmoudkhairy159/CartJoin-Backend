@@ -8,7 +8,7 @@ namespace Modules\Wallet\App\DTOs\Checkout;
  * Capture an order's attached hold, posting one full checkout debit and
  * persisting per-line allocations (T037).
  *
- * @param array<int, array{order_item_id: int, vendor_id: ?int, line_amount: string, quantity?: int}> $items
+ * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_amount: string, quantity?: int}>  $items
  */
 final readonly class WalletCaptureData
 {

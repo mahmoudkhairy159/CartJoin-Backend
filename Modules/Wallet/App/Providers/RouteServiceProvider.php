@@ -16,6 +16,7 @@ use Illuminate\Support\Facades\Route;
 class RouteServiceProvider extends ServiceProvider
 {
     protected string $name = 'Wallet';
+
     protected string $moduleNamespace = 'Modules\Wallet\App\Http\Controllers';
 
     public function boot(): void

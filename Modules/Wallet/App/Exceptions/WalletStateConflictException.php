@@ -18,7 +18,7 @@ final class WalletStateConflictException extends WalletException
 
     public static function forCode(string $errorCode, string $translationKey): self
     {
-        $e = new self();
+        $e = new self;
         $e->errorCode = $errorCode;
         $e->translationKey = $translationKey;
 

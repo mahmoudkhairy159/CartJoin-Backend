@@ -6,6 +6,7 @@ namespace Modules\Wallet\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Models\WalletLedgerEntry;
 
 /**
@@ -40,6 +41,21 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
         return $result;
     }
 
+    /**
+     * The single compensation entry for an original entry, if one exists.
+     * An entry may be reversed at most once (data model §2).
+     */
+    public function findCompensationFor(int $tenantId, int $entryId): ?WalletLedgerEntry
+    {
+        /** @var WalletLedgerEntry|null $result */
+        $result = $this->queryForTenant($tenantId)
+            ->where('reversal_of_entry_id', $entryId)
+            ->lockForUpdate()
+            ->first();
+
+        return $result;
+    }
+
     public function ledgerQueryForAccount(int $tenantId, int $accountId): Builder
     {
         return $this->queryForTenant($tenantId)
@@ -49,16 +65,20 @@ final class WalletLedgerEntryRepository extends CustomBaseRepository
 
     public function sumSignedForAccount(int $tenantId, int $accountId): string
     {
-        $rows = $this->queryForTenant($tenantId)
+        // Credit values come from the enum so a new entry type cannot silently
+        // be treated as a debit by a stale literal list.
+        $creditValues = implode(',', WalletLedgerEntryType::creditValues());
+
+        $signed = $this->queryForTenant($tenantId)
             ->where('wallet_account_id', $accountId)
             ->selectRaw("
                 SUM(CASE
-                    WHEN entry_type IN (1,2,3,4,7,9,11) THEN amount
+                    WHEN entry_type IN ({$creditValues}) THEN amount
                     ELSE -amount
                 END) AS signed
             ")
             ->value('signed');
 
-        return bcadd((string) ($rows ?? 0), '0', 2);
+        return bcadd((string) ($signed ?? 0), '0', 2);
     }
 }

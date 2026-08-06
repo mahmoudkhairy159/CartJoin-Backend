@@ -58,4 +58,26 @@ final class OrderWalletPaymentRepository extends TenantScopedRepository
     {
         return $this->queryForTenant($tenantId)->latest();
     }
+
+    /**
+     * Raise the payment-level restored projection by an already-validated,
+     * canonical amount. Must be called inside a transaction: the row is locked
+     * so the read-modify-write stays exact under concurrent per-line
+     * restorations, and the arithmetic is bcmath (never float).
+     *
+     * The per-allocation headroom check upstream is the authority for how much
+     * may be restored; this only maintains the payment-level projection that
+     * reconciliation compares against.
+     */
+    public function incrementRestored(int $tenantId, int $paymentId, string $amount): void
+    {
+        $payment = $this->queryForTenant($tenantId)->whereKey($paymentId)->lockForUpdate()->first();
+        if ($payment === null) {
+            return;
+        }
+
+        $payment->update([
+            'restored_amount' => bcadd((string) $payment->restored_amount, $amount, 2),
+        ]);
+    }
 }

@@ -76,6 +76,14 @@ final class WalletLedgerService implements WalletLedgerServiceInterface
                 return $existing;
             }
 
+            // An entry may carry at most ONE compensation (data model §2). Without
+            // this guard a second reverse() using a different idempotency/source
+            // key would compensate the same entry twice and move real value.
+            $priorCompensation = $this->ledger->findCompensationFor($data->tenantId, (int) $original->id);
+            if ($priorCompensation !== null) {
+                throw WalletStateConflictException::forCode('wallet-entry-already-reversed', 'wallet::app.wallet-entry-already-reversed');
+            }
+
             $account = $this->accounts->lockById($data->tenantId, (int) $original->wallet_account_id);
             if ($account === null) {
                 throw new WalletNotFoundException;

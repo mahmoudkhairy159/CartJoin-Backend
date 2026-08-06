@@ -7,12 +7,12 @@ namespace Modules\Wallet\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
 use Modules\Wallet\App\Enums\WalletAccountStatus;
-use Modules\Wallet\App\Enums\WalletHoldStatus;
-use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Enums\WalletAdjustmentStatus;
-use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Wallet\App\Enums\WalletExportStatus;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Enums\WalletLedgerEntryType;
+use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Tests\TestCase;
 
 /**

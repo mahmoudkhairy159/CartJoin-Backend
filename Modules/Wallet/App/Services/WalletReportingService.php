@@ -126,17 +126,37 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function resolveCase(int $tenantId, string $publicId, string $resolutionNote, ?string $actorType = null, ?int $actorId = null): array
     {
-        return DB::transaction(function () use ($tenantId, $publicId, $resolutionNote): array {
+        return DB::transaction(function () use ($tenantId, $publicId, $resolutionNote, $actorType, $actorId): array {
             $case = $this->cases->findByPublicId($tenantId, $publicId, lock: true);
             if ($case === null) {
                 throw new WalletNotFoundException;
             }
 
+            // Only a live case can be resolved. Re-resolving a terminal case would
+            // overwrite the original resolution evidence with a new note.
+            if (! in_array($case->status, [WalletReconciliationStatus::OPEN, WalletReconciliationStatus::INVESTIGATING], true)) {
+                throw WalletStateConflictException::forCode('wallet-case-terminal', 'wallet::app.wallet-case-terminal');
+            }
+
             $case->update([
                 'status' => WalletReconciliationStatus::RESOLVED->value,
                 'resolution_note' => $resolutionNote,
+                'assigned_to_type' => $actorType,
+                'assigned_to_id' => $actorId,
                 'resolved_at' => now(),
             ]);
+
+            // REQ-061-021: reconciliation resolution is a privileged action and
+            // must leave durable, attributable audit evidence.
+            $this->audit->record(
+                tenantId: $tenantId,
+                action: 'wallet.reconciliation.resolve',
+                outcome: WalletAuditOutcome::SUCCEEDED,
+                walletAccountId: $case->wallet_account_id !== null ? (int) $case->wallet_account_id : null,
+                actorType: $actorType,
+                actorId: $actorId,
+                targetPublicId: (string) $case->public_id,
+            );
 
             return ['case' => $case->fresh()->toArray()];
         }, 3);

@@ -45,16 +45,12 @@ interface WalletCheckoutInterface
     /**
      * User-facing cart preview adapter. Resolves the active cart's payable
      * remainder (after Loyalty/GiftCard) and delegates to preview().
-     *
-     * @return WalletPreviewResult
      */
     public function previewForUser(int $tenantId, int $userId, array $input): WalletPreviewResult;
 
     /**
      * User-facing cart apply (reserve/replace) adapter. Resolves the active
      * cart's payable remainder and delegates to reserve().
-     *
-     * @return WalletReservationResult
      */
     public function applyForUser(int $tenantId, int $userId, string $idempotencyKey, array $input): WalletReservationResult;
 

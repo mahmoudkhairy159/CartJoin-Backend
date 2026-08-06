@@ -13,6 +13,7 @@ namespace Modules\Wallet\App\Support;
 final class Money
 {
     public const SCALE = 2;
+
     private const ZERO = '0.00';
 
     /** Canonicalize an input amount to a two-decimal string. */

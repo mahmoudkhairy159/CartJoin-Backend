@@ -9,7 +9,6 @@ use Modules\Wallet\App\Contracts;
 use Modules\Wallet\App\Jobs\ExpireWalletHoldsJob;
 use Modules\Wallet\App\Jobs\GenerateWalletLiabilitySnapshotJob;
 use Modules\Wallet\App\Jobs\ReconcileWalletAccountsJob;
-use Modules\Wallet\App\Repositories;
 use Modules\Wallet\App\Services;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
@@ -23,6 +22,7 @@ use Nwidart\Modules\Support\ModuleServiceProvider;
 class WalletServiceProvider extends ModuleServiceProvider
 {
     protected string $name = 'Wallet';
+
     protected string $nameLower = 'wallet';
 
     protected array $providers = [
@@ -69,8 +69,8 @@ class WalletServiceProvider extends ModuleServiceProvider
         $reconQueue = (string) config('wallet.queues.reconciliation', 'maintenance');
         $liabilityQueue = (string) config('wallet.queues.liability', 'maintenance');
 
-        $schedule->job(new ExpireWalletHoldsJob(), $expiryQueue)->everyFiveMinutes()->withoutOverlapping();
-        $schedule->job(new ReconcileWalletAccountsJob(), $reconQueue)->dailyAt('02:45')->withoutOverlapping();
-        $schedule->job(new GenerateWalletLiabilitySnapshotJob(), $liabilityQueue)->dailyAt('03:15')->withoutOverlapping();
+        $schedule->job(new ExpireWalletHoldsJob, $expiryQueue)->everyFiveMinutes()->withoutOverlapping();
+        $schedule->job(new ReconcileWalletAccountsJob, $reconQueue)->dailyAt('02:45')->withoutOverlapping();
+        $schedule->job(new GenerateWalletLiabilitySnapshotJob, $liabilityQueue)->dailyAt('03:15')->withoutOverlapping();
     }
 }

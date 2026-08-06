@@ -50,10 +50,19 @@ enum WalletLedgerEntryType: int
         return str($this->name)->replace('_', ' ')->title()->toString();
     }
 
-    /** Whether this entry credits (increases) the posted balance. */
-    public function isCredit(): bool
+    /**
+     * The credit (balance-increasing) types.
+     *
+     * This is the single source of truth for entry direction. SQL-side signed
+     * sums (reconciliation, reporting) must derive their IN(...) list from
+     * creditValues() rather than repeating literals that can drift when a new
+     * case is added.
+     *
+     * @return array<int, self>
+     */
+    public static function creditTypes(): array
     {
-        return in_array($this, [
+        return [
             self::REFUND_CREDIT,
             self::REFUND_RESTORATION_CREDIT,
             self::GOODWILL_CREDIT,
@@ -61,7 +70,23 @@ enum WalletLedgerEntryType: int
             self::REVERSAL_CREDIT,
             self::CORRECTION_CREDIT,
             self::MIGRATION_CREDIT,
-        ], true);
+        ];
+    }
+
+    /**
+     * Credit type backing values, for SQL predicates.
+     *
+     * @return array<int, int>
+     */
+    public static function creditValues(): array
+    {
+        return array_column(self::creditTypes(), 'value');
+    }
+
+    /** Whether this entry credits (increases) the posted balance. */
+    public function isCredit(): bool
+    {
+        return in_array($this, self::creditTypes(), true);
     }
 
     /** Whether this entry debits (decreases) the posted balance. */

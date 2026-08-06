@@ -12,6 +12,7 @@ use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Models\WalletLedgerEntry;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
 use Modules\Wallet\App\Services\WalletAccountService;
@@ -118,6 +119,41 @@ final class WalletLedgerServiceTest extends TestCase
         $this->assertSame($first->id, $replay->id);
         $this->assertSame('0.00', (string) app(WalletAccountRepository::class)->lockById(1, $accountId)->balance);
         $this->assertSame('0.00', app(WalletLedgerEntryRepository::class)->sumSignedForAccount(1, $accountId));
+    }
+
+    public function test_an_entry_cannot_be_reversed_twice_under_different_keys(): void
+    {
+        $accountId = $this->accounts->resolveOrCreate(1, 1, 1);
+        $original = $this->ledger->credit($this->creditData($accountId, '40.00'));
+
+        $this->ledger->reverse(new ReverseWalletEntryData(
+            tenantId: 1,
+            entryId: (int) $original->id,
+            idempotencyKey: 'reverse-k1',
+            sourceEventKey: 'reverse-s1',
+            payloadHash: SourceEventKeyBuilder::payloadHash('reverse|'.$original->id),
+        ));
+
+        // A fresh key is NOT a replay — it is a second compensation for an entry
+        // that may carry only one, and would move real value a second time.
+        try {
+            $this->ledger->reverse(new ReverseWalletEntryData(
+                tenantId: 1,
+                entryId: (int) $original->id,
+                idempotencyKey: 'reverse-k2',
+                sourceEventKey: 'reverse-s2',
+                payloadHash: SourceEventKeyBuilder::payloadHash('reverse-again|'.$original->id),
+            ));
+            $this->fail('A second compensation for the same entry must be rejected.');
+        } catch (WalletStateConflictException $exception) {
+            $this->assertSame('wallet-entry-already-reversed', $exception->getErrorCode());
+        }
+
+        $this->assertSame('0.00', (string) app(WalletAccountRepository::class)->lockById(1, $accountId)->balance);
+        $this->assertSame(
+            1,
+            WalletLedgerEntry::query()->where('reversal_of_entry_id', $original->id)->count(),
+        );
     }
 
     public function test_general_debit_cannot_consume_held_balance(): void

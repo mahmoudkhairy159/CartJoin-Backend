@@ -8,10 +8,9 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
-use Modules\Wallet\App\DTOs\Ledger\DebitWalletData;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
-use Modules\Wallet\App\Services\WalletAccountService;
+use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 use Tests\TestCase;
 
@@ -31,7 +30,7 @@ final class WalletTenantIsolationTest extends TestCase
         $accountIdA = $accounts->resolveOrCreate(1, 1, 1);
 
         // Tenant B user cannot see tenant A's account by public id.
-        $account = app(\Modules\Wallet\App\Repositories\WalletAccountRepository::class)->lockById(1, $accountIdA);
+        $account = app(WalletAccountRepository::class)->lockById(1, $accountIdA);
 
         $this->expectException(WalletNotFoundException::class);
         $accounts->ownAccount(tenantId: 2, userId: 1, publicId: (string) $account->public_id);
@@ -50,7 +49,7 @@ final class WalletTenantIsolationTest extends TestCase
     {
         $accounts = app(WalletAccountServiceInterface::class);
         $ledger = app(WalletLedgerServiceInterface::class);
-        $repo = app(\Modules\Wallet\App\Repositories\WalletAccountRepository::class);
+        $repo = app(WalletAccountRepository::class);
 
         $accountId = $accounts->resolveOrCreate(1, 1, 1);
         $otherAccountId = $accounts->resolveOrCreate(2, 1, 1);

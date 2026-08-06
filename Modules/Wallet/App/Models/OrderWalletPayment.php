@@ -9,11 +9,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
-use Modules\Wallet\App\Filters\OrderWalletPaymentFilter;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Filters\OrderWalletPaymentFilter;
 
 /**
  * OrderWalletPayment — captured Wallet tender for an order (T027).

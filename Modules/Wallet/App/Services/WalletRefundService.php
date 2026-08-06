@@ -96,7 +96,18 @@ final class WalletRefundService implements WalletRefundInterface
                             correlationId: $data->correlationId,
                         ));
 
+                        // A replayed refund returns the ORIGINAL entry instead of
+                        // posting a second credit. Only a genuinely new credit may
+                        // consume restoration headroom — otherwise redelivery would
+                        // silently inflate restored_amount and destroy headroom for
+                        // later legitimate refunds (REQ-061-013 / SC-005).
+                        if (! $entry->wasRecentlyCreated) {
+                            return null;
+                        }
+
                         $allocation->update(['restored_amount' => Money::add((string) $allocation->restored_amount, $restoreShare)]);
+
+                        $this->payments->incrementRestored($data->tenantId, (int) $payment->id, $restoreShare);
 
                         return ['entry' => (string) $entry->public_id, 'amount' => $restoreShare];
                     }, 3);
@@ -118,7 +129,7 @@ final class WalletRefundService implements WalletRefundInterface
         }
 
         // 2. Separately credit a Wallet destination (refund-to-store-credit).
-        if ($data->destination->isWallet()) {
+        if ($data->destination->isWallet() && Money::isValidPositiveAmount($data->successfulTotal)) {
             $accountId = $this->accountService->resolveOrCreate($data->tenantId, $data->userId, $data->currencyId);
 
             try {
@@ -138,7 +149,11 @@ final class WalletRefundService implements WalletRefundInterface
                 ));
 
                 $ledgerEntryIds[] = (string) $entry->public_id;
-                $destinationCredit = $data->successfulTotal;
+                // Report new value only for a genuinely new credit; a replay
+                // returns the original entry and adds nothing (SC-005).
+                $destinationCredit = $entry->wasRecentlyCreated
+                    ? Money::normalize($data->successfulTotal)
+                    : Money::zero();
             } catch (WalletStateConflictException $e) {
                 $case = $this->reconciliation->openRecoveryCase(
                     $data->tenantId,

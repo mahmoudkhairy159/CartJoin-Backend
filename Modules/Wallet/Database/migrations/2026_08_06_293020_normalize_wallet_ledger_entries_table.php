@@ -122,6 +122,12 @@ return new class extends Migration
             $table->unique(['tenant_id', 'source_event_key'], 'wallet_ledger_tenant_source_unique');
             $table->unique('public_id', 'wallet_ledger_public_id_unique');
 
+            // An entry carries at most ONE compensation (data model §2). NULLs are
+            // not compared by a UNIQUE index, so un-reversed entries are unaffected
+            // while a second compensation for the same original is rejected by the
+            // database even if the service guard is bypassed.
+            $table->unique('reversal_of_entry_id', 'wallet_ledger_reversal_of_unique');
+
             // Indexes for reads.
             $table->index(['tenant_id', 'wallet_account_id', 'created_at'], 'wallet_ledger_tenant_account_created_index');
             $table->index(['tenant_id', 'entry_type', 'created_at'], 'wallet_ledger_tenant_type_created_index');
@@ -139,6 +145,24 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Data model §13: the reverse migration restores the legacy schema only
+        // when it is representable. The legacy shape had a single credit/debit
+        // flag with no semantics, so only rows that originated there
+        // (MIGRATION_CREDIT / MIGRATION_DEBIT) can round-trip. Flattening a
+        // REVERSAL_DEBIT or CHECKOUT_DEBIT into a bare "debit" would destroy
+        // financial meaning, so abort before touching any data instead.
+        $unrepresentable = DB::table('wallet_ledger_entries')
+            ->whereNotIn('entry_type', [11, 12]) // MIGRATION_CREDIT / MIGRATION_DEBIT
+            ->count();
+
+        if ($unrepresentable > 0) {
+            throw new RuntimeException(
+                'wallet_ledger_entries rollback aborted: '.$unrepresentable.' entries use semantic types '
+                .'that the legacy credit/debit column cannot represent. Export and archive Wallet ledger '
+                .'history before rolling this migration back.'
+            );
+        }
+
         Schema::table('wallet_ledger_entries', function (Blueprint $table): void {
             $table->string('type_legacy', 16)->nullable()->after('entry_type');
             $table->decimal('amount_legacy', 12, 2)->nullable()->after('amount');
@@ -167,6 +191,7 @@ return new class extends Migration
             $table->dropUnique('wallet_ledger_tenant_idempotency_unique');
             $table->dropUnique('wallet_ledger_tenant_source_unique');
             $table->dropUnique('wallet_ledger_public_id_unique');
+            $table->dropUnique('wallet_ledger_reversal_of_unique');
             $table->dropIndex('wallet_ledger_tenant_account_created_index');
             $table->dropIndex('wallet_ledger_tenant_type_created_index');
             $table->dropIndex('wallet_ledger_tenant_source_index');

@@ -7,7 +7,7 @@ namespace Modules\Wallet\Tests\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
-use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Tests\TestCase;
 
@@ -57,7 +57,7 @@ final class WalletAccountServiceTest extends TestCase
         // Reading a missing account throws 404 without creating a balance row.
         $service = app(WalletAccountServiceInterface::class);
 
-        $this->expectException(\Modules\Wallet\App\Exceptions\WalletNotFoundException::class);
+        $this->expectException(WalletNotFoundException::class);
         $service->ownAccount(1, 999, (string) Str::uuid());
     }
 }

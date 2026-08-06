@@ -105,11 +105,6 @@ return new class extends Migration
             $table->unique(['tenant_id', 'idempotency_key'], 'wallet_holds_tenant_idempotency_unique');
             $table->unique(['tenant_id', 'source_event_key'], 'wallet_holds_tenant_source_unique');
             $table->unique('public_id', 'wallet_holds_public_id_unique');
-
-            $table->index(['tenant_id', 'wallet_account_id', 'status'], 'wallet_holds_tenant_account_status_index');
-            $table->index(['tenant_id', 'status', 'expires_at'], 'wallet_holds_tenant_status_expires_index');
-            $table->index(['tenant_id', 'cart_id', 'status'], 'wallet_holds_tenant_cart_status_index');
-            $table->index(['tenant_id', 'order_id', 'status'], 'wallet_holds_tenant_order_status_index');
         });
 
         Schema::table('wallet_holds', function (Blueprint $table): void {
@@ -123,6 +118,18 @@ return new class extends Migration
             $table->decimal('amount', 10, 2)->nullable(false)->default('0.00')->change();
             $table->unsignedTinyInteger('status')->nullable(false)->default(1)->change();
             $table->timestamp('expires_at')->nullable(false)->change();
+        });
+
+        // Status-bearing indexes are created only AFTER status_new has been
+        // renamed to `status`. Declaring them earlier would have indexed the
+        // legacy string column, which is then dropped — leaving each index
+        // silently truncated to its remaining columns and every hold lookup
+        // (active-for-cart, expiry sweep, order release) unindexed on status.
+        Schema::table('wallet_holds', function (Blueprint $table): void {
+            $table->index(['tenant_id', 'wallet_account_id', 'status'], 'wallet_holds_tenant_account_status_index');
+            $table->index(['tenant_id', 'status', 'expires_at'], 'wallet_holds_tenant_status_expires_index');
+            $table->index(['tenant_id', 'cart_id', 'status'], 'wallet_holds_tenant_cart_status_index');
+            $table->index(['tenant_id', 'order_id', 'status'], 'wallet_holds_tenant_order_status_index');
         });
     }
 

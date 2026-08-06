@@ -34,7 +34,7 @@ final class WalletAdjustmentPostedNotification extends Notification implements S
             ? 'wallet::app.notifications.adjustment-posted-credit-subject'
             : 'wallet::app.notifications.adjustment-posted-debit-subject';
 
-        return (new MailMessage())
+        return (new MailMessage)
             ->subject(__($key, ['amount' => $this->amount]))
             ->line(__($key, ['amount' => $this->amount]));
     }

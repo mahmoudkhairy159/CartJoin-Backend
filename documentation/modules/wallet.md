@@ -37,6 +37,49 @@ Static PHP syntax and diff checks were completed on 2026-08-06. PHPUnit and
 migration execution remain deliberately unrun until the repository owner gives
 explicit approval; see `specs/061-wallet/quickstart.md` for the validation gate.
 
+### Convergence review — 2026-08-06 (second pass)
+
+A follow-up review corrected the following defects:
+
+- **Refund replay inflated restoration headroom.** A redelivered `RefundSucceeded`
+  returned the original credit but still incremented
+  `order_wallet_payment_allocations.restored_amount`, permanently destroying
+  headroom for later refunds and breaking the reconciliation invariant.
+  Headroom is now consumed only by a genuinely new credit, and the
+  payment-level `restored_amount` projection is maintained.
+- **An entry could be compensated twice.** `reverse()` only deduplicated by
+  idempotency/source key, so a second reversal under a fresh key moved real
+  value again. Now guarded in the service and by a unique index on
+  `reversal_of_entry_id`.
+- **Hold indexes were silently truncated.** The four status-bearing indexes were
+  declared on the legacy `status` column immediately before it was dropped, so
+  every hold lookup (active-for-cart, expiry sweep, order release) lost its
+  status component. Index creation now follows the column swap.
+- **Allocation was not largest-remainder.** The last input line absorbed the
+  entire truncation residual, which could push a small trailing line far above
+  its share and cap the proportional refund restoration of every other line.
+  Replaced with true largest-remainder distribution, tie-broken on the lowest
+  `order_item_id`.
+- **Tender invariant hole.** `attachOrder` accepted a Wallet leg larger than the
+  eligible remainder, persisting a negative `external_amount`; Order's
+  compensating clamp then guaranteed a misleading tender mismatch. Both sides
+  now reject the stale reservation honestly.
+- Reconciliation-case resolution writes audit evidence and rejects terminal
+  cases; exports honour `wallet.export_row_limit` and chunk instead of loading a
+  whole tenant ledger into memory; entry-direction literals derive from
+  `WalletLedgerEntryType::creditValues()`; the ledger rollback aborts rather
+  than flattening non-legacy entry semantics.
+
+Known remaining gaps (not defects introduced by the above):
+
+- `WalletAdjustmentService::approve()` transitions `PENDING → POSTED` atomically;
+  the intermediate `APPROVED` state in the documented machine is unreachable.
+- `Modules\Order\App\Events\OrderFailed` is never dispatched, so
+  `ReleaseWalletOnOrderFailed` is currently inert. Failure release is covered by
+  `OrderService::handleCancellation()` and the `PaymentFailed` listener.
+- `downloadExport` returns export metadata rather than streaming a protected
+  file; no signed-URL download path exists yet.
+
 ## Actors and Surfaces
 
 | Actor | Guard | Surface | Capabilities |
@@ -258,8 +301,9 @@ not silently correct ledger or account history.
 ## Test Scope
 
 `Modules/Wallet/tests` is registered in `phpunit.xml`. The current test surface
-covers schema, basic tenant isolation, accounts, and ledger behavior. Missing
-concurrency, checkout, refund, lifecycle, reconciliation, reporting, job, and
+covers schema, basic tenant isolation, accounts, ledger behavior, refund
+exactly-once restoration/destination credit, and deterministic order allocation.
+Missing concurrency, checkout, lifecycle, reconciliation, reporting, job, and
 export suites remain explicit unchecked convergence work.
 
 Per repository policy, agents write tests when implementing but do not execute

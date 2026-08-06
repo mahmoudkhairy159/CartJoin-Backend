@@ -18,7 +18,7 @@ final class WalletInvalidAmountException extends WalletException
 
     public static function forCurrency(): self
     {
-        $e = new self();
+        $e = new self;
         $e->errorCode = 'wallet-currency-mismatch';
         $e->translationKey = 'wallet::app.wallet-currency-mismatch';
 

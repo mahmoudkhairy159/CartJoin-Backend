@@ -9,11 +9,11 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Tenant\App\Models\Tenant;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Filters\WalletReconciliationCaseFilter;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * WalletReconciliationCase — mismatch/recovery investigation (T028).

@@ -6,6 +6,9 @@ namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
+use Modules\Wallet\App\Enums\WalletHoldStatus;
+use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
@@ -92,7 +95,7 @@ final class WalletReconciliationService
         $staleHeld = bcadd((string) DB::table('wallet_holds')
             ->where('tenant_id', $tenantId)
             ->where('wallet_account_id', $accountId)
-            ->where('status', 1)
+            ->where('status', WalletHoldStatus::ACTIVE->value)
             ->where('expires_at', '<=', now())
             ->sum('amount'), '0', 2);
         if (Money::gt($staleHeld, Money::zero())) {
@@ -110,13 +113,13 @@ final class WalletReconciliationService
         $payments = DB::table('order_wallet_payments')
             ->where('tenant_id', $tenantId)
             ->where('wallet_account_id', $accountId)
-            ->where('status', 2)
+            ->where('status', OrderWalletPaymentStatus::CAPTURED->value)
             ->get();
         foreach ($payments as $payment) {
             $ledgerAmount = bcadd((string) DB::table('wallet_ledger_entries')
                 ->where('tenant_id', $tenantId)
                 ->where('id', $payment->capture_ledger_entry_id)
-                ->where('entry_type', 6)
+                ->where('entry_type', WalletLedgerEntryType::CHECKOUT_DEBIT->value)
                 ->value('amount'), '0', 2);
             if (Money::ne($ledgerAmount, (string) $payment->captured_amount)) {
                 $this->upsertCase(
@@ -158,7 +161,7 @@ final class WalletReconciliationService
         $restorationLedger = bcadd((string) DB::table('wallet_ledger_entries')
             ->where('tenant_id', $tenantId)
             ->where('wallet_account_id', $accountId)
-            ->where('entry_type', 2)
+            ->where('entry_type', WalletLedgerEntryType::REFUND_RESTORATION_CREDIT->value)
             ->sum('amount'), '0', 2);
         if (Money::ne($restoredAllocations, $restorationLedger)) {
             $this->upsertCase(

@@ -432,7 +432,14 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             }
 
             $eligibleRemainder = (string) $order->external_payment_due;
-            $walletAmount = bccomp($walletAmount, $eligibleRemainder, 2) > 0 ? $eligibleRemainder : $walletAmount;
+
+            // The hold amount is NOT clamped to the remainder. Wallet's
+            // attachOrder requires the attached tender to equal the reserved
+            // hold exactly, so clamping here would only guarantee a confusing
+            // wallet-tender-mismatch after silently changing the amount. A hold
+            // larger than the remaining payable means the reservation went stale
+            // (e.g. a gift card was applied after Wallet was reserved) and the
+            // customer must re-apply Wallet — surfaced as an honest 409.
             $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
             $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
             $payloadHash = SourceEventKeyBuilder::payloadHash(
