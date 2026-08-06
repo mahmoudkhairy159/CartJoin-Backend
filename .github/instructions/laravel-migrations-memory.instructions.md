@@ -32,3 +32,27 @@ $table->index(['tenant_id', 'loyalty_account_id', 'status'], 'lrr_tenant_acct_st
 - When `down()` drops a custom-named index, drop **by that name** — `dropUnique(['col1','col2'])` rebuilds the *default* name and will miss (or wrongly target) the custom one.
 
 Existing project precedent: `loyalty_prog_trans_unique` on `loyalty_program_translations`.
+
+## NOT NULL vs ON DELETE SET NULL
+
+MySQL error `1830 Column '…' cannot be NOT NULL: needed in a foreign key constraint … SET NULL` means the column still has an `ON DELETE SET NULL` (or `ON UPDATE SET NULL`) foreign key. That action requires a nullable column.
+
+**When tightening a nullable FK to required:**
+
+1. Drop the existing foreign key
+2. Change the column to `NOT NULL`
+3. Re-add the foreign key with a compatible action (`restrictOnDelete()` / `cascadeOnDelete()` — never `nullOnDelete()`)
+
+```php
+// ❌ DON'T — change() while SET NULL FK still exists
+$table->unsignedBigInteger('loyalty_program_id')->nullable(false)->change();
+
+// ✅ DO
+$table->dropForeign(['loyalty_program_id']);
+$table->unsignedBigInteger('loyalty_program_id')->nullable(false)->change();
+$table->foreign('loyalty_program_id')
+    ->references('id')->on('loyalty_programs')
+    ->restrictOnDelete();
+```
+
+Restore the original nullable + `nullOnDelete()` pair in `down()` in reverse order.

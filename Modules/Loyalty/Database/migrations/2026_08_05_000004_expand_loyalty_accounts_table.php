@@ -53,11 +53,23 @@ return new class extends Migration
             throw new RuntimeException('Cannot enforce loyalty account program ownership: one or more tenants have accounts but no loyalty program.');
         }
 
+        // Legacy FK used ON DELETE SET NULL, which requires a nullable column.
+        // Drop it before NOT NULL, then re-add as RESTRICT so programs with
+        // accounts cannot be deleted.
+        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->dropForeign(['loyalty_program_id']);
+        });
+
         Schema::table('loyalty_accounts', function (Blueprint $table): void {
             $table->unsignedBigInteger('loyalty_program_id')->nullable(false)->change();
         });
 
         Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->foreign('loyalty_program_id')
+                ->references('id')
+                ->on('loyalty_programs')
+                ->restrictOnDelete();
+
             $table->dropUnique(['tenant_id', 'user_id']);
             $table->unique(['tenant_id', 'user_id', 'loyalty_program_id']);
             $table->unique(['tenant_id', 'public_id']);
@@ -69,10 +81,7 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('loyalty_accounts', function (Blueprint $table): void {
-            $table->unsignedBigInteger('loyalty_program_id')->nullable()->change();
-        });
-
-        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->dropForeign(['loyalty_program_id']);
             $table->dropIndex(['tenant_id', 'status']);
             $table->dropIndex(['tenant_id', 'loyalty_program_id', 'status']);
             $table->dropUnique(['tenant_id', 'public_id']);
@@ -84,6 +93,17 @@ return new class extends Migration
                 'qualifying_spend_minor', 'tier_qualified_at', 'tier_expires_at',
                 'lock_version', 'last_activity_at',
             ]);
+        });
+
+        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->unsignedBigInteger('loyalty_program_id')->nullable()->change();
+        });
+
+        Schema::table('loyalty_accounts', function (Blueprint $table): void {
+            $table->foreign('loyalty_program_id')
+                ->references('id')
+                ->on('loyalty_programs')
+                ->nullOnDelete();
         });
     }
 };
