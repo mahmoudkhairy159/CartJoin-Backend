@@ -161,7 +161,7 @@ should always agree with it.
 | Invoice (invoices, credit notes) | Planned — P2 (no module folder yet; spec `076-invoice`, Tier 8) | [modules/invoice.md](modules/invoice.md) |
 | GiftCard | Scaffolded — P2 | [modules/gift-card.md](modules/gift-card.md) |
 | Loyalty | Scaffolded — P2 | [modules/loyalty.md](modules/loyalty.md) |
-| Wallet (store credit) | Scaffolded — P2 | [modules/wallet.md](modules/wallet.md) |
+| Wallet (store credit) | Scaffolded — P2; implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
 | Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
 | AuditLog | Scaffolded — P2 | [modules/audit-log.md](modules/audit-log.md) |

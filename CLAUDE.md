@@ -304,9 +304,10 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 
 ## Active feature
 
-Currently: `specs/060-loyalty` (Loyalty IMPLEMENT — Phase 10 retention module;
-specification and implementation plan regenerated 2026-08-05 against the
-feature-level Loyalty business requirements).
+Currently: `specs/061-wallet` (Wallet IMPLEMENT — Phase 10 store-credit module;
+business requirements, specification, design artifacts, and implementation task
+graph regenerated 2026-08-06 against the live scaffold and current
+Order/Payment/Refund/GiftCard/Loyalty integrations).
 
 See `specs/SPEC-KIT-BACKLOG.md` for the full repo-wide spec-kit rollout tracker —
 every module's bucket (audit/implement), dependency tier, spec slug, and pipeline
@@ -315,6 +316,6 @@ stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/060-loyalty/plan.md` (with `research.md`, `data-model.md`,
-`contracts/`, `quickstart.md`, and `tasks.md` once generated).
+`specs/061-wallet/plan.md` (with `research.md`, `data-model.md`,
+`contracts/`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->
