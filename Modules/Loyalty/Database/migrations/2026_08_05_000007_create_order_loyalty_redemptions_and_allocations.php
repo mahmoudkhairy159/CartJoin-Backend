@@ -44,7 +44,12 @@ return new class extends Migration
         Schema::create('order_loyalty_redemption_allocations', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
-            $table->foreignId('order_loyalty_redemption_id')->constrained('order_loyalty_redemptions')->cascadeOnDelete();
+            // Short FK name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->unsignedBigInteger('order_loyalty_redemption_id');
+            $table->foreign('order_loyalty_redemption_id', 'olra_redemption_fk')
+                ->references('id')
+                ->on('order_loyalty_redemptions')
+                ->cascadeOnDelete();
             $table->unsignedBigInteger('order_item_id'); // soft ref
             $table->unsignedBigInteger('vendor_id')->nullable(); // soft ref
             $table->bigInteger('points');
