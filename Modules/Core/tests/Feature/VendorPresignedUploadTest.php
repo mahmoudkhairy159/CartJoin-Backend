@@ -1,10 +1,11 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\VendorAdmin\App\Models\VendorAdmin;
-use Modules\VendorAdmin\App\Models\VendorRole;
+use Modules\Core\Tests\Concerns\InteractsWithApprovedVendorWorkspace;
 use Tests\TestCase;
 
 /**
@@ -20,24 +21,8 @@ use Tests\TestCase;
  */
 class VendorPresignedUploadTest extends TestCase
 {
+    use InteractsWithApprovedVendorWorkspace;
     use RefreshDatabase;
-
-    private function vendorAdmin(array $permissions): VendorAdmin
-    {
-        $role = VendorRole::create([
-            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
-            'permissions' => $permissions,
-        ]);
-
-        return VendorAdmin::create([
-            'vendor_id' => 1,
-            'role_id' => $role->id,
-            'name' => 'Vendor Admin',
-            'email' => 'vendor-'.uniqid().'@example.test',
-            'password' => 'secret',
-            'is_active' => 1,
-        ]);
-    }
 
     private function validSinglePayload(): array
     {
@@ -66,6 +51,7 @@ class VendorPresignedUploadTest extends TestCase
         $vendor = $this->vendorAdmin(['vendor.uploads.generate']);
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
 
         $response->assertOk();
@@ -79,6 +65,7 @@ class VendorPresignedUploadTest extends TestCase
         $vendor = $this->vendorAdmin(['vendor.uploads.generate']);
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->postJson('/api/vendor/v1/presigned-upload', $this->validBatchPayload());
 
         $response->assertOk();
@@ -91,6 +78,7 @@ class VendorPresignedUploadTest extends TestCase
         $vendor = $this->vendorAdmin([]); // no vendor.uploads.generate
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->postJson('/api/vendor/v1/presigned-upload', $this->validSinglePayload());
 
         $response->assertUnauthorized();

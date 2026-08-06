@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
 
     // REQ-062-005: Core vendor permission catalog. Mirrors the canonical

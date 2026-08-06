@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\resources\Vendor\Tag;
 
 use Illuminate\Http\Resources\Json\JsonResource;

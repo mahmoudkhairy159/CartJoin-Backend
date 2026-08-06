@@ -17,6 +17,9 @@ use Mcamara\LaravelLocalization\Middleware\LocaleCookieRedirect;
 use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
 use Modules\Admin\App\Http\Middleware\CheckPermission;
 use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
+use Modules\TenantAdmin\App\Http\Middleware\CheckPermission as TenantCheckPermission;
+use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
+use Modules\VendorAdmin\App\Http\Middleware\CheckPermission as VendorCheckPermission;
 use PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider;
 use Prettus\Repository\Providers\RepositoryServiceProvider;
 use Symfony\Component\Routing\Exception\RouteNotFoundException;
@@ -35,8 +38,9 @@ return Application::configure(basePath: dirname(__DIR__))
             'localeCookieRedirect' => LocaleCookieRedirect::class,
             'localeViewPath' => LaravelLocalizationViewPath::class,
             'permission' => CheckPermission::class,
-            'tenantPermission' => Modules\TenantAdmin\App\Http\Middleware\CheckPermission::class,
-            'vendorPermission' => Modules\VendorAdmin\App\Http\Middleware\CheckPermission::class,
+            'tenantPermission' => TenantCheckPermission::class,
+            'vendorPermission' => VendorCheckPermission::class,
+            'vendorWorkspace' => ResolveVendorTenantMiddleware::class,
         ]);
         $middleware->api(prepend: [
             SetApiLanguage::class,

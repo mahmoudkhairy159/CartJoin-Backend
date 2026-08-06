@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Core\App\Http\Controllers\Vendor\ColorController;
 use Modules\Core\App\Http\Controllers\Vendor\CoreConfigController;
@@ -14,9 +16,9 @@ use Modules\Core\App\Http\Controllers\Vendor\TagController;
     | config) and generate presigned upload URLs for their own media. Guard:
     | vendor-api. Each route carries auth:vendor-api + a vendorPermission:<key>
     | check (Constitution Principle IV). Reads are platform-wide — Core's
-    | reference entities are not tenant-scoped. No tenant-resolution middleware
-    | (deferred to a separate platform-infra spec per 062-core-vendor-surface
-    | Clarifications Q1).
+    | reference entities are not tenant-scoped. The route provider still applies
+    | ResolveVendorTenantMiddleware to every request so the caller must select an
+    | approved tenant workspace, as required for every vendor-api action.
     |
 */
 

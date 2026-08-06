@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\App\resources\Vendor\Color;
 
 use Illuminate\Http\Resources\Json\ResourceCollection;

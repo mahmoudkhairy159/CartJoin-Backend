@@ -1,12 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Core\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Core\App\Models\Color;
 use Modules\Core\App\Models\ColorTranslation;
-use Modules\VendorAdmin\App\Models\VendorAdmin;
-use Modules\VendorAdmin\App\Models\VendorRole;
+use Modules\Core\Tests\Concerns\InteractsWithApprovedVendorWorkspace;
 use Tests\TestCase;
 
 /**
@@ -23,24 +24,8 @@ use Tests\TestCase;
  */
 class VendorColorReadTest extends TestCase
 {
+    use InteractsWithApprovedVendorWorkspace;
     use RefreshDatabase;
-
-    private function vendorAdmin(array $permissions): VendorAdmin
-    {
-        $role = VendorRole::create([
-            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
-            'permissions' => $permissions,
-        ]);
-
-        return VendorAdmin::create([
-            'vendor_id' => 1,
-            'role_id' => $role->id,
-            'name' => 'Vendor Admin',
-            'email' => 'vendor-'.uniqid().'@example.test',
-            'password' => 'secret',
-            'is_active' => 1,
-        ]);
-    }
 
     public function test_vendor_with_permission_can_list_colors(): void
     {
@@ -54,6 +39,7 @@ class VendorColorReadTest extends TestCase
         $vendor = $this->vendorAdmin(['vendor.colors.show']);
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/colors');
 
         $response->assertOk();
@@ -72,6 +58,7 @@ class VendorColorReadTest extends TestCase
         $vendor = $this->vendorAdmin(['vendor.colors.show']);
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/colors/'.$color->id);
 
         $response->assertOk();
@@ -84,10 +71,22 @@ class VendorColorReadTest extends TestCase
         $vendor = $this->vendorAdmin([]); // no vendor.colors.show
 
         $response = $this->actingAs($vendor, 'vendor-api')
+            ->withHeaders($this->approvedTenantHeader())
             ->getJson('/api/vendor/v1/colors');
 
-        $response->assertUnauthorized(); // vendorPermission middleware: 401 status, statusCode:403 body
+        $response->assertUnauthorized();
         $response->assertJsonPath('statusCode', 403);
+    }
+
+    public function test_authenticated_vendor_without_tenant_workspace_is_not_found(): void
+    {
+        $vendor = $this->vendorAdmin(['vendor.colors.show']);
+
+        $response = $this->actingAs($vendor, 'vendor-api')
+            ->getJson('/api/vendor/v1/colors');
+
+        $response->assertNotFound();
+        $response->assertJsonPath('statusCode', 404);
     }
 
     public function test_unauthenticated_request_is_rejected(): void

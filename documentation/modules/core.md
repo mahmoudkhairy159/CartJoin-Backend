@@ -2,12 +2,12 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Active — code-verified 2026-07-03 (routes, models, ACL); compliance audit 2026-07-07 (feature 022-core-audit: service-layer interfaces, `uploads.generate` permission, `CoreConfigRepository` alignment, `WeekDay` helpers, admin colors `show` route); presigned-upload refactor 2026-07-25 (see note below).
+> **Status:** Active — code-verified 2026-08-06. Feature 062's vendor surface is hardened with the shared approved-workspace middleware; its reference data remains platform-wide.
 
 **Namespace**: `Modules\Core`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:user-api`, `auth:vendor-api`
 **Route files**: `admin-api.php`, `tenant-api.php`, `user-api.php`, `vendor-api.php` → prefix `/api/{surface}/v1/`
-**Permissions**: `config/acl.php` + `config/tenant_acl.php`
+**Permissions**: `config/acl.php` + `config/tenant_acl.php` + `config/vendor_acl.php`
 
 ## Responsibility
 
@@ -215,15 +215,16 @@ POST   /api/vendor/v1/presigned-upload              generate presigned upload UR
 > The vendor surface (added in `062-core-vendor-surface`) lets vendor admins
 > read platform-wide reference data and mint presigned upload URLs for their
 > own media. Colors/Tags/CoreConfig are platform-wide (not tenant-scoped), so
-> no tenant filtering applies. The config endpoint returns **only** the
+> no row-level tenant filtering applies. Every request still requires
+> `X-Tenant-ID` and an approved `(vendor_id, tenant_id)` relationship through
+> the application `vendorWorkspace` middleware alias; missing, invalid, or non-approved workspaces
+> return 404. The config endpoint returns **only** the
 > `general` + `contacts` sections — `credentials`/`mobile`/`terms` never leak
 > (enforced by `getWebClientConfigs()`).
 >
-> **Deferred follow-ups** (out of scope per the 062 spec's Clarifications):
-> (1) `ResolveVendorTenantMiddleware` / `VendorAdmin.tenant_id` — platform
-> infrastructure that all vendor endpoints will inherit; (2) vendor-scoped S3
-> key namespacing (`vendors/{vendorId}/...`) — the vendor upload endpoint
-> currently reuses the generic key shape.
+> **Deferred follow-up:** vendor-scoped S3 key namespacing
+> (`vendors/{vendorId}/...`) remains a MediaUpload concern; the vendor upload
+> endpoint currently reuses the generic model-directory key shape.
 
 ## Presigned uploads — implementation notes
 

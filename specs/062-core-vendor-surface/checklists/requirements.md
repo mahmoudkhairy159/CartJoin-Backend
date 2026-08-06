@@ -1,7 +1,7 @@
 # Specification Quality Checklist: Core Module — Vendor Surface
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-07-22
+**Created**: 2026-07-22; revalidated 2026-08-06
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -13,13 +13,13 @@
 
 ## Requirement Completeness
 
-- [X] No [NEEDS CLARIFICATION] markers remain — Q1, Q2, Q3 resolved in `/speckit.clarify` session 2026-07-22
+- [X] No unresolved clarification markers remain — current-context decisions recorded in the 2026-08-06 session
 - [X] Requirements are testable and unambiguous (each REQ has a concrete acceptance check)
 - [X] Success criteria are measurable
 - [X] Success criteria are technology-agnostic (no implementation details)
 - [X] All acceptance scenarios are defined
 - [X] Edge cases are identified
-- [X] Scope is clearly bounded (Out of Scope excludes new entities/migrations/tenant infra)
+- [X] Scope is clearly bounded (no new entities, migrations, reference-data scoping, or upload-key redesign)
 - [X] Dependencies and assumptions identified
 
 ## Feature Readiness
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- This is an IMPLEMENT spec for a scaffolded-but-empty vendor surface, grounded in the codebase audit performed during feature `022-core-audit` and a dedicated vendor-guard resolution investigation.
-- 3 clarifications resolved in `/speckit.clarify` session 2026-07-22: Q1 (auth+permission only, defer tenant-resolution infra), Q2 (reuse generic S3 key shape, defer vendor namespacing), Q3 (storefront general+contacts config allowlist only). All three chose the smallest-scope option, keeping this feature a thin vendor route + permission + `vendor_acl.php` addition with no changes to shared services or platform infra.
-- The spec deliberately calls out — but does NOT own — the platform-wide `ResolveVendorTenantMiddleware` / `VendorAdmin.tenant_id` gap, to avoid blurring Core vs platform-infrastructure responsibilities.
+- Revalidated as an AUDIT of the implemented feature after feature 030 established approved workspace resolution as mandatory for every vendor request.
+- The obsolete "auth + permission only" clarification was replaced by the current constitutional rule: JWT vendor identity + approved `X-Tenant-ID` workspace + route permission.
+- Core consumes the shared resolver through an application middleware alias, avoiding a forbidden Core → Vendor class import while preserving one authorization implementation.
