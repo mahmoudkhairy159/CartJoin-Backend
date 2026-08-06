@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (2026-08-06) — all seven documented rails built (related, frequently-bought-together, recently-viewed, tenant curation, cold-start bestsellers, content-based personalized, trending) with serve-time re-validation. Only ML / collaborative-filtering / embeddings remain deferred (P3, per the Brief below). See `specs/070-recommendation-engine/` and the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\RecommendationEngine`
 **Guards**: public, `auth:user-api`, `auth:tenant-api`

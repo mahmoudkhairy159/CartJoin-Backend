@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\RecommendationEngine\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
+use Modules\RecommendationEngine\App\Services\RecommendationService;
+use Modules\Tenant\App\Models\Tenant;
+use Tests\TestCase;
+
+/**
+ * US2 — recently viewed (Redis, guest-aware). Covers dedupe, cap, and
+ * tenant/session namespacing (no cross-tenant signal leakage).
+ *
+ * Per project policy, tests are written but NOT executed without confirmation.
+ * Requires a Redis backend (or Redis fake) — the array cache store does not
+ * serve the Redis list primitives the service uses.
+ */
+final class RecentlyViewedTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_repeated_views_do_not_duplicate_and_guest_sessions_are_separate(): void
+    {
+        Redis::flushDB(); // @phpstan-ignore-line — no-op when Redis is faked
+
+        $tenant = Tenant::factory()->create();
+        $product = $this->publishedProduct($tenant->id);
+        $service = app(RecommendationService::class);
+
+        $service->recordView($product->id, $tenant->id, null, 'session-a');
+        $service->recordView($product->id, $tenant->id, null, 'session-a');
+
+        $aIds = $service->recentlyViewed($tenant->id, null, 'session-a')->pluck('id');
+        $this->assertSame([$product->id], $aIds->all(), 'duplicate view must not duplicate the entry');
+
+        // A different session sees nothing (no cross-session leakage).
+        $bIds = $service->recentlyViewed($tenant->id, null, 'session-b');
+        $this->assertCount(0, $bIds);
+    }
+
+    public function test_keys_are_namespaced_per_tenant(): void
+    {
+        Redis::flushDB(); // @phpstan-ignore-line
+
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $productA = $this->publishedProduct($tenantA->id);
+        $service = app(RecommendationService::class);
+
+        $service->recordView($productA->id, $tenantA->id, null, 'shared-session');
+
+        // Same session id, different tenant → empty (namespaced per tenant).
+        $this->assertCount(0, $service->recentlyViewed($tenantB->id, null, 'shared-session'));
+    }
+
+    private function publishedProduct(int $tenantId): Product
+    {
+        $product = Product::factory()->create([
+            'tenant_id' => $tenantId,
+            'status' => ProductStatus::ACTIVE,
+            'published_at' => now()->subDay(),
+            'vendor_id' => null,
+        ]);
+
+        DB::table('product_variants')->insert([
+            'product_id' => $product->id,
+            'tenant_id' => $tenantId,
+            'sku' => 'rv-'.$product->id,
+            'price' => 9.99,
+            'is_active' => 1,
+            'sort_order' => 1,
+        ]);
+
+        return $product->fresh();
+    }
+}

@@ -1,0 +1,134 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\RecommendationEngine\App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
+use Modules\RecommendationEngine\App\Enums\RecommendationExclusionScope;
+use Modules\RecommendationEngine\App\Enums\RecommendationPlacement;
+use Modules\RecommendationEngine\App\Enums\RecommendationRail;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\DestroyExclusionRequest;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\DestroyPinRequest;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\StoreExclusionRequest;
+use Modules\RecommendationEngine\App\Http\Requests\Tenant\Recommendation\StorePinRequest;
+
+/**
+ * Tenant admin curation (pin/exclude) + performance view.
+ *
+ * tenant_id is resolved from the authenticated tenant-admin guard, never
+ * from the request body (Principle I). Permissions are applied per-action
+ * via tenantPermission middleware in the route file.
+ */
+class RecommendationController extends Controller
+{
+    use ApiResponseTrait;
+
+    protected string $guard = 'tenant-api';
+
+    public function __construct(
+        protected RecommendationServiceInterface $recommendationService,
+    ) {
+        Auth::setDefaultDriver($this->guard);
+    }
+
+    protected function resolvedTenantId(): int
+    {
+        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        abort_if($tenantId === null, 401);
+
+        return (int) $tenantId;
+    }
+
+    public function listExclusions(Request $request): JsonResponse
+    {
+        $exclusions = $this->recommendationService->listExclusions($this->resolvedTenantId());
+
+        return $this->successResponse(
+            ['exclusions' => $exclusions->map(fn ($e) => [
+                'id' => $e->id,
+                'product_id' => $e->product_id,
+                'scope' => $e->scope?->value,
+                'scope_label' => $e->scope?->label(),
+            ])],
+            '',
+            200,
+        );
+    }
+
+    public function storeExclusion(StoreExclusionRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $exclusion = $this->recommendationService->exclude(
+            (int) $data['product_id'],
+            RecommendationExclusionScope::from((int) $data['scope']),
+            $this->resolvedTenantId(),
+        );
+
+        return $this->successResponse(
+            ['id' => $exclusion->id, 'product_id' => $exclusion->product_id, 'scope' => $exclusion->scope?->value, 'tenant_id' => $exclusion->tenant_id],
+            __('recommendationengine::app.exclusions.created'),
+            201,
+        );
+    }
+
+    public function destroyExclusion(DestroyExclusionRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $this->recommendationService->removeExclusion(
+            (int) $data['product_id'],
+            RecommendationExclusionScope::from((int) $data['scope']),
+            $this->resolvedTenantId(),
+        );
+
+        return $this->messageResponse(__('recommendationengine::app.exclusions.removed'), true, 200);
+    }
+
+    public function storePin(StorePinRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $pin = $this->recommendationService->pin(
+            (int) $data['product_id'],
+            (int) $data['related_product_id'],
+            $this->resolvedTenantId(),
+            isset($data['placement']) ? RecommendationPlacement::from((int) $data['placement']) : null,
+            (int) ($data['sort_order'] ?? 0),
+        );
+
+        return $this->successResponse(
+            ['id' => $pin->id, 'product_id' => $pin->product_id, 'related_product_id' => $pin->related_product_id, 'tenant_id' => $pin->tenant_id],
+            __('recommendationengine::app.pins.created'),
+            201,
+        );
+    }
+
+    public function destroyPin(DestroyPinRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $this->recommendationService->unpin(
+            (int) $data['product_id'],
+            (int) $data['related_product_id'],
+            $this->resolvedTenantId(),
+            isset($data['placement']) ? RecommendationPlacement::from((int) $data['placement']) : null,
+        );
+
+        return $this->messageResponse(__('recommendationengine::app.pins.removed'), true, 200);
+    }
+
+    public function performance(Request $request): JsonResponse
+    {
+        $rail = $request->input('rail') !== null
+            ? (RecommendationRail::tryFrom((int) $request->input('rail')) ?? null)
+            : null;
+        $days = $request->integer('days') ?: 30;
+
+        $report = $this->recommendationService->performance($this->resolvedTenantId(), $rail, $days);
+
+        return $this->successResponse($report, '', 200);
+    }
+}

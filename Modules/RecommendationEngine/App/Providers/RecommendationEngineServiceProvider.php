@@ -1,8 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\RecommendationEngine\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Container\BindingResolutionException;
+use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
+use Modules\RecommendationEngine\App\Contracts\StockResolverInterface;
+use Modules\RecommendationEngine\App\Services\RecommendationService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class RecommendationEngineServiceProvider extends ModuleServiceProvider
@@ -35,12 +40,47 @@ class RecommendationEngineServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Register the service provider.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind service contracts to their concrete implementations.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(RecommendationServiceInterface::class, RecommendationService::class);
+
+        // Optional port — bound only when a sibling (e.g. Inventory) provides
+        // an implementation. Mirrors OrderServiceProvider's optional-contract
+        // pattern (research.md R7); when unbound, the stock leg of eligibility
+        // is skipped silently (publishability still applies).
+        try {
+            $resolved = $this->app->make(StockResolverInterface::class);
+            if ($resolved !== null) {
+                $this->app->bind(StockResolverInterface::class, fn () => $resolved);
+            }
+        } catch (BindingResolutionException) {
+            // No stock resolver available — gracefully degrade.
+        }
+    }
+
+    /**
+     * Register config. Delegates to the parent for normal module config,
+     * then merges tenant ACL definitions into the global tenant-acl key.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+    }
 }

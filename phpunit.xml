@@ -143,6 +143,9 @@
         <testsuite name="Webhook">
             <directory>Modules/Webhook/tests</directory>
         </testsuite>
+        <testsuite name="RecommendationEngine">
+            <directory>Modules/RecommendationEngine/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
