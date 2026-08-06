@@ -1,56 +1,127 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Wallet\App\Http\Controllers\User;
 
 use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 
-class WalletController extends Controller
+/**
+ * Customer (user-api) Wallet surface.
+ *
+ * Owns account balance/history reads and the Wallet cart commands
+ * (preview/apply/remove). Tenant identity is resolved from authenticated
+ * context only — never from the request body.
+ */
+final class WalletController extends Controller
 {
-    /**
-     * Display a listing of the resource.
-     */
-    public function index()
-    {
-        return view('wallet::index');
+    use ApiResponseTrait;
+
+    public function __construct(
+        private readonly WalletAccountServiceInterface $accountService,
+        private readonly WalletCheckoutInterface $checkout,
+    ) {
+        $this->middleware('auth:user-api');
+        Auth::setDefaultDriver('user-api');
     }
 
     /**
-     * Show the form for creating a new resource.
+     * List the authenticated customer's accounts for the resolved tenant.
      */
-    public function create()
+    public function index(Request $request): JsonResponse
     {
-        return view('wallet::create');
+        $tenantId = $this->resolvedTenantId($request);
+        $userId = (int) $request->user()->id;
+
+        return $this->successResponse(
+            $this->accountService->ownAccounts($tenantId, $userId, $request->only(['currency_id', 'status', 'page', 'per_page'])),
+            __('wallet::app.accounts-retrieved')
+        );
     }
 
     /**
-     * Store a newly created resource in storage.
+     * Show one of the customer's own accounts plus recent ledger entries.
      */
-    public function store(Request $request) {}
-
-    /**
-     * Show the specified resource.
-     */
-    public function show($id)
+    public function show(Request $request, string $publicId): JsonResponse
     {
-        return view('wallet::show');
+        $tenantId = $this->resolvedTenantId($request);
+        $userId = (int) $request->user()->id;
+
+        return $this->successResponse(
+            $this->accountService->ownAccount($tenantId, $userId, $publicId),
+            __('wallet::app.account-retrieved')
+        );
     }
 
     /**
-     * Show the form for editing the specified resource.
+     * Paginated semantic ledger history for one of the customer's accounts.
      */
-    public function edit($id)
+    public function ledger(Request $request, string $publicId): JsonResponse
     {
-        return view('wallet::edit');
+        $tenantId = $this->resolvedTenantId($request);
+        $userId = (int) $request->user()->id;
+
+        return $this->successResponse(
+            $this->accountService->ownLedger($tenantId, $userId, $publicId, $request->only(['entry_type', 'date_from', 'date_to', 'page', 'per_page'])),
+            __('wallet::app.ledger-retrieved')
+        );
     }
 
     /**
-     * Update the specified resource in storage.
+     * Side-effect-free Wallet checkout preview against the active cart.
      */
-    public function update(Request $request, $id) {}
+    public function preview(Request $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->checkout->previewForUser($this->resolvedTenantId($request), (int) $request->user()->id, $request->all()),
+            __('wallet::app.preview-retrieved')
+        );
+    }
 
     /**
-     * Remove the specified resource from storage.
+     * Apply (or idempotently replace) Wallet value on the active cart.
      */
-    public function destroy($id) {}
+    public function apply(Request $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->checkout->applyForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->all()),
+            __('wallet::app.wallet-applied')
+        );
+    }
+
+    /**
+     * Release the customer's active cart Wallet hold idempotently.
+     */
+    public function remove(Request $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->checkout->removeForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key')),
+            __('wallet::app.wallet-removed')
+        );
+    }
+
+    /**
+     * Resolve the tenant context for the user-api surface. The customer guard
+     * carries tenant identity via an X-Tenant-ID header (validated), never
+     * from the request body.
+     */
+    private function resolvedTenantId(Request $request): int
+    {
+        $tenantId = $request->user()->tenant_id
+            ?? $request->header('X-Tenant-ID');
+
+        $tenantId = filter_var($tenantId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+
+        if ($tenantId === false) {
+            abort(404);
+        }
+
+        return $tenantId;
+    }
 }

@@ -271,9 +271,9 @@ class RefundService implements RefundServiceInterface
      * @param  list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>  $balancedLines
      * @return list<Refund>
      */
-    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null): array
+    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false): array
     {
-        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason): array {
+        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination): array {
             $plan = $this->planAllocation($order, [
                 'lines' => $balancedLines,
                 'total_balance' => $this->sumLineBalances($balancedLines),
@@ -296,6 +296,12 @@ class RefundService implements RefundServiceInterface
                     ? RefundStatus::MANUAL_PENDING
                     : RefundStatus::PENDING;
 
+                // A Wallet-destination refund is immediately successful via the
+                // internal path (no external gateway); stamp the destination.
+                if ($isWalletDestination) {
+                    $initialStatus = RefundStatus::MANUAL_PENDING;
+                }
+
                 $refund = $this->refundRepository->create([
                     'tenant_id' => (int) $order->tenant_id,
                     'payment_id' => $payment->id,
@@ -304,6 +310,9 @@ class RefundService implements RefundServiceInterface
                     'currency_id' => $payment->currency_id ?? $order->currency_id,
                     'reason' => $reason,
                     'status' => $initialStatus,
+                    'destination' => $isWalletDestination
+                        ? \Modules\Refund\App\Enums\RefundDestination::WALLET->value
+                        : \Modules\Refund\App\Enums\RefundDestination::ORIGINAL_PAYMENT->value,
                     'initiated_by_type' => $actor?->getMorphClass(),
                     'initiated_by_id' => $actor?->getKey(),
                 ]);
@@ -560,15 +569,17 @@ class RefundService implements RefundServiceInterface
         string $method = 'gateway',
         ?string $reason = null,
     ): array {
-        if ($method === 'wallet') {
-            throw new FeatureUnavailableException('wallet');
-        }
+        // A Wallet-destination refund is an internal store-credit credit:
+        // it becomes successful through Refund's internal path (no external
+        // gateway call) and dispatches RefundSucceeded so Wallet credits
+        // idempotently. Refund remains the authority for status and amount.
+        $isWalletDestination = $method === 'wallet';
 
         $this->validateAmount($order, $amount);
 
         // Allocation + persistence happen inside one transaction, which
         // closes before any external gateway call (REQ-052-009).
-        $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason): array {
+        $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination): array {
             $balances = $this->refundableBalanceForLines($order, $lines, lockForUpdate: true);
 
             if (bccomp($amount, $balances['total_balance'], 2) > 0) {
@@ -578,12 +589,18 @@ class RefundService implements RefundServiceInterface
                 );
             }
 
-            return $this->allocate($order, $balances['lines'], $amount, $actor, $reason);
+            return $this->allocate($order, $balances['lines'], $amount, $actor, $reason, isWalletDestination: $isWalletDestination);
         });
 
         foreach ($refunds as $refund) {
             try {
-                $this->process($refund);
+                if ($isWalletDestination) {
+                    // Internal destination: mark succeeded immediately and dispatch
+                    // RefundSucceeded (after commit) so the Wallet module credits.
+                    $this->settleWalletDestination($refund);
+                } else {
+                    $this->process($refund);
+                }
             } catch (Throwable $e) {
                 Log::critical('Refund processing failed after allocation was committed.', [
                     'refund_id' => $refund->id,
@@ -778,6 +795,47 @@ class RefundService implements RefundServiceInterface
             // Publish a producer-owned integration event after this financial
             // commit. Loyalty (and future modules) consume it via queued
             // listeners to restore redemption value + reverse earned points.
+            // dispatch() defers queued listeners until the surrounding commit.
+            \Modules\Refund\App\Events\RefundSucceeded::dispatch($succeeded);
+
+            return $succeeded;
+        });
+    }
+
+    /**
+     * Settle a Wallet-destination refund through the internal path (T092/T093).
+     *
+     * No external gateway call is made — Refund transitions directly to
+     * SUCCEEDED and dispatches RefundSucceeded (after commit) so the Wallet
+     * module credits the destination idempotently. Refund remains the
+     * authority for status and amount.
+     */
+    public function settleWalletDestination(Refund $refund): Refund
+    {
+        return DB::transaction(function () use ($refund): Refund {
+            /** @var Refund|null $locked */
+            $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
+
+            if (! $locked || $locked->status === RefundStatus::SUCCEEDED) {
+                return $locked ?? $refund; // idempotent
+            }
+
+            if (! in_array($locked->status, [RefundStatus::MANUAL_PENDING, RefundStatus::PENDING], true)) {
+                throw new InvalidRefundTransitionException('Only a pending/manual-pending Wallet refund can be settled.');
+            }
+
+            $this->writeHistory($locked, $locked->status, RefundStatus::SUCCEEDED, null, 'Wallet store-credit destination settled internally.');
+
+            $this->refundRepository->update([
+                'status' => RefundStatus::SUCCEEDED,
+                'settled_at' => now(),
+            ], $locked->id);
+
+            $succeeded = $locked->fresh();
+
+            $this->writeEvent($succeeded, 'refund.succeeded', ['destination' => 'wallet']);
+            $this->syncCaches($succeeded->order);
+
             // dispatch() defers queued listeners until the surrounding commit.
             \Modules\Refund\App\Events\RefundSucceeded::dispatch($succeeded);
 

@@ -1,0 +1,85 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Wallet\App\Repositories;
+
+use Illuminate\Database\Eloquent\Builder;
+use Modules\Wallet\App\Models\WalletHold;
+use Modules\Wallet\App\Repositories\Concerns\TenantScopedRepository;
+
+/**
+ * WalletHold repository (T031).
+ */
+final class WalletHoldRepository extends TenantScopedRepository
+{
+    public function model(): string
+    {
+        return WalletHold::class;
+    }
+
+    public function findByPublicId(int $tenantId, string $publicId, bool $lock = false): ?WalletHold
+    {
+        $query = $this->queryForTenant($tenantId)->where('public_id', $publicId);
+
+        /** @var WalletHold|null $result */
+        $result = ($lock ? $query->lockForUpdate() : $query)->first();
+
+        return $result;
+    }
+
+    public function findByIdempotencyKey(int $tenantId, string $key): ?WalletHold
+    {
+        /** @var WalletHold|null $result */
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
+
+        return $result;
+    }
+
+    public function findActiveForCart(int $tenantId, int $cartId): ?WalletHold
+    {
+        /** @var WalletHold|null $result */
+        $result = $this->queryForTenant($tenantId)
+            ->where('cart_id', $cartId)
+            ->where('status', 1)
+            ->first();
+
+        return $result;
+    }
+
+    public function findForOrder(int $tenantId, int $orderId): ?WalletHold
+    {
+        /** @var WalletHold|null $result */
+        $result = $this->queryForTenant($tenantId)
+            ->where('order_id', $orderId)
+            ->latest('id')
+            ->first();
+
+        return $result;
+    }
+
+    public function sumActiveHoldsForAccount(int $tenantId, int $accountId): string
+    {
+        $sum = (string) $this->queryForTenant($tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->where('status', 1)
+            ->sum('amount');
+
+        return bcadd($sum, '0', 2);
+    }
+
+    public function dueForExpiry(int $tenantId): Builder
+    {
+        return $this->queryForTenant($tenantId)
+            ->where('status', 1)
+            ->where('expires_at', '<=', now());
+    }
+
+    public function lockById(int $tenantId, int $holdId): ?WalletHold
+    {
+        /** @var WalletHold|null $result */
+        $result = $this->queryForTenant($tenantId)->whereKey($holdId)->lockForUpdate()->first();
+
+        return $result;
+    }
+}

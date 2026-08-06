@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Wallet\App\Listeners;
+
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Queue\InteractsWithQueue;
+use Modules\Refund\App\Enums\RefundDestination;
+use Modules\Refund\App\Events\RefundSucceeded;
+use Modules\Wallet\App\Contracts\WalletRefundInterface;
+use Modules\Wallet\App\DTOs\Refund\SuccessfulWalletRefundData;
+
+/**
+ * Queued after-commit listener for successful refunds (T089 / US3).
+ *
+ * Maps Refund's order/item facts to the Wallet refund DTO and delegates to
+ * the producer-owned WalletRefundInterface. Idempotent and retry-safe.
+ */
+final class ApplySuccessfulWalletRefund implements ShouldQueue
+{
+    use InteractsWithQueue;
+
+    public int $tries = 3;
+    public bool $afterCommit = true;
+
+    public function __construct(
+        private readonly WalletRefundInterface $walletRefund,
+    ) {}
+
+    public function handle(RefundSucceeded $event): void
+    {
+        $refund = $event->refund;
+        $refund->loadMissing(['items.orderItem', 'order']);
+
+        $order = $refund->order;
+        if ($order === null) {
+            return;
+        }
+
+        $items = $refund->items->map(fn ($item) => [
+            'refund_item_id' => (int) $item->id,
+            'order_item_id' => (int) $item->order_item_id,
+            'quantity' => (int) $item->quantity,
+            'net_amount' => (string) $item->net_amount,
+            'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
+        ])->all();
+
+        $destination = RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;
+
+        $this->walletRefund->applySuccessfulRefund(new SuccessfulWalletRefundData(
+            tenantId: (int) $refund->tenant_id,
+            userId: (int) $order->user_id,
+            orderId: (int) $order->id,
+            refundId: (int) $refund->id,
+            currencyId: (int) $refund->currency_id,
+            destination: $destination,
+            successfulTotal: (string) $refund->amount,
+            items: $items,
+            correlationId: 'refund:'.(int) $refund->id,
+        ));
+    }
+}

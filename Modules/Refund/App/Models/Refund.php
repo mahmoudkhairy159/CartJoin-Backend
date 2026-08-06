@@ -32,6 +32,7 @@ class Refund extends Model
         'reason',
         'failure_reason',
         'status',
+        'destination',
         'settled_at',
         'settled_by_type',
         'settled_by_id',
@@ -42,6 +43,7 @@ class Refund extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'status' => RefundStatus::class,
+        'destination' => \Modules\Refund\App\Enums\RefundDestination::class,
         'settled_at' => 'datetime',
     ];
 

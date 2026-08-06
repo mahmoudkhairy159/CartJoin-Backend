@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Wallet\App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
+use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
+use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+
+/**
+ * Tenant-admin Wallet account surface (T055).
+ *
+ * Owns tenant-scoped account reads and lifecycle commands. Tenant identity
+ * comes from the authenticated tenant-api guard only.
+ */
+final class WalletAccountController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(
+        private readonly WalletAccountServiceInterface $accountService,
+        private readonly WalletReportingServiceInterface $reportingService,
+    ) {
+        $this->middleware('auth:tenant-api');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        return $this->successResponse(
+            $this->accountService->listAccounts($this->tenantId($request), $request->only(['currency_id', 'status', 'search', 'page', 'per_page'])),
+            __('wallet::app.accounts-retrieved')
+        );
+    }
+
+    public function show(Request $request, string $account): JsonResponse
+    {
+        return $this->successResponse(
+            $this->accountService->showAccount($this->tenantId($request), $account),
+            __('wallet::app.account-retrieved')
+        );
+    }
+
+    public function ledger(Request $request, string $account): JsonResponse
+    {
+        return $this->successResponse(
+            $this->accountService->showLedger($this->tenantId($request), $account, $request->only(['entry_type', 'date_from', 'date_to', 'page', 'per_page'])),
+            __('wallet::app.ledger-retrieved')
+        );
+    }
+
+    public function freeze(Request $request, string $account): JsonResponse
+    {
+        $data = $request->validate([
+            'reason_code' => ['required', 'string', 'max:64'],
+            'note' => ['nullable', 'string'],
+        ]);
+
+        return $this->successResponse(
+            $this->reportingService->freeze($this->buildCommand($request, $account, $data)),
+            __('wallet::app.account-frozen')
+        );
+    }
+
+    public function unfreeze(Request $request, string $account): JsonResponse
+    {
+        $data = $request->validate([
+            'reason_code' => ['required', 'string', 'max:64'],
+            'note' => ['nullable', 'string'],
+        ]);
+
+        return $this->successResponse(
+            $this->reportingService->unfreeze($this->buildCommand($request, $account, $data)),
+            __('wallet::app.account-unfrozen')
+        );
+    }
+
+    public function close(Request $request, string $account): JsonResponse
+    {
+        $data = $request->validate([
+            'reason_code' => ['required', 'string', 'max:64'],
+            'note' => ['nullable', 'string'],
+        ]);
+
+        return $this->successResponse(
+            $this->reportingService->close($this->buildCommand($request, $account, $data)),
+            __('wallet::app.account-closed')
+        );
+    }
+
+    private function buildCommand(Request $request, string $account, array $data): WalletAccountStatusCommand
+    {
+        $user = $request->user();
+
+        return new WalletAccountStatusCommand(
+            tenantId: $this->tenantId($request),
+            accountPublicId: $account,
+            reasonCode: $data['reason_code'],
+            note: $data['note'] ?? null,
+            actorType: $user ? $user::class : null,
+            actorId: $user ? (int) $user->id : null,
+        );
+    }
+
+    private function tenantId(Request $request): int
+    {
+        return (int) $request->user()->tenant_id;
+    }
+}

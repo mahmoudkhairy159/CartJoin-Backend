@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Wallet\App\Models;
+
+use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\MorphTo;
+use Modules\Wallet\App\Enums\WalletExportStatus;
+use Modules\Wallet\App\Filters\WalletExportFilter;
+use Modules\Tenant\App\Models\Tenant;
+
+/**
+ * WalletExport — queued export lifecycle (T028).
+ */
+class WalletExport extends Model
+{
+    use Filterable;
+    use HasFactory;
+
+    protected $table = 'wallet_exports';
+
+    protected $fillable = [
+        'public_id',
+        'tenant_id',
+        'requester_type',
+        'requester_id',
+        'export_type',
+        'filter_snapshot',
+        'status',
+        'storage_disk',
+        'file_path',
+        'checksum',
+        'row_count',
+        'failure_code',
+        'requested_at',
+        'started_at',
+        'completed_at',
+        'expires_at',
+    ];
+
+    protected $casts = [
+        'filter_snapshot' => 'array',
+        'status' => WalletExportStatus::class,
+        'row_count' => 'integer',
+        'requested_at' => 'datetime',
+        'started_at' => 'datetime',
+        'completed_at' => 'datetime',
+        'expires_at' => 'datetime',
+    ];
+
+    public function modelFilter(): string
+    {
+        return $this->provideFilter(WalletExportFilter::class);
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
+    }
+
+    public function requester(): MorphTo
+    {
+        return $this->morphTo();
+    }
+}

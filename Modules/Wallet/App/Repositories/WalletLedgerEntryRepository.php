@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Wallet\App\Repositories;
+
+use Illuminate\Database\Eloquent\Builder;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Wallet\App\Models\WalletLedgerEntry;
+
+/**
+ * WalletLedgerEntry repository (T031). Append-only; no update/delete methods
+ * are exposed — services write via insert/create only.
+ */
+final class WalletLedgerEntryRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return WalletLedgerEntry::class;
+    }
+
+    public function queryForTenant(int $tenantId): Builder
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId);
+    }
+
+    public function findByIdempotencyKey(int $tenantId, string $key): ?WalletLedgerEntry
+    {
+        /** @var WalletLedgerEntry|null $result */
+        $result = $this->queryForTenant($tenantId)->where('idempotency_key', $key)->first();
+
+        return $result;
+    }
+
+    public function findBySourceEventKey(int $tenantId, string $key): ?WalletLedgerEntry
+    {
+        /** @var WalletLedgerEntry|null $result */
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+
+        return $result;
+    }
+
+    public function ledgerQueryForAccount(int $tenantId, int $accountId): Builder
+    {
+        return $this->queryForTenant($tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->latest('created_at');
+    }
+
+    public function sumSignedForAccount(int $tenantId, int $accountId): string
+    {
+        $rows = $this->queryForTenant($tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->selectRaw("
+                SUM(CASE
+                    WHEN entry_type IN (1,2,3,4,7,9,11) THEN amount
+                    ELSE -amount
+                END) AS signed
+            ")
+            ->value('signed');
+
+        return bcadd((string) ($rows ?? 0), '0', 2);
+    }
+}

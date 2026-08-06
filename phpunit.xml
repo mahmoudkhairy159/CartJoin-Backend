@@ -128,6 +128,9 @@
         <testsuite name="Loyalty">
             <directory>Modules/Loyalty/tests</directory>
         </testsuite>
+        <testsuite name="Wallet">
+            <directory>Modules/Wallet/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
