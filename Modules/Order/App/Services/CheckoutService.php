@@ -13,9 +13,10 @@ use Modules\BaseModule\App\Services\BaseService;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Models\Cart;
-use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
 use Modules\GiftCard\App\DTOs\GiftCardApplicationData;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\CheckoutServiceInterface;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Enums\OrderStatus;
@@ -28,6 +29,9 @@ use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
+use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
 class CheckoutService extends BaseService implements CheckoutServiceInterface
 {
@@ -133,7 +137,7 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        return $order;
+        return $order->fresh(['items', 'addresses']);
     }
 
     // ---------------------------------------------------------------------
@@ -272,12 +276,12 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      */
     protected function applyLoyaltyAdjustment(int $tenantId, int $cartId, array $totals): array
     {
-        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+        if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return $totals;
         }
 
         try {
-            $value = $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            $value = $this->container->make(LoyaltyCheckoutInterface::class)
                 ->activeAdjustmentForCart($tenantId, $cartId);
         } catch (BindingResolutionException) {
             return $totals;
@@ -325,6 +329,10 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'tax_total' => $totals['tax_total'],
             'shipping_total' => $totals['shipping_total'],
             'grand_total' => $totals['grand_total'],
+            'payable_total' => $totals['grand_total'],
+            'gift_card_total' => '0.00',
+            'wallet_total' => '0.00',
+            'external_payment_due' => $totals['grand_total'],
             'payment_status' => PaymentStatus::PENDING,
             'shipping_status' => ShippingStatus::PENDING,
             'idempotency_key' => $idempotencyKey,
@@ -368,14 +376,29 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             );
         }
 
-        $giftCards=$this->container->make(GiftCardCheckoutInterface::class);
-        $applications=$giftCards->cartApplications($tenantId,(int)$cart->id);
-        if($applications->isNotEmpty()) {
-            $result=$giftCards->reserve($tenantId,(int)$order->currency_id,(string)$order->grand_total,$applications->map(fn($application)=>new GiftCardApplicationData((string)$application->giftCard->public_id,(string)$application->requested_amount))->all(),'order:'.$order->id.':'.$idempotencyKey,(int)$cart->id,(int)$order->id);
-            $order->forceFill(['grand_total'=>$result->externalRemainder])->save();
+        $giftCards = $this->container->make(GiftCardCheckoutInterface::class);
+        $applications = $giftCards->cartApplications($tenantId, (int) $cart->id);
+        if ($applications->isNotEmpty()) {
+            $result = $giftCards->reserve(
+                $tenantId,
+                (int) $order->currency_id,
+                (string) $order->payable_total,
+                $applications->map(fn ($application) => new GiftCardApplicationData(
+                    (string) $application->giftCard->public_id,
+                    (string) $application->requested_amount,
+                ))->all(),
+                'order:'.$order->id.':'.$idempotencyKey,
+                (int) $cart->id,
+                (int) $order->id,
+            );
+            $order->forceFill([
+                'gift_card_total' => bcsub((string) $order->payable_total, $result->externalRemainder, 2),
+                'external_payment_due' => $result->externalRemainder,
+            ])->save();
         }
 
         $this->attachLoyaltyReservation($tenantId, (int) $cart->id, (int) $order->id);
+        $this->attachWalletReservation($order, $cart, $idempotencyKey);
 
         return $order;
     }
@@ -387,15 +410,57 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
      */
     protected function attachLoyaltyReservation(int $tenantId, int $cartId, int $orderId): void
     {
-        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+        if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return;
         }
 
         try {
-            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            $this->container->make(LoyaltyCheckoutInterface::class)
                 ->attachOrder($tenantId, $cartId, $orderId);
         } catch (BindingResolutionException) {
             // Loyalty module is disabled; checkout remains available.
+        }
+    }
+
+    protected function attachWalletReservation(Order $order, Cart $cart, string $idempotencyKey): void
+    {
+        try {
+            $wallet = $this->container->make(WalletCheckoutInterface::class);
+            $walletAmount = $wallet->activeAdjustmentForCart((int) $order->tenant_id, (int) $cart->id);
+            if (bccomp($walletAmount, '0.00', 2) <= 0) {
+                return;
+            }
+
+            $eligibleRemainder = (string) $order->external_payment_due;
+            $walletAmount = bccomp($walletAmount, $eligibleRemainder, 2) > 0 ? $eligibleRemainder : $walletAmount;
+            $externalAmount = bcsub($eligibleRemainder, $walletAmount, 2);
+            $sourceKey = 'order-wallet-attach:'.(int) $order->tenant_id.':'.(int) $order->id;
+            $payloadHash = SourceEventKeyBuilder::payloadHash(
+                "attach|{$order->tenant_id}|{$order->user_id}|{$order->id}|{$order->currency_id}|{$eligibleRemainder}|{$walletAmount}|{$externalAmount}"
+            );
+
+            $wallet->attachOrder(new WalletAttachOrderData(
+                tenantId: (int) $order->tenant_id,
+                userId: (int) $order->user_id,
+                orderId: (int) $order->id,
+                currencyId: (int) $order->currency_id,
+                eligibleRemainder: $eligibleRemainder,
+                walletAmount: $walletAmount,
+                externalAmount: $externalAmount,
+                idempotencyKey: $sourceKey,
+                sourceEventKey: $sourceKey,
+                payloadHash: $payloadHash,
+                cartId: (int) $cart->id,
+                paymentAttemptKey: $idempotencyKey,
+                correlationId: $idempotencyKey,
+            ));
+
+            $order->forceFill([
+                'wallet_total' => $walletAmount,
+                'external_payment_due' => $externalAmount,
+            ])->save();
+        } catch (BindingResolutionException) {
+            // Wallet module is optional; checkout continues without Wallet tender.
         }
     }
 

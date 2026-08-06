@@ -27,8 +27,8 @@ return new class extends Migration
             $table->string('evidence_path')->nullable();
             $table->string('idempotency_key', 191);
             $table->char('payload_hash', 64);
-            $table->nullableMorphs('requested_by');
-            $table->nullableMorphs('decided_by');
+            $table->nullableMorphs('requested_by', 'wadj_requested_by_idx');
+            $table->nullableMorphs('decided_by', 'wadj_decided_by_idx');
             $table->text('decision_note')->nullable();
             $table->unsignedBigInteger('ledger_entry_id')->nullable();
             $table->timestamp('requested_at');

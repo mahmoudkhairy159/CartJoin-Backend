@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
@@ -28,8 +29,8 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function ownAccounts(int $tenantId, int $userId, array $filters = []): array
     {
-        $perPage = (int) ($filters['per_page'] ?? 15);
-        $page = (int) ($filters['page'] ?? 1);
+        $perPage = $this->perPage($filters);
+        $page = max(1, (int) ($filters['page'] ?? 1));
 
         $query = $this->accounts->queryForTenant($tenantId)
             ->where('user_id', $userId)
@@ -50,7 +51,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
     {
         $account = $this->accounts->findForUser($tenantId, $userId, $publicId);
         if ($account === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         $account->load('currency');
@@ -66,7 +67,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
     {
         $account = $this->accounts->findForUser($tenantId, $userId, $publicId);
         if ($account === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return $this->ledgerPaginated($tenantId, $account->id, $filters);
@@ -74,7 +75,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
 
     public function listAccounts(int $tenantId, array $filters = []): array
     {
-        $perPage = (int) ($filters['per_page'] ?? 15);
+        $perPage = $this->perPage($filters);
         $query = $this->accounts->accountQueryForTenant($tenantId)
             ->when($filters['currency_id'] ?? null, fn ($q, $c) => $q->where('currency_id', (int) $c))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
@@ -97,7 +98,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
     {
         $account = $this->accounts->findByPublicId($tenantId, $publicId);
         if ($account === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         $account->load(['user', 'currency']);
@@ -109,7 +110,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
     {
         $account = $this->accounts->findByPublicId($tenantId, $publicId);
         if ($account === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return $this->ledgerPaginated($tenantId, $account->id, $filters);
@@ -127,27 +128,34 @@ final class WalletAccountService implements WalletAccountServiceInterface
             return $existing->id;
         }
 
-        return DB::transaction(function () use ($tenantId, $userId, $currencyId): int {
-            // Re-check under lock to defeat concurrent first-credit races.
-            $account = $this->accounts->findForUserCurrency($tenantId, $userId, $currencyId, lock: true);
+        try {
+            return DB::transaction(function () use ($tenantId, $userId, $currencyId): int {
+                $account = $this->accounts->findForUserCurrency($tenantId, $userId, $currencyId, lock: true);
+                if ($account !== null) {
+                    return $account->id;
+                }
+
+                return (int) WalletAccount::query()->create([
+                    'public_id' => (string) Str::uuid(),
+                    'tenant_id' => $tenantId,
+                    'user_id' => $userId,
+                    'currency_id' => $currencyId,
+                    'balance' => '0.00',
+                    'held_balance' => '0.00',
+                    'status' => WalletAccountStatus::ACTIVE->value,
+                    'lock_version' => 0,
+                    'last_activity_at' => now(),
+                ])->id;
+            }, 3);
+        } catch (QueryException $exception) {
+            // The unique tenant/user/currency key resolves a concurrent first-create race.
+            $account = $this->accounts->findForUserCurrency($tenantId, $userId, $currencyId);
             if ($account !== null) {
-                return $account->id;
+                return (int) $account->id;
             }
 
-            $account = WalletAccount::query()->create([
-                'public_id' => (string) Str::uuid(),
-                'tenant_id' => $tenantId,
-                'user_id' => $userId,
-                'currency_id' => $currencyId,
-                'balance' => '0.00',
-                'held_balance' => '0.00',
-                'status' => WalletAccountStatus::ACTIVE->value,
-                'lock_version' => 0,
-                'last_activity_at' => now(),
-            ]);
-
-            return $account->id;
-        }, 3);
+            throw $exception;
+        }
     }
 
     /**
@@ -159,7 +167,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
     {
         $account = $this->accounts->findByPublicId($tenantId, $publicId);
         if ($account === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return [
@@ -174,7 +182,7 @@ final class WalletAccountService implements WalletAccountServiceInterface
      */
     private function ledgerPaginated(int $tenantId, int $accountId, array $filters): array
     {
-        $perPage = (int) ($filters['per_page'] ?? 15);
+        $perPage = $this->perPage($filters);
         $query = $this->ledger->ledgerQueryForAccount($tenantId, $accountId)
             ->when($filters['entry_type'] ?? null, fn ($q, $t) => $q->where('entry_type', (int) $t))
             ->when($filters['date_from'] ?? null, fn ($q, $d) => $q->where('created_at', '>=', $d))
@@ -246,5 +254,10 @@ final class WalletAccountService implements WalletAccountServiceInterface
             'last_page' => $paginator->lastPage(),
             'total' => $paginator->total(),
         ];
+    }
+
+    private function perPage(array $filters): int
+    {
+        return min(100, max(1, (int) ($filters['per_page'] ?? 15)));
     }
 }

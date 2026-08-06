@@ -22,6 +22,7 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
     use InteractsWithQueue;
 
     public int $tries = 3;
+
     public bool $afterCommit = true;
 
     public function __construct(
@@ -42,8 +43,17 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             'refund_item_id' => (int) $item->id,
             'order_item_id' => (int) $item->order_item_id,
             'quantity' => (int) $item->quantity,
-            'net_amount' => (string) $item->net_amount,
+            'net_amount' => (string) $item->amount,
             'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
+            'original_line_amount' => bcadd(
+                (string) ($item->orderItem?->line_total ?? '0.00'),
+                bcmul(
+                    (string) ($item->orderItem?->tax_amount ?? '0.00'),
+                    (string) max(1, (int) ($item->orderItem?->quantity ?? 1)),
+                    2,
+                ),
+                2,
+            ),
         ])->all();
 
         $destination = RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;

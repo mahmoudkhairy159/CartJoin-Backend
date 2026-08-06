@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+use Modules\Wallet\App\Http\Requests\Tenant\Account\WalletAccountStatusRequest;
 
 /**
  * Tenant-admin Wallet account surface (T055).
@@ -53,12 +54,9 @@ final class WalletAccountController extends Controller
         );
     }
 
-    public function freeze(Request $request, string $account): JsonResponse
+    public function freeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['nullable', 'string'],
-        ]);
+        $data = $request->validated();
 
         return $this->successResponse(
             $this->reportingService->freeze($this->buildCommand($request, $account, $data)),
@@ -66,12 +64,9 @@ final class WalletAccountController extends Controller
         );
     }
 
-    public function unfreeze(Request $request, string $account): JsonResponse
+    public function unfreeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['nullable', 'string'],
-        ]);
+        $data = $request->validated();
 
         return $this->successResponse(
             $this->reportingService->unfreeze($this->buildCommand($request, $account, $data)),
@@ -79,16 +74,23 @@ final class WalletAccountController extends Controller
         );
     }
 
-    public function close(Request $request, string $account): JsonResponse
+    public function close(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['nullable', 'string'],
-        ]);
+        $data = $request->validated();
 
         return $this->successResponse(
             $this->reportingService->close($this->buildCommand($request, $account, $data)),
             __('wallet::app.account-closed')
+        );
+    }
+
+    public function beginClosing(WalletAccountStatusRequest $request, string $account): JsonResponse
+    {
+        $data = $request->validated();
+
+        return $this->successResponse(
+            $this->reportingService->beginClosing($this->buildCommand($request, $account, $data)),
+            __('wallet::app.account-closing-started')
         );
     }
 

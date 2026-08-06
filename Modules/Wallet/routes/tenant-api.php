@@ -19,6 +19,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
         Route::post('{account}/adjustments', [WalletAdjustmentController::class, 'store'])->name('adjustments.store')->whereUuid('account')->middleware('tenantPermission:wallet.adjustments.request');
         Route::post('{account}/freeze', [WalletAccountController::class, 'freeze'])->name('freeze')->whereUuid('account')->middleware('tenantPermission:wallet.accounts.freeze');
         Route::post('{account}/unfreeze', [WalletAccountController::class, 'unfreeze'])->name('unfreeze')->whereUuid('account')->middleware('tenantPermission:wallet.accounts.unfreeze');
+        Route::post('{account}/begin-closing', [WalletAccountController::class, 'beginClosing'])->name('begin-closing')->whereUuid('account')->middleware('tenantPermission:wallet.accounts.close');
         Route::post('{account}/close', [WalletAccountController::class, 'close'])->name('close')->whereUuid('account')->middleware('tenantPermission:wallet.accounts.close');
     });
 

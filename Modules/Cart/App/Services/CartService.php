@@ -10,6 +10,7 @@ use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Contracts\CouponEligibilityInterface;
 use Modules\Cart\App\Contracts\ShippingEstimatorInterface;
@@ -23,14 +24,15 @@ use Modules\Cart\App\Models\CartItem;
 use Modules\Cart\App\Repositories\CartItemRepository;
 use Modules\Cart\App\Repositories\CartRepository;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
-use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
+use Modules\Inventory\App\Contracts\InventoryServiceInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Pricing\App\Contracts\PriceResolverInterface;
 use Modules\Pricing\App\DTOs\PriceContext;
 use Modules\Pricing\App\DTOs\PriceQuote;
 use Modules\Product\App\Models\ProductVariant;
 
-class CartService extends BaseService implements CartServiceInterface
+class CartService extends BaseService implements CartContextInterface, CartServiceInterface
 {
     /**
      * Result of the most recent addItem() call. Read once by the controller
@@ -90,6 +92,50 @@ class CartService extends BaseService implements CartServiceInterface
                 'expires_at' => now()->addDays((int) config('cart.expiry_days', 7)),
             ]);
         });
+    }
+
+    public function activePayableContext(int $tenantId, int $userId): array
+    {
+        $cart = Cart::active()
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->first();
+
+        if ($cart === null) {
+            abort(404);
+        }
+
+        $cart = $this->recalculate($cart);
+        $remainder = (string) $cart->grand_total;
+
+        try {
+            $loyalty = $this->container->make(LoyaltyCheckoutInterface::class)
+                ->activeAdjustmentForCart($tenantId, (int) $cart->id);
+            $remainder = bcsub($remainder, $loyalty, 2);
+        } catch (BindingResolutionException) {
+            // Optional tender module is not enabled.
+        }
+
+        try {
+            $giftCards = '0.00';
+            foreach ($this->container->make(GiftCardCheckoutInterface::class)
+                ->cartApplications($tenantId, (int) $cart->id) as $application) {
+                $giftCards = bcadd($giftCards, (string) $application->requested_amount, 2);
+            }
+            $remainder = bcsub($remainder, $giftCards, 2);
+        } catch (BindingResolutionException) {
+            // Optional tender module is not enabled.
+        }
+
+        if (bccomp($remainder, '0.00', 2) < 0) {
+            $remainder = '0.00';
+        }
+
+        return [
+            'cart_id' => (int) $cart->id,
+            'currency_id' => (int) $cart->currency_id,
+            'payable_remainder' => bcadd($remainder, '0', 2),
+        ];
     }
 
     /**
@@ -546,14 +592,14 @@ class CartService extends BaseService implements CartServiceInterface
         return $this->recalculate($cart);
     }
 
-    public function applyGiftCard(Cart $cart,string $rawCode,string $requestedAmount): array
+    public function applyGiftCard(Cart $cart, string $rawCode, string $requestedAmount): array
     {
-        return $this->container->make(GiftCardCheckoutInterface::class)->applyToCart((int)$cart->tenant_id,(int)$cart->user_id,(int)$cart->id,(int)$cart->currency_id,$rawCode,$requestedAmount);
+        return $this->container->make(GiftCardCheckoutInterface::class)->applyToCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $rawCode, $requestedAmount);
     }
 
-    public function removeGiftCard(Cart $cart,int $applicationId): void
+    public function removeGiftCard(Cart $cart, int $applicationId): void
     {
-        $this->container->make(GiftCardCheckoutInterface::class)->removeFromCart((int)$cart->tenant_id,(int)$cart->user_id,(int)$cart->id,$applicationId);
+        $this->container->make(GiftCardCheckoutInterface::class)->removeFromCart((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, $applicationId);
     }
 
     /**
@@ -567,7 +613,7 @@ class CartService extends BaseService implements CartServiceInterface
     {
         $cart = $this->recalculate($cart);
 
-        return $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+        return $this->container->make(LoyaltyCheckoutInterface::class)
             ->preview((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total)
             ->toArray();
     }
@@ -575,7 +621,7 @@ class CartService extends BaseService implements CartServiceInterface
     public function applyLoyalty(Cart $cart, int $pointsRequested, string $idempotencyKey, string $policyChecksum): array
     {
         $cart = $this->recalculate($cart);
-        $result = $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+        $result = $this->container->make(LoyaltyCheckoutInterface::class)
             ->reserve((int) $cart->tenant_id, (int) $cart->user_id, (int) $cart->id, (int) $cart->currency_id, $pointsRequested, (string) $cart->grand_total, $idempotencyKey, $policyChecksum);
 
         // Recalculate so the response reflects the post-reservation totals.
@@ -586,7 +632,7 @@ class CartService extends BaseService implements CartServiceInterface
 
     public function removeLoyalty(Cart $cart): void
     {
-        $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+        $this->container->make(LoyaltyCheckoutInterface::class)
             ->releaseCart((int) $cart->tenant_id, (int) $cart->id, 'cart-remove:'.((int) $cart->id).':'.$cart->updated_at->timestamp);
         $this->recalculate($cart);
     }

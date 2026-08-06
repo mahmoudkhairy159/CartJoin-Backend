@@ -9,16 +9,17 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Coupon\App\Contracts\CouponRedemptionServiceInterface;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
 use Modules\Inventory\App\Exceptions\ReservationNotActiveException;
 use Modules\Inventory\App\Models\InventoryReservation;
+use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Order\App\Contracts\OrderServiceInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
@@ -32,6 +33,9 @@ use Modules\Order\App\Models\OrderNote;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\DTOs\Checkout\WalletCaptureData;
+use Modules\Wallet\App\DTOs\Checkout\WalletOrderReleaseData;
 
 class OrderService extends BaseService implements OrderServiceInterface
 {
@@ -199,6 +203,7 @@ class OrderService extends BaseService implements OrderServiceInterface
         // Loyalty reservation release: idempotent, so safe even when failOrder
         // already released. Covers explicit status-driven cancellations.
         $this->releaseLoyaltyReservation($order, 'order-cancelled:'.$order->id);
+        $this->releaseWalletTender($order, 'order-cancelled');
 
         OrderCancelled::dispatch($order, $reason);
     }
@@ -274,7 +279,8 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function confirmOrder(Order $order): Order
     {
         return DB::transaction(function () use ($order): Order {
-            app(GiftCardServiceInterface::class)->consumeOrder((int)$order->tenant_id,(int)$order->id,'order-confirmed:'.$order->id);
+            $this->captureWalletTender($order);
+            app(GiftCardServiceInterface::class)->consumeOrder((int) $order->tenant_id, (int) $order->id, 'order-confirmed:'.$order->id);
             $this->consumeLoyaltyReservation($order);
             try {
                 $inventoryService = $this->resolveInventoryService();
@@ -324,7 +330,7 @@ class OrderService extends BaseService implements OrderServiceInterface
     public function failOrder(Order $order, string $reason = ''): Order
     {
         return DB::transaction(function () use ($order, $reason): Order {
-            app(GiftCardServiceInterface::class)->releaseOrder((int)$order->tenant_id,(int)$order->id,'order-failed:'.$order->id);
+            app(GiftCardServiceInterface::class)->releaseOrder((int) $order->tenant_id, (int) $order->id, 'order-failed:'.$order->id);
             $this->releaseLoyaltyReservation($order, 'order-failed:'.$order->id);
             $this->handleCancellation($order, $reason ?: 'Payment failed via webhook.');
 
@@ -352,7 +358,7 @@ class OrderService extends BaseService implements OrderServiceInterface
      */
     protected function consumeLoyaltyReservation(Order $order): void
     {
-        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+        if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return;
         }
         try {
@@ -370,7 +376,7 @@ class OrderService extends BaseService implements OrderServiceInterface
                 ])
                 ->all();
 
-            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            $this->container->make(LoyaltyCheckoutInterface::class)
                 ->consume(
                     (int) $order->tenant_id,
                     (int) $order->id,
@@ -387,14 +393,72 @@ class OrderService extends BaseService implements OrderServiceInterface
      */
     protected function releaseLoyaltyReservation(Order $order, string $idempotencyKey): void
     {
-        if (! interface_exists(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)) {
+        if (! interface_exists(LoyaltyCheckoutInterface::class)) {
             return;
         }
         try {
-            $this->container->make(\Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface::class)
+            $this->container->make(LoyaltyCheckoutInterface::class)
                 ->releaseOrder((int) $order->tenant_id, (int) $order->id, $idempotencyKey);
         } catch (BindingResolutionException) {
             // Loyalty module is disabled; cancellation remains available.
+        }
+    }
+
+    protected function captureWalletTender(Order $order): void
+    {
+        if (bccomp((string) ($order->wallet_total ?? '0.00'), '0.00', 2) <= 0) {
+            return;
+        }
+
+        try {
+            $order->loadMissing('items.product');
+            $items = $order->items->sortBy('id')->values()->map(fn ($item): array => [
+                'order_item_id' => (int) $item->id,
+                'vendor_id' => $item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null,
+                'line_amount' => bcadd(
+                    (string) $item->line_total,
+                    bcmul((string) $item->tax_amount, (string) max(1, (int) $item->quantity), 2),
+                    2,
+                ),
+                'quantity' => max(1, (int) $item->quantity),
+            ])->all();
+            $allocationBasis = '0.00';
+            foreach ($items as $item) {
+                $allocationBasis = bcadd($allocationBasis, $item['line_amount'], 2);
+            }
+            if ($items !== [] && bccomp($allocationBasis, (string) $order->wallet_total, 2) < 0) {
+                $last = array_key_last($items);
+                $items[$last]['line_amount'] = bcadd(
+                    $items[$last]['line_amount'],
+                    bcsub((string) $order->wallet_total, $allocationBasis, 2),
+                    2,
+                );
+            }
+
+            $this->container->make(WalletCheckoutInterface::class)->capture(new WalletCaptureData(
+                tenantId: (int) $order->tenant_id,
+                orderId: (int) $order->id,
+                currencyId: (int) $order->currency_id,
+                idempotencyKey: 'order-confirmed:'.(int) $order->id,
+                items: $items,
+                correlationId: 'order:'.(int) $order->id,
+            ));
+        } catch (BindingResolutionException) {
+            // Wallet is optional when no Wallet tender exists.
+        }
+    }
+
+    protected function releaseWalletTender(Order $order, string $reason): void
+    {
+        try {
+            $this->container->make(WalletCheckoutInterface::class)->releaseOrder(new WalletOrderReleaseData(
+                tenantId: (int) $order->tenant_id,
+                orderId: (int) $order->id,
+                idempotencyKey: $reason.':'.(int) $order->id,
+                reason: $reason,
+            ));
+        } catch (BindingResolutionException) {
+            // Wallet module is disabled.
         }
     }
 

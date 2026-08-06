@@ -1,6 +1,6 @@
 # Wallet (Store Credit) — Business Requirements and Implementation Plan
 
-> **Status:** Rewritten for implementation planning
+> **Status:** Implementation converged; automated validation pending owner approval
 > **Last updated:** 2026-08-06
 > **Module:** `Modules/Wallet`
 > **Spec:** `specs/061-wallet/`
@@ -13,16 +13,18 @@ credit a customer for refunds, goodwill, or approved manual corrections and
 lets the customer spend that value at checkout. Wallet value is closed-loop,
 non-transferable, non-withdrawable, and denominated in one currency.
 
-The existing Wallet module is a scaffold, not an implementation. It contains
-three models, three filters, three initial migrations, and a generated user
-controller. It has no service or repository layer, no ACL configuration, no
-working API, no financial idempotency, no adjustment approval workflow, no
-checkout integration, no refund integration, no reconciliation, and no tests.
-The existing schema is insufficient and conflicts with project conventions.
+The Wallet scaffold has been expanded into the planned modular implementation:
+corrective migrations, tenant-scoped repositories, service contracts, exact-once
+ledger and hold workflows, Order/Payment/Refund integration, maker-checker
+adjustments, lifecycle controls, reconciliation, reporting, audit, and exports.
+The historical scaffold migrations remain intact and are normalized additively.
 
-The implementation must make the ledger authoritative, keep cached posted and
-held balances transactionally consistent, prevent concurrent overspend, and
-record every value-changing effect exactly once.
+The 2026-08-06 convergence review corrected balance-changing reversals, held
+balance enforcement, checkout replay and lock ordering, authoritative Cart
+context, immutable Order tender totals, external Payment amount selection,
+proportional refund restoration, lifecycle guards, and scheduled/export paths.
+PHPUnit and migration execution have not been run because repository policy
+requires separate explicit owner approval.
 
 ## 2. Product Boundary
 
@@ -504,6 +506,7 @@ POST   /api/tenant/v1/wallet/adjustments/{adjustment}/approve
 POST   /api/tenant/v1/wallet/adjustments/{adjustment}/reject
 POST   /api/tenant/v1/wallet/accounts/{account}/freeze
 POST   /api/tenant/v1/wallet/accounts/{account}/unfreeze
+POST   /api/tenant/v1/wallet/accounts/{account}/begin-closing
 POST   /api/tenant/v1/wallet/accounts/{account}/close
 GET    /api/tenant/v1/wallet/liability
 GET    /api/tenant/v1/wallet/reconciliation-cases

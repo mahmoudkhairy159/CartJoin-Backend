@@ -308,6 +308,30 @@ financial rows, accurate liability timestamp, and tenant-safe exports.
 
 ---
 
+## Phase 11: Convergence Review Addendum (2026-08-06)
+
+These tasks were appended by the code-to-spec convergence review. They do not
+rewrite historical task completion markers; unchecked items remain explicit
+release blockers.
+
+- [X] T149 [US1] Make ledger reversals update the account projection, enforce canonical replay payloads, publish after-commit events, and respect held value in `Modules/Wallet/App/Services/WalletLedgerService.php`
+- [X] T150 [US2] Add Cart-owned authoritative payable context and remove client-total/fallback trust from Wallet user checkout in `Modules/Cart/App/{Contracts,Services,Providers}/` and `Modules/Wallet/App/Services/WalletCheckoutService.php`
+- [X] T151 [US2] Repair hold replacement, policy checksum, source-key replay, expiry, fixed lock ordering, held projection guards, and exact capture/reservation replay in `Modules/Wallet/App/Services/WalletCheckoutService.php`
+- [X] T152 [US2] Preserve Order payable/tender totals, attach/capture/release Wallet through its contract, and charge only `external_payment_due` in `Modules/{Order,Payment}/App/`
+- [X] T153 [US3] Make partial refund restoration proportional, account/allocation locked, headroom bounded, and recover only domain-state failures in `Modules/Wallet/App/{Services,Listeners,DTOs}/`
+- [X] T154 [US4] Enforce adjustment account/currency scope, payload replay, expiry, state matrix, maker-checker, and mandatory request validation in `Modules/Wallet/App/`
+- [X] T155 [US5] Add transactional state-machine guards, begin-closing, closure blockers, lifecycle events, and dedicated Form Requests in `Modules/Wallet/App/` and `Modules/Wallet/routes/tenant-api.php`
+- [X] T156 [US6] Repair reconciliation dedup/reopen behavior, add stale-hold/capture/allocation/restoration checks, dispatch exports, and enumerate liability tenants from accounts in `Modules/Wallet/App/`
+- [X] T157 Harden corrective Wallet migration preflights and rollback/index behavior without editing historical scaffold migrations in `Modules/Wallet/Database/migrations/`
+- [X] T158 Add regression coverage for reversal projection/replay and held-balance debit protection in `Modules/Wallet/tests/Unit/WalletLedgerServiceTest.php`
+- [X] T159 Reconcile Wallet business/spec/module documentation with the reviewed implementation and owner-controlled validation gate
+- [ ] T160 [P] Add the missing concurrency, checkout, refund, adjustment, lifecycle, reconciliation, reporting, jobs, permissions, and export PHPUnit suites claimed by earlier task markers
+- [ ] T161 Complete the SettlementPayout allocation/reversal adapter from T096 without persisting customer Wallet identity
+- [ ] T162 Run migration up/down and the focused Wallet/Cart/Order/Payment/Refund suites only after explicit owner approval; record exact results in `specs/061-wallet/quickstart.md`
+- [ ] T163 Re-converge after T160â€“T162 and mark the feature release-ready only when no severity-1/2 gap remains
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase dependencies
@@ -365,7 +389,7 @@ liability, audit, and export are not optional for production financial use.
 
 ## Task Summary
 
-- Total tasks: **148**
+- Total tasks: **163** (**148** original tasks + **15** convergence tasks)
 - Setup/schema/foundation: **45**
 - US1: **13** tasks (T046–T058)
 - US2: **24** tasks (T059–T082)
@@ -374,6 +398,7 @@ liability, audit, and export are not optional for production financial use.
 - US5: **9** tasks (T109–T117)
 - US6: **17** tasks (T118–T134)
 - Cross-cutting: **14** tasks (T135–T148)
+- Convergence review: **15** tasks (T149–T163; T160–T163 remain release blockers)
 
 All implementation tasks include concrete file paths and all user-story tasks
 carry their `[US#]` label.

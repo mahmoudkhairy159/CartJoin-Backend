@@ -7,15 +7,16 @@ namespace Modules\Wallet\Tests\Unit;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Ledger\DebitWalletData;
+use Modules\Wallet\App\DTOs\Ledger\ReverseWalletEntryData;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
 use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
 use Modules\Wallet\App\Services\WalletAccountService;
 use Modules\Wallet\App\Services\WalletAuditService;
 use Modules\Wallet\App\Services\WalletLedgerService;
-use Modules\Wallet\App\Support\Money;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 use Tests\TestCase;
 
@@ -30,6 +31,7 @@ final class WalletLedgerServiceTest extends TestCase
     use RefreshDatabase;
 
     private WalletLedgerService $ledger;
+
     private WalletAccountService $accounts;
 
     protected function setUp(): void
@@ -96,6 +98,36 @@ final class WalletLedgerServiceTest extends TestCase
 
         $this->assertSame('75.00', $signed);
         $this->assertSame('75.00', (string) $account->balance);
+    }
+
+    public function test_reversal_updates_ledger_and_account_projection_once(): void
+    {
+        $accountId = $this->accounts->resolveOrCreate(1, 1, 1);
+        $original = $this->ledger->credit($this->creditData($accountId, '40.00'));
+        $data = new ReverseWalletEntryData(
+            tenantId: 1,
+            entryId: (int) $original->id,
+            idempotencyKey: 'reverse-k1',
+            sourceEventKey: 'reverse-s1',
+            payloadHash: SourceEventKeyBuilder::payloadHash('reverse|'.$original->id),
+        );
+
+        $first = $this->ledger->reverse($data);
+        $replay = $this->ledger->reverse($data);
+
+        $this->assertSame($first->id, $replay->id);
+        $this->assertSame('0.00', (string) app(WalletAccountRepository::class)->lockById(1, $accountId)->balance);
+        $this->assertSame('0.00', app(WalletLedgerEntryRepository::class)->sumSignedForAccount(1, $accountId));
+    }
+
+    public function test_general_debit_cannot_consume_held_balance(): void
+    {
+        $accountId = $this->accounts->resolveOrCreate(1, 1, 1);
+        $this->ledger->credit($this->creditData($accountId, '100.00'));
+        WalletAccount::query()->whereKey($accountId)->update(['held_balance' => '80.00']);
+
+        $this->expectException(WalletStateConflictException::class);
+        $this->ledger->debit($this->debitData($accountId, '25.00'));
     }
 
     private function creditData(int $accountId, string $amount, string $key = 'k1', string $source = 's1'): CreditWalletData

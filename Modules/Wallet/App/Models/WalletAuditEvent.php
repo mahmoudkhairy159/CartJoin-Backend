@@ -8,9 +8,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
-use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Wallet\App\Enums\WalletAuditOutcome;
 
 /**
  * WalletAuditEvent — append-only durable evidence (T028).
@@ -73,5 +73,11 @@ class WalletAuditEvent extends Model
     public function actor(): MorphTo
     {
         return $this->morphTo();
+    }
+
+    protected static function booted(): void
+    {
+        static::updating(fn (): never => throw new \LogicException('Wallet audit events are immutable.'));
+        static::deleting(fn (): never => throw new \LogicException('Wallet audit events are immutable.'));
     }
 }

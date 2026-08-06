@@ -30,5 +30,7 @@ final readonly class DebitWalletData
         public ?int $reversalOfEntryId = null,
         public ?array $metadata = null,
         public ?string $correlationId = null,
+        /** Checkout capture may consume the hold that already reserved this amount. */
+        public bool $mayConsumeHeldBalance = false,
     ) {}
 }

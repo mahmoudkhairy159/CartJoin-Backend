@@ -52,6 +52,11 @@ return [
     'wallet-export-expired' => 'انتهت صلاحية التصدير.',
     'wallet-payload-conflict' => 'تم إعادة استخدام مفتاح الخدمة مع حمولة معدّلة.',
 
+    'wallet-policy-stale' => 'Wallet preview is stale; preview the cart again.',
+    'wallet-tender-mismatch' => 'Wallet hold does not match the order tender.',
+    'wallet-entry-direction-mismatch' => 'Ledger entry direction is invalid.',
+    'wallet-held-projection-mismatch' => 'Held balance requires reconciliation.',
+
     // Labels for enums
     'labels' => [
         'account_status' => [

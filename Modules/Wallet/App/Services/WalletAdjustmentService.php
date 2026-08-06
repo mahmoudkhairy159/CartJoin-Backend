@@ -7,15 +7,19 @@ namespace Modules\Wallet\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
+use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\DTOs\Adjustment\CreateWalletAdjustmentData;
 use Modules\Wallet\App\DTOs\Adjustment\DecideWalletAdjustmentData;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Ledger\DebitWalletData;
 use Modules\Wallet\App\Enums\WalletAdjustmentStatus;
+use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
 use Modules\Wallet\App\Events\WalletAdjustmentPosted;
+use Modules\Wallet\App\Exceptions\WalletIdempotencyConflictException;
 use Modules\Wallet\App\Exceptions\WalletInvalidAmountException;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
+use Modules\Wallet\App\Exceptions\WalletSelfApprovalForbiddenException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Models\WalletAdjustmentRequest;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
@@ -34,7 +38,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
     public function __construct(
         private readonly WalletAdjustmentRequestRepository $adjustments,
         private readonly WalletAccountRepository $accounts,
-        private readonly WalletLedgerService $ledger,
+        private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletAuditService $audit,
     ) {}
 
@@ -44,14 +48,26 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
             // Idempotency: a replay returns the original request.
             $existing = $this->adjustments->findByIdempotencyKey($data->tenantId, $data->idempotencyKey);
             if ($existing !== null) {
+                if (! hash_equals((string) $existing->payload_hash, $data->payloadHash)) {
+                    throw new WalletIdempotencyConflictException;
+                }
+
                 return $existing;
             }
 
             if (! Money::isValidPositiveAmount($data->amount)) {
-                throw new WalletInvalidAmountException();
+                throw new WalletInvalidAmountException;
             }
 
-            return WalletAdjustmentRequest::query()->create([
+            $account = $this->accounts->lockById($data->tenantId, $data->walletAccountId);
+            if ($account === null) {
+                throw new WalletNotFoundException;
+            }
+            if ((int) $account->currency_id !== $data->currencyId) {
+                throw WalletInvalidAmountException::forCurrency();
+            }
+
+            $adjustment = WalletAdjustmentRequest::query()->create([
                 'public_id' => (string) Str::uuid(),
                 'tenant_id' => $data->tenantId,
                 'wallet_account_id' => $data->walletAccountId,
@@ -67,8 +83,22 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                 'requested_by_type' => $data->requestedByType,
                 'requested_by_id' => $data->requestedById,
                 'requested_at' => now(),
-                'expires_at' => $data->expiresAt,
+                'expires_at' => $data->expiresAt ?? now()->addHours((int) config('wallet.adjustment_expiry_hours', 72)),
             ]);
+
+            $this->audit->record(
+                tenantId: $data->tenantId,
+                action: 'wallet.adjustment.request',
+                outcome: WalletAuditOutcome::SUCCEEDED,
+                walletAccountId: (int) $account->id,
+                actorType: $data->requestedByType,
+                actorId: $data->requestedById,
+                idempotencyKey: $data->idempotencyKey,
+                amount: Money::normalize($data->amount),
+                currencyId: $data->currencyId,
+            );
+
+            return $adjustment;
         }, 3);
     }
 
@@ -77,7 +107,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
         return DB::transaction(function () use ($data): WalletAdjustmentRequest {
             $adjustment = $this->adjustments->findByPublicId($data->tenantId, $data->adjustmentPublicId, lock: true);
             if ($adjustment === null) {
-                throw new WalletNotFoundException();
+                throw new WalletNotFoundException;
             }
 
             if ($adjustment->status === WalletAdjustmentStatus::POSTED) {
@@ -89,9 +119,22 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
             $this->assertNotSelfApproval($adjustment, $data);
 
+            if ($adjustment->expires_at !== null && $adjustment->expires_at->isPast()) {
+                $adjustment->update(['status' => WalletAdjustmentStatus::EXPIRED->value]);
+                throw WalletStateConflictException::forCode('wallet-adjustment-expired', 'wallet::app.wallet-adjustment-terminal');
+            }
+
             $account = $this->accounts->lockById($data->tenantId, (int) $adjustment->wallet_account_id);
             if ($account === null) {
-                throw new WalletNotFoundException();
+                throw new WalletNotFoundException;
+            }
+            if ((int) $account->currency_id !== (int) $adjustment->currency_id) {
+                throw WalletInvalidAmountException::forCurrency();
+            }
+            if ($adjustment->direction->isCredit()
+                ? ! $account->status->allowsCredits()
+                : $account->status->blocksNewOutgoing()) {
+                throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-state-conflict');
             }
 
             // Re-validate available balance immediately before posting a debit.
@@ -126,7 +169,6 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                     description: 'Manual adjustment',
                     sourceType: 'wallet_adjustment_request',
                     sourceId: (int) $adjustment->id,
-                    correlationId: $data->decisionNote,
                 ))
                 : $this->ledger->debit(new DebitWalletData(
                     tenantId: $data->tenantId,
@@ -143,7 +185,6 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
                     description: 'Manual adjustment',
                     sourceType: 'wallet_adjustment_request',
                     sourceId: (int) $adjustment->id,
-                    correlationId: $data->decisionNote,
                 ));
 
             $adjustment->update([
@@ -159,7 +200,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
             $this->audit->record(
                 tenantId: $data->tenantId,
                 action: 'wallet.adjustment.approve',
-                outcome: \Modules\Wallet\App\Enums\WalletAuditOutcome::SUCCEEDED,
+                outcome: WalletAuditOutcome::SUCCEEDED,
                 walletAccountId: (int) $account->id,
                 actorType: $data->decidedByType,
                 actorId: $data->decidedById,
@@ -178,7 +219,10 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
         return DB::transaction(function () use ($data): WalletAdjustmentRequest {
             $adjustment = $this->adjustments->findByPublicId($data->tenantId, $data->adjustmentPublicId, lock: true);
             if ($adjustment === null) {
-                throw new WalletNotFoundException();
+                throw new WalletNotFoundException;
+            }
+            if ($adjustment->status === WalletAdjustmentStatus::REJECTED) {
+                return $adjustment;
             }
             if ($adjustment->status !== WalletAdjustmentStatus::PENDING) {
                 throw WalletStateConflictException::forCode('wallet-adjustment-terminal', 'wallet::app.wallet-adjustment-terminal');
@@ -197,7 +241,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
             $this->audit->record(
                 tenantId: $data->tenantId,
                 action: 'wallet.adjustment.reject',
-                outcome: \Modules\Wallet\App\Enums\WalletAuditOutcome::SUCCEEDED,
+                outcome: WalletAuditOutcome::SUCCEEDED,
                 walletAccountId: (int) $adjustment->wallet_account_id,
                 actorType: $data->decidedByType,
                 actorId: $data->decidedById,
@@ -227,7 +271,7 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
         if ($data->decidedById !== null
             && (int) $adjustment->requested_by_id === $data->decidedById
             && $adjustment->requested_by_type === $data->decidedByType) {
-            throw new \Modules\Wallet\App\Exceptions\WalletSelfApprovalForbiddenException();
+            throw new WalletSelfApprovalForbiddenException;
         }
     }
 }

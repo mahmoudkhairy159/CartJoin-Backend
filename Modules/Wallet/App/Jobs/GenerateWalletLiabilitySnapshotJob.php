@@ -11,8 +11,9 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Wallet\App\Models\WalletExport;
 use Modules\Wallet\App\Enums\WalletExportStatus;
+use Modules\Wallet\App\Models\WalletAccount;
+use Modules\Wallet\App\Models\WalletExport;
 
 /**
  * Generate the nightly tenant/currency liability snapshot (T131).
@@ -36,7 +37,7 @@ final class GenerateWalletLiabilitySnapshotJob implements ShouldQueue
     {
         $batch = (int) config('wallet.liability_batch_size', 500);
 
-        WalletExport::query()
+        WalletAccount::query()
             ->select('tenant_id')->distinct()->orderBy('tenant_id')
             ->when($this->tenantId, fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
             ->chunk($batch, function ($rows): void {

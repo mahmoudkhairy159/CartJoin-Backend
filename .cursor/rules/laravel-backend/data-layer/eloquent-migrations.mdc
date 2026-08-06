@@ -50,7 +50,7 @@ This project **always uses** the Repository pattern:
 - **Names** — `create_{table}_table`, `add_{column}_to_{table}_table`, `create_{pivot}_table`
 - **Reversibility** — Implement `down()`; avoid dropping columns/tables that might have data without a backup/strategy
 - **Indexes** — Index FKs and columns used in `WHERE`, `ORDER BY`, and `GROUP BY`; composite indexes for common filter combinations
-- **MySQL identifier length** — Index/unique/**foreign key** names must be ≤ **64** characters. Laravel’s auto-names (`{table}_{cols}_unique|index`, `{table}_{column}_foreign`) often exceed this on long tables + multi-column tenant uniques or nested FK columns. Pass an explicit short name (`lpv_tenant_program_version_uq`, `olra_redemption_fk`). Drop custom-named indexes/FKs **by name** in `down()`, not by column array.
+- **MySQL identifier length** — Index/unique/foreign key/**morph** names must be ≤ **64** characters. Laravel’s auto-names (`{table}_{cols}_unique|index`, `{table}_{column}_foreign`, `{table}_{morph}_type_{morph}_id_index`) often exceed this on long tables, nested FKs, or long morph prefixes (`status_changed_by`). Pass an explicit short name (`lpv_tenant_program_version_uq`, `olra_redemption_fk`, `nullableMorphs('status_changed_by', 'wa_status_changed_by_idx')`). Drop custom-named indexes/FKs/morphs **by name** in `down()`, not by column array.
 - **Foreign keys** — `$table->foreignId('user_id')->constrained()->cascadeOnDelete();` (or `nullOnDelete()` when appropriate)
 - **Timestamps** — `$table->timestamps()`; `$table->softDeletes()` if needed
 

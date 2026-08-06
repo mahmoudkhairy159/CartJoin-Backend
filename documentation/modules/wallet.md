@@ -1,6 +1,6 @@
 # Wallet Module (Store Credit)
 
-> **Status:** Scaffolded; implementation re-planned 2026-08-06
+> **Status:** Implemented; static review complete, PHPUnit validation pending approval (2026-08-06)
 > **Feature spec:** [`specs/061-wallet`](../../specs/061-wallet/)
 > **Business requirements:** [`wallet-business-requirements-and-implementation-plan.md`](../Feature%20Business%20Requirements/wallet-business-requirements-and-implementation-plan.md)
 > **Namespace:** `Modules\Wallet`
@@ -18,33 +18,24 @@ account, a gift card, loyalty points, a gateway, or a vendor settlement account.
 
 ## Current Implementation State
 
-`Modules/Wallet` is a scaffold:
+`Modules/Wallet` now implements the approved store-credit design:
 
-- models: `WalletAccount`, `WalletLedgerEntry`, `WalletHold`;
-- filters for those models;
-- three initial migrations;
-- one generated `User/WalletController` and a generated resource route;
-- empty admin, tenant, and vendor route files;
-- no contracts, repositories, services, DTOs, enums, requests, resources, ACL,
-  events/listeners, jobs, translations, or tests.
+- tenant/user/currency accounts with posted, held, and derived available value;
+- immutable, semantic, exactly-once ledger posting and linked compensation;
+- cart preview/reserve/replace/release plus order attach/capture/allocation;
+- refund destination credit and proportional original-Wallet restoration;
+- maker-checker adjustments and guarded account lifecycle transitions;
+- reconciliation cases, liability reporting, audit evidence, and queued exports;
+- customer, tenant, and platform routes with their intended guards and ACL keys.
 
-The scaffold must not be treated as an approved design. Confirmed gaps include:
+The historical scaffold migrations remain unchanged. Corrective reversible
+migrations normalize them and add the workflow tables. Cart owns the
+authoritative active-payable context, Order preserves the immutable payable
+total and tender split, and Payment charges only `external_payment_due`.
 
-| Gap | Impact |
-|---|---|
-| Account unique key is `(tenant_id, user_id)` | Prevents one account per currency |
-| Money columns are `DECIMAL(12,2)` | Conflicts with project `DECIMAL(10,2)` convention |
-| Native database enums | Conflicts with positive tiny-integer enum convention |
-| Ledger lacks balance-before, semantic type, idempotency, source-event, reversal, currency, and actor fields | Cannot guarantee reproducible exactly-once value |
-| Holds lack `expired`, lifecycle timestamps, capture link, stable keys, and currency | Cannot safely retry or reconcile checkout |
-| Account has no held-balance projection or `closing` state | Cannot express available balance or safe closure |
-| User/account financial foreign keys cascade delete | Must be retention-safe; tenant cascade remains mandatory |
-| No adjustment, order allocation, reconciliation, audit, or export entities | Required workflows cannot be implemented |
-| Route provider mounts prefixes without guard/permission configuration at module level | Generated routes are not an approved API surface |
-| No service/repository layering or tenant-scoped repository | Violates Principles I and II |
-
-All corrections are delivered in new reversible migrations; the three original
-scaffold migrations remain unchanged for migration history.
+Static PHP syntax and diff checks were completed on 2026-08-06. PHPUnit and
+migration execution remain deliberately unrun until the repository owner gives
+explicit approval; see `specs/061-wallet/quickstart.md` for the validation gate.
 
 ## Actors and Surfaces
 
@@ -194,6 +185,7 @@ POST   /wallet/adjustments/{adjustment}/approve
 POST   /wallet/adjustments/{adjustment}/reject
 POST   /wallet/accounts/{account}/freeze
 POST   /wallet/accounts/{account}/unfreeze
+POST   /wallet/accounts/{account}/begin-closing
 POST   /wallet/accounts/{account}/close
 GET    /wallet/liability
 GET    /wallet/reconciliation-cases
@@ -265,11 +257,10 @@ not silently correct ledger or account history.
 
 ## Test Scope
 
-Implementation requires PHPUnit tests for schema, tenant isolation, permissions,
-ledger immutability/idempotency, balance math, concurrent holds/debits, terminal
-hold races, wallet-only/mixed checkout, refund credit/restoration, maker-checker,
-account states, reconciliation, and export security. Add
-`Modules/Wallet/tests` to `phpunit.xml`.
+`Modules/Wallet/tests` is registered in `phpunit.xml`. The current test surface
+covers schema, basic tenant isolation, accounts, and ledger behavior. Missing
+concurrency, checkout, refund, lifecycle, reconciliation, reporting, job, and
+export suites remain explicit unchecked convergence work.
 
 Per repository policy, agents write tests when implementing but do not execute
 test commands without explicit human confirmation.
@@ -286,5 +277,6 @@ test commands without explicit human confirmation.
 
 `specs/061-wallet` supersedes the former 32-task plan and GitHub issues
 `#974–#1005`. The replacement issue set must be reconciled or re-issued before
-implementation. The live scaffold remains unchanged until the user explicitly
-authorizes `/speckit.implement` for Wallet.
+implementation. Implementation and convergence refactoring were authorized on
+2026-08-06. Unchecked tasks remain the source of truth for the validation and
+integration work that is not yet complete.

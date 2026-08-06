@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Cart\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
 use Modules\Cart\App\Jobs\ExpireCartsJob;
 use Modules\Cart\App\Services\CartService;
@@ -60,6 +61,7 @@ class CartServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(CartServiceInterface::class, CartService::class);
+        $this->app->bind(CartContextInterface::class, CartService::class);
     }
 
     /**

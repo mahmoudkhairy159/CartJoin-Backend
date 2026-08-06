@@ -26,7 +26,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
-            $table->foreign('order_wallet_payment_id')->references('id')->on('order_wallet_payments')->onDelete('restrict');
+            // Short FK name: default auto-name is exactly 64 chars.
+            $table->foreign('order_wallet_payment_id', 'owpa_payment_fk')
+                ->references('id')
+                ->on('order_wallet_payments')
+                ->onDelete('restrict');
 
             $table->unique(['order_wallet_payment_id', 'order_item_id'], 'owpa_payment_item_unique');
             $table->index(['tenant_id', 'vendor_id'], 'owpa_tenant_vendor_index');

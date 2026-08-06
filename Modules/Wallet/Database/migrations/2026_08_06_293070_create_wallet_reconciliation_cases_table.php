@@ -26,7 +26,7 @@ return new class extends Migration
             $table->decimal('actual_amount', 10, 2)->nullable();
             $table->decimal('difference_amount', 10, 2)->nullable();
             $table->json('evidence');
-            $table->nullableMorphs('assigned_to');
+            $table->nullableMorphs('assigned_to', 'wrc_assigned_to_idx');
             $table->text('resolution_note')->nullable();
             $table->unsignedBigInteger('compensating_ledger_entry_id')->nullable();
             $table->timestamp('detected_at');
@@ -36,7 +36,11 @@ return new class extends Migration
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
             $table->foreign('wallet_account_id')->references('id')->on('wallet_accounts')->onDelete('restrict');
-            $table->foreign('compensating_ledger_entry_id')->references('id')->on('wallet_ledger_entries')->onDelete('restrict');
+            // Short FK name: default auto-name is exactly 64 chars.
+            $table->foreign('compensating_ledger_entry_id', 'wrc_compensating_ledger_fk')
+                ->references('id')
+                ->on('wallet_ledger_entries')
+                ->onDelete('restrict');
 
             $table->unique(['tenant_id', 'deduplication_key'], 'wrc_tenant_dedup_unique');
             $table->unique('public_id', 'wrc_public_id_unique');

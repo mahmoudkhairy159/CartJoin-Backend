@@ -28,10 +28,11 @@ final class WalletReconciliationCaseRepository extends TenantScopedRepository
         return $result;
     }
 
-    public function findByDeduplicationKey(int $tenantId, string $key): ?WalletReconciliationCase
+    public function findByDeduplicationKey(int $tenantId, string $key, bool $lock = false): ?WalletReconciliationCase
     {
+        $query = $this->queryForTenant($tenantId)->where('deduplication_key', $key);
         /** @var WalletReconciliationCase|null $result */
-        $result = $this->queryForTenant($tenantId)->where('deduplication_key', $key)->first();
+        $result = ($lock ? $query->lockForUpdate() : $query)->first();
 
         return $result;
     }

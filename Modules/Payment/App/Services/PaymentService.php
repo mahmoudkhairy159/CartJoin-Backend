@@ -60,7 +60,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult
     {
         // Zero-total shortcut — settle immediately via system_credit.
-        if (bccomp((string) $order->grand_total, '0.00', 2) === 0) {
+        $externalPaymentDue = $this->externalPaymentDue($order);
+        if (bccomp($externalPaymentDue, '0.00', 2) === 0) {
             return $this->initiateZeroTotal($order);
         }
 
@@ -109,7 +110,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'tenant_id' => $tenantId,
             'order_id' => $order->id,
             'provider' => $gateway->provider,
-            'amount' => $order->grand_total,
+            'amount' => $externalPaymentDue,
             'currency_id' => $order->currency_id,
             'status' => PaymentIntentStatus::PENDING,
         ]);
@@ -389,7 +390,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function ensureZeroTotalSettlement(Order $order): void
     {
-        if (bccomp((string) $order->grand_total, '0.00', 2) !== 0) {
+        if (bccomp($this->externalPaymentDue($order), '0.00', 2) !== 0) {
             return;
         }
 
@@ -418,6 +419,8 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'payment_status' => OrderPaymentStatus::PAID,
             'paid_at' => now(),
         ]);
+
+        DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
     }
 
     public function listPayments(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -488,7 +491,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         PaymentIntent $intent,
     ): PaymentInitiationResult {
         $payload = [
-            'amount' => $order->grand_total,
+            'amount' => $this->externalPaymentDue($order),
             'currency' => $this->resolveCurrencyCode($order),
             'order_reference' => $order->order_number,
             'shipping_data' => $this->extractShippingData($order),
@@ -510,7 +513,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'order_id' => $order->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $order->grand_total,
+            'amount' => $this->externalPaymentDue($order),
             'currency_id' => $order->currency_id,
             'status' => PaymentStatus::PENDING,
         ]);
@@ -559,7 +562,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'order_id' => $order->id,
             'payment_intent_id' => $intent->id,
             'provider' => $gateway->provider,
-            'amount' => $order->grand_total,
+            'amount' => $this->externalPaymentDue($order),
             'currency_id' => $order->currency_id,
             'status' => $paymentStatus,
         ]);
@@ -807,6 +810,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         return 'EGP';
+    }
+
+    /** Gateway-facing amount after all internal tenders have been applied. */
+    protected function externalPaymentDue(Order $order): string
+    {
+        return bcadd((string) ($order->external_payment_due ?? $order->grand_total), '0', 2);
     }
 
     protected function extractShippingData(Order $order): array

@@ -10,6 +10,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+use Modules\Wallet\App\Http\Requests\Admin\Account\WalletAccountStatusRequest;
 
 /**
  * Platform-admin Wallet surface (T056).
@@ -52,13 +53,9 @@ final class WalletController extends Controller
         );
     }
 
-    public function freeze(Request $request, string $account): JsonResponse
+    public function freeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'tenant_id' => ['required', 'integer', 'min:1'],
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['nullable', 'string'],
-        ]);
+        $data = $request->validated();
         $user = $request->user();
 
         return $this->successResponse(
@@ -74,13 +71,9 @@ final class WalletController extends Controller
         );
     }
 
-    public function unfreeze(Request $request, string $account): JsonResponse
+    public function unfreeze(WalletAccountStatusRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'tenant_id' => ['required', 'integer', 'min:1'],
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['nullable', 'string'],
-        ]);
+        $data = $request->validated();
         $user = $request->user();
 
         return $this->successResponse(

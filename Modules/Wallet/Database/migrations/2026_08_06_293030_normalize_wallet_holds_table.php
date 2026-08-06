@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
@@ -60,6 +61,9 @@ return new class extends Migration
                     'cart_id' => $hold->reference_type === 'cart' ? $hold->reference_id : null,
                     'order_id' => $hold->reference_type === 'order' ? $hold->reference_id : null,
                     'released_at' => in_array($statusMap[$hold->status] ?? null, [3, 4], true) ? $hold->updated_at : null,
+                    'expires_at' => $hold->expires_at ?? ($hold->created_at !== null
+                        ? Carbon::parse($hold->created_at)->addMinutes(30)
+                        : now()),
                 ]);
             }
         });
@@ -72,6 +76,11 @@ return new class extends Migration
             ->get();
 
         foreach ($activeHolds as $hold) {
+            $balance = bcadd((string) DB::table('wallet_accounts')->where('id', $hold->wallet_account_id)->value('balance'), '0', 2);
+            if (bccomp((string) $hold->held, $balance, 2) > 0) {
+                throw new RuntimeException('wallet_holds preflight failed: active holds exceed account balance for account '.$hold->wallet_account_id.'.');
+            }
+
             DB::table('wallet_accounts')
                 ->where('id', $hold->wallet_account_id)
                 ->update(['held_balance' => bcadd((string) $hold->held, '0', 2)]);
@@ -162,8 +171,6 @@ return new class extends Migration
 
             $table->nullableMorphs('reference');
             $table->foreign('wallet_account_id')->references('id')->on('wallet_accounts')->onDelete('cascade');
-            $table->index(['tenant_id', 'wallet_account_id']);
-            $table->index(['tenant_id', 'expires_at']);
         });
     }
 };

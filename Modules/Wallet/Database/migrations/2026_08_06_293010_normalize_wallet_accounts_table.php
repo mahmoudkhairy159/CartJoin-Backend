@@ -6,6 +6,7 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Corrective migration for wallet_accounts (T012).
@@ -33,8 +34,8 @@ return new class extends Migration
         // violate the corrected unique key. Currency is constant per account in
         // the scaffold (single currency implied), so we treat them as one currency.
         $duplicates = DB::table('wallet_accounts')
-            ->select('tenant_id', 'user_id', DB::raw('COUNT(*) AS cnt'))
-            ->groupBy('tenant_id', 'user_id')
+            ->select('tenant_id', 'user_id', 'currency_id', DB::raw('COUNT(*) AS cnt'))
+            ->groupBy('tenant_id', 'user_id', 'currency_id')
             ->having('cnt', '>', 1)
             ->count();
 
@@ -43,6 +44,10 @@ return new class extends Migration
                 'wallet_accounts preflight failed: duplicate (tenant_id, user_id) rows exist. '
                 .'Resolve duplicate accounts before running this migration.'
             );
+        }
+
+        if (DB::table('wallet_accounts')->where('balance', '<', 0)->exists()) {
+            throw new RuntimeException('wallet_accounts preflight failed: negative legacy balance exists.');
         }
 
         Schema::table('wallet_accounts', function (Blueprint $table): void {
@@ -60,7 +65,7 @@ return new class extends Migration
             // Lifecycle evidence + protected notes + reporting
             $table->string('status_reason_code', 64)->nullable()->after('status_new');
             $table->text('status_note')->nullable()->after('status_reason_code');
-            $table->nullableMorphs('status_changed_by');
+            $table->nullableMorphs('status_changed_by', 'wa_status_changed_by_idx');
             $table->timestamp('frozen_at')->nullable()->after('status_changed_by_id');
             $table->timestamp('closing_at')->nullable()->after('frozen_at');
             $table->timestamp('closed_at')->nullable()->after('closing_at');
@@ -78,7 +83,7 @@ return new class extends Migration
             DB::table('wallet_accounts')
                 ->where('id', $account->id)
                 ->update([
-                    'public_id' => (string) Illuminate\Support\Str::uuid(),
+                    'public_id' => (string) Str::uuid(),
                     'currency_id' => $account->currency_id ?? $defaultCurrency,
                     'balance_new' => bcadd((string) ($account->balance ?? '0'), '0', 2),
                     'held_balance' => '0.00',
@@ -89,14 +94,34 @@ return new class extends Migration
         });
 
         // Make currency non-null now that it is backfilled.
+        // Create the replacement unique BEFORE dropping legacy indexes. InnoDB
+        // may pin tenants.tenant_id FK to wallet_accounts_tenant_id_status_index;
+        // that index cannot be dropped (error 1553) until another left-prefix
+        // tenant_id index exists AND the FK is rebound to it.
         Schema::table('wallet_accounts', function (Blueprint $table): void {
             $table->unsignedBigInteger('currency_id')->nullable(false)->change();
 
-            // Drop legacy unique/index, then add corrected ones.
-            $table->dropUnique(['tenant_id', 'user_id']);
-            $table->unique(['tenant_id', 'user_id', 'currency_id'], 'wallet_accounts_tenant_user_currency_unique');
+            $table->unique(
+                ['tenant_id', 'user_id', 'currency_id'],
+                'wallet_accounts_tenant_user_currency_unique'
+            );
             $table->unique('public_id', 'wallet_accounts_public_id_unique');
-            $table->index(['tenant_id', 'currency_id', 'status'], 'wallet_accounts_tenant_currency_status_index');
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->dropForeign(['tenant_id']);
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->dropUnique(['tenant_id', 'user_id']);
+            $table->dropIndex('wallet_accounts_tenant_id_status_index');
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->foreign('tenant_id')
+                ->references('id')
+                ->on('tenants')
+                ->onDelete('cascade');
         });
 
         // Swap the balance column to the corrected precision and drop the native enum.
@@ -112,6 +137,10 @@ return new class extends Migration
             $table->decimal('balance', 10, 2)->default('0.00')->nullable(false)->change();
             $table->decimal('held_balance', 10, 2)->default('0.00')->nullable(false)->change();
             $table->unsignedTinyInteger('status')->default(1)->nullable(false)->change();
+            $table->index(
+                ['tenant_id', 'currency_id', 'status'],
+                'wallet_accounts_tenant_currency_status_index'
+            );
         });
 
         // Retention safety: user FK must NOT cascade (financial history retention).
@@ -143,22 +172,43 @@ return new class extends Migration
         Schema::table('wallet_accounts', function (Blueprint $table): void {
             $table->dropForeign('wallet_accounts_user_id_foreign');
             $table->dropUnique('wallet_accounts_public_id_unique');
-            $table->dropUnique('wallet_accounts_tenant_user_currency_unique');
-            $table->dropIndex('wallet_accounts_tenant_currency_status_index');
-            $table->dropMorphs('status_changed_by');
+            $table->dropMorphs('status_changed_by', 'wa_status_changed_by_idx');
 
             $table->dropColumn([
-                'public_id', 'held_balance', 'status', 'status_reason_code', 'status_note',
+                'public_id', 'held_balance', 'status_reason_code', 'status_note',
                 'frozen_at', 'closing_at', 'closed_at', 'last_activity_at', 'lock_version',
             ]);
+        });
 
+        // Restore legacy unique first so tenant_id still has a left-prefix index.
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->unique(['tenant_id', 'user_id']);
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->dropForeign(['tenant_id']);
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->dropUnique('wallet_accounts_tenant_user_currency_unique');
+            $table->dropIndex('wallet_accounts_tenant_currency_status_index');
+        });
+
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->foreign('tenant_id')
+                ->references('id')
+                ->on('tenants')
+                ->onDelete('cascade');
+
+            $table->dropColumn('status');
             $table->renameColumn('status_legacy', 'status');
-            $table->enum('status', ['active', 'frozen', 'closed'])->default('active')->change();
+        });
 
+        Schema::table('wallet_accounts', function (Blueprint $table): void {
+            $table->enum('status', ['active', 'frozen', 'closed'])->default('active')->change();
+            $table->index(['tenant_id', 'status']);
             $table->decimal('balance', 12, 2)->default(0)->change();
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
-            $table->unique(['tenant_id', 'user_id']);
-            $table->index(['tenant_id', 'status']);
         });
     }
 };

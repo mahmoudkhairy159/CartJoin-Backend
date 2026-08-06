@@ -1,6 +1,6 @@
 # Feature Specification: Wallet (Store Credit)
 
-> **Status:** Approved for replanning
+> **Status:** Implemented; convergence validation pending
 > **Spec Type:** IMPLEMENT
 > **Phase:** 10 — Gift Cards, Loyalty, and Store Wallet
 > **Feature ID:** 061
@@ -17,14 +17,13 @@ controls; finance teams can reproduce liability from immutable records.
 Wallet is closed-loop, non-transferable store credit. It is not cash, a bank
 account, a gift card, loyalty points, a gateway, or a vendor settlement balance.
 
-## Problem / Current State
+## Problem / Baseline State
 
-`Modules/Wallet` is scaffolded but does not implement the feature. It contains
-three basic models/migrations/filters, a generated controller, one generated
-resource route, and empty administrative route files. There is no service or
-repository layer, no working Wallet API, no ACL, no exact-once ledger, no
-approval workflow, no checkout/refund integration, no reconciliation, and no
-tests.
+The feature began as a three-table scaffold without the required financial or
+tenant-safety architecture. It now contains the planned repository/service/API
+slices and cross-module integrations. The 2026-08-06 convergence review fixed
+critical transactional and tender-invariant defects. Automated tests and
+migration execution remain pending explicit repository-owner approval.
 
 The scaffold cannot satisfy the business requirements:
 

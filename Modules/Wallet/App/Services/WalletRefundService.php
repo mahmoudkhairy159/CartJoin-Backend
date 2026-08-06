@@ -5,13 +5,15 @@ declare(strict_types=1);
 namespace Modules\Wallet\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
+use Modules\Wallet\App\Contracts\WalletLedgerServiceInterface;
 use Modules\Wallet\App\Contracts\WalletRefundInterface;
 use Modules\Wallet\App\DTOs\Ledger\CreditWalletData;
 use Modules\Wallet\App\DTOs\Refund\SuccessfulWalletRefundData;
 use Modules\Wallet\App\DTOs\Refund\WalletRefundResult;
+use Modules\Wallet\App\Enums\OrderWalletPaymentStatus;
 use Modules\Wallet\App\Enums\WalletLedgerEntryType;
+use Modules\Wallet\App\Exceptions\WalletStateConflictException;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentAllocationRepository;
 use Modules\Wallet\App\Repositories\OrderWalletPaymentRepository;
 use Modules\Wallet\App\Support\Money;
@@ -32,7 +34,7 @@ final class WalletRefundService implements WalletRefundInterface
         private readonly OrderWalletPaymentRepository $payments,
         private readonly OrderWalletPaymentAllocationRepository $allocations,
         private readonly WalletAccountServiceInterface $accountService,
-        private readonly WalletLedgerService $ledger,
+        private readonly WalletLedgerServiceInterface $ledger,
         private readonly WalletReconciliationService $reconciliation,
     ) {}
 
@@ -45,55 +47,68 @@ final class WalletRefundService implements WalletRefundInterface
 
         // 1. Restore original Wallet-funded shares from persisted allocations.
         $payment = $this->payments->findForOrder($data->tenantId, $data->orderId);
-        if ($payment !== null) {
+        if ($payment !== null
+            && $payment->status === OrderWalletPaymentStatus::CAPTURED
+            && (int) $payment->user_id === $data->userId
+            && (int) $payment->currency_id === $data->currencyId) {
             foreach ($data->items as $item) {
-                $allocation = $this->allocations->forOrderItem($data->tenantId, (int) $item['order_item_id']);
-                if ($allocation === null) {
-                    continue;
-                }
-
-                $remaining = bcsub((string) $allocation->allocated_amount, (string) $allocation->restored_amount, 2);
-                if (Money::lte($remaining, Money::zero())) {
-                    continue; // already fully restored
-                }
-
-                // Pro-rata the refund against the allocation's funded share.
-                $lineRefund = bcadd((string) $item['net_amount'], (string) $item['tax_amount'], 2);
-                $restoreShare = Money::min($remaining, $lineRefund);
-                if (Money::lte($restoreShare, Money::zero())) {
-                    continue;
-                }
-
-                $accountId = $this->accountService->resolveOrCreate($data->tenantId, $data->userId, $data->currencyId);
-
                 try {
-                    $entry = $this->ledger->credit(new CreditWalletData(
-                        tenantId: $data->tenantId,
-                        walletAccountId: $accountId,
-                        currencyId: $data->currencyId,
-                        amount: $restoreShare,
-                        entryType: WalletLedgerEntryType::REFUND_RESTORATION_CREDIT,
-                        idempotencyKey: SourceEventKeyBuilder::refundWalletRestoration($data->tenantId, $data->refundId, (int) $item['order_item_id']),
-                        sourceEventKey: SourceEventKeyBuilder::refundWalletRestoration($data->tenantId, $data->refundId, (int) $item['order_item_id']),
-                        payloadHash: SourceEventKeyBuilder::payloadHash("restore|{$data->refundId}|{$item['order_item_id']}|$restoreShare"),
-                        sourceType: 'refund',
-                        sourceId: $data->refundId,
-                        sourceLineKey: (string) $item['order_item_id'],
-                        reasonCode: 'refund_restoration',
-                        correlationId: $data->correlationId,
-                    ));
+                    $result = DB::transaction(function () use ($data, $item, $payment): ?array {
+                        $allocation = $this->allocations->forPayment($data->tenantId, (int) $payment->id)
+                            ->where('order_item_id', (int) $item['order_item_id'])
+                            ->lockForUpdate()
+                            ->first();
+                        if ($allocation === null) {
+                            return null;
+                        }
 
-                    $ledgerEntryIds[] = (string) $entry->public_id;
-                    $restored = Money::add($restored, $restoreShare);
+                        $remaining = Money::sub((string) $allocation->allocated_amount, (string) $allocation->restored_amount);
+                        $lineRefund = Money::add((string) $item['net_amount'], (string) $item['tax_amount']);
+                        $originalLine = (string) $item['original_line_amount'];
+                        if (! Money::gt($remaining, Money::zero()) || ! Money::gt($originalLine, Money::zero())) {
+                            return null;
+                        }
 
-                    // Bump the allocation's restored headroom.
-                    $allocation->update([
-                        'restored_amount' => Money::add((string) $allocation->restored_amount, $restoreShare),
-                    ]);
-                } catch (\Throwable $e) {
+                        $proportional = bcmul(
+                            (string) $allocation->allocated_amount,
+                            bcdiv($lineRefund, $originalLine, 10),
+                            2,
+                        );
+                        $restoreShare = Money::min($remaining, $proportional);
+                        if (! Money::gt($restoreShare, Money::zero())) {
+                            return null;
+                        }
+
+                        $key = SourceEventKeyBuilder::refundWalletRestoration($data->tenantId, $data->refundId, (int) $item['order_item_id']);
+                        $entry = $this->ledger->credit(new CreditWalletData(
+                            tenantId: $data->tenantId,
+                            walletAccountId: (int) $payment->wallet_account_id,
+                            currencyId: $data->currencyId,
+                            amount: $restoreShare,
+                            entryType: WalletLedgerEntryType::REFUND_RESTORATION_CREDIT,
+                            idempotencyKey: $key,
+                            sourceEventKey: $key,
+                            payloadHash: SourceEventKeyBuilder::payloadHash("restore|{$data->refundId}|{$item['order_item_id']}|{$restoreShare}"),
+                            sourceType: 'refund',
+                            sourceId: $data->refundId,
+                            sourceLineKey: (string) $item['order_item_id'],
+                            reasonCode: 'refund_restoration',
+                            correlationId: $data->correlationId,
+                        ));
+
+                        $allocation->update(['restored_amount' => Money::add((string) $allocation->restored_amount, $restoreShare)]);
+
+                        return ['entry' => (string) $entry->public_id, 'amount' => $restoreShare];
+                    }, 3);
+
+                    if ($result !== null) {
+                        $ledgerEntryIds[] = $result['entry'];
+                        $restored = Money::add($restored, $result['amount']);
+                    }
+                } catch (WalletStateConflictException $e) {
                     $case = $this->reconciliation->openRecoveryCase(
                         $data->tenantId,
-                        $accountId,
+                        (int) $payment->wallet_account_id,
                         'refund-restoration-failure',
                         ['refund_id' => $data->refundId, 'order_item_id' => $item['order_item_id'], 'error' => $e->getMessage()],
                     );
@@ -124,7 +139,7 @@ final class WalletRefundService implements WalletRefundInterface
 
                 $ledgerEntryIds[] = (string) $entry->public_id;
                 $destinationCredit = $data->successfulTotal;
-            } catch (\Throwable $e) {
+            } catch (WalletStateConflictException $e) {
                 $case = $this->reconciliation->openRecoveryCase(
                     $data->tenantId,
                     $accountId,

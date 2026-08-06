@@ -9,6 +9,7 @@ use Illuminate\Support\Str;
 use Modules\Wallet\App\Contracts\WalletReportingServiceInterface;
 use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
 use Modules\Wallet\App\Enums\WalletAccountStatus;
+use Modules\Wallet\App\Enums\WalletAuditOutcome;
 use Modules\Wallet\App\Enums\WalletExportStatus;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Events\WalletAccountClosed;
@@ -16,11 +17,13 @@ use Modules\Wallet\App\Events\WalletAccountFrozen;
 use Modules\Wallet\App\Events\WalletAccountUnfrozen;
 use Modules\Wallet\App\Exceptions\WalletNotFoundException;
 use Modules\Wallet\App\Exceptions\WalletStateConflictException;
+use Modules\Wallet\App\Jobs\GenerateWalletExportJob;
 use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
-use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
+use Modules\Wallet\App\Repositories\WalletAdjustmentRequestRepository;
 use Modules\Wallet\App\Repositories\WalletExportRepository;
+use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -34,6 +37,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
         private readonly WalletExportRepository $exports,
         private readonly WalletReconciliationService $reconciliation,
         private readonly WalletAuditService $audit,
+        private readonly WalletAdjustmentRequestRepository $adjustments,
     ) {}
 
     public function liability(int $tenantId): array
@@ -56,7 +60,12 @@ final class WalletReportingService implements WalletReportingServiceInterface
                 'held_amount' => $held,
                 'available_liability' => bcsub($posted, $held, 2),
                 'active_accounts' => (int) DB::table('wallet_accounts')->where('tenant_id', $tenantId)->where('currency_id', $currency->id)->count(),
-                'open_cases' => (int) $this->cases->caseQueryForTenant($tenantId)->where('status', WalletReconciliationStatus::OPEN->value)->count(),
+                'open_cases' => (int) DB::table('wallet_reconciliation_cases as cases')
+                    ->join('wallet_accounts as accounts', 'accounts.id', '=', 'cases.wallet_account_id')
+                    ->where('cases.tenant_id', $tenantId)
+                    ->where('accounts.currency_id', (int) $currency->id)
+                    ->whereIn('cases.status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
+                    ->count(),
                 'as_of' => now()->toIso8601String(),
             ];
         }
@@ -66,24 +75,32 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformOverview(array $filters = []): array
     {
-        $posted = DB::table('wallet_accounts')->sum('balance');
-        $held = DB::table('wallet_accounts')->sum('held_balance');
+        $scope = DB::table('wallet_accounts')
+            ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('tenant_id', (int) $tenantId))
+            ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('currency_id', (int) $currencyId));
+        $posted = (clone $scope)->sum('balance');
+        $held = (clone $scope)->sum('held_balance');
 
         return [
             'total_posted_liability' => bcadd((string) $posted, '0', 2),
             'total_held' => bcadd((string) $held, '0', 2),
             'total_available' => bcsub((string) $posted, (string) $held, 2),
-            'total_accounts' => (int) DB::table('wallet_accounts')->count(),
-            'frozen_accounts' => (int) DB::table('wallet_accounts')->where('status', WalletAccountStatus::FROZEN->value)->count(),
-            'closed_accounts' => (int) DB::table('wallet_accounts')->where('status', WalletAccountStatus::CLOSED->value)->count(),
-            'open_cases' => (int) DB::table('wallet_reconciliation_cases')->whereIn('status', [1, 2])->count(),
+            'total_accounts' => (int) (clone $scope)->count(),
+            'frozen_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::FROZEN->value)->count(),
+            'closed_accounts' => (int) (clone $scope)->where('status', WalletAccountStatus::CLOSED->value)->count(),
+            'open_cases' => (int) DB::table('wallet_reconciliation_cases as cases')
+                ->join('wallet_accounts as accounts', 'accounts.id', '=', 'cases.wallet_account_id')
+                ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('cases.tenant_id', (int) $tenantId))
+                ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('accounts.currency_id', (int) $currencyId))
+                ->whereIn('cases.status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
+                ->count(),
             'as_of' => now()->toIso8601String(),
         ];
     }
 
     public function listCases(int $tenantId, array $filters = []): array
     {
-        $perPage = (int) ($filters['per_page'] ?? 15);
+        $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $query = $this->cases->caseQueryForTenant($tenantId)
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->when($filters['severity'] ?? null, fn ($q, $s) => $q->where('severity', (int) $s))
@@ -101,7 +118,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
     {
         $case = $this->cases->findByPublicId($tenantId, $publicId);
         if ($case === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return ['case' => $case->toArray()];
@@ -109,23 +126,25 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function resolveCase(int $tenantId, string $publicId, string $resolutionNote, ?string $actorType = null, ?int $actorId = null): array
     {
-        $case = $this->cases->findByPublicId($tenantId, $publicId, lock: true);
-        if ($case === null) {
-            throw new WalletNotFoundException();
-        }
+        return DB::transaction(function () use ($tenantId, $publicId, $resolutionNote): array {
+            $case = $this->cases->findByPublicId($tenantId, $publicId, lock: true);
+            if ($case === null) {
+                throw new WalletNotFoundException;
+            }
 
-        $case->update([
-            'status' => WalletReconciliationStatus::RESOLVED->value,
-            'resolution_note' => $resolutionNote,
-            'resolved_at' => now(),
-        ]);
+            $case->update([
+                'status' => WalletReconciliationStatus::RESOLVED->value,
+                'resolution_note' => $resolutionNote,
+                'resolved_at' => now(),
+            ]);
 
-        return ['case' => $case->fresh()->toArray()];
+            return ['case' => $case->fresh()->toArray()];
+        }, 3);
     }
 
     public function platformCases(array $filters = []): array
     {
-        $perPage = (int) ($filters['per_page'] ?? 15);
+        $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $query = DB::table('wallet_reconciliation_cases')->latest()
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->when($filters['severity'] ?? null, fn ($q, $s) => $q->where('severity', (int) $s));
@@ -142,7 +161,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
     {
         $case = DB::table('wallet_reconciliation_cases')->where('public_id', $publicId)->first();
         if ($case === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return ['case' => (array) $case];
@@ -162,6 +181,8 @@ final class WalletReportingService implements WalletReportingServiceInterface
             'expires_at' => now()->addDays((int) config('wallet.export_retention_days', 7)),
         ]);
 
+        GenerateWalletExportJob::dispatch($tenantId, (string) $export->public_id)->afterCommit();
+
         return ['public_id' => (string) $export->public_id, 'status' => WalletExportStatus::QUEUED->name];
     }
 
@@ -169,7 +190,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
     {
         $export = $this->exports->findByPublicId($tenantId, $publicId);
         if ($export === null) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return ['export' => $export->toArray()];
@@ -179,7 +200,7 @@ final class WalletReportingService implements WalletReportingServiceInterface
     {
         $export = $this->exports->findByPublicId($tenantId, $publicId);
         if ($export === null || $export->status !== WalletExportStatus::COMPLETED) {
-            throw new WalletNotFoundException();
+            throw new WalletNotFoundException;
         }
 
         return ['export' => $export->toArray()];
@@ -189,41 +210,77 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function freeze(WalletAccountStatusCommand $command): array
     {
-        return $this->transition($command, WalletAccountStatus::FROZEN, 'frozen_at', action: 'freeze');
+        return $this->transition($command, [WalletAccountStatus::ACTIVE], WalletAccountStatus::FROZEN, 'frozen_at', action: 'freeze');
     }
 
     public function unfreeze(WalletAccountStatusCommand $command): array
     {
-        return $this->transition($command, WalletAccountStatus::ACTIVE, 'frozen_at', action: 'unfreeze', clear: true);
+        return $this->transition($command, [WalletAccountStatus::FROZEN], WalletAccountStatus::ACTIVE, 'frozen_at', action: 'unfreeze', clear: true);
+    }
+
+    public function beginClosing(WalletAccountStatusCommand $command): array
+    {
+        return $this->transition(
+            $command,
+            [WalletAccountStatus::ACTIVE, WalletAccountStatus::FROZEN],
+            WalletAccountStatus::CLOSING,
+            'closing_at',
+            action: 'begin-closing',
+        );
     }
 
     public function close(WalletAccountStatusCommand $command): array
     {
-        $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
-        if ($account === null) {
-            throw new WalletNotFoundException();
-        }
+        return DB::transaction(function () use ($command): array {
+            $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
+            if ($account === null) {
+                throw new WalletNotFoundException;
+            }
 
-        // Closure requires zero posted/held balance, no pending adjustment, no blocking case.
-        if (Money::gt((string) $account->balance, Money::zero())
-            || Money::gt((string) $account->held_balance, Money::zero())) {
-            throw WalletStateConflictException::forCode('wallet-close-blocked', 'wallet::app.wallet-close-blocked');
-        }
+            $hasBlockingCase = $this->cases->caseQueryForTenant($command->tenantId)
+                ->where('wallet_account_id', $account->id)
+                ->whereIn('status', [WalletReconciliationStatus::OPEN->value, WalletReconciliationStatus::INVESTIGATING->value])
+                ->exists();
+            if ($account->status !== WalletAccountStatus::CLOSING
+                || ! Money::eq((string) $account->balance, Money::zero())
+                || ! Money::eq((string) $account->held_balance, Money::zero())
+                || $this->adjustments->countPendingForAccount($command->tenantId, (int) $account->id) > 0
+                || $hasBlockingCase) {
+                throw WalletStateConflictException::forCode('wallet-close-blocked', 'wallet::app.wallet-close-blocked');
+            }
 
-        $transitioned = $this->transition($command, WalletAccountStatus::CLOSED, 'closed_at', action: 'close');
+            $this->applyTransition($account, $command, WalletAccountStatus::CLOSED, 'closed_at', 'close');
+            DB::afterCommit(fn () => event(new WalletAccountClosed($command->tenantId, (string) $account->public_id, null, now(), [])));
 
-        DB::afterCommit(fn () => event(new WalletAccountClosed($command->tenantId, (string) $account->public_id, null, now(), [])));
-
-        return $transitioned;
+            return ['account' => $this->lifecycleAccount($account->fresh())];
+        }, 3);
     }
 
-    private function transition(WalletAccountStatusCommand $command, WalletAccountStatus $target, string $timestampColumn, string $action, bool $clear = false): array
+    private function transition(WalletAccountStatusCommand $command, array $allowedFrom, WalletAccountStatus $target, string $timestampColumn, string $action, bool $clear = false): array
     {
-        $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
-        if ($account === null) {
-            throw new WalletNotFoundException();
-        }
+        return DB::transaction(function () use ($command, $allowedFrom, $target, $timestampColumn, $action, $clear): array {
+            $account = $this->accounts->findByPublicId($command->tenantId, $command->accountPublicId, lock: true);
+            if ($account === null) {
+                throw new WalletNotFoundException;
+            }
+            if (! in_array($account->status, $allowedFrom, true)) {
+                throw WalletStateConflictException::forCode('wallet-state-conflict', 'wallet::app.wallet-state-conflict');
+            }
 
+            $this->applyTransition($account, $command, $target, $timestampColumn, $action, $clear);
+
+            if ($target === WalletAccountStatus::FROZEN) {
+                DB::afterCommit(fn () => event(new WalletAccountFrozen($command->tenantId, (string) $account->public_id, null, now(), [])));
+            } elseif ($target === WalletAccountStatus::ACTIVE) {
+                DB::afterCommit(fn () => event(new WalletAccountUnfrozen($command->tenantId, (string) $account->public_id, null, now(), [])));
+            }
+
+            return ['account' => $this->lifecycleAccount($account->fresh())];
+        }, 3);
+    }
+
+    private function applyTransition(WalletAccount $account, WalletAccountStatusCommand $command, WalletAccountStatus $target, string $timestampColumn, string $action, bool $clear = false): void
+    {
         $update = [
             'status' => $target->value,
             'status_reason_code' => $command->reasonCode,
@@ -241,13 +298,26 @@ final class WalletReportingService implements WalletReportingServiceInterface
         $this->audit->record(
             tenantId: $command->tenantId,
             action: "wallet.account.{$action}",
-            outcome: \Modules\Wallet\App\Enums\WalletAuditOutcome::SUCCEEDED,
+            outcome: WalletAuditOutcome::SUCCEEDED,
             walletAccountId: (int) $account->id,
             actorType: $command->actorType,
             actorId: $command->actorId,
             reasonCode: $command->reasonCode,
         );
+    }
 
-        return ['account' => $account->fresh()->toArray()];
+    private function lifecycleAccount(WalletAccount $account): array
+    {
+        return [
+            'public_id' => (string) $account->public_id,
+            'status' => [
+                'value' => $account->status->value,
+                'name' => $account->status->name,
+                'label' => $account->status->label(),
+            ],
+            'frozen_at' => $account->frozen_at?->toIso8601String(),
+            'closing_at' => $account->closing_at?->toIso8601String(),
+            'closed_at' => $account->closed_at?->toIso8601String(),
+        ];
     }
 }

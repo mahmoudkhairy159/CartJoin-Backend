@@ -67,6 +67,11 @@ return new class extends Migration
                 $before = $running;
                 $after = $isCredit ? bcadd($before, $amount, 2) : bcsub($before, $amount, 2);
 
+                if (bccomp($after, '0.00', 2) < 0
+                    || bccomp($after, bcadd((string) ($row->balance_after ?? '0'), '0', 2), 2) !== 0) {
+                    throw new RuntimeException('wallet_ledger_entries preflight failed: invalid legacy chain for account '.$accountId.'.');
+                }
+
                 DB::table('wallet_ledger_entries')->where('id', $row->id)->update([
                     'public_id' => (string) Str::uuid(),
                     'currency_id' => DB::table('wallet_accounts')->where('id', $accountId)->value('currency_id'),
@@ -84,6 +89,11 @@ return new class extends Migration
                 ]);
 
                 $running = $after;
+            }
+
+            $projected = bcadd((string) DB::table('wallet_accounts')->where('id', $accountId)->value('balance'), '0', 2);
+            if (bccomp($running, $projected, 2) !== 0) {
+                throw new RuntimeException('wallet_ledger_entries preflight failed: ledger/account mismatch for account '.$accountId.'.');
             }
         }
 
@@ -150,10 +160,6 @@ return new class extends Migration
         });
 
         Schema::table('wallet_ledger_entries', function (Blueprint $table): void {
-            $table->dropForeign(['currency_id']);
-            if (DB::table('wallet_ledger_entries')->whereNotNull('reversal_of_entry_id')->exists()) {
-                // safe to drop; otherwise the FK was never used
-            }
             // Drop FKs/indexes added by up()
             $table->dropForeign('wallet_ledger_entries_currency_id_foreign');
             $table->dropForeign('wallet_ledger_entries_reversal_of_entry_id_foreign');
@@ -183,7 +189,6 @@ return new class extends Migration
             $table->decimal('balance_after', 12, 2)->default(0)->change();
 
             $table->foreign('wallet_account_id')->references('id')->on('wallet_accounts')->onDelete('cascade');
-            $table->index(['tenant_id', 'wallet_account_id']);
         });
     }
 };

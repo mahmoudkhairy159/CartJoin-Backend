@@ -11,6 +11,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Wallet\App\Contracts\WalletAccountServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
+use Modules\Wallet\App\Http\Requests\User\Checkout\ApplyWalletRequest;
+use Modules\Wallet\App\Http\Requests\User\Checkout\WalletPreviewRequest;
 
 /**
  * Customer (user-api) Wallet surface.
@@ -76,10 +78,10 @@ final class WalletController extends Controller
     /**
      * Side-effect-free Wallet checkout preview against the active cart.
      */
-    public function preview(Request $request): JsonResponse
+    public function preview(WalletPreviewRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->previewForUser($this->resolvedTenantId($request), (int) $request->user()->id, $request->all()),
+            $this->checkout->previewForUser($this->resolvedTenantId($request), (int) $request->user()->id, $request->validated()),
             __('wallet::app.preview-retrieved')
         );
     }
@@ -87,10 +89,10 @@ final class WalletController extends Controller
     /**
      * Apply (or idempotently replace) Wallet value on the active cart.
      */
-    public function apply(Request $request): JsonResponse
+    public function apply(ApplyWalletRequest $request): JsonResponse
     {
         return $this->successResponse(
-            $this->checkout->applyForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->all()),
+            $this->checkout->applyForUser($this->resolvedTenantId($request), (int) $request->user()->id, (string) $request->header('Idempotency-Key'), $request->validated()),
             __('wallet::app.wallet-applied')
         );
     }

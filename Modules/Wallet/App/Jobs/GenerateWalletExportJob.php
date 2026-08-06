@@ -9,9 +9,12 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Modules\Wallet\App\Enums\WalletExportStatus;
+use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
+use Modules\Wallet\App\Models\WalletLedgerEntry;
 
 /**
  * Tenant-scoped, formula-safe export generator (T132).
@@ -36,17 +39,25 @@ final class GenerateWalletExportJob implements ShouldQueue
 
     public function handle(): void
     {
-        $export = WalletExport::query()
-            ->where('tenant_id', $this->tenantId)
-            ->where('public_id', $this->exportPublicId)
-            ->lockForUpdate()
-            ->first();
+        $export = DB::transaction(function (): ?WalletExport {
+            $locked = WalletExport::query()
+                ->where('tenant_id', $this->tenantId)
+                ->where('public_id', $this->exportPublicId)
+                ->lockForUpdate()
+                ->first();
+
+            if ($locked === null || in_array($locked->status, [WalletExportStatus::COMPLETED, WalletExportStatus::PROCESSING], true)) {
+                return null;
+            }
+
+            $locked->update(['status' => WalletExportStatus::PROCESSING->value, 'started_at' => now()]);
+
+            return $locked;
+        }, 3);
 
         if ($export === null || $export->status === WalletExportStatus::COMPLETED) {
             return;
         }
-
-        $export->update(['status' => WalletExportStatus::PROCESSING->value, 'started_at' => now()]);
 
         try {
             $rows = $this->collectRows($export);
@@ -76,20 +87,20 @@ final class GenerateWalletExportJob implements ShouldQueue
     private function collectRows(WalletExport $export): array
     {
         return match ($export->export_type) {
-            'ledger' => \Modules\Wallet\App\Models\WalletLedgerEntry::query()
+            'ledger' => WalletLedgerEntry::query()
                 ->where('tenant_id', $export->tenant_id)
                 ->get(['public_id', 'entry_type', 'amount', 'balance_after', 'description', 'created_at'])
-                ->map(fn ($r) => (array) $r)->all(),
-            'accounts' => \Modules\Wallet\App\Models\WalletAccount::query()
+                ->map(fn ($r) => $r->toArray())->all(),
+            'accounts' => WalletAccount::query()
                 ->where('tenant_id', $export->tenant_id)
                 ->get(['public_id', 'user_id', 'currency_id', 'balance', 'held_balance', 'status'])
-                ->map(fn ($r) => (array) $r)->all(),
+                ->map(fn ($r) => $r->toArray())->all(),
             default => [],
         };
     }
 
     /**
-     * @param array<int, array> $rows
+     * @param  array<int, array>  $rows
      */
     private function toCsv(array $rows): string
     {

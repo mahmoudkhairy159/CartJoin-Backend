@@ -44,7 +44,7 @@ enum WalletAccountStatus: int
     /** Whether the account can receive new credits (system/approved). */
     public function allowsCredits(): bool
     {
-        return in_array($this, [self::ACTIVE, self::FROZEN, self::CLOSING], true);
+        return in_array($this, [self::ACTIVE, self::FROZEN], true);
     }
 
     /** Whether new holds/debits are blocked. */

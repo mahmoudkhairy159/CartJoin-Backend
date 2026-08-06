@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Contracts;
 
+use Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand;
+
 /**
  * Wallet reporting/reconciliation service (T039).
  */
@@ -35,11 +37,13 @@ interface WalletReportingServiceInterface
     public function showPlatformCase(string $publicId): array;
 
     /** Platform compliance freeze / unfreeze / close (used by Admin + Tenant). */
-    public function freeze(\Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand $command): array;
+    public function freeze(WalletAccountStatusCommand $command): array;
 
-    public function unfreeze(\Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand $command): array;
+    public function unfreeze(WalletAccountStatusCommand $command): array;
 
-    public function close(\Modules\Wallet\App\DTOs\Lifecycle\WalletAccountStatusCommand $command): array;
+    public function beginClosing(WalletAccountStatusCommand $command): array;
+
+    public function close(WalletAccountStatusCommand $command): array;
 
     /** Queue a tenant-scoped export. */
     public function requestExport(int $tenantId, string $exportType, array $filters, ?string $actorType = null, ?int $actorId = null): array;

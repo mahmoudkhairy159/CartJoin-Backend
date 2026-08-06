@@ -36,6 +36,14 @@ final class WalletHoldRepository extends TenantScopedRepository
         return $result;
     }
 
+    public function findBySourceEventKey(int $tenantId, string $key): ?WalletHold
+    {
+        /** @var WalletHold|null $result */
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+
+        return $result;
+    }
+
     public function findActiveForCart(int $tenantId, int $cartId): ?WalletHold
     {
         /** @var WalletHold|null $result */

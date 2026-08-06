@@ -79,8 +79,15 @@ final class WalletAuditService
             return null;
         }
 
-        foreach (self::SENSITIVE_KEYS as $key) {
-            unset($payload[$key]);
+        foreach ($payload as $key => $value) {
+            if (in_array((string) $key, self::SENSITIVE_KEYS, true)) {
+                unset($payload[$key]);
+
+                continue;
+            }
+            if (is_array($value)) {
+                $payload[$key] = $this->redact($value);
+            }
         }
 
         return $payload;

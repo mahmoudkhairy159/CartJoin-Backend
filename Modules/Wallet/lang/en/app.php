@@ -51,6 +51,10 @@ return [
     'wallet-export-not-ready' => 'The export is not ready for download.',
     'wallet-export-expired' => 'The export has expired.',
     'wallet-payload-conflict' => 'The idempotency key was reused with a changed payload.',
+    'wallet-policy-stale' => 'The Wallet preview is stale; preview the cart again.',
+    'wallet-tender-mismatch' => 'The Wallet hold does not match the immutable order tender.',
+    'wallet-entry-direction-mismatch' => 'The ledger entry type does not match the requested direction.',
+    'wallet-held-projection-mismatch' => 'The held-balance projection is inconsistent and requires recovery.',
 
     // Labels for enums
     'labels' => [

@@ -238,3 +238,23 @@ Record:
 - no-zero-gateway evidence;
 - issue/task traceability and any implementation deviations;
 - explicit confirmation that no tests were run if approval was not granted.
+
+## 14. Convergence Evidence â€” 2026-08-06
+
+- Reviewed the implementation against `spec.md`, `plan.md`, `data-model.md`,
+  contracts, project constitution/memory, module documentation, and live sibling
+  integrations.
+- Corrected critical ledger reversal, held-balance, checkout replay/locking,
+  Order tender, Payment remainder, refund restoration, adjustment, lifecycle,
+  reconciliation, export, and liability-job defects.
+- Added the Cart-owned `CartContextInterface`; Wallet no longer accepts a
+  client-calculated payable remainder.
+- Preserved the immutable Order payable total and routed gateways to
+  `external_payment_due`.
+- Ran `php -l` and Pint on all changed PHP files successfully, and ran
+  `git diff --check` successfully during the review.
+- Did not run PHPUnit or Artisan migration commands because the owner has not
+  separately authorized test execution.
+- Automated coverage remains incomplete despite historical checked task markers;
+  T160 records the missing suites. T161 records the unresolved SettlementPayout
+  adapter. The feature is not release-ready until T160â€“T163 are complete.

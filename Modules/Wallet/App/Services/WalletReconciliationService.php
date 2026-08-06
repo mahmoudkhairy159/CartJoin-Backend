@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Services;
 
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Enums\WalletReconciliationCaseType;
 use Modules\Wallet\App\Enums\WalletReconciliationSeverity;
 use Modules\Wallet\App\Enums\WalletReconciliationStatus;
 use Modules\Wallet\App\Models\WalletReconciliationCase;
 use Modules\Wallet\App\Repositories\WalletAccountRepository;
+use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Repositories\WalletLedgerEntryRepository;
 use Modules\Wallet\App\Repositories\WalletReconciliationCaseRepository;
-use Modules\Wallet\App\Repositories\WalletHoldRepository;
 use Modules\Wallet\App\Support\Money;
 
 /**
@@ -54,7 +55,7 @@ final class WalletReconciliationService
      */
     public function reconcileAccount(int $tenantId, int $accountId): bool
     {
-        $account = $this->accounts->lockById($tenantId, $accountId);
+        $account = $this->accounts->accountQueryForTenant($tenantId)->whereKey($accountId)->first();
         if ($account === null) {
             return false;
         }
@@ -84,6 +85,89 @@ final class WalletReconciliationService
                 expected: $heldSum,
                 actual: (string) $account->held_balance,
                 evidence: ['account_id' => $accountId, 'hold_sum' => $heldSum, 'held_balance' => (string) $account->held_balance],
+            );
+            $mismatch = true;
+        }
+
+        $staleHeld = bcadd((string) DB::table('wallet_holds')
+            ->where('tenant_id', $tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->where('status', 1)
+            ->where('expires_at', '<=', now())
+            ->sum('amount'), '0', 2);
+        if (Money::gt($staleHeld, Money::zero())) {
+            $this->upsertCase(
+                $tenantId,
+                $accountId,
+                WalletReconciliationCaseType::STALE_HOLD,
+                Money::zero(),
+                $staleHeld,
+                ['account_id' => $accountId, 'overdue_active_hold_total' => $staleHeld],
+            );
+            $mismatch = true;
+        }
+
+        $payments = DB::table('order_wallet_payments')
+            ->where('tenant_id', $tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->where('status', 2)
+            ->get();
+        foreach ($payments as $payment) {
+            $ledgerAmount = bcadd((string) DB::table('wallet_ledger_entries')
+                ->where('tenant_id', $tenantId)
+                ->where('id', $payment->capture_ledger_entry_id)
+                ->where('entry_type', 6)
+                ->value('amount'), '0', 2);
+            if (Money::ne($ledgerAmount, (string) $payment->captured_amount)) {
+                $this->upsertCase(
+                    $tenantId,
+                    $accountId,
+                    WalletReconciliationCaseType::CAPTURE_MISMATCH,
+                    (string) $payment->captured_amount,
+                    $ledgerAmount,
+                    ['order_wallet_payment_id' => (int) $payment->id],
+                    'payment:'.(int) $payment->id,
+                    WalletReconciliationSeverity::HIGH,
+                );
+                $mismatch = true;
+            }
+
+            $allocationTotal = bcadd((string) DB::table('order_wallet_payment_allocations')
+                ->where('tenant_id', $tenantId)
+                ->where('order_wallet_payment_id', $payment->id)
+                ->sum('allocated_amount'), '0', 2);
+            if (Money::ne($allocationTotal, (string) $payment->captured_amount)) {
+                $this->upsertCase(
+                    $tenantId,
+                    $accountId,
+                    WalletReconciliationCaseType::ORDER_ALLOCATION_MISMATCH,
+                    (string) $payment->captured_amount,
+                    $allocationTotal,
+                    ['order_wallet_payment_id' => (int) $payment->id],
+                    'payment:'.(int) $payment->id,
+                );
+                $mismatch = true;
+            }
+        }
+
+        $restoredAllocations = bcadd((string) DB::table('order_wallet_payment_allocations as allocation')
+            ->join('order_wallet_payments as payment', 'payment.id', '=', 'allocation.order_wallet_payment_id')
+            ->where('allocation.tenant_id', $tenantId)
+            ->where('payment.wallet_account_id', $accountId)
+            ->sum('allocation.restored_amount'), '0', 2);
+        $restorationLedger = bcadd((string) DB::table('wallet_ledger_entries')
+            ->where('tenant_id', $tenantId)
+            ->where('wallet_account_id', $accountId)
+            ->where('entry_type', 2)
+            ->sum('amount'), '0', 2);
+        if (Money::ne($restoredAllocations, $restorationLedger)) {
+            $this->upsertCase(
+                $tenantId,
+                $accountId,
+                WalletReconciliationCaseType::REFUND_RESTORATION_MISMATCH,
+                $restorationLedger,
+                $restoredAllocations,
+                ['restoration_ledger' => $restorationLedger, 'restored_allocations' => $restoredAllocations],
             );
             $mismatch = true;
         }
@@ -126,32 +210,38 @@ final class WalletReconciliationService
     ): WalletReconciliationCase {
         $deduplicationKey = "wallet:{$type->value}:{$tenantId}:{$accountId}".($deduplicationSuffix !== '' ? ":{$deduplicationSuffix}" : '');
 
-        $existing = $this->cases->findByDeduplicationKey($tenantId, $deduplicationKey);
-        if ($existing !== null && ! $existing->status->isTerminal()) {
-            $existing->update([
+        return DB::transaction(function () use ($tenantId, $accountId, $type, $severity, $deduplicationKey, $expected, $actual, $evidence): WalletReconciliationCase {
+            $existing = $this->cases->findByDeduplicationKey($tenantId, $deduplicationKey, lock: true);
+            if ($existing !== null) {
+                $existing->update([
+                    'status' => WalletReconciliationStatus::OPEN->value,
+                    'last_detected_at' => now(),
+                    'expected_amount' => $expected ?? $existing->expected_amount,
+                    'actual_amount' => $actual ?? $existing->actual_amount,
+                    'difference_amount' => ($expected !== null && $actual !== null) ? bcsub($expected, $actual, 2) : null,
+                    'evidence' => array_merge((array) $existing->evidence, $evidence),
+                    'resolution_note' => null,
+                    'resolved_at' => null,
+                ]);
+
+                return $existing;
+            }
+
+            return WalletReconciliationCase::query()->create([
+                'public_id' => (string) Str::uuid(),
+                'tenant_id' => $tenantId,
+                'wallet_account_id' => $accountId,
+                'case_type' => $type->value,
+                'severity' => ($severity ?? WalletReconciliationSeverity::MEDIUM)->value,
+                'status' => WalletReconciliationStatus::OPEN->value,
+                'deduplication_key' => $deduplicationKey,
+                'expected_amount' => $expected,
+                'actual_amount' => $actual,
+                'difference_amount' => ($expected !== null && $actual !== null) ? bcsub($expected, $actual, 2) : null,
+                'evidence' => $evidence,
+                'detected_at' => now(),
                 'last_detected_at' => now(),
-                'expected_amount' => $expected ?? $existing->expected_amount,
-                'actual_amount' => $actual ?? $existing->actual_amount,
-                'evidence' => array_merge((array) $existing->evidence, $evidence),
             ]);
-
-            return $existing;
-        }
-
-        return WalletReconciliationCase::query()->create([
-            'public_id' => (string) Str::uuid(),
-            'tenant_id' => $tenantId,
-            'wallet_account_id' => $accountId,
-            'case_type' => $type->value,
-            'severity' => ($severity ?? WalletReconciliationSeverity::MEDIUM)->value,
-            'status' => WalletReconciliationStatus::OPEN->value,
-            'deduplication_key' => $deduplicationKey,
-            'expected_amount' => $expected,
-            'actual_amount' => $actual,
-            'difference_amount' => ($expected !== null && $actual !== null) ? bcsub($expected, $actual, 2) : null,
-            'evidence' => $evidence,
-            'detected_at' => now(),
-            'last_detected_at' => now(),
-        ]);
+        }, 3);
     }
 }

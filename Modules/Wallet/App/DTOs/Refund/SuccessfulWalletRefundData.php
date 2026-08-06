@@ -9,7 +9,7 @@ use Modules\Refund\App\Enums\RefundDestination;
 /**
  * Successful refund DTO mapped from Refund item/order facts (T038 / T088).
  *
- * @param array<int, array{refund_item_id: int, order_item_id: int, quantity: int, net_amount: string, tax_amount: string}> $items
+ * @param  array<int, array{refund_item_id: int, order_item_id: int, quantity: int, net_amount: string, tax_amount: string, original_line_amount: string}>  $items
  */
 final readonly class SuccessfulWalletRefundData
 {

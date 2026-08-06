@@ -37,6 +37,10 @@ class Order extends Model
         'tax_total',
         'shipping_total',
         'grand_total',
+        'payable_total',
+        'gift_card_total',
+        'wallet_total',
+        'external_payment_due',
         'payment_status',
         'shipping_status',
         'notes',
@@ -54,6 +58,10 @@ class Order extends Model
         'tax_total' => 'decimal:2',
         'shipping_total' => 'decimal:2',
         'grand_total' => 'decimal:2',
+        'payable_total' => 'decimal:2',
+        'gift_card_total' => 'decimal:2',
+        'wallet_total' => 'decimal:2',
+        'external_payment_due' => 'decimal:2',
         'placed_at' => 'datetime',
     ];
 

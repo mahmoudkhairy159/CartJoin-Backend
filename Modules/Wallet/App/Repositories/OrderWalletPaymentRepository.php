@@ -46,6 +46,14 @@ final class OrderWalletPaymentRepository extends TenantScopedRepository
         return $result;
     }
 
+    public function findBySourceEventKey(int $tenantId, string $key): ?OrderWalletPayment
+    {
+        /** @var OrderWalletPayment|null $result */
+        $result = $this->queryForTenant($tenantId)->where('source_event_key', $key)->first();
+
+        return $result;
+    }
+
     public function paymentQueryForTenant(int $tenantId): Builder
     {
         return $this->queryForTenant($tenantId)->latest();

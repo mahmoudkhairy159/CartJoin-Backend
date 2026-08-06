@@ -13,6 +13,8 @@ use Modules\Wallet\App\Contracts\WalletAdjustmentServiceInterface;
 use Modules\Wallet\App\DTOs\Adjustment\CreateWalletAdjustmentData;
 use Modules\Wallet\App\DTOs\Adjustment\DecideWalletAdjustmentData;
 use Modules\Wallet\App\Enums\WalletAdjustmentDirection;
+use Modules\Wallet\App\Http\Requests\Tenant\Adjustment\DecideWalletAdjustmentRequest;
+use Modules\Wallet\App\Http\Requests\Tenant\Adjustment\StoreWalletAdjustmentRequest;
 use Modules\Wallet\App\Support\SourceEventKeyBuilder;
 
 /**
@@ -37,21 +39,18 @@ final class WalletAdjustmentController extends Controller
         );
     }
 
-    public function store(Request $request, string $account): JsonResponse
+    public function store(StoreWalletAdjustmentRequest $request, string $account): JsonResponse
     {
-        $data = $request->validate([
-            'direction' => ['required', 'integer', 'in:1,2'],
-            'amount' => ['required', 'string'],
-            'reason_code' => ['required', 'string', 'max:64'],
-            'note' => ['required', 'string'],
-        ]);
+        $data = $request->validated();
 
         $tenantId = $this->tenantId($request);
         $accountRow = $this->accountService->resolveAccountByPublicId($tenantId, $account);
 
         $user = $request->user();
-        $key = $request->header('Idempotency-Key') ?: (string) \Illuminate\Support\Str::uuid();
-        $payloadHash = SourceEventKeyBuilder::payloadHash("adjust|{$tenantId}|{$account}|{$data['direction']}|{$data['amount']}");
+        $key = (string) $request->header('Idempotency-Key');
+        $payloadHash = SourceEventKeyBuilder::payloadHash(
+            "adjust|{$tenantId}|{$account}|{$data['direction']}|{$data['amount']}|{$data['reason_code']}|{$data['note']}"
+        );
 
         $adjustment = $this->adjustmentService->request(new CreateWalletAdjustmentData(
             tenantId: $tenantId,
@@ -70,9 +69,9 @@ final class WalletAdjustmentController extends Controller
         return $this->successResponse(['adjustment' => $adjustment->toArray()], __('wallet::app.adjustment-requested'), 201);
     }
 
-    public function approve(Request $request, string $adjustment): JsonResponse
+    public function approve(DecideWalletAdjustmentRequest $request, string $adjustment): JsonResponse
     {
-        $data = $request->validate(['decision_note' => ['required', 'string']]);
+        $data = $request->validated();
         $user = $request->user();
 
         $result = $this->adjustmentService->approve(new DecideWalletAdjustmentData(
@@ -86,9 +85,9 @@ final class WalletAdjustmentController extends Controller
         return $this->successResponse(['adjustment' => $result->toArray()], __('wallet::app.adjustment-approved'));
     }
 
-    public function reject(Request $request, string $adjustment): JsonResponse
+    public function reject(DecideWalletAdjustmentRequest $request, string $adjustment): JsonResponse
     {
-        $data = $request->validate(['decision_note' => ['required', 'string']]);
+        $data = $request->validated();
         $user = $request->user();
 
         $result = $this->adjustmentService->reject(new DecideWalletAdjustmentData(
