@@ -17,7 +17,11 @@ return new class extends Migration
             $table->foreignId('currency_id')->constrained('currencies')->restrictOnDelete();
             $table->decimal('requested_amount', 10, 2);
             $table->timestamps();
-            $table->unique(['tenant_id', 'cart_id', 'gift_card_id']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->unique(
+                ['tenant_id', 'cart_id', 'gift_card_id'],
+                'cgca_tenant_cart_card_uq'
+            );
             $table->index(['tenant_id', 'cart_id']);
         });
     }

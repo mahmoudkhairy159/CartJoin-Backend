@@ -28,7 +28,11 @@ return new class extends Migration
             $table->foreign('reverses_transaction_id')->references('id')->on('gift_card_transactions')->restrictOnDelete();
             $table->unique(['tenant_id', 'idempotency_key']);
             $table->unique(['tenant_id', 'source_event_key']);
-            $table->index(['tenant_id', 'gift_card_id', 'effective_at']);
+            // Short name: default auto-name is exactly 64 chars; keep clear headroom.
+            $table->index(
+                ['tenant_id', 'gift_card_id', 'effective_at'],
+                'gct_tenant_card_eff_idx'
+            );
         });
     }
 
@@ -37,7 +41,7 @@ return new class extends Migration
         Schema::table('gift_card_transactions', function (Blueprint $table): void {
             $table->dropUnique(['tenant_id', 'idempotency_key']);
             $table->dropUnique(['tenant_id', 'source_event_key']);
-            $table->dropIndex(['tenant_id', 'gift_card_id', 'effective_at']);
+            $table->dropIndex('gct_tenant_card_eff_idx');
             $table->dropForeign(['currency_id']);
             $table->dropForeign(['reverses_transaction_id']);
             $table->dropMorphs('actor');

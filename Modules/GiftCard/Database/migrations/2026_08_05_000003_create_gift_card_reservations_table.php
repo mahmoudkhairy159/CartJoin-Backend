@@ -27,7 +27,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['tenant_id', 'idempotency_key']);
-            $table->index(['tenant_id', 'gift_card_id', 'status']);
+            // Short name: keep headroom under MySQL's 64-char identifier limit.
+            $table->index(
+                ['tenant_id', 'gift_card_id', 'status'],
+                'gcr_tenant_card_status_idx'
+            );
             $table->index(['tenant_id', 'status', 'expires_at']);
             $table->index(['tenant_id', 'order_id']);
         });
