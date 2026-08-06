@@ -3,6 +3,10 @@
 namespace Modules\Reports\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
+use Modules\Reports\App\Services\Generators\DatabaseReportGenerator;
+use Modules\Reports\App\Services\ReportService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ReportsServiceProvider extends ModuleServiceProvider
@@ -34,13 +38,35 @@ class ReportsServiceProvider extends ModuleServiceProvider
         RouteServiceProvider::class,
     ];
 
+    public function register(): void
+    {
+        parent::register();
+        $this->app->singleton(CommerceReportSnapshotRepository::class);
+        $this->app->bind(ReportServiceInterface::class, function ($app): ReportServiceInterface {
+            $generators = [];
+            foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users'] as $key) {
+                $generators[$key] = new DatabaseReportGenerator($key);
+            }
+            return new ReportService($app->make(CommerceReportSnapshotRepository::class), $generators);
+        });
+    }
+
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+        $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/vendor_acl.php'), 'vendor-acl');
+    }
+
     /**
      * Define module schedules.
      *
      * @param  $schedule
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        $schedule->job(new \Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob())->dailyAt('01:00');
+        $schedule->job(new \Modules\Reports\App\Jobs\CleanOldReportSnapshotsJob())->weekly();
+    }
 }

@@ -101,6 +101,9 @@
         <testsuite name="Dashboard">
             <directory>Modules/Dashboard/tests</directory>
         </testsuite>
+        <testsuite name="Reports">
+            <directory>Modules/Reports/tests</directory>
+        </testsuite>
         <testsuite name="Payment">
             <directory>Modules/Payment/tests</directory>
         </testsuite>

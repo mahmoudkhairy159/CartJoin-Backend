@@ -1,120 +1,52 @@
-﻿# Reports Module
+# Reports Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Status:** Implemented — P2 snapshot-backed reporting (revised 2026-08-06)
 
-> **Status:** Scaffolded — P2. Canonical folder: `Modules/Reports` (the duplicate `CommerceReport` scaffold was removed 2026-07; `Reports` owns `commerce_report_snapshots` and now has a full module scaffold).
-
-**Namespace**: `Modules\Reports`
-**Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`
-**Priority**: P2 — build after Order, Payment, Inventory, Shipping are live
+**Namespace:** `Modules\Reports`  
+**Guards:** `admin-api`, `tenant-api`, `vendor-api`  
+**Routes:** `api/admin/v1`, `api/tenant/v1`, `api/vendor/v1`
 
 ## Responsibility
 
-Provides commerce analytics and reporting for tenant admins (their store data)
-and platform admins (aggregate cross-tenant data). Reports read from finalized
-transactional tables only — they never write to business records.
+Reports reads finalized transactional data during scheduled generation and
+serves exact-period snapshots. It never mutates orders, payments, inventory,
+coupons, products, users, or shipments and never runs a heavy aggregate during
+a report read.
 
-## Design Principles
+## Registered report types
 
-- **No dedicated report tables** for raw data — query the transactional tables directly
-- **`commerce_report_snapshots`** table only for pre-computed period aggregates (daily job)
-- Dashboard widget endpoints return from cache (TTL 5 min per tenant)
-- All reports support period filtering (`from`, `to`, `period=daily|weekly|monthly`)
-- All reports support CSV/Excel export via queued jobs
+`revenue`, `orders`, `inventory`, `coupons`, `payments`, `shipping`,
+`products`, and `users` are backed by the current live source tables.
 
-## Tenant Admin Reports
+`top-categories`, flash-sale comparison, cross-tenant vendor consolidation, and
+moderation queue remain explicitly unavailable until their source attribution
+is reliable. The API returns `available: false` and
+`reason: not_yet_available`; it does not fabricate zero data.
 
-| Report | Endpoint | Key Metrics |
-|---|---|---|
-| Revenue overview | `GET /api/tenant/reports/revenue` | GMV, net revenue, AOV, refund rate by period |
-| Order analytics | `GET /api/tenant/reports/orders` | Orders by status, fulfillment rate, daily volume |
-| Top products | `GET /api/tenant/reports/products/top` | Best sellers by quantity and revenue |
-| Top categories | `GET /api/tenant/reports/categories/top` | Revenue and order share by category |
-| User analytics | `GET /api/tenant/reports/Users` | New vs returning, LTV, acquisition trend |
-| Inventory levels | `GET /api/tenant/reports/inventory` | On-hand, reserved, low-stock, out-of-stock counts |
-| Coupon performance | `GET /api/tenant/reports/coupons` | Redemption count, total discount, revenue with coupon |
-| Payment summary | `GET /api/tenant/reports/payments` | Paid/failed/refunded by gateway and period |
-| Shipping summary | `GET /api/tenant/reports/shipping` | Shipments by status, avg delivery time, returns |
-| Flash sale results | `GET /api/tenant/reports/flash-sales` | Revenue during sale vs pre-sale baseline |
-| Vendor performance | `GET /api/tenant/reports/vendors` | Orders/revenue per vendor (marketplace mode only) |
+## API
 
-## Platform Admin Reports
-
-| Report | Endpoint | Key Metrics |
-|---|---|---|
-| Platform revenue | `GET /api/admin/reports/platform-revenue` | Total GMV across all tenants |
-| Tenant activity | `GET /api/admin/reports/tenant-activity` | Orders/revenue per tenant, active tenants |
-| User growth | `GET /api/admin/reports/user-growth` | New registrations per tenant per period |
-| Payment health | `GET /api/admin/reports/payment-health` | Failed payment rates, refund rates, gateway distribution |
-| Moderation queue | `GET /api/admin/reports/moderation` | Pending vendor approvals, flagged content |
-
-## Dashboard Widget Endpoint
-
-```
-GET /api/tenant/dashboard
-→ today: { orders, revenue, new_Users }
-→ this_month: { orders, revenue }
-→ pending_orders, low_stock_items, pending_contact_messages
-Cache: 5 minutes per tenant. Invalidated on new order, stock change, new message.
+```text
+GET  /api/{admin|tenant|vendor}/v1/reports/{type}
+POST /api/{admin|tenant|vendor}/v1/reports/{type}/export
+GET  /api/{admin|tenant|vendor}/v1/reports/exports/{jobId}
 ```
 
-## Export Support
+Tenant scope comes from the authenticated tenant admin. Vendor scope requires
+the authenticated vendor, `X-Tenant-ID`, and an approved `tenant_vendors`
+relationship; wrong scope returns 404. Admin snapshots use nullable
+`tenant_id` for cross-tenant aggregation.
 
-```
-POST /api/tenant/reports/export/{type}   → returns { job_id }
-GET  /api/tenant/reports/exports/{jobId} → { status, download_url }
-```
-Export job runs on `exports` queue. File available for 24 hours after generation.
+## Storage and jobs
 
-## Database Tables
+The existing `commerce_report_snapshots` table stores the report key, exact
+period, JSON payload, and generation time. Replacement is logical and
+transactional because the legacy table has no unique constraint.
 
-### `commerce_report_snapshots`
+- `GenerateReportsSnapshotsJob`: daily at 01:00; failures are isolated per
+  tenant and report type.
+- `CleanOldReportSnapshotsJob`: weekly; removes snapshots older than 90 days.
+- `ExportReportJob`: uses the `exports` queue and makes a private result
+  available for 24 hours.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | nullable; NULL = platform-wide snapshot |
-| `report_type` | varchar | — |
-| `period_granularity` | varchar(20) | default `daily` (daily\|weekly\|monthly) |
-| `period_start` | date | — |
-| `period_end` | date | — |
-| `data` | json | — |
-| `generated_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, report_type, period_start)`, `INDEX(tenant_id, period_granularity)`
-
----
-
-## Scheduled Jobs
-
-| Job | Schedule | Purpose |
-|---|---|---|
-| `GenerateReportsSnapshotsJob` | Daily 01:00 | Pre-compute daily/monthly aggregates into `commerce_report_snapshots` |
-| `CleanOldReportSnapshotsJob` | Weekly | Delete snapshots older than 90 days |
-
-## Dependencies
-
-`Core`, `Tenant`, `Order`, `Inventory`, `Payment`, `Coupon`, `Shipping`, `User`, `Product`
-
----
-
-## Reports — Business Feature Brief
-
-### Problem & outcome
-
-Transactional tables can't serve analytics queries at request time. Outcome: scheduled snapshot aggregation into `commerce_report_snapshots` (already migrated) powering revenue/order/inventory/coupon/payment reports per guard — tenant-scoped, vendor dual-scoped, platform cross-tenant.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Platform Admin | `auth:admin-api` | Cross-tenant GMV, tenant/vendor league tables | All tenants |
-| Tenant Admin | `auth:tenant-api` | Store revenue/order/stock/coupon reports, exports | Own tenant |
-| Vendor Admin | `auth:vendor-api` | Own sales/settlement/return reports per workspace | Own vendor + current tenant |
-
-**MVP stories:** nightly snapshot job per tenant per metric-day — acceptance: snapshot totals reconcile with source tables (validation query in the job); report endpoints read snapshots only; vendor report never includes another vendor's rows (dual scope in the snapshot key itself); exports run on the `exports` queue.
-
-**Marketplace scenarios:** platform GMV converts to base currency at snapshot-time rates (rate stored on the row); vendor cross-tenant consolidated report is Phase 2.
-
-**KPIs / risks / open decisions:** snapshot job duration/failures, report freshness lag. Risks: backfill cost after logic changes (versioned snapshot schema), timezone boundaries (snapshot in tenant TZ, store UTC + tz). Open: real-time-ish (hourly) tiers for which metrics? retention window for daily granularity?
+See [specs/064-reports/spec.md](../../specs/064-reports/spec.md) for the
+complete requirements and implementation boundary.

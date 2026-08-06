@@ -1,5 +1,9 @@
 # Spec-Kit Rollout Backlog
 
+> Reports (`064-reports`) was replanned on 2026-08-06 against the live Order,
+> Payment, Inventory, Shipping, Product, User, and Coupon implementations. The
+> rewritten `specs/064-reports/` artifacts are authoritative for implementation.
+
 Live tracker for the repo-wide spec-kit rollout (see `prompt.md` at repo root for
 the full task definition). Every module in `Modules/` is run through
 `/speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues`.
