@@ -208,8 +208,7 @@ compensating adjustments, per `prompt.md`.
 ## R11 — Namespace and module boundary
 
 **Finding**: every real file is `Modules\Commission\App\…`. The doc header's
-`Modules\MarketplaceOperations\App\Commission` matches nothing;
-`Modules/MarketplaceOperations/` is a separate module with 4 PHP files.
+`Modules\Commission\App` matches nothing;
 
 **Decision**: `Modules\Commission\App` is authoritative; the doc header is
 corrected as a documentation task, not honoured as a requirement.

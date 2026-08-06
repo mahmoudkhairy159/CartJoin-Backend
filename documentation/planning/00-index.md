@@ -46,7 +46,7 @@ E-Commerce platform.
 `ContactMessage`, `SupportTicket`, `Notification` (infra)
 
 **P0/P1 - Remaining Marketplace Foundation**
-`Branch`, `Settings`, `Address`, `MarketplaceOperations`
+`Branch`, `Settings`, `Address`
 
 **P1 - MVP Commerce Core (not yet built)**
 `Product` (incl. variants), `Pricing`, `Search`,

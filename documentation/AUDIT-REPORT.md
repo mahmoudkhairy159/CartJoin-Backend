@@ -105,7 +105,6 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 | Settings | settings.md | S (empty) | 2 | P0/P1 priority; 73 lines only |
 | Dashboard | dashboard.md | S (empty) | 2 | 74 lines; no per-actor KPIs |
 | Search | search.md | S (empty) | 2 | 73 lines; engine choice open |
-| MarketplaceOperations | marketplace-operations.md | S (empty) | 2 | P1 but 82 lines; core marketplace flows undocumented |
 
 | Wallet | — (covered by store-credit-wallet.md?) | S (empty) | 1 | No doc; duplicate of StoreCreditWallet? |
 | Reports | — | S (empty) | 1 | No doc; duplicate of Reports? |
@@ -118,12 +117,11 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 
 1. **Vendor onboarding / tenant-vendor approval workflow** — partially inside `modules/vendor.md`; no `workflows/vendor-onboarding.md`. High priority (core marketplace flow, implemented in code).
 2. **Vendor-admin actor stories** absent or thin in commerce module docs (Product, Order, Inventory, Shipping, Settlement) — required per prompt Phase 4.
-3. **`marketplace-operations.md` depth** — 82 lines for a P1 module that defines the marketplace operating modes.
-4. **Workflow status banners** — `order-checkout.md`, `payment-flow.md`, `notification-flow.md` have banners; `product-catalog.md` (references unbuilt Product), `authentication.md`, `customer-management.md`, `tenant-management.md`, `user-management.md` do not.
-5. **Spec-kit alignment map** — no table mapping `specs/001`–`016` to `documentation/modules/*.md` / `planning/*.md`. Suggested location: `planning/00-index.md`.
-6. **`modules_statuses.json`** missing `Reports` and `StoreCreditWallet` entries (code-side, but docs should flag it).
-7. **No `_MODULE-TEMPLATE.md`** — created in this batch.
-8. **TenantAdmin** has no dedicated doc (intentional — `tenant.md`); the matrix now states this explicitly.
+3. **Workflow status banners** — `order-checkout.md`, `payment-flow.md`, `notification-flow.md` have banners; `product-catalog.md` (references unbuilt Product), `authentication.md`, `customer-management.md`, `tenant-management.md`, `user-management.md` do not.
+4. **Spec-kit alignment map** — no table mapping `specs/001`–`016` to `documentation/modules/*.md` / `planning/*.md`. Suggested location: `planning/00-index.md`.
+5. **`modules_statuses.json`** missing `Reports` and `StoreCreditWallet` entries (code-side, but docs should flag it).
+6. **No `_MODULE-TEMPLATE.md`** — created in this batch.
+7. **TenantAdmin** has no dedicated doc (intentional — `tenant.md`); the matrix now states this explicitly.
 
 ---
 
@@ -136,7 +134,7 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 | P0 | 4-status Module Status Matrix (Scaffolded ≠ Planned) | ✅ Batch 1 |
 | P1 | api-reference endpoint counts re-verified via `route:list` | Batch 2 |
 | P1 | 16 module docs → template, code-verified | Batch 2 |
-| P1 | Business briefs for P0/P1 planned modules (Branch, Settings, MarketplaceOperations first — Address folded into User) | Batch 3 |
+| P1 | Business briefs for P0/P1 planned modules (Branch and Settings first — Address folded into User) | Batch 3 |
 | P2 | Sanctum cleanup in planning/04, planning/09, workflows/authentication, workflows/user-management | Batch 4 |
 | P2 | Workflow banners + vendor-onboarding workflow doc | Batch 4 |
 | P2 | project-overview phase-mapping note (0–8 ↔ 0–14) | Batch 4 |

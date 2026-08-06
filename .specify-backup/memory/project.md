@@ -34,7 +34,7 @@ Catalog & commerce (in active build-out): `Brand`, `Category`, `Product`,
 
 ### Scaffolded / not implemented (IMPLEMENT bucket)
 
-`Settings`, `MarketplaceOperations`, `Search`, `RecommendationEngine`,
+`Settings`, `Search`, `RecommendationEngine`,
 `Coupon`, `Promotion`, `Cms`, `Order`, `Payment`, `Refund`, `Commission`,
 `SettlementPayout`, `Wallet`, `Review`, `OrderReturn`, `Dashboard`, `Reports`,
 `AuditLog`, `ImportExport`, `Webhook`, `Seo`, `Storefront`,

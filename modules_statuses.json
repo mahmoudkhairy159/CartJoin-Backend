@@ -20,7 +20,6 @@
     "GiftCard": true,
     "Inventory": true,
     "Loyalty": true,
-    "MarketplaceOperations": true,
     "OrderReturn": true,
     "Order": true,
     "Payment": true,

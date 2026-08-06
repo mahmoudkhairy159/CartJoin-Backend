@@ -147,7 +147,7 @@ until `Order` is real.
 ## Reference Modules
 
 - `OrderReturn` (`053-order-return`) / `Commission` (`057-commission`) — the Vendor dual-scoping-via-join pattern (no denormalized `vendor_id` column) this spec's REQ-071-004 reuses.
-- `Dashboard` (`063-dashboard`) / `MarketplaceOperations` (`068-marketplace-operations`) — the "add the missing per-tenant config column, don't invent a workaround" precedent this spec's `review_auto_approve` migration follows.
+- `Dashboard` (`063-dashboard`) — the "add the missing per-tenant config column, don't invent a workaround" precedent this spec's `review_auto_approve` migration follows.
 
 ## Documentation Sources
 

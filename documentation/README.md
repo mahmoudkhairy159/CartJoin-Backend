@@ -1,4 +1,4 @@
-﻿# Laravel Multitenancy E-Commerce Documentation
+# Laravel Multitenancy E-Commerce Documentation
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -43,7 +43,6 @@ Module Status Matrix below for the per-module status.
 
 | Module | Priority |
 |---|---|
-| MarketplaceOperations | P0/P1 - remaining marketplace-foundation gap (Settings shipped 2026-07-30; branches are implemented inside Tenant) |
 | Product, Pricing, PriceList, Search | P1 - catalog and discovery |
 | Wishlist, Cart, Coupon, Promotion, FlashSale | P1/P2 - shopping and merchandising |
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
@@ -108,7 +107,7 @@ should always agree with it.
 | Notification | **Active** (infra) | [modules/notification.md](modules/notification.md) |
 | Branch | **Active** (inside Tenant) | [modules/branch.md](modules/branch.md) — implemented as `TenantBranch` within the [Tenant](modules/tenant.md) module |
 | Settings | Implemented — P0 | [modules/settings.md](modules/settings.md) |
-| Marketplace Operations | Scaffolded — P1 | [modules/marketplace-operations.md](modules/marketplace-operations.md) |
+
 
 ### Catalog, Pricing, and Discovery
 

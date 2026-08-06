@@ -49,7 +49,7 @@ quote (full pipeline). Unpublished variant → 404.
 ### Admin surface — `auth:admin-api`
 
 Empty. Admin has no Pricing writes (per spec actors table). Reserved for future
-cross-tenant read-only oversight via MarketplaceOperations.
+cross-tenant read-only oversight via platform administration.
 
 ## Response bodies
 

@@ -10,7 +10,7 @@ returns no matches — none of `seo_google_analytics_id`,
 `seo_noindex_out_of_stock`, `seo_sitemap_change_frequency` exist.
 
 **Rationale**: Same pattern as Review's (071) `review_auto_approve` and
-MarketplaceOperations' (068) `vendor_product_auto_publish` — a
+the existing `vendor_product_auto_publish` setting — a
 doc-referenced config column that's simply missing gets added directly,
 matching the existing table's naming convention (`seo_` prefix per column,
 consistent with the doc's own naming).

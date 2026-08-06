@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Implemented — `ProductPriceController` surfaces are live on `tenant-api` and `vendor-api`. `PriceQuoteController` is live on `user-api`. `PriceContext`, `PriceQuote`, and `PriceResolver` are fully implemented. Admin surface (`admin-api.php`) is intentionally empty — platform admins access pricing data through MarketplaceOperations.
+> **Status:** Implemented — `ProductPriceController` surfaces are live on `tenant-api` and `vendor-api`. `PriceQuoteController` is live on `user-api`. `PriceContext`, `PriceQuote`, and `PriceResolver` are fully implemented. Admin surface (`admin-api.php`) is intentionally empty because no direct admin write surface is currently defined.
 
 > **Compliance audit:** spec `036-pricing-audit` implemented and merged (code verified 2026-07-31). See "Audit notes (036)" below for the vendor workspace resolution, the cross-module read contracts, and the open defects it surfaced.
 
@@ -282,7 +282,7 @@ Price math is scattered risk: if cart, order, and display each compute prices in
 | Tenant Admin | `auth:tenant-api` | Set base/wholesale/member prices on own catalog | Own tenant |
 | Vendor Admin | `auth:vendor-api` | Set prices on own products only (tenant may cap/floor via policy) | Own vendor + current tenant |
 | User / Guest | `auth:user-api` / public | Read resolved display prices; request quote previews | One tenant, published items |
-| Platform Admin | `auth:admin-api` | None directly (moderation via MarketplaceOperations) | — |
+| Platform Admin | `auth:admin-api` | None directly | — |
 
 ### User stories (MVP)
 

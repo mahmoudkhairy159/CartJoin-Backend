@@ -52,7 +52,6 @@
 | **Dashboard** | P1 | Role-specific operational widgets and cached KPIs |
 | **AuditLog** | P1 | Actor activity, data changes, security-sensitive events |
 
-| **MarketplaceOperations** | P1 | Moderation, disputes, SLA, fraud review, cross-module workflows |
 | **RecommendationEngine** | P3 | Related products, frequently bought together, personalization |
 
 > **Why no `Promotion` module separate from `Coupon`?**
@@ -337,7 +336,6 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 | **StoreCreditWallet** | Maintains tenant-scoped User wallet ledgers for refund credit, goodwill credit, and checkout holds. |
 | **Search** | Manages search indexes, facets, autocomplete, synonyms, typo tolerance, analytics, and zero-result handling. |
 | **RecommendationEngine** | Provides tenant-scoped related products, frequently-bought-together, recently viewed, and curated recommendations. |
-| **MarketplaceOperations** | Coordinates vendor onboarding, moderation, disputes, SLA tracking, trust and safety, and financial operations. |
 
 ---
 

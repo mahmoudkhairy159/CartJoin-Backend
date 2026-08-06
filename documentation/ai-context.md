@@ -55,7 +55,7 @@ Phase 10 (Rewards):     GiftCard, Loyalty, Wallet
 Phase 11 (Advanced):    PriceList + Product extensions
 Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
 Phase 13 (Platform):    AuditLog, Webhook, Core import/export,
-                        MarketplaceOperations, Subscription
+                        Subscription
 Phase 14 (Hardening):   RecommendationEngine (deferred), SupportTicket ✅, rate limits, CDN
 ```
 

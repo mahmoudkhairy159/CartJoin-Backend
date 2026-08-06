@@ -469,7 +469,7 @@ Upstream (called via interfaces, verified FQCNs):
 
 Also reads: `Tenant`, `User`, `Product` (`ProductVariant` for snapshots + vendor derivation),
 `Currency` (FK). Downstream consumers (per [dependency-map.md](../dependency-map.md)):
-`Payment`, `Refund`, `Shipping`, `Tax`, `Commission`, `Reports`, `MarketplaceOperations`.
+`Payment`, `Refund`, `Shipping`, `Tax`, `Commission`, and `Reports`.
 
 ## 14. Implementation Status
 

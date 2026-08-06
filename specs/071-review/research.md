@@ -9,7 +9,7 @@
 returns no match — the doc's claimed column doesn't exist.
 
 **Rationale**: Mirrors the naming convention of the already-real
-`vendor_product_auto_publish` column (MarketplaceOperations, 068) —
+`vendor_product_auto_publish` column —
 consistent per-tenant boolean-flag naming across the codebase.
 
 ## R2 — Relaxing verified-purchase enforcement

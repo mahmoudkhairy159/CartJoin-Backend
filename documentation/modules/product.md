@@ -373,7 +373,7 @@ The catalog is the marketplace's inventory of things to sell; today there is sch
 ### Marketplace-specific scenarios
 
 - **Single-seller tenant** — `vendor_id` null on tenant-owned products; moderation machinery skipped entirely.
-- **Multi-vendor tenant** — vendor submissions flow through the MarketplaceOperations queue; tenant-owned and vendor-owned products coexist in one catalog.
+- **Multi-vendor tenant** — vendor submissions flow through tenant review; tenant-owned and vendor-owned products coexist in one catalog.
 - **Vendor on multiple tenants** — one product row per tenant (no shared global product); vendor may duplicate-from-workspace as a convenience (Phase 2).
 
 ### Notifications & audit

@@ -76,7 +76,7 @@ flowchart TD
     Dashboard
     Reports
     AuditLog
-    MarketplaceOperations
+
   end
 
   Admin       --> Core
@@ -230,11 +230,6 @@ flowchart TD
   SupportTicket --> Vendor
   SupportTicket --> Order
   AuditLog    --> Core
-
-  MarketplaceOperations --> Vendor
-  MarketplaceOperations --> Order
-  MarketplaceOperations --> SupportTicket
-  MarketplaceOperations --> SettlementPayout
 ```
 
 ## Dependency Summary Table
@@ -284,7 +279,6 @@ flowchart TD
 | Reports | Core, Tenant, Order, Inventory, Payment, Coupon, Shipping, User, Product |
 | AuditLog | Core, Admin, Tenant, User, Vendor |
 
-| MarketplaceOperations | Vendor, Order, SupportTicket, Commission, SettlementPayout, AuditLog |
 
 ## Shared Infrastructure
 

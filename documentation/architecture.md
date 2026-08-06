@@ -230,7 +230,6 @@ Modules/{ModuleName}/
 | Settings | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Search | tenant + user + public | `tenant-api.php`, `user-api.php` |
 | RecommendationEngine | tenant + user + public | `tenant-api.php`, `user-api.php` |
-| MarketplaceOperations | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 
 ## Dependency Direction Rule
 

@@ -56,7 +56,7 @@ or adjustment typing on the ledger.
 
 | Drift | Reality |
 |---|---|
-| Doc header: namespace `Modules\MarketplaceOperations\App\Commission` | Real namespace is `Modules\Commission\App` (every model, filter and provider). `Modules/MarketplaceOperations/` is a separate, near-empty module. |
+| Doc header: namespace `Modules\Commission\App` | Real namespace is `Modules\Commission\App` (every model, filter and provider). |
 | Doc: "Status: Scaffolded" | Accurate, but understates it — the one wired controller is an out-of-scope stub. |
 | Doc "Rules" §: precedence `product > category > vendor > tenant default` | Correct as an intent; `commission_rules` simply lacks the `product_id` column to express it. This spec **adds the column** rather than dropping the tier. |
 | Doc Brief: "category-specific rates (Phase 2)" | Superseded by `prompt.md`, which requires product/category/vendor/tenant-wide scoping in this build. |
@@ -67,7 +67,7 @@ or adjustment typing on the ledger.
 
 | `prompt.md` expectation | Repository reality | Resolution |
 |---|---|---|
-| Namespace `Modules\MarketplaceOperations\App\Commission` | `Modules\Commission\App` | Real namespace wins; doc corrected. |
+| Namespace `Modules\Commission\App` | `Modules\Commission\App` | Real namespace wins; doc corrected. |
 | `CommissionService::reverse($refund)` invoked by Refund | Refund calls container key **`commission.refund-clawback`** with method **`handle(Refund $refund)`** — already shipped, cannot be changed without reopening a shipped module | Commission binds that exact key to a `RefundClawbackHandler` that delegates to `ReverseCommissionAction`. `reverse()` still exists on the interface for direct/manual use. |
 | "Use the Coupon module's frozen line-level discount allocation" | **No such allocation exists.** `coupon_redemptions` records redemption, not per-line allocation. The frozen per-line discount snapshot that *does* exist is `order_items.unit_discount` (per unit, captured at placement) and `order_items.line_total` (customer-paid, **tax-inclusive**, already net of discount). Order-level `orders.coupon_discount` is never allocated to lines today. | Base is built from `order_items` only: `line_total` is the frozen, discount-applied gross. Order-level coupon discount not allocated to lines is recorded as an **open business decision**, not silently invented. |
 | `order_item.vendor_id` | `order_items` has **no** `vendor_id`. Vendor ownership derives via `order_items.product_id → products.vendor_id` — the hop `RefundRepository::whereOwnedByVendor()` already uses and `OrderItem::product()`'s docblock names as canonical. | Reuse the same hop; snapshot the resolved `vendor_id` onto `order_item_commissions` so later product edits cannot rewrite ownership. |
@@ -226,7 +226,7 @@ rounded half-up at scale 2, written as a **negative** `CommissionAdjustment` of 
 | Existing tables cannot explain their own numbers (no base, rule snapshot, source, trace, currency, or settlement state) and have no uniqueness constraint on the original commission | `prompt.md` auditability + Principle V | High |
 | A `User`-guard resource-stub controller returning Blade views is the module's only wired route, on a surface no actor table describes | Scope/doc mismatch | Medium |
 | `commission_rules.type`/`status` are MySQL ENUMs with no backing PHP enums | Principle III | Medium |
-| Doc namespace header (`Modules\MarketplaceOperations\App\Commission`) is stale | Documentation drift | Medium |
+| Doc namespace header (`Modules\Commission\App`) is stale | Documentation drift | Medium |
 | `Modules/Commission/tests` is absent from `phpunit.xml` — tests would not run even if written | Principle VII | Medium |
 | Module has no `lang/{en,ar}` directory, so ACL keys and error messages have nowhere to resolve | Convention drift | Low |
 

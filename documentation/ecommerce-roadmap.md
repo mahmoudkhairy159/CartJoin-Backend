@@ -17,9 +17,8 @@ module conventions for all commerce work that follows.
 **Marketplace-first priority update:** Before User checkout launches,
 complete the Auth, Vendor, VendorAdmin, Settings,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
-AuditLog, Core import/export, SupportTicket, and
-MarketplaceOperations plans enough that no module can bypass tenant isolation
-or vendor-admin dual scoping.
+AuditLog, Core import/export, and SupportTicket plans enough that no module can
+bypass tenant isolation or vendor-admin dual scoping.
 
 - [ ] Audit all modules for transport/driver/HR/vehicle artifacts and delete them
 - [ ] Drop the `can_control_any_contract` migration (verify column removal first)
@@ -324,7 +323,7 @@ backfilled later).
 
 ## Phase 13 — Platform Operations *(2–3 weeks)*
 
-**Modules**: AuditLog, Webhook (outbound), MarketplaceOperations, Subscription (optional)
+**Modules**: AuditLog, Webhook (outbound), Subscription (optional)
 
 **Deliverables**:
 - Audit trail on all significant model changes (auth, role changes, settings, vendor approvals, product publish, order transitions, refunds, payouts, manual stock changes)
@@ -332,7 +331,6 @@ backfilled later).
 - Webhook delivery tracking with retry support and dead-letter queue
 - Centralized media library with deduplication, CDN links, and malware scanning
 - Bulk import/export for products, inventory, orders, Users — chunked async processing
-- MarketplaceOperations: platform-admin tools for vendor dispute management, escalation queue, bulk approval/suspension
 - (Optional) Recurring subscription orders with auto-billing and renewal notifications
 
 ---
@@ -371,6 +369,6 @@ Phase 10: 33. GiftCard  34. Loyalty  35. StoreCreditWallet
 Phase 11: 36. PriceList  (+ Product extensions: pre-order, backorder, bundles)
 Phase 12: 37. Currency
 Phase 13: 39. AuditLog  40. Webhook
-          43. MarketplaceOperations  44. Subscription (optional)
+          43. Subscription (optional)
 Phase 14: Hardening (Search→Scout/Meilisearch, RecommendationEngine, SupportTicket, rate limits, CDN)
 ```

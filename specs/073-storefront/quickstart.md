@@ -24,7 +24,7 @@ curl /api/user/v1/storefront/products/red-running-shoes
 
 ```bash
 curl /api/user/v1/storefront/products/vendor-7-product  # populates cache
-# Suspend vendor 7 via MarketplaceOperations
+# Suspend vendor 7 via tenant administration
 curl -X POST /api/admin/v1/marketplace/vendors/7/bulk-suspend -H "Authorization: Bearer <platform-admin-jwt>"
 curl /api/user/v1/storefront/products/vendor-7-product
 # Expect: not-found or excluded, not the stale cached version.

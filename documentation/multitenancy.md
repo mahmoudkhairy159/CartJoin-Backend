@@ -160,7 +160,6 @@ returns **404** with an identical body in all four cases.
 
 | Search | ✓ | index/filter by tenant, locale, visibility |
 | RecommendationEngine | ✓ | tenant-local behavior signals only |
-| MarketplaceOperations | ✓ | `vendor_id`, queue/status owner, escalation actor |
 
 ## Index Strategy for Tenant-Owned Tables
 

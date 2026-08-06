@@ -138,7 +138,7 @@ declaration.
 ## Reference Modules
 
 - `Cms` (`043-cms`) — the domain-resolved, guest-accessible public route pattern this spec's `sitemap.xml`/`robots.txt` routes reuse.
-- `MarketplaceOperations` (`068-marketplace-operations`) / `Review` (`071-review`) — the "add the missing tenant_settings columns, don't invent a workaround" precedent this spec's 6-column migration follows.
+- `Review` (`071-review`) — the "add the missing tenant_settings columns, don't invent a workaround" precedent this spec's 6-column migration follows.
 
 ## Documentation Sources
 

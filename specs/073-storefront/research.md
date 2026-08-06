@@ -61,7 +61,7 @@ specified.
 ## R4 — Cache invalidation on vendor suspension
 
 **Decision**: A vendor-suspension domain event (already fired by `Vendor`/
-`MarketplaceOperations`, both real) triggers invalidation of every cached
+the existing tenant-setting integration, both real) triggers invalidation of every cached
 composed page containing that vendor's products.
 
 **Evidence**: Doc's own "Marketplace scenarios" note: "vendor suspension

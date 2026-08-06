@@ -110,7 +110,7 @@ return [
         |   separate concern handled by each module's provider.
         |
         | Modules without migrations (Auth, Branch, Dashboard,
-        | MarketplaceOperations, RecommendationEngine, Search,
+        | RecommendationEngine, Search,
         | Settings) are interleaved at the position dictated by their
         | service-provider deps.
         |
@@ -198,7 +198,6 @@ return [
             'Dashboard',            // no migrations
             'AuditLog',             // no FK deps beyond base
             'RecommendationEngine', // no migrations
-            'MarketplaceOperations', // no migrations
         ],
 
         /*

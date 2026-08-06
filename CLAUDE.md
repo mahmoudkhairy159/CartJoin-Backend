@@ -183,7 +183,6 @@ Start at `documentation/README.md` (module status matrix and doc index). Verify 
 | `documentation/modules/gift-card.md` | GiftCard |
 | `documentation/modules/inventory.md` | Inventory |
 | `documentation/modules/loyalty.md` | Loyalty |
-| `documentation/modules/marketplace-operations.md` | MarketplaceOperations |
 | `documentation/modules/notification.md` | Notification |
 | `documentation/modules/order.md` | Order |
 | `documentation/modules/payment.md` | Payment |

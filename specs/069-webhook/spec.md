@@ -24,7 +24,7 @@ doc's own "Guards" header listing only `admin-api`/`tenant-api` — no
 `user-api` at all. This stray route/stub is removed, matching the pattern
 already established this session. Vendor Admin is explicitly marked
 "(Phase 2)" in the doc's own Actors table — `vendor-api.php`'s empty state
-is confirmed correct, not a gap (unlike MarketplaceOperations, 068, where
+is confirmed correct, not a gap (unlike an earlier tenant-setting design, where
 Vendor was real MVP scope).
 
 **Minor doc-internal inconsistency, resolved.** The main "Delivery Flow"

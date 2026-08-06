@@ -172,4 +172,3 @@ No entire module should be removed. However, review the following
 | Store credit and wallet | StoreCreditWallet, GiftCard, Loyalty | P2 |
 | Analytics and dashboards | Reports, Dashboard | P1/P2 |
 | Audit, import/export | AuditLog, Core | P1 |
-| Marketplace operations | MarketplaceOperations | P1 |

@@ -7,7 +7,7 @@ Implement the Commission module described below as production-grade Laravel code
 * Laravel modular monolith
 * Single shared database
 * Strict tenant isolation
-* Module namespace: `Modules\MarketplaceOperations\App\Commission`
+* Module namespace: `Modules\Commission\App`
 * Module route files:
 
   * `admin-api.php`

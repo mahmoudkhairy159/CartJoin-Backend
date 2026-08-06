@@ -69,7 +69,7 @@ flowchart TD
     Dashboard
     Reports
     AuditLog
-    MarketplaceOperations
+
   end
 
   Admin       --> Core & Tenant & User & Notification
@@ -117,7 +117,6 @@ flowchart TD
   Reports --> Core & Tenant & Order & Inventory & Payment & Coupon & Shipping & User & Product
   AuditLog    --> Core
  & Product & Inventory & Order
-  MarketplaceOperations --> Vendor & Order & SupportTicket & SettlementPayout
 ```
 
 ## Dependency Rule
@@ -156,5 +155,4 @@ No circular dependencies allowed.
 20. Shipping / ShippingProvider
 21. Tax / Commission / SettlementPayout / StoreCreditWallet
 22. SupportTicket / Dashboard / Reports / AuditLog
-23. MarketplaceOperations
 ```

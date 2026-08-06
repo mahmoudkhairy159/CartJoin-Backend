@@ -12,7 +12,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 | Area | Modules |
 |---|---|
 | Identity & access | Auth, Admin, Tenant, Vendor, VendorAdmin, User |
-| Marketplace relationships | Tenant, Vendor, VendorAdmin, Branch, MarketplaceOperations |
+| Marketplace relationships | Tenant, Vendor, VendorAdmin, Branch |
 | Catalog | Category, Brand, Product (incl. variants), Pricing, PriceList, media |
 | Promotions | Banner, FlashSale, Coupon, Promotion |
 | Content | CMS, Storefront, SEO, FAQs, ContactMessage |

@@ -21,7 +21,7 @@ read-only public quote-preview endpoint.
 
 | Actor | Guard | Primary Goal |
 |-------|-------|--------------|
-| Platform Admin | `auth:admin-api` | Cross-tenant oversight only; no direct price writes (moderation via MarketplaceOperations) |
+| Platform Admin | `auth:admin-api` | Cross-tenant oversight only; no direct price writes (moderation via platform administration) |
 | Tenant Admin | `auth:tenant-api` | Set base/wholesale/member prices on own tenant catalog; manage price lists scoped to own tenant |
 | Vendor Admin | `auth:vendor-api` | Set prices on own variants per approved tenant workspace (dual-scoped: vendor_id + tenant_id) |
 | Customer / Guest | `auth:user-api` / public | Read resolved display prices; request quote previews within one tenant's published catalog |

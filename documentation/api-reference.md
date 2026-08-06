@@ -790,7 +790,7 @@ doc before assuming any route exists.
   Loyalty, GiftCard, Invoice *(planned module, spec `076-invoice`)*
 - **Content, trust & support:** Cms, Review
 - **Operations & platform services:** Dashboard, Reports, AuditLog,
-  media, MarketplaceOperations, Webhook
+  media, Webhook
 
 Deliberately **not** in this section:
 
