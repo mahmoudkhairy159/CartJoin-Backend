@@ -64,7 +64,7 @@
 
 ## R11 — Optional capabilities
 
-**Finding:** AuditLog, MediaUpload, Reports, and advanced reconciliation are not safe hard blockers for core payout recording.
+**Finding:** AuditLog, Reports, and advanced reconciliation are not safe hard blockers for core payout recording.
 
 **Decision:** Core events provide an append-only audit baseline. Optional integrations resolve defensively and run after commit; proof attachment is optional but transfer reference/time are mandatory.
 

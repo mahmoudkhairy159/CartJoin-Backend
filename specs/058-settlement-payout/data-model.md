@@ -92,7 +92,7 @@ Add/change:
 | `status` | unsigned tinyint | Integer-backed `PayoutStatus`: `1=pending`, `2=processing`, `3=held`, `4=paid`, `5=failed`, `6=cancelled` |
 | `transfer_reference` | string nullable | required on paid |
 | `transferred_at` | timestamp nullable | required on paid |
-| `proof_reference` | string nullable | optional MediaUpload reference/path token |
+| `proof_reference` | string nullable | optional attachment reference/path token |
 | `note` | text nullable | sanitized |
 | `failure_code/reason` | string/text nullable | sanitized |
 | `processing_at`, `failed_at`, `cancelled_at`, `held_at` | timestamp nullable | lifecycle evidence |

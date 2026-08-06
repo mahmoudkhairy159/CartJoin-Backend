@@ -1,4 +1,4 @@
-﻿# AI Context
+# AI Context
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -54,7 +54,7 @@ Phase 9 (Post-order):   Review, Return (OrderReturn)
 Phase 10 (Rewards):     GiftCard, Loyalty, Wallet
 Phase 11 (Advanced):    PriceList + Product extensions
 Phase 12 (i18n):        Currency ✅ (implemented — see Active Modules)
-Phase 13 (Platform):    AuditLog, Webhook, MediaUpload, ImportExport,
+Phase 13 (Platform):    AuditLog, Webhook, Core import/export,
                         MarketplaceOperations, Subscription
 Phase 14 (Hardening):   RecommendationEngine (deferred), SupportTicket ✅, rate limits, CDN
 ```

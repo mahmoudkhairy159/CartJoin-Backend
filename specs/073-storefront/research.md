@@ -16,7 +16,7 @@ handle-based navigation menus with items.
 
 **Rationale**: This is the second occurrence in this rollout of two
 modules independently building schema for the same real-world concept
-(the first was MediaUpload/ImportExport/Core's overlapping import-job
+(the first was earlier import-job documentation's overlapping import-job
 tables, 066/067). The resolution principle is the same: identify which
 module's implementation is real and treat it as authoritative, rather than
 building a second, competing implementation. Here, CMS's is real and

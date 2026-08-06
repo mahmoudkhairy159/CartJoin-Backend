@@ -1,4 +1,4 @@
-﻿# Planning Documentation — Index
+# Planning Documentation — Index
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -60,7 +60,7 @@ E-Commerce platform.
 `Promotion`, `Banner`, `FlashSale`,
 `Reports`, `GiftCard`, `Loyalty`, `PriceList`,
 `StoreCreditWallet`, `Commission`, `SettlementPayout`, `AuditLog`,
-`MediaUpload`, `ImportExport`, `ShippingProvider`, `Webhook`
+`ShippingProvider`, `Webhook`
 
 **P3 - Scale**
 `ProductBundle`, `DigitalProduct`, `Subscription`,

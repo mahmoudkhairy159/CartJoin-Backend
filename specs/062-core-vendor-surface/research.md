@@ -17,7 +17,7 @@
 
 ## Decision: Preserve the existing presigned-upload key shape
 
-- **Rationale**: The current service signs temporary model-directory keys and performs no persistence. Workspace authorization closes the present access gap. Object-key ownership and media-session persistence belong to MediaUpload hardening.
+- **Rationale**: The current service signs temporary model-directory keys and performs no persistence. Workspace authorization closes the present access gap. Object-key ownership and object persistence remain outside this refresh.
 - **Alternatives considered**: Prefix keys with vendor/tenant IDs in this feature (rejected: changes a shared contract and requires lifecycle/cleanup decisions not defined here).
 
 ## Decision: Use a reusable approved-workspace test concern

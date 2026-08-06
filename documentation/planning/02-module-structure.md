@@ -1,4 +1,4 @@
-﻿# 02 — Recommended Module Structure
+# 02 — Recommended Module Structure
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -51,8 +51,7 @@
 | **Reports** | P2 | Revenue, order, inventory, coupon, payment, User reporting |
 | **Dashboard** | P1 | Role-specific operational widgets and cached KPIs |
 | **AuditLog** | P1 | Actor activity, data changes, security-sensitive events |
-| **MediaUpload** | P1 | Secure upload, scans, transformations, CDN, signed URLs |
-| **ImportExport** | P1 | Async import/export jobs, templates, row errors, signed files |
+
 | **MarketplaceOperations** | P1 | Moderation, disputes, SLA, fraud review, cross-module workflows |
 | **RecommendationEngine** | P3 | Related products, frequently bought together, personalization |
 
@@ -331,8 +330,7 @@ controller lives at `App/Http/Controllers/User/XController.php`. There is **no s
 | **CMS** | Manages pages, menus, content blocks, legal pages, localized slugs, and draft/published storefront content. |
 | **SupportTicket** | Manages tenant, User, vendor, and platform support cases with messages, attachments, links, and escalation. |
 | **Dashboard** | Provides role-specific cached widgets for platform admins, tenant admins, and vendor admins. |
-| **MediaUpload** | Centralizes upload validation, scanning, transformations, CDN paths, attachment ownership, and signed URLs. |
-| **ImportExport** | Provides async import/export jobs, row errors, templates, progress notifications, and expiring download links. |
+
 | **Settings** | Stores typed platform, tenant, vendor-tenant, and user settings with validation, caching, encryption, and audit logs. |
 | **Commission** | Calculates order-item marketplace commission from tenant-vendor rules and immutable order snapshots. |
 | **SettlementPayout** | Groups vendor revenue, commission, refunds, fees, and adjustments into settlement and payout workflows. |

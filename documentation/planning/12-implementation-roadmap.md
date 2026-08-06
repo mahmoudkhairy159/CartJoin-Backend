@@ -246,7 +246,7 @@ establish module conventions for commerce.
 
 ## Phase 9 — Polish & Production Hardening *(ongoing)*
 
-See [`documentation/ecommerce-roadmap.md`](../../ecommerce-roadmap.md) Phases 9–14 for
+See [`documentation/ecommerce-roadmap.md`](../ecommerce-roadmap.md) Phases 9–14 for
 the extended plan covering Reviews, Gift Cards, Loyalty, Advanced Products,
 Multi-Currency, Platform Operations, and final hardening.
 
@@ -326,7 +326,7 @@ in PHP uses `bcmath` functions. Never use `float` for money.
 This document covers MVP phases 0–9 in full detail. The extended platform plan
 (Phases 9–14: Reviews, Gift Cards, Loyalty, Advanced Products, Multi-Currency,
 Platform Operations, and Production Hardening) is maintained in
-[`documentation/ecommerce-roadmap.md`](../../ecommerce-roadmap.md).
+[`documentation/ecommerce-roadmap.md`](../ecommerce-roadmap.md).
 
 ```
 Phase 0  — Foundation cleanup & conventions                      1–2 weeks

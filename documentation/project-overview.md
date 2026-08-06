@@ -1,4 +1,4 @@
-﻿# Project Overview
+# Project Overview
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -98,7 +98,7 @@ tenant-vendor relationship.
 | **Commission / SettlementPayout** | P2 | Per-vendor commission calc, settlement periods, payouts |
 | **GiftCard / Loyalty / Wallet** | P2 | Gift cards, points, tiers, store-credit ledger |
 | **Reports / AuditLog** | P2 | Commerce analytics, change audit trail |
-| **MediaUpload / ImportExport / Webhook** | P2 | Media library, bulk CSV I/O, outbound webhooks |
+| **Core import/export / Webhook** | P2 | Bulk CSV I/O, outbound webhooks |
 | **RecommendationEngine** | P3 | Related/frequently-bought-together, personalization |
 
 > Canonical, always-current status source: [`documentation/README.md`](README.md#module-status-matrix).

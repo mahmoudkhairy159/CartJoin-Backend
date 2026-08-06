@@ -17,7 +17,7 @@ This refresh preserves the existing Core payloads and platform-wide reference da
 
 - Q: Do platform-wide Core reads still require an approved vendor workspace? → A: Yes. Workspace authorization applies to every vendor action even when the returned reference rows are global.
 - Q: Does this refresh add tenant filters to Color, Tag, or CoreConfig repositories? → A: No. Those entities remain platform-wide; the middleware authorizes the vendor's active marketplace workspace without changing row visibility.
-- Q: Are vendor-scoped S3 object keys part of this refresh? → A: No. Presigned uploads retain the existing model-directory key shape; ownership/namespacing remains a separate media-upload concern.
+- Q: Are vendor-scoped S3 object keys part of this refresh? → A: No. Presigned uploads retain the existing model-directory key shape; ownership/namespacing remains a separate file-upload concern.
 
 ## Actors and Scope
 

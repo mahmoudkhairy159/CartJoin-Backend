@@ -1,4 +1,4 @@
-﻿# Core Module
+# Core Module
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -223,7 +223,7 @@ POST   /api/vendor/v1/presigned-upload              generate presigned upload UR
 > (enforced by `getWebClientConfigs()`).
 >
 > **Deferred follow-up:** vendor-scoped S3 key namespacing
-> (`vendors/{vendorId}/...`) remains a MediaUpload concern; the vendor upload
+> (`vendors/{vendorId}/...`) remains outside Core's scope; the vendor upload
 > endpoint currently reuses the generic model-directory key shape.
 
 ## Presigned uploads — implementation notes

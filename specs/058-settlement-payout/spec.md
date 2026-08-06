@@ -115,7 +115,7 @@ As a Platform Finance Admin, I can filter held, failed, stale, or evidence-missi
 
 **REQ-058-020:** Due-period discovery, generation, exports, and notifications shall use named queues and scalar tenant/vendor identifiers. Jobs shall be retry-safe and dispatch notifications/exports after commit.
 
-**REQ-058-021:** AuditLog, Notification, MediaUpload, and Reports integrations shall be optional and degrade safely. Core settlement/payout writes must remain available when optional interfaces are unbound.
+**REQ-058-021:** AuditLog, Notification, and Reports integrations shall be optional and degrade safely. Core settlement/payout writes must remain available when optional interfaces are unbound.
 
 ## Acceptance Scenarios
 
@@ -164,7 +164,7 @@ As a Platform Finance Admin, I can filter held, failed, stale, or evidence-missi
 
 **Data flow:** Order/Payment/Refund → Commission → SettlementPayout.
 
-**Optional:** Notification, AuditLog, MediaUpload, Reports/Dashboard.
+**Optional:** Notification, AuditLog, Reports/Dashboard.
 
 ## Out of Scope
 
@@ -192,7 +192,7 @@ As a Platform Finance Admin, I can filter held, failed, stale, or evidence-missi
 - The MVP records manual bank transfers. Provider execution/webhooks are deferred but the payout/event data model retains stable idempotency and destination snapshots.
 - Settlement cadence is persisted per tenant-vendor relationship; a module-global period default is insufficient for a multitenant marketplace.
 - Negative and below-minimum balances carry forward; partial payouts, reserves, and vendor invoicing are deferred.
-- Proof attachment is optional in MVP because MediaUpload is not a hard dependency; external reference and transfer timestamp are mandatory.
+- Proof attachment is optional in MVP because attachment support is not a hard dependency; external reference and transfer timestamp are mandatory.
 - Commission and Vendor are real hard dependencies as of this revision; lazy container resolution is no longer appropriate.
 
 ## References

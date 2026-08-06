@@ -1,4 +1,4 @@
-﻿# Module Dependencies
+# Module Dependencies
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -69,8 +69,6 @@ flowchart TD
     Dashboard
     Reports
     AuditLog
-    MediaUpload
-    ImportExport
     MarketplaceOperations
   end
 
@@ -118,8 +116,7 @@ flowchart TD
   Dashboard   --> Reports & AuditLog
   Reports --> Core & Tenant & Order & Inventory & Payment & Coupon & Shipping & User & Product
   AuditLog    --> Core
-  MediaUpload --> Core & Tenant & Vendor
-  ImportExport --> Core & Product & Inventory & Order
+ & Product & Inventory & Order
   MarketplaceOperations --> Vendor & Order & SupportTicket & SettlementPayout
 ```
 
@@ -159,5 +156,5 @@ No circular dependencies allowed.
 20. Shipping / ShippingProvider
 21. Tax / Commission / SettlementPayout / StoreCreditWallet
 22. SupportTicket / Dashboard / Reports / AuditLog
-23. MediaUpload / ImportExport / MarketplaceOperations
+23. MarketplaceOperations
 ```

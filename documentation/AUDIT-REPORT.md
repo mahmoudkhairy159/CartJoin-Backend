@@ -106,8 +106,7 @@ Scored 1–5 on the prompt rubric (business purpose, scoping per guard, data mod
 | Dashboard | dashboard.md | S (empty) | 2 | 74 lines; no per-actor KPIs |
 | Search | search.md | S (empty) | 2 | 73 lines; engine choice open |
 | MarketplaceOperations | marketplace-operations.md | S (empty) | 2 | P1 but 82 lines; core marketplace flows undocumented |
-| MediaUpload | media-upload.md | S (empty) | 2 | 5 sections only |
-| ImportExport | import-export.md | S (empty) | 2 | 5 sections only |
+
 | Wallet | — (covered by store-credit-wallet.md?) | S (empty) | 1 | No doc; duplicate of StoreCreditWallet? |
 | Reports | — | S (empty) | 1 | No doc; duplicate of Reports? |
 | RecommendationEngine | recommendation-engine.md | S (empty) | 2 | P3 — candidate for **Deferred** status |

@@ -140,9 +140,6 @@
         <testsuite name="AuditLog">
             <directory>Modules/AuditLog/tests</directory>
         </testsuite>
-        <testsuite name="MediaUpload">
-            <directory>Modules/MediaUpload/tests</directory>
-        </testsuite>
     </testsuites>
     <source>
         <include>

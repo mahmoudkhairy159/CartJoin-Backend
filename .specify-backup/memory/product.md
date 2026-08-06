@@ -71,7 +71,7 @@ dependency tiers — that file is the live execution order for spec-kit work.
 | 10 | Gift cards, loyalty, wallet | GiftCard, Loyalty, Wallet |
 | 11 | Price lists, advanced pricing | PriceList |
 | 12 | Multi-currency, i18n | Currency |
-| 13 | Platform ops | AuditLog, Webhook, MediaUpload, ImportExport, MarketplaceOperations |
+| 13 | Platform ops | AuditLog, Webhook, ImportExport, MarketplaceOperations |
 | 14 | Hardening & scale | RecommendationEngine, performance, security |
 
 Later phases depend on earlier ones. The build order in the backlog respects

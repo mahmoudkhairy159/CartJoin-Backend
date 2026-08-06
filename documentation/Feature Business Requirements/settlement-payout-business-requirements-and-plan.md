@@ -67,7 +67,7 @@ All tenant-owned lookups are repository-scoped. `tenant_id` never comes from req
 | Partial payouts | Not supported in MVP |
 | Reserves/holdback | Deferred; schema must not fabricate reserve amounts |
 | Manual adjustment authority | Tenant Finance Admin with `settlements.adjust`; reason required; maker-checker thresholds deferred |
-| Payout evidence | Transfer reference and transfer timestamp required; proof attachment optional until MediaUpload integration is available |
+| Payout evidence | Transfer reference and transfer timestamp required; proof attachment optional until attachment support is available |
 | Financial retention | Records are not hard-deleted by application workflows |
 
 ## 6. Business Requirements
@@ -199,7 +199,7 @@ Hard dependencies:
 - Currency: currency identity and precision validation.
 - Tenant/VendorAdmin: resolved context and approved tenant-vendor membership.
 
-Optional dependencies degrade safely: Notification, AuditLog, MediaUpload, and Reports. Payment and Refund feed Commission; SettlementPayout does not query their Eloquent models directly.
+Optional dependencies degrade safely: Notification, AuditLog, and Reports. Payment and Refund feed Commission; SettlementPayout does not query their Eloquent models directly.
 
 ## 11. Delivery Plan
 

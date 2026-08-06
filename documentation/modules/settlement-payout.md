@@ -8,7 +8,7 @@
 
 **Priority:** P1 — marketplace finance
 
-**Business baseline:** [Settlement Payout business requirements and delivery plan](../../settlement-payout-business-requirements-and-plan.md)
+**Business baseline:** [Settlement Payout business requirements and delivery plan](../Feature%20Business%20Requirements/settlement-payout-business-requirements-and-plan.md)
 
 ## Responsibility
 
@@ -54,7 +54,7 @@ Still out of scope (deferred): automatic payout-provider adapters/webhooks, part
 9. Approval requires a verified payout account matching both tenant and vendor.
 10. A settlement has at most one payout in MVP. Partial payouts are not supported.
 11. A payout snapshots masked destination details so later account changes cannot redirect it.
-12. Manual payout completion requires a unique external reference and transfer timestamp. Proof is optional until MediaUpload integration is available.
+12. Manual payout completion requires a unique external reference and transfer timestamp. Proof is optional until attachment support is available.
 13. Paid and cancelled payouts are terminal; duplicate payout events are no-ops.
 
 ## Lifecycle
@@ -91,7 +91,7 @@ Money follows the project's fixed-decimal/bcmath policy. Migrations are reversib
 - **Commission (hard):** `CommissionServiceInterface::settlementTotals()` and `markSettled()`; manual corrections are Commission adjustments. SettlementPayout never imports Commission Eloquent models into controllers.
 - **Vendor (hard):** `VendorPayoutAccountServiceInterface`; account must match tenant/vendor and be verified.
 - **Currency (hard):** currency identity/precision.
-- **Notification, AuditLog, MediaUpload, Reports (optional):** integrate when bound; core finance transitions do not fail if an optional module is unavailable.
+- **Notification, AuditLog, Reports (optional):** integrate when bound; core finance transitions do not fail if an optional module is unavailable.
 
 Automatic provider transfers/webhooks, reserves, partial payouts, FX, vendor receivables, and imported reconciliation cases are deferred.
 
@@ -124,8 +124,8 @@ Hard: `Commission`, `Vendor`, `Currency`, `Tenant`, `VendorAdmin`.
 
 Upstream data flow: `Order → Payment/Refund → Commission → SettlementPayout`.
 
-Optional consumers/integrations: `Notification`, `AuditLog`, `MediaUpload`, `Reports`, `Dashboard`.
+Optional consumers/integrations: `Notification`, `AuditLog`, `media`, `Reports`, `Dashboard`.
 
 ## Delivery Reference
 
-The authoritative requirements, scope decisions, phases, and definition of done are in [settlement-payout-business-requirements-and-plan.md](../../settlement-payout-business-requirements-and-plan.md). The executable spec-kit artifacts are under [specs/058-settlement-payout](../../specs/058-settlement-payout/).
+The authoritative requirements, scope decisions, phases, and definition of done are in [settlement-payout-business-requirements-and-plan.md](../Feature%20Business%20Requirements/settlement-payout-business-requirements-and-plan.md). The executable spec-kit artifacts are under [specs/058-settlement-payout](../../specs/058-settlement-payout/).

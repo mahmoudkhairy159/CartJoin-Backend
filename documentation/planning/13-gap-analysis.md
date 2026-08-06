@@ -1,4 +1,4 @@
-﻿# 13 — Gap Analysis: Missing Features vs Real E-Commerce Platforms
+# 13 — Gap Analysis: Missing Features vs Real E-Commerce Platforms
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -13,7 +13,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 |---|---|
 | Identity & access | Auth, Admin, Tenant, Vendor, VendorAdmin, User |
 | Marketplace relationships | Tenant, Vendor, VendorAdmin, Branch, MarketplaceOperations |
-| Catalog | Category, Brand, Product (incl. variants), Pricing, PriceList, MediaUpload |
+| Catalog | Category, Brand, Product (incl. variants), Pricing, PriceList, media |
 | Promotions | Banner, FlashSale, Coupon, Promotion |
 | Content | CMS, Storefront, SEO, FAQs, ContactMessage |
 | Shopping | Wishlist, Cart |
@@ -27,7 +27,7 @@ Amazon, Shopify, WooCommerce, Magento, Salla, Zid, Youcan
 This documentation pass closes the previous planning gaps by adding first-class
 module references for Vendor Admin, Branch, Product Variant, Pricing, Address,
 Promotion, Refund, Shipping Provider, CMS, Support Ticket, Dashboard,
-Media/Upload, Import/Export, Settings, Commission,
+media, Import/Export, Settings, Commission,
 Settlement/Payout, Store Credit/Wallet, Search, Recommendation Engine, and
 Marketplace Operations.
 

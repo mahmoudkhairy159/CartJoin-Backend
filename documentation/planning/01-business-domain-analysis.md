@@ -1,4 +1,4 @@
-﻿# 01 — Business Domain Analysis
+# 01 — Business Domain Analysis
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -171,5 +171,5 @@ No entire module should be removed. However, review the following
 | Tax, commission, settlement, payout | Tax, Commission, SettlementPayout | P1 |
 | Store credit and wallet | StoreCreditWallet, GiftCard, Loyalty | P2 |
 | Analytics and dashboards | Reports, Dashboard | P1/P2 |
-| Audit, media, import/export | AuditLog, MediaUpload, ImportExport | P1 |
+| Audit, import/export | AuditLog, Core | P1 |
 | Marketplace operations | MarketplaceOperations | P1 |

@@ -1,4 +1,4 @@
-﻿# Architecture
+# Architecture
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -226,8 +226,7 @@ Modules/{ModuleName}/
 | Dashboard | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Reports | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | AuditLog | admin + tenant | `admin-api.php`, `tenant-api.php` |
-| MediaUpload | all authenticated guards | all authenticated route files |
-| ImportExport | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
+
 | Settings | admin + tenant + vendor | `admin-api.php`, `tenant-api.php`, `vendor-api.php` |
 | Search | tenant + user + public | `tenant-api.php`, `user-api.php` |
 | RecommendationEngine | tenant + user + public | `tenant-api.php`, `user-api.php` |

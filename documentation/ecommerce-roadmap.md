@@ -1,4 +1,4 @@
-﻿# E-Commerce Roadmap
+# E-Commerce Roadmap
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -17,7 +17,7 @@ module conventions for all commerce work that follows.
 **Marketplace-first priority update:** Before User checkout launches,
 complete the Auth, Vendor, VendorAdmin, Settings,
 Pricing, Address, Refund, Commission, Settlement/Payout, Search, Dashboard,
-AuditLog, MediaUpload, ImportExport, SupportTicket, and
+AuditLog, Core import/export, SupportTicket, and
 MarketplaceOperations plans enough that no module can bypass tenant isolation
 or vendor-admin dual scoping.
 
@@ -324,7 +324,7 @@ backfilled later).
 
 ## Phase 13 — Platform Operations *(2–3 weeks)*
 
-**Modules**: AuditLog, Webhook (outbound), MediaUpload, ImportExport, MarketplaceOperations, Subscription (optional)
+**Modules**: AuditLog, Webhook (outbound), MarketplaceOperations, Subscription (optional)
 
 **Deliverables**:
 - Audit trail on all significant model changes (auth, role changes, settings, vendor approvals, product publish, order transitions, refunds, payouts, manual stock changes)
@@ -370,7 +370,7 @@ Phase 9:  31. Review  32. Return
 Phase 10: 33. GiftCard  34. Loyalty  35. StoreCreditWallet
 Phase 11: 36. PriceList  (+ Product extensions: pre-order, backorder, bundles)
 Phase 12: 37. Currency
-Phase 13: 39. AuditLog  40. Webhook  41. MediaUpload  42. ImportExport
+Phase 13: 39. AuditLog  40. Webhook
           43. MarketplaceOperations  44. Subscription (optional)
 Phase 14: Hardening (Search→Scout/Meilisearch, RecommendationEngine, SupportTicket, rate limits, CDN)
 ```

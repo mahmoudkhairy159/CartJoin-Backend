@@ -24,7 +24,7 @@ Automatic payout providers/webhooks, partial payouts, reserves, FX, and advanced
 
 **Hard integrations:** `CommissionServiceInterface`, `VendorPayoutAccountServiceInterface`, Currency identity, tenant/vendor context.
 
-**Optional integrations:** Notification, AuditLog, MediaUpload, Reports; guarded resolution and after-commit dispatch.
+**Optional integrations:** Notification, AuditLog, Reports; guarded resolution and after-commit dispatch.
 
 **Testing:** PHPUnit; register `Modules/SettlementPayout/tests` in `phpunit.xml`; no tests are run by this planning change.
 

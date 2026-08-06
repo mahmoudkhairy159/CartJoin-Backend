@@ -49,7 +49,7 @@ Module Status Matrix below for the per-module status.
 | Order, Inventory, Payment, Refund, Shipping, ShippingProvider | P1 - transaction and fulfillment |
 | Commission, Settlement/Payout, Wallet | P1/P2 - finance and marketplace accounting |
 | CMS, Banner, Review, Return | P1/P2 - content, trust, and post-purchase |
-| Dashboard, Reports, AuditLog, MediaUpload, Webhook, SEO, Storefront | P1/P3 - operations and platform services |
+| Dashboard, Reports, AuditLog, Webhook, SEO, Storefront | P1/P3 - operations and platform services |
 | GiftCard, Loyalty, RecommendationEngine | P2/P3 - retention and growth |
 
 > Canonical, always-current status source: see the **Module Status Matrix**
@@ -165,7 +165,6 @@ should always agree with it.
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
 | Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
 | AuditLog | Implemented — P2 | [modules/audit-log.md](modules/audit-log.md) |
-| Media/Upload | Implemented MVP — P2 | [modules/media-upload.md](modules/media-upload.md) |
 | Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
 | SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
 | Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |

@@ -21,7 +21,6 @@
     "Inventory": true,
     "Loyalty": true,
     "MarketplaceOperations": true,
-    "MediaUpload": true,
     "OrderReturn": true,
     "Order": true,
     "Payment": true,

@@ -110,7 +110,7 @@ return [
         |   separate concern handled by each module's provider.
         |
         | Modules without migrations (Auth, Branch, Dashboard,
-        | MarketplaceOperations, MediaUpload, RecommendationEngine, Search,
+        | MarketplaceOperations, RecommendationEngine, Search,
         | Settings) are interleaved at the position dictated by their
         | service-provider deps.
         |
@@ -157,7 +157,6 @@ return [
             // Note: variants live inside the Product module (product_variants table).
             'Pricing',        // -> Product (product_variants), Tenant
             'Search',         // no migrations
-            'MediaUpload',    // no migrations
 
             // ---- Layer 7: promotions & storefront (depend on Tenant) ----
             'Banner',      // -> Tenant

@@ -1,4 +1,4 @@
-﻿# Support Agent Business Requirement Specification
+# Support Agent Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -36,7 +36,7 @@ Authentication guard: `auth:admin-api` for platform support or `auth:tenant-api`
 
 ## 4. Managed Modules
 
-Support Ticket, User/User, Order, Payment view, Refund view, Returns & RMA, Vendor view, Vendor Admin relationship view, Product view, Shipment tracking, Notification, Audit Log, Reports, Media/Upload, Marketplace Operations, FAQ/CMS reference.
+Support Ticket, User/User, Order, Payment view, Refund view, Returns & RMA, Vendor view, Vendor Admin relationship view, Product view, Shipment tracking, Notification, Audit Log, Reports, media, Marketplace Operations, FAQ/CMS reference.
 
 ## 5. Business Workflows
 

@@ -37,7 +37,7 @@ Catalog & commerce (in active build-out): `Brand`, `Category`, `Product`,
 `Settings`, `MarketplaceOperations`, `Search`, `RecommendationEngine`,
 `Coupon`, `Promotion`, `Cms`, `Order`, `Payment`, `Refund`, `Commission`,
 `SettlementPayout`, `Wallet`, `Review`, `OrderReturn`, `Dashboard`, `Reports`,
-`AuditLog`, `MediaUpload`, `ImportExport`, `Webhook`, `Seo`, `Storefront`,
+`AuditLog`, `ImportExport`, `Webhook`, `Seo`, `Storefront`,
 `GiftCard`, `Loyalty`, `PriceList`.
 
 > **Address** has no `Modules/Address` folder — address logic lives in

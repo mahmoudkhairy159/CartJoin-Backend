@@ -1,4 +1,4 @@
-﻿# Content Manager Business Requirement Specification
+# Content Manager Business Requirement Specification
 
 > **Marketplace Context:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Tenant isolation and vendor isolation are mandatory. Vendor admins have their own authentication guard. Vendors can belong to multiple tenants. Vendor admins can belong to multiple vendors and tenants. No actor may access data outside their authorized scope.
 
@@ -36,7 +36,7 @@ Authentication guard: `auth:tenant-api` with content permissions.
 
 ## 4. Managed Modules
 
-CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted (incl. variant content), Category, Brand, Vendor product review, Media/Upload, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
+CMS, Storefront, SEO, FAQ, Banner content, Product content view/edit where permitted (incl. variant content), Category, Brand, Vendor product review, media, Search metadata, Recommendation placement content, Audit Log, Reports content analytics.
 
 ## 5. Business Workflows
 

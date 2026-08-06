@@ -1,4 +1,4 @@
-﻿# Multitenancy
+# Multitenancy
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
@@ -157,8 +157,7 @@ returns **404** with an identical body in all four cases.
 | Dashboard | ✓ | actor-specific cache keys |
 | Report | ✓ | platform admins may aggregate across tenants |
 | AuditLog | ✓ nullable | platform-level logs may omit tenant; vendor logs include `vendor_id` |
-| MediaUpload | ✓ for tenant media | `owner_type`, `owner_id`, optional `vendor_id` |
-| ImportExport | ✓ | actor guard and optional `vendor_id` |
+
 | Search | ✓ | index/filter by tenant, locale, visibility |
 | RecommendationEngine | ✓ | tenant-local behavior signals only |
 | MarketplaceOperations | ✓ | `vendor_id`, queue/status owner, escalation actor |
