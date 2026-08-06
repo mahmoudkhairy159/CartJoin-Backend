@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Wallet\\": "App/",
-            "Modules\\Wallet\\Database\\Factories\\": "database/factories/",
-            "Modules\\Wallet\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Wallet\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Wallet\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Wallet\\Tests\\": "tests/"
+            "Modules\\Wallet\\Tests\\": "Tests/"
         }
     }
 }

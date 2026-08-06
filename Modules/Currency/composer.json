@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Currency\\": "App/",
-            "Modules\\Currency\\Database\\Factories\\": "database/factories/",
-            "Modules\\Currency\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Currency\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Currency\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Currency\\Tests\\": "tests/"
+            "Modules\\Currency\\Tests\\": "Tests/"
         }
     }
 }

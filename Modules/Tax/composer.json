@@ -24,7 +24,7 @@
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Tax\\Tests\\": "tests/"
+            "Modules\\Tax\\Tests\\": "Tests/"
         }
     }
 }

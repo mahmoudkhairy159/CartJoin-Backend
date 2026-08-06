@@ -41,13 +41,3 @@ final class SubscriberUrlValidatorTest extends TestCase
         ];
     }
 }
-
-final class FakeDnsValidator extends SubscriberUrlValidator
-{
-    public function __construct(private readonly array $addresses) {}
-
-    protected function resolveHost(string $host): array
-    {
-        return $this->addresses;
-    }
-}

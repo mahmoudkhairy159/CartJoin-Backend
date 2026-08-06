@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Coupon\\": "App/",
-            "Modules\\Coupon\\Database\\Factories\\": "database/factories/",
-            "Modules\\Coupon\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Coupon\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Coupon\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Coupon\\Tests\\": "tests/"
+            "Modules\\Coupon\\Tests\\": "Tests/"
         }
     }
 }

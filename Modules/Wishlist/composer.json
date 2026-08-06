@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Wishlist\\": "App/",
-            "Modules\\Wishlist\\Database\\Factories\\": "database/factories/",
-            "Modules\\Wishlist\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Wishlist\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Wishlist\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Wishlist\\Tests\\": "tests/"
+            "Modules\\Wishlist\\Tests\\": "Tests/"
         }
     }
 }

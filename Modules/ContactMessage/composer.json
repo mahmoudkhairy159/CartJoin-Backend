@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\ContactMessage\\": "App/",
-            "Modules\\ContactMessage\\Database\\Factories\\": "database/factories/",
-            "Modules\\ContactMessage\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\ContactMessage\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\ContactMessage\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\ContactMessage\\Tests\\": "tests/"
+            "Modules\\ContactMessage\\Tests\\": "Tests/"
         }
     }
 }

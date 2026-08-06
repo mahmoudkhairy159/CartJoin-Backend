@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\SupportTicket\\": "App/",
-            "Modules\\SupportTicket\\Database\\Factories\\": "database/factories/",
-            "Modules\\SupportTicket\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\SupportTicket\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\SupportTicket\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\SupportTicket\\Tests\\": "tests/"
+            "Modules\\SupportTicket\\Tests\\": "Tests/"
         }
     }
 }

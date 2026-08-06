@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\VendorAdmin\\": "App/",
-            "Modules\\VendorAdmin\\Database\\Factories\\": "database/factories/",
-            "Modules\\VendorAdmin\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\VendorAdmin\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\VendorAdmin\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\VendorAdmin\\Tests\\": "tests/"
+            "Modules\\VendorAdmin\\Tests\\": "Tests/"
         }
     }
 }

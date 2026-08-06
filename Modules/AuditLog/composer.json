@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\AuditLog\\": "App/",
-            "Modules\\AuditLog\\Database\\Factories\\": "database/factories/",
-            "Modules\\AuditLog\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\AuditLog\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\AuditLog\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\AuditLog\\Tests\\": "tests/"
+            "Modules\\AuditLog\\Tests\\": "Tests/"
         }
     }
 }

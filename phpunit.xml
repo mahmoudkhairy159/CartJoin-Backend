@@ -12,142 +12,142 @@
             <directory>tests/Feature</directory>
         </testsuite>
         <testsuite name="Pricing">
-            <directory>Modules/Pricing/tests</directory>
+            <directory>Modules/Pricing/Tests</directory>
         </testsuite>
         <testsuite name="Core">
-            <directory>Modules/Core/tests</directory>
+            <directory>Modules/Core/Tests</directory>
         </testsuite>
         <testsuite name="Area">
-            <directory>Modules/Area/tests</directory>
+            <directory>Modules/Area/Tests</directory>
         </testsuite>
         <testsuite name="Notification">
-            <directory>Modules/Notification/tests</directory>
+            <directory>Modules/Notification/Tests</directory>
         </testsuite>
         <testsuite name="Admin">
-            <directory>Modules/Admin/tests</directory>
+            <directory>Modules/Admin/Tests</directory>
         </testsuite>
         <testsuite name="Auth">
-            <directory>Modules/Auth/tests</directory>
+            <directory>Modules/Auth/Tests</directory>
         </testsuite>
         <testsuite name="Tenant">
-            <directory>Modules/Tenant/tests</directory>
+            <directory>Modules/Tenant/Tests</directory>
         </testsuite>
         <testsuite name="TenantAdmin">
-            <directory>Modules/TenantAdmin/tests</directory>
+            <directory>Modules/TenantAdmin/Tests</directory>
         </testsuite>
         <testsuite name="User">
-            <directory>Modules/User/tests</directory>
+            <directory>Modules/User/Tests</directory>
         </testsuite>
         <testsuite name="Vendor">
-            <directory>Modules/Vendor/tests</directory>
+            <directory>Modules/Vendor/Tests</directory>
         </testsuite>
         <testsuite name="VendorAdmin">
-            <directory>Modules/VendorAdmin/tests</directory>
+            <directory>Modules/VendorAdmin/Tests</directory>
         </testsuite>
         <testsuite name="Settings">
-            <directory>Modules/Settings/tests</directory>
+            <directory>Modules/Settings/Tests</directory>
         </testsuite>
         <testsuite name="Category">
-            <directory>Modules/Category/tests</directory>
+            <directory>Modules/Category/Tests</directory>
         </testsuite>
         <testsuite name="Brand">
-            <directory>Modules/Brand/tests</directory>
+            <directory>Modules/Brand/Tests</directory>
         </testsuite>
         <testsuite name="Product">
-            <directory>Modules/Product/tests</directory>
+            <directory>Modules/Product/Tests</directory>
         </testsuite>
         <testsuite name="Search">
-            <directory>Modules/Search/tests</directory>
+            <directory>Modules/Search/Tests</directory>
         </testsuite>
         <testsuite name="Banner">
-            <directory>Modules/Banner/tests</directory>
+            <directory>Modules/Banner/Tests</directory>
         </testsuite>
         <testsuite name="Faqs">
-            <directory>Modules/Faqs/tests</directory>
+            <directory>Modules/Faqs/Tests</directory>
         </testsuite>
         <testsuite name="FlashSale">
-            <directory>Modules/FlashSale/tests</directory>
+            <directory>Modules/FlashSale/Tests</directory>
         </testsuite>
         <testsuite name="ContactMessage">
-            <directory>Modules/ContactMessage/tests</directory>
+            <directory>Modules/ContactMessage/Tests</directory>
         </testsuite>
         <testsuite name="Coupon">
-            <directory>Modules/Coupon/tests</directory>
+            <directory>Modules/Coupon/Tests</directory>
         </testsuite>
         <testsuite name="Cms">
-            <directory>Modules/Cms/tests</directory>
+            <directory>Modules/Cms/Tests</directory>
         </testsuite>
         <testsuite name="Wishlist">
-            <directory>Modules/Wishlist/tests</directory>
+            <directory>Modules/Wishlist/Tests</directory>
         </testsuite>
         <testsuite name="Cart">
-            <directory>Modules/Cart/tests</directory>
+            <directory>Modules/Cart/Tests</directory>
         </testsuite>
         <testsuite name="Promotion">
-            <directory>Modules/Promotion/tests</directory>
+            <directory>Modules/Promotion/Tests</directory>
         </testsuite>
         <testsuite name="Shipping">
-            <directory>Modules/Shipping/tests</directory>
+            <directory>Modules/Shipping/Tests</directory>
         </testsuite>
         <testsuite name="ShippingProvider">
-            <directory>Modules/ShippingProvider/tests</directory>
+            <directory>Modules/ShippingProvider/Tests</directory>
         </testsuite>
         <testsuite name="Inventory">
-            <directory>Modules/Inventory/tests</directory>
+            <directory>Modules/Inventory/Tests</directory>
         </testsuite>
         <testsuite name="Order">
-            <directory>Modules/Order/tests</directory>
+            <directory>Modules/Order/Tests</directory>
         </testsuite>
         <testsuite name="Dashboard">
-            <directory>Modules/Dashboard/tests</directory>
+            <directory>Modules/Dashboard/Tests</directory>
         </testsuite>
         <testsuite name="Reports">
-            <directory>Modules/Reports/tests</directory>
+            <directory>Modules/Reports/Tests</directory>
         </testsuite>
         <testsuite name="Payment">
-            <directory>Modules/Payment/tests</directory>
+            <directory>Modules/Payment/Tests</directory>
         </testsuite>
         <testsuite name="Refund">
-            <directory>Modules/Refund/tests</directory>
+            <directory>Modules/Refund/Tests</directory>
         </testsuite>
         <testsuite name="OrderReturn">
-            <directory>Modules/OrderReturn/tests</directory>
+            <directory>Modules/OrderReturn/Tests</directory>
         </testsuite>
         <testsuite name="Tax">
-            <directory>Modules/Tax/tests</directory>
+            <directory>Modules/Tax/Tests</directory>
         </testsuite>
         <testsuite name="BaseModule">
-            <directory>Modules/BaseModule/tests</directory>
+            <directory>Modules/BaseModule/Tests</directory>
         </testsuite>
         <testsuite name="Currency">
-            <directory>Modules/Currency/tests</directory>
+            <directory>Modules/Currency/Tests</directory>
         </testsuite>
         <testsuite name="Commission">
-            <directory>Modules/Commission/tests</directory>
+            <directory>Modules/Commission/Tests</directory>
         </testsuite>
         <testsuite name="SettlementPayout">
-            <directory>Modules/SettlementPayout/tests</directory>
+            <directory>Modules/SettlementPayout/Tests</directory>
         </testsuite>
         <testsuite name="GiftCard">
-            <directory>Modules/GiftCard/tests</directory>
+            <directory>Modules/GiftCard/Tests</directory>
         </testsuite>
         <testsuite name="Loyalty">
-            <directory>Modules/Loyalty/tests</directory>
+            <directory>Modules/Loyalty/Tests</directory>
         </testsuite>
         <testsuite name="Wallet">
-            <directory>Modules/Wallet/tests</directory>
+            <directory>Modules/Wallet/Tests</directory>
         </testsuite>
         <testsuite name="AuditLog">
-            <directory>Modules/AuditLog/tests</directory>
+            <directory>Modules/AuditLog/Tests</directory>
         </testsuite>
         <testsuite name="Webhook">
-            <directory>Modules/Webhook/tests</directory>
+            <directory>Modules/Webhook/Tests</directory>
         </testsuite>
         <testsuite name="RecommendationEngine">
-            <directory>Modules/RecommendationEngine/tests</directory>
+            <directory>Modules/RecommendationEngine/Tests</directory>
         </testsuite>
         <testsuite name="Review">
-            <directory>Modules/Review/tests</directory>
+            <directory>Modules/Review/Tests</directory>
         </testsuite>
     </testsuites>
     <source>

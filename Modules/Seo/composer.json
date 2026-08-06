@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Seo\\": "App/",
-            "Modules\\Seo\\Database\\Factories\\": "database/factories/",
-            "Modules\\Seo\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Seo\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Seo\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Seo\\Tests\\": "tests/"
+            "Modules\\Seo\\Tests\\": "Tests/"
         }
     }
 }

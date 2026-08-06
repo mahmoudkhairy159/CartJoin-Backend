@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\GiftCard\\": "App/",
-            "Modules\\GiftCard\\Database\\Factories\\": "database/factories/",
-            "Modules\\GiftCard\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\GiftCard\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\GiftCard\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\GiftCard\\Tests\\": "tests/"
+            "Modules\\GiftCard\\Tests\\": "Tests/"
         }
     }
 }

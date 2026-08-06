@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Webhook\\": "App/",
-            "Modules\\Webhook\\Database\\Factories\\": "database/factories/",
-            "Modules\\Webhook\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Webhook\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Webhook\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Webhook\\Tests\\": "tests/"
+            "Modules\\Webhook\\Tests\\": "Tests/"
         }
     }
 }

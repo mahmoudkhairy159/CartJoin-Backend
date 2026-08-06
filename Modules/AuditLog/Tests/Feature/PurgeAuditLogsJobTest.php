@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ModulesAuditLogTestsFeature;
+namespace Modules\AuditLog\Tests\Feature;
 
 final class PurgeAuditLogsJobTest extends TestCase
 {

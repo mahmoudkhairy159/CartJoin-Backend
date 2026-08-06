@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\SettlementPayout\\": "App/",
-            "Modules\\SettlementPayout\\Database\\Factories\\": "database/factories/",
-            "Modules\\SettlementPayout\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\SettlementPayout\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\SettlementPayout\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\SettlementPayout\\Tests\\": "tests/"
+            "Modules\\SettlementPayout\\Tests\\": "Tests/"
         }
     }
 }

@@ -2,7 +2,6 @@
 
 namespace Modules\BaseModule\Tests\Feature;
 
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -160,15 +159,4 @@ class CustomBaseRepositoryLoggingTest extends TestCase
 
         Log::shouldNotHaveReceived('error');
     }
-}
-
-/**
- * Throwaway Eloquent model bound to the ad-hoc test table. Lives in this
- * file so the test is fully self-contained (no factory needed).
- */
-class BaseModuleTestRecord extends Model
-{
-    protected $table = 'base_module_test_records';
-
-    protected $guarded = [];
 }

@@ -18,13 +18,13 @@
     "autoload": {
         "psr-4": {
             "Modules\\Loyalty\\": "App/",
-            "Modules\\Loyalty\\Database\\Factories\\": "database/factories/",
-            "Modules\\Loyalty\\Database\\Seeders\\": "database/seeders/"
+            "Modules\\Loyalty\\Database\\Factories\\": "Database/Factories/",
+            "Modules\\Loyalty\\Database\\Seeders\\": "Database/Seeders/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Modules\\Loyalty\\Tests\\": "tests/"
+            "Modules\\Loyalty\\Tests\\": "Tests/"
         }
     }
 }
