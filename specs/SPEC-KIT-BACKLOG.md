@@ -4,6 +4,10 @@
 > Payment, Inventory, Shipping, Product, User, and Coupon implementations. The
 > rewritten `specs/064-reports/` artifacts are authoritative for implementation.
 
+> AuditLog (`065-audit-log`) was replanned and implemented on 2026-08-06 against
+> the reference ActivityLogger architecture: Spatie Activity Log, queued
+> persistence, tenant-aware storage, and read-only Admin/Tenant surfaces.
+
 Live tracker for the repo-wide spec-kit rollout (see `prompt.md` at repo root for
 the full task definition). Every module in `Modules/` is run through
 `/speckit.specify → /speckit.clarify → /speckit.plan → /speckit.tasks → /speckit.taskstoissues`.

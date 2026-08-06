@@ -164,7 +164,7 @@ should always agree with it.
 | Wallet (store credit) | Scaffolded — P2; implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
 | Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
-| AuditLog | Scaffolded — P2 | [modules/audit-log.md](modules/audit-log.md) |
+| AuditLog | Implemented — P2 | [modules/audit-log.md](modules/audit-log.md) |
 | Media/Upload | Scaffolded — P2 | [modules/media-upload.md](modules/media-upload.md) |
 | Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
 | SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |

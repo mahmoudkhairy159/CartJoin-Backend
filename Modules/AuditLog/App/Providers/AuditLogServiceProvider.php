@@ -1,46 +1,61 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\AuditLog\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Jobs\PurgeAuditLogsJob;
+use Modules\AuditLog\App\Models\AuditLog;
+use Modules\AuditLog\App\Services\AuditLogService;
+use Modules\AuditLog\App\Support\QueuedActivityLogger;
 use Nwidart\Modules\Support\ModuleServiceProvider;
+use Spatie\Activitylog\ActivityLogger;
 
-class AuditLogServiceProvider extends ModuleServiceProvider
+final class AuditLogServiceProvider extends ModuleServiceProvider
 {
-    /**
-     * The name of the module.
-     */
     protected string $name = 'AuditLog';
 
-    /**
-     * The lowercase version of the module name.
-     */
     protected string $nameLower = 'auditlog';
 
-    /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
-     * Provider classes to register.
-     *
-     * @var string[]
-     */
     protected array $providers = [
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
 
-    /**
-     * Define module schedules.
-     *
-     * @param  $schedule
-     */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function register(): void
+    {
+        parent::register();
+
+        $this->app->bind(AuditLogServiceInterface::class, AuditLogService::class);
+        $this->app->bind(ActivityLogger::class, QueuedActivityLogger::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        config([
+            'activitylog.activity_model' => AuditLog::class,
+            'activitylog.table_name' => 'audit_logs',
+            'activitylog.queue' => config('auditlog.queue', []),
+        ]);
+
+        $this->loadMigrationsFrom(module_path($this->name, 'Database/migrations'));
+    }
+
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+        $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+    }
+
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        $schedule->job(new PurgeAuditLogsJob, (string) config('auditlog.queue.name', 'maintenance'))
+            ->monthlyOn(1, '02:00')
+            ->withoutOverlapping();
+    }
 }

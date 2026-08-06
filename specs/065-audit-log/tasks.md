@@ -1,119 +1,55 @@
-# Tasks: AuditLog Module — Implementation
+# Tasks: AuditLog â€” Spatie Activity Log Integration
 
-**Input**: Design documents from `/specs/065-audit-log/`
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
+**Prerequisites**: spec.md, plan.md, research.md, data-model.md,
+contracts/api-contracts.md, quickstart.md
+**Tests**: authored and registered; not executed without user confirmation.
 
-**Tests**: Included — net-new business logic; Constitution Principle VII requires coverage from day one.
+## Phase 1: Foundation
 
-**Organization**: US1 = Recording Mechanism, US2 = Auditable Trait, US3 = Immutable Read-Only Access, US4 = Tenant-Scoped Query Access, US5 = Retention and Purge.
+- [X] T001 Add `spatie/laravel-activitylog:^4.0` to `composer.json` and document the dependency in the module plan.
+- [X] T002 Rewrite `Modules/AuditLog/Database/migrations/2026_06_20_297000_create_audit_logs_table.php` to the Spatie-compatible `audit_logs` schema with nullable `tenant_id`, indexes, and a working `down()`.
+- [X] T003 Register `Modules/AuditLog/tests` as the `AuditLog` PHPUnit suite in `phpunit.xml`.
+- [X] T004 Add `Modules/AuditLog/config/acl.php`, `tenant_acl.php`, and extend `config.php` with queue, redaction, retention, archive, and table settings.
+- [X] T005 Remove the customer controller and route from `Modules/AuditLog/routes/user-api.php`; leave Vendor routes empty.
+- [X] T006 Extend `Modules/AuditLog/App/Models/AuditLog.php` from Spatie Activity and update `AuditLogFilter.php` for package columns and project filters.
 
-## Format: `[ID] [P?] [Story] Description`
+## Phase 2: Queued activity producer [US1]
 
-## Phase 1: Setup
+- [X] T007 [US1] Create `Modules/AuditLog/App/Jobs/PersistAuditLogJob.php` with captured attributes, connection preservation, 3 tries, 60-second timeout, and reported failures.
+- [X] T008 [US1] Create `Modules/AuditLog/App/Support/QueuedActivityLogger.php` following the reference logger, adding tenant capture and recursive sensitive-property redaction.
+- [X] T009 [US1] Create `Modules/AuditLog/App/Traits/Auditable.php` composing `LogsActivity` with project-default `LogOptions`.
+- [X] T010 [US1] Create `Modules/AuditLog/App/Contracts/AuditLogServiceInterface.php` and `Modules/AuditLog/App/Services/AuditLogService.php` for queued record and read/export orchestration.
+- [X] T011 [US1] Create `Modules/AuditLog/App/Repositories/AuditLogRepository.php` extending `CustomBaseRepository`, centralizing Admin and Tenant predicates.
+- [X] T012 [US1] Add `Modules/AuditLog/tests/Feature/QueuedActivityLoggerTest.php` covering dispatch, redaction, tenant capture, and failure reporting.
 
-- [ ] T001 Confirm current branch is `065-audit-log` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/AuditLog/tests` test suite entry to `phpunit.xml`
-- [ ] T003 Create `Modules/AuditLog/App/Enums/AuditLogEvent.php` — backed enum, 5 values, standard helper set
-- [ ] T004 Add enum cast to `AuditLog` model
-- [ ] T005 Remove `Modules/AuditLog/App/Http/Controllers/User/AuditLogController.php` and empty `Modules/AuditLog/routes/user-api.php` (no User surface per doc's Guards header)
+## Phase 3: Read-only API [US2]
 
----
+- [X] T013 [US2] Create shared AuditLog API Resources and pagination collection under `Modules/AuditLog/App/resources/{Admin,Tenant}/AuditLog/`.
+- [X] T014 [US2] Create `Modules/AuditLog/App/Http/Controllers/Admin/AuditLogController.php` with index/show/export through the service interface and ACL middleware.
+- [X] T015 [US2] Create `Modules/AuditLog/App/Http/Controllers/Tenant/AuditLogController.php` with authenticated-principal tenant scoping and index/show/export.
+- [X] T016 [US2] Wire `Modules/AuditLog/routes/admin-api.php` and `tenant-api.php` with `v1/audit-logs` read-only routes; keep user/vendor route files empty.
+- [X] T017 [US2] Update `Modules/AuditLog/App/Providers/AuditLogServiceProvider.php` to bind the ActivityLogger override, merge config/ACL, bind interfaces, load migrations, and schedule purge.
+- [X] T018 [US2] Add `Modules/AuditLog/tests/Feature/AuditLogControllerTest.php` for guard, permission, route, response-envelope, and immutable-surface behavior.
 
-## Phase 2: US1 — Recording Mechanism
+## Phase 4: Tenant isolation [US3]
 
-**Goal**: `record()` never blocks the caller and never stores redacted fields.
+- [X] T019 [US3] Implement repository tenant predicates that ignore request `tenant_id`, exclude NULL platform rows for Tenant Admin, and return null for foreign show requests.
+- [X] T020 [US3] Add `Modules/AuditLog/tests/Feature/TenantScopingTest.php` covering two tenants, platform rows, forced filters, and cross-tenant 404.
 
-- [ ] T006 [US1] Create `Modules/AuditLog/App/Contracts/AuditLogServiceInterface.php`
-- [ ] T007 [US1] Create `Modules/AuditLog/App/Repositories/AuditLogRepository.php` extending `CustomBaseRepository`
-- [ ] T008 [US1] Create `Modules/AuditLog/App/Jobs/RecordAuditLogJob.php` — captures actor/tenant/IP/user-agent/URL at dispatch time, applies the redaction denylist, writes the `AuditLog` row
-- [ ] T009 [US1] Implement `AuditLogService::record()` — dispatches `RecordAuditLogJob`, returns immediately
-- [ ] T010 [US1] Add `auditlog.redacted_fields` (e.g. `['password', 'token', 'secret']`) to `Modules/AuditLog/config/config.php`
-- [ ] T011 [US1] Feature test: `record()` queues the job without inline execution; a redacted field never appears in the stored row, in `Modules/AuditLog/tests/Feature/RecordingTest.php` (depends on T006-T010)
+## Phase 5: Retention [US4]
 
-**Checkpoint**: US1 complete.
+- [X] T021 [US4] Create `Modules/AuditLog/App/Jobs/PurgeAuditLogsJob.php` with bounded archive-then-delete behavior and configured retention/disk/path.
+- [X] T022 [US4] Add `Modules/AuditLog/tests/Feature/PurgeAuditLogsJobTest.php` for expired/recent rows and archive-disabled behavior.
 
----
+## Phase 6: Documentation and verification
 
-## Phase 3: US2 — Auditable Trait
+- [X] T023 [P] Update `documentation/modules/audit-log.md` to describe the implemented Spatie-compatible architecture, tenant rules, routes, and consumer opt-in.
+- [X] T024 [P] Review every new PHP file for `declare(strict_types=1);`, module namespace, response envelope, and ACL-key consistency.
+- [X] T025 Run the permitted non-test static checks and mark this task file complete; do not run PHPUnit without confirmation.
 
-**Goal**: A reusable trait exists for any future consumer to adopt.
+## Dependency order
 
-- [ ] T012 [US2] Create `Modules/AuditLog/App/Traits/Auditable.php` — hooks `created`/`updated`/`deleted`/`restored`, calls `record()`
-- [ ] T013 [US2] Feature test: a throwaway test model using the trait produces correct `AuditLog` rows for each lifecycle event; confirm zero existing module files are modified to adopt it, in `Modules/AuditLog/tests/Feature/AuditableTraitTest.php` (depends on T012)
+`T001â€“T006` â†’ `T007â€“T012` â†’ `T013â€“T018` â†’ `T019â€“T020` â†’ `T021â€“T022` â†’ `T023â€“T025`.
 
-**Checkpoint**: US2 complete.
-
----
-
-## Phase 4: US3 — Immutable Read-Only Access
-
-**Goal**: No write endpoint can ever exist for `AuditLog`.
-
-- [ ] T014 [US3] Create `Modules/AuditLog/App/Http/Controllers/{Admin,Tenant}/AuditLogController.php` — `index`/`show`/`export` only
-- [ ] T015 [US3] Feature test: confirm no route exists for `store`/`update`/`destroy` on either surface, in `Modules/AuditLog/tests/Feature/ImmutableAccessTest.php` (depends on T014)
-
-**Checkpoint**: US3 complete.
-
----
-
-## Phase 5: US4 — Tenant-Scoped Query Access
-
-**Goal**: A Tenant Admin never sees another tenant's or platform-wide rows.
-
-- [ ] T016 [US4] Force-scope `Tenant\AuditLogController::indexFilters()` to the authenticated Tenant Admin's own resolved `tenant_id`
-- [ ] T017 [US4] Feature test: a Tenant Admin's query never returns another tenant's or a `NULL`-tenant (platform-wide) row, in `Modules/AuditLog/tests/Feature/TenantScopingTest.php` (depends on T016)
-
-**Checkpoint**: US4 complete.
-
----
-
-## Phase 6: US5 — Retention and Purge
-
-**Goal**: Old rows are archived and removed on schedule without touching recent ones.
-
-- [ ] T018 [US5] Add `auditlog.retention_years` (default `2`) to `Modules/AuditLog/config/config.php`
-- [ ] T019 [US5] Create `Modules/AuditLog/App/Jobs/PurgeAuditLogsJob.php` (scheduled monthly) — archives rows older than the retention window to the app's default filesystem disk, then deletes them
-- [ ] T020 [US5] Feature test: rows older than the retention window are archived+removed; recent rows are untouched, in `Modules/AuditLog/tests/Feature/PurgeJobTest.php` (depends on T018-T019)
-
-**Checkpoint**: US5 complete.
-
----
-
-## Phase 7: RBAC and Surfaces (cross-cutting)
-
-- [ ] T021 Create `Modules/AuditLog/config/{acl,tenant_acl}.php` registering `audit_logs.view`/`audit_logs.export`
-- [ ] T022 Register configs + bind `AuditLogServiceInterface` in `AuditLogServiceProvider`
-- [ ] T023 Create `Modules/AuditLog/App/resources/{Admin,Tenant}/AuditLog/*Resource*.php`
-- [ ] T024 Wire `admin-api.php`/`tenant-api.php` route files
-- [ ] T025 Feature test: guard + permission matrix across both surfaces, in `Modules/AuditLog/tests/Feature/AuditLogControllerTest.php` (depends on T021-T024)
-
----
-
-## Phase 8: Polish & Cross-Cutting Concerns
-
-- [ ] T026 [P] Run `./vendor/bin/pint` against all new `Modules/AuditLog` files
-- [ ] T027 Run `specs/065-audit-log/quickstart.md` scenarios end-to-end
-- [ ] T028 Update `documentation/modules/audit-log.md`'s stale "Scaffolded" status banner; note that the 9 listed consumer modules are not yet retrofitted (flagged as future work)
-- [ ] T029 Update `specs/SPEC-KIT-BACKLOG.md` row for `065-audit-log` to `issued` once GitHub issues are created
-
----
-
-## Dependencies & Execution Order
-
-- **Setup (Phase 1)**: No dependencies.
-- **US1 (Phase 2)**: Foundational — the recording mechanism underlies everything.
-- **US2 (Phase 3)**: Depends on US1.
-- **US3 (Phase 4)**: Independent of US1/US2 (read surface only).
-- **US4 (Phase 5)**: Depends on US3.
-- **US5 (Phase 6)**: Independent, can run in parallel.
-- **RBAC/Surfaces (Phase 7)**: Depends on US1-US5.
-- **Polish (Phase 8)**: Depends on all desired stories being complete.
-
-## Implementation Strategy
-
-### MVP First
-
-1. Setup → US1 (recording mechanism) → US2 (reusable trait) — the core.
-2. **STOP and VALIDATE** with quickstart.md scenario 1.
-3. US3 (immutable read access) → US4 (tenant scoping) — validate with quickstart.md scenarios 2–3.
-4. US5 (retention/purge) → RBAC/Surfaces — validate with quickstart.md scenario 4; this closes out AuditLog end to end.
+Parallel work is limited to T023/T024 after implementation because provider,
+routes, model, and migration files are shared integration points.

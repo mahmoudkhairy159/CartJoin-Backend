@@ -1,44 +1,19 @@
-# Quickstart: Verifying the AuditLog Implementation
+# AuditLog Quickstart
 
-## REQ-065-001 — Async recording with redaction
+1. Install/update dependencies so `spatie/laravel-activitylog:^4.0` is
+   available, then migrate the module table.
+2. Add `Auditable` to a throwaway model and configure fillable fields including
+   `password`; create and update it. Confirm the queued job contains a subject,
+   event, dirty properties, and tenant ID, while `password` is absent.
+3. Run the job synchronously in a local harness and confirm one `audit_logs`
+   row is written; invoke `failed()` with an exception and confirm it is
+   reported.
+4. Inspect routes: Admin and Tenant expose only index/show/export; User and
+   Vendor expose no AuditLog routes.
+5. Seed rows for two tenants and one platform row. Confirm Admin can see all,
+   Tenant A sees only tenant A, and Tenant B cannot show Tenant A’s row.
+6. Create an expired and a recent row, run `PurgeAuditLogsJob`, and confirm
+   only the expired row is archived/deleted.
 
-```bash
-php artisan tinker
->>> $svc = app(\Modules\AuditLog\App\Contracts\AuditLogServiceInterface::class);
->>> $svc->record('updated', $someModel, ['password' => 'old-secret'], ['password' => 'new-secret']);
-# Expect: returns immediately; a RecordAuditLogJob is queued, not executed inline.
-
->>> \Illuminate\Support\Facades\Queue::assertPushed(\Modules\AuditLog\App\Jobs\RecordAuditLogJob::class);
-
->>> // After the job runs:
->>> \Modules\AuditLog\App\Models\AuditLog::latest()->first()->old_values;
-# Expect: 'password' key is redacted (e.g. '[REDACTED]'), not the real old value.
-```
-
-## REQ-065-003 — Immutability
-
-```bash
-grep -n "Route::put\|Route::post\|Route::delete" Modules/AuditLog/routes/admin-api.php Modules/AuditLog/routes/tenant-api.php
-# Expect: no match — only GET routes exist.
-```
-
-## REQ-065-004 — Tenant scoping
-
-```bash
-curl /api/tenant/v1/audit-logs -H "Authorization: Bearer <tenant-1-admin-jwt>"
-# Expect: only tenant 1's own rows, never tenant 2's or platform-wide (NULL) rows.
-```
-
-## REQ-065-005 — Purge job
-
-```bash
-php artisan tinker
->>> \Modules\AuditLog\App\Jobs\PurgeAuditLogsJob::dispatchSync();
-# Expect: rows older than config('auditlog.retention_years') are archived then deleted; recent rows untouched.
-```
-
-## Regression check
-
-```bash
-php artisan test Modules/AuditLog/tests/Feature/
-```
+Tests are intentionally not run by the agent; the repository requires human
+confirmation before test execution.

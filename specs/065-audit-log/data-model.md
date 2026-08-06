@@ -1,48 +1,22 @@
-# Data Model: AuditLog Module Implementation
+# Data Model: AuditLog
 
-No new migrations. `audit_logs` (already migrated) is sufficient.
+## `audit_logs`
 
-## Entities (existing schema, enum cast added)
-
-### AuditLog (`audit_logs` table)
-
-| Field | Type | Notes |
+| Column | Type | Rule |
 |---|---|---|
-| `event` | enum → **new `AuditLogEvent` backed enum cast** | created/updated/deleted/restored/custom |
-| `old_values`/`new_values` | json | Redacted (denylisted field names stripped) before storage |
+| id | bigint | primary key |
+| tenant_id | bigint nullable | NULL is platform-level; Tenant reads never include NULL |
+| log_name | string nullable | activity channel |
+| description | text | event description |
+| subject_type/id | nullable morphs | changed model |
+| causer_type/id | nullable morphs | authenticated actor |
+| event | string nullable | created/updated/deleted/restored/custom/open package values |
+| properties | json nullable | old/new/dirty values, redacted |
+| batch_uuid | uuid nullable | package batch correlation |
+| created_at/updated_at | timestamps | persistence timestamps |
 
-Append-only by convention (`created_at` uses `useCurrent()`, no
-`updated_at` column at all per the migration).
+Indexes: `tenant_id`, `tenant_id + subject_type + subject_id`,
+`tenant_id + causer_type + causer_id + created_at`, `created_at`, `log_name`.
 
-## New Backed Enum
-
-- **`AuditLogEvent`** — all 5 values, with the standard helper set.
-
-## New Contract (no schema)
-
-### `AuditLogServiceInterface`
-
-```php
-record(string $event, Model $model, array $oldValues = [], array $newValues = [], $actor = null): void
-```
-
-Dispatches `RecordAuditLogJob` (queued), which performs the actual write —
-resolving `tenant_id` from the model (if it has one) or `NULL`, capturing
-actor/request context, applying the redaction denylist, and inserting one
-`AuditLog` row.
-
-## New Trait (no schema)
-
-### `Auditable`
-
-Matches the doc's own documented shape exactly — hooks `created`/`updated`/
-`deleted`/`restored` and calls `record()`. Not applied to any model in this
-spec (see spec.md's Out of Scope).
-
-## Scheduled Job
-
-### `PurgeAuditLogsJob`
-
-Monthly. Archives rows older than `config('auditlog.retention_years', 2)`
-to the app's default filesystem disk (per research.md R4), then deletes
-them.
+The model extends `Spatie\Activitylog\Models\Activity`; the package’s
+polymorphic relationships are `subject` and `causer`.

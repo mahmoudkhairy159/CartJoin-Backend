@@ -1,135 +1,71 @@
-﻿# AuditLog Module
+# AuditLog Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
-
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
-
-**Namespace**: `Modules\AuditLog`
-**Guards**: `auth:admin-api`, `auth:tenant-api`
-**Route files**: `admin-api.php`, `tenant-api.php`
-**Priority**: P2 — add before production launch
+> **Status:** Implemented — Spatie Activity Log integration, queued persistence,
+> Admin/Tenant read-only APIs, and retention job.
 
 ## Responsibility
 
-Provides a tamper-evident audit trail of all significant data changes across
-the platform. Records who changed what, when, from what value to what value.
-Supports security investigation, User dispute resolution, GDPR compliance,
-and production debugging.
+Provides an append-only, tenant-aware activity trail: who changed what, when,
+and which values changed. The implementation follows the ActivityLogger module
+in D:/10-Wardlin/enverdian-back-end while adapting it to this repository's
+single-database tenant isolation and immutable-log rule.
 
-## Models
+## Architecture
 
-| Model | Table | Key Fields |
-|---|---|---|
-| `AuditLog` | `audit_logs` | `tenant_id` (nullable), `auditable_type`, `auditable_id`, `event` (created\|updated\|deleted\|restored\|custom), `actor_type`, `actor_id`, `actor_name`, `old_values` (json), `new_values` (json), `ip_address`, `user_agent`, `url` |
+- Dependency: spatie/laravel-activitylog:^4.0.
+- AuditLog extends Spatie Activity.
+- QueuedActivityLogger replaces the package ActivityLogger binding when
+  auditlog.queue.enabled is true.
+- PersistAuditLogJob stores captured Activity attributes asynchronously,
+  preserving the database connection; failed jobs call report().
+- Auditable composes Spatie LogsActivity and defaults to fillable,
+  dirty-only, non-empty, redacted properties.
+- Consumer models are not retrofitted automatically; each module opts in with
+  Auditable (or the package trait) in its own spec.
 
-## Services
+## Storage
 
-`AuditLogService::record(string $event, Model $model, array $changes = [], ?Actor $actor = null): void`
+The table remains audit_logs for repository compatibility. Its columns are
+Spatie-compatible: log_name, description, subject_type/id, causer_type/id,
+properties, event, batch_uuid, timestamps, and nullable tenant_id.
+tenant_id = NULL represents platform activity.
 
-Called from model observers or explicit service calls.
+Sensitive property keys are removed using auditlog.redacted_fields before a
+queued job is dispatched. The default list includes password, token, secret,
+and API-key fields.
 
-## Auditable Trait
+## API
 
-Applied to models that require audit tracking:
+Admin (auth:admin-api):
 
-```php
-trait Auditable
-{
-    protected static function bootAuditable(): void
-    {
-        static::created(fn ($m) => AuditLog::record('created', $m));
-        static::updated(fn ($m) => AuditLog::record('updated', $m, $m->getChanges()));
-        static::deleted(fn ($m) => AuditLog::record('deleted', $m));
-        static::restored(fn ($m) => AuditLog::record('restored', $m));
-    }
-}
-```
+- GET /api/admin/v1/audit-logs
+- GET /api/admin/v1/audit-logs/{id}
+- GET /api/admin/v1/audit-logs/export
 
-## Models With Audit Tracking
+Tenant (auth:tenant-api):
 
-| Module | Audited Models |
-|---|---|
-| Product | Product, ProductVariant, ProductImage |
-| Order | Order (status changes), OrderNote |
-| Inventory | InventoryAdjustment, InventoryBalance |
-| Payment | Payment, Refund |
-| Coupon | Coupon |
-| Shipping | ShippingZone, ShippingMethod, ShippingRate, Shipment |
-| Tenant | TenantAdmin, TenantRole, TenantSetting |
-| Return | ReturnRequest |
-| Review | Review (moderation events) |
+- GET /api/tenant/v1/audit-logs
+- GET /api/tenant/v1/audit-logs/{id}
+- GET /api/tenant/v1/audit-logs/export
 
-NOT audited: notifications, search logs, view counts, sessions (high-volume).
+Admin can query across tenants. Tenant queries always use the authenticated
+tenant's tenant_id; request-body/query-string tenant IDs are ignored, and
+cross-tenant rows return 404. There are no User or Vendor routes and no
+POST/PUT/PATCH/DELETE AuditLog route.
 
-## ACL Permission Keys (`config/acl.php`)
+ACL keys:
 
-```
-audit_logs.view
-audit_logs.export
-```
+    audit-logs.show
+    audit-logs.export
 
-## API Endpoints
+## Retention
 
-```
-// Admin (cross-tenant full access)
-GET   /api/admin/audit-logs
-      ?entity_type=products&entity_id=5&actor_type=TenantAdmin&from=...&to=...
+PurgeAuditLogsJob runs monthly on the configured queue. It removes rows older
+than auditlog.retention_years (default two years), optionally archiving each
+bounded chunk as JSON to the configured filesystem disk/path first.
 
-// Tenant admin (own tenant only)
-GET   /api/tenant/audit-logs
-GET   /api/tenant/audit-logs/export
-```
+## Follow-up work
 
-## Retention Policy
-
-- Logs retained for 2 years (configurable per platform)
-- `PurgeAuditLogsJob` runs monthly, archives old records to S3 before deletion
-
-## Database Tables
-
-### `audit_logs`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | nullable (NULL = platform-wide) |
-| `auditable_type` | varchar | — |
-| `auditable_id` | bigint unsigned | — |
-| `event` | enum(created, updated, deleted, restored, custom) | default `custom` |
-| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
-| `actor_type` | varchar | nullable (nullableMorphs) |
-| `actor_name` | varchar | nullable |
-| `old_values` | json | nullable |
-| `new_values` | json | nullable |
-| `ip_address` | varchar | nullable |
-| `user_agent` | varchar | nullable |
-| `url` | varchar | nullable |
-| `created_at` | timestamp | useCurrent (append-only) |
-
-Indexes: `INDEX(tenant_id, auditable_type, auditable_id)`, `INDEX(tenant_id, actor_type, actor_id, created_at)`, `INDEX(created_at)`
-
-> Append-only table — no `updated_at`. Consider partitioning by `created_at` on large installs.
-
-## Dependencies
-
-`Core`, `Admin`, `Tenant`
-
----
-
-## AuditLog — Business Feature Brief
-
-### Problem & outcome
-
-"Who changed what, when, from where" — required for settlement disputes, moderation appeals, security forensics, and compliance. Outcome: an append-only, queryable audit trail with a standard `Auditable` recording API used by all modules, tenant-scoped visibility, and retention policy.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Platform Admin | `auth:admin-api` | Query all logs, security views, retention config | All tenants |
-| Tenant Admin | `auth:tenant-api` | Query own tenant's logs (business events, own staff actions) | Own tenant |
-| Vendor Admin | `auth:vendor-api` | (Phase 2) view logs on own entities | Own vendor + current tenant |
-
-**MVP stories:** every privileged mutation (price change, status override, settings write, permission grant, settlement approval) writes actor guard+id, entity, old/new (redacted for secrets), IP/UA — acceptance: writes are async (queue) but loss-alarmed; logs are immutable (no update/delete API); tenant queries can never see another tenant's rows.
-
-**Marketplace scenarios:** vendor-affecting actions (rate change, suspension) are visible to both tenant and (Phase 2) the affected vendor — same row, dual visibility flags.
-
-**KPIs / risks / open decisions:** coverage % of privileged endpoints, log volume/day. Risks: PII in old/new payloads (field-level redaction registry), table growth (partitioning + archival to cold storage). Open: retention length per category? DB table vs dedicated store (start DB, revisit at volume)?
+The Product, Order, Inventory, Payment, Coupon, Shipping, Tenant, Return, and
+Review modules should adopt Auditable in their own dependency-ordered specs.
+Vendor visibility and dual-scoped vendor audit views remain future scope.

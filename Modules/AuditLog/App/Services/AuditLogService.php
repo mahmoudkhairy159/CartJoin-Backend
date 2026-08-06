@@ -1,0 +1,55 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\AuditLog\App\Services;
+
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Log;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\Repositories\AuditLogRepository;
+
+final class AuditLogService implements AuditLogServiceInterface
+{
+    public function __construct(private readonly AuditLogRepository $repository) {}
+
+    public function record(string $event, Model $model, array $properties = [], ?Model $actor = null): void
+    {
+        try {
+            $logger = activity('audit');
+            $logger->event($event)->performedOn($model)->withProperties($properties);
+            if ($actor !== null) {
+                $logger->causedBy($actor);
+            }
+            $logger->log($event);
+        } catch (\Throwable $exception) {
+            Log::error('Audit log dispatch failed.', [
+                'event' => $event,
+                'subject' => $model::class,
+                'subject_id' => $model->getKey(),
+                'exception' => $exception,
+            ]);
+        }
+    }
+
+    public function listForAdmin(array $filters = []): Builder
+    {
+        return $this->repository->getAllForAdmin($filters);
+    }
+
+    public function findForAdmin(int|string $id): ?Model
+    {
+        return $this->repository->findForAdmin($id);
+    }
+
+    public function listForTenant(int $tenantId, array $filters = []): Builder
+    {
+        return $this->repository->getAllForTenant($tenantId, $filters);
+    }
+
+    public function findForTenant(int $tenantId, int|string $id): ?Model
+    {
+        return $this->repository->findForTenant($tenantId, $id);
+    }
+}

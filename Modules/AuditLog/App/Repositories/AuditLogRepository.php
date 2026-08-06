@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\AuditLog\App\Repositories;
+
+use Illuminate\Database\Eloquent\Builder;
+use Modules\AuditLog\App\Models\AuditLog;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+
+final class AuditLogRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return AuditLog::class;
+    }
+
+    public function getAllForAdmin(array $filters = []): Builder
+    {
+        return $this->model->newQuery()
+            ->with(['subject', 'causer'])
+            ->filter($filters)
+            ->orderByDesc('created_at');
+    }
+
+    public function findForAdmin(int|string $id): ?AuditLog
+    {
+        return $this->model->newQuery()
+            ->with(['subject', 'causer'])
+            ->whereKey($id)
+            ->first();
+    }
+
+    public function getAllForTenant(int $tenantId, array $filters = []): Builder
+    {
+        unset($filters['tenant_id']);
+
+        return $this->model->newQuery()
+            ->with(['subject', 'causer'])
+            ->where('tenant_id', $tenantId)
+            ->filter($filters)
+            ->orderByDesc('created_at');
+    }
+
+    public function findForTenant(int $tenantId, int|string $id): ?AuditLog
+    {
+        return $this->model->newQuery()
+            ->with(['subject', 'causer'])
+            ->where('tenant_id', $tenantId)
+            ->whereKey($id)
+            ->first();
+    }
+}

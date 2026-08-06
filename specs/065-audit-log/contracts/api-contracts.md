@@ -1,32 +1,19 @@
-# API Contract: AuditLog Module — Implementation
+# AuditLog API Contract
 
-## Tenant surface (`api/tenant/v1`) — NEW
+## Admin
 
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `GET /audit-logs` | `tenantPermission:audit_logs.view` | `?entity_type=&entity_id=&actor_type=&from=&to=` — own tenant only |
-| `GET /audit-logs/{id}` | `tenantPermission:audit_logs.view` | 404 if cross-tenant |
-| `GET /audit-logs/export` | `tenantPermission:audit_logs.export` | xlsx |
+- `GET /api/admin/v1/audit-logs` — authenticated `admin-api`, permission
+  `audit-logs.show`; filters: `search`, `tenant_id`, `event`, `subject_type`,
+  `subject_id`, `causer_type`, `causer_id`, `date_range`, pagination.
+- `GET /api/admin/v1/audit-logs/{id}` — same guard/permission; missing rows 404.
+- `GET /api/admin/v1/audit-logs/export` — same guard and `audit-logs.export`;
+  returns read-only JSON rows using the same filters.
 
-## Admin surface (`api/admin/v1`) — NEW
+## Tenant
 
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `GET /audit-logs` | `permission:audit_logs.view` | Cross-tenant, including platform-wide (`tenant_id = NULL`) rows |
-| `GET /audit-logs/{id}` | `permission:audit_logs.view` | — |
-| `GET /audit-logs/export` | `permission:audit_logs.export` | xlsx |
+- `GET /api/tenant/v1/audit-logs` — authenticated `tenant-api`, permission
+  `audit-logs.show`; tenant is resolved from the authenticated principal.
+- `GET /api/tenant/v1/audit-logs/{id}` — tenant-scoped show; foreign rows 404.
+- `GET /api/tenant/v1/audit-logs/export` — tenant-scoped read-only JSON export.
 
-No `store`/`update`/`destroy` route exists on either surface — logs are
-immutable, per the doc's own rule.
-
-## User/Vendor surface — REMOVED / CONFIRMED UNCHANGED
-
-No User-facing capability exists (the doc's own "Guards" header never
-lists `user-api`); the stray stub is removed. `vendor-api.php` stays
-empty — Vendor Admin visibility is explicitly Phase 2.
-
-## Response shape
-
-`AuditLogResource` exposes `event` (label), `auditable_type`/`auditable_id`,
-`actor` (resolved display name), `old_values`/`new_values` (post-redaction),
-`ip_address`, `created_at`.
+No POST, PUT, PATCH, or DELETE route is part of this contract.

@@ -35,11 +35,8 @@ class RouteServiceProvider extends ServiceProvider
      */
     public function map(): void
     {
-        $this->mapWebRoutes();
         $this->mapAdminApiRoutes();
         $this->mapTenantApiRoutes();
-        $this->mapVendorApiRoutes();
-        $this->mapApiRoutes();
     }
 
     /**
@@ -47,12 +44,6 @@ class RouteServiceProvider extends ServiceProvider
      *
      * These routes all receive session state, CSRF protection, etc.
      */
-    protected function mapWebRoutes(): void
-    {
-        Route::middleware('web')
-            ->group(module_path($this->name, '/routes/web.php'));
-    }
-
     /**
      * Admin API routes — prefix "api/admin", served under the admin-api guard.
      */
@@ -76,20 +67,4 @@ class RouteServiceProvider extends ServiceProvider
     /**
      * Vendor admin API routes — prefix "api/vendor", served under the vendor-api guard.
      */
-    protected function mapVendorApiRoutes(): void
-    {
-        Route::prefix('api/vendor')
-            ->middleware('api')
-            ->group(module_path($this->name, '/routes/vendor-api.php'));
-    }
-
-    /**
-     * User API routes — prefix "api/user", served under the user-api guard.
-     */
-    protected function mapApiRoutes(): void
-    {
-        Route::prefix('api/user')
-            ->middleware('api')
-            ->group(module_path($this->name, '/routes/user-api.php'));
-    }
 }

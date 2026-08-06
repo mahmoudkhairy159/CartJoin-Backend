@@ -6,55 +6,52 @@ namespace Modules\AuditLog\App\Filters;
 
 use EloquentFilter\ModelFilter;
 
-class AuditLogFilter extends ModelFilter
+final class AuditLogFilter extends ModelFilter
 {
-    public function search($search): static
+    public function search(string $search): static
     {
-        return $this->where(function ($q) use ($search) {
-            $q->whereLike('actor_name', "%$search%")
-                ->orWhereLike('ip_address', "%$search%")
-                ->orWhereLike('user_agent', "%$search%")
-                ->orWhereLike('url', "%$search%")
-                ->orWhereLike('auditable_type', "%$search%");
+        return $this->where(function ($query) use ($search): void {
+            $query->where('description', 'like', "%{$search}%")
+                ->orWhere('log_name', 'like', "%{$search}%")
+                ->orWhere('event', 'like', "%{$search}%")
+                ->orWhere('subject_type', 'like', "%{$search}%");
         });
     }
 
-    public function tenantId($id)
+    public function tenantId(int|string $tenantId): static
     {
-        return $this->where('tenant_id', $id);
+        return $this->where('tenant_id', $tenantId);
     }
 
-    public function event($event)
+    public function event(string $event): static
     {
         return $this->where('event', $event);
     }
 
-    public function auditableType($type)
+    public function subjectType(string $type): static
     {
-        return $this->where('auditable_type', $type);
+        return $this->where('subject_type', $type);
     }
 
-    public function auditableId($id)
+    public function subjectId(int|string $id): static
     {
-        return $this->where('auditable_id', $id);
+        return $this->where('subject_id', $id);
     }
 
-    public function actorType($type)
+    public function causerType(string $type): static
     {
-        return $this->where('actor_type', $type);
+        return $this->where('causer_type', $type);
     }
 
-    public function actorId($id)
+    public function causerId(int|string $id): static
     {
-        return $this->where('actor_id', $id);
+        return $this->where('causer_id', $id);
     }
 
-    public function dateRange($dates): static
+    public function dateRange(array $dates): static
     {
-        if (is_array($dates) && count($dates) === 2) {
-            return $this->whereBetween('created_at', $dates);
-        }
-
-        return $this;
+        return count($dates) === 2
+            ? $this->whereBetween('created_at', $dates)
+            : $this;
     }
 }

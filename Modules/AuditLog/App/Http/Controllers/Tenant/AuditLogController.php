@@ -1,0 +1,58 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\AuditLog\App\Http\Controllers\Tenant;
+
+use App\Http\Controllers\Controller;
+use App\Traits\ApiResponseTrait;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
+use Modules\AuditLog\App\resources\AuditLogCollection;
+use Modules\AuditLog\App\resources\AuditLogResource;
+
+final class AuditLogController extends Controller
+{
+    use ApiResponseTrait;
+
+    public function __construct(private readonly AuditLogServiceInterface $service)
+    {
+        $this->middleware('auth:tenant-api');
+        $this->middleware('tenantPermission:audit-logs.show')->only(['index', 'show']);
+        $this->middleware('tenantPermission:audit-logs.export')->only('export');
+    }
+
+    public function index(Request $request): JsonResponse
+    {
+        $tenantId = $this->tenantId($request);
+        $page = $this->service->listForTenant($tenantId, $request->except(['tenant_id']));
+
+        return $this->successResponse(new AuditLogCollection($page->paginate((int) $request->integer('per_page', 15))));
+    }
+
+    public function show(Request $request, string $id): JsonResponse
+    {
+        $log = $this->service->findForTenant($this->tenantId($request), $id);
+        if ($log === null) {
+            return $this->errorResponse([], __('auditlog::app.not-found'), 404);
+        }
+
+        return $this->successResponse(new AuditLogResource($log));
+    }
+
+    public function export(Request $request): JsonResponse
+    {
+        $rows = $this->service->listForTenant(
+            $this->tenantId($request),
+            $request->except(['tenant_id'])
+        )->limit(10000)->get();
+
+        return $this->successResponse(AuditLogResource::collection($rows));
+    }
+
+    private function tenantId(Request $request): int
+    {
+        return (int) $request->user()->tenant_id;
+    }
+}

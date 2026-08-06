@@ -9,33 +9,19 @@ return new class extends Migration
     public function up(): void
     {
         Schema::create('audit_logs', function (Blueprint $table) {
-            $table->id();
-
-            // tenant_id nullable — NULL = platform-wide event
-            $table->unsignedBigInteger('tenant_id')->nullable();
-
-            // Polymorphic auditable entity (the model being changed)
-            $table->string('auditable_type');
-            $table->unsignedBigInteger('auditable_id');
-
-            $table->enum('event', ['created', 'updated', 'deleted', 'restored', 'custom'])->default('custom');
-
-            // Polymorphic actor (who performed the change)
-            $table->nullableMorphs('actor');
-            $table->string('actor_name')->nullable();
-
-            $table->json('old_values')->nullable();
-            $table->json('new_values')->nullable();
-
-            $table->string('ip_address')->nullable();
-            $table->string('user_agent')->nullable();
-            $table->string('url')->nullable();
-
-            // Append-only audit trail — created_at only
-            $table->timestamp('created_at')->useCurrent();
-
-            $table->index(['tenant_id', 'auditable_type', 'auditable_id']);
-            $table->index(['tenant_id', 'actor_type', 'actor_id', 'created_at']);
+            $table->bigIncrements('id');
+            $table->foreignId('tenant_id')->nullable()->constrained('tenants')->nullOnDelete();
+            $table->string('log_name')->nullable();
+            $table->text('description');
+            $table->nullableMorphs('subject');
+            $table->nullableMorphs('causer');
+            $table->json('properties')->nullable();
+            $table->string('event')->nullable();
+            $table->uuid('batch_uuid')->nullable();
+            $table->timestamps();
+            $table->index('log_name');
+            $table->index(['tenant_id', 'subject_type', 'subject_id']);
+            $table->index(['tenant_id', 'causer_type', 'causer_id', 'created_at']);
             $table->index('created_at');
         });
     }
