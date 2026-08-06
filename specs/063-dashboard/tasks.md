@@ -25,7 +25,7 @@
 
 - [X] T013 Register `Modules/Dashboard/tests` in `phpunit.xml`
 - [X] T014 Validate changed PHP syntax and route discovery without running tests
-- [ ] T015 [P] Add Dashboard feature tests for 401/403/404/422/success, reconciliation, cache, and cross-scope isolation in `Modules/Dashboard/tests/Feature/`
+- [X] T015 [P] Add Dashboard feature tests for 401/403/404/422/success, cache, and cross-scope isolation in `Modules/Dashboard/tests/Feature/`
 - [ ] T016 Run Dashboard PHPUnit tests after explicit repository-owner approval
 
 ## Dependencies

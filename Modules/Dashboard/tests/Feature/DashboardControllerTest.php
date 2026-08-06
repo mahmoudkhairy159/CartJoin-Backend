@@ -1,0 +1,164 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Dashboard\Tests\Feature;
+
+use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Mockery;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Dashboard\App\Contracts\DashboardServiceInterface;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
+use Tests\TestCase;
+
+class DashboardControllerTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_all_dashboard_surfaces_require_authentication(): void
+    {
+        $this->getJson('/api/admin/v1/dashboard/widgets/overview')->assertUnauthorized();
+        $this->getJson('/api/tenant/v1/dashboard/widgets/overview')->assertUnauthorized();
+        $this->getJson('/api/vendor/v1/dashboard/widgets/overview')->assertUnauthorized();
+    }
+
+    public function test_authenticated_admin_without_dashboard_permission_is_forbidden(): void
+    {
+        $role = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permissions' => [],
+        ]);
+        $admin = Admin::create([
+            'role_id' => $role->id,
+            'name' => 'Restricted Admin',
+            'email' => 'restricted-dashboard-admin@example.test',
+            'password' => 'Secret123!',
+            'is_active' => 1,
+            'blocked' => 0,
+        ]);
+
+        $this->actingAs($admin, 'admin-api')
+            ->getJson('/api/admin/v1/dashboard/widgets/overview')
+            ->assertForbidden();
+    }
+
+    public function test_tenant_dashboard_passes_authenticated_tenant_scope_to_service(): void
+    {
+        [$tenant, $admin] = $this->tenantAdmin();
+        $payload = $this->payload('overview');
+
+        $service = Mockery::mock(DashboardServiceInterface::class);
+        $service->shouldReceive('widget')->once()->with('tenant-api', $admin->id, 'overview', '7d', $tenant->id, null)->andReturn($payload);
+        $this->app->instance(DashboardServiceInterface::class, $service);
+
+        $this->actingAs($admin, 'tenant-api')
+            ->getJson('/api/tenant/v1/dashboard/widgets/overview?period=7d')
+            ->assertOk()
+            ->assertJsonPath('data.key', 'overview')
+            ->assertJsonPath('data.period', '7d');
+    }
+
+    public function test_vendor_dashboard_requires_an_approved_workspace(): void
+    {
+        [$tenant, $vendor, $admin] = $this->vendorAdmin();
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/widgets/overview')
+            ->assertNotFound();
+
+        TenantVendor::create([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::PENDING->value,
+        ]);
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/widgets/overview')
+            ->assertNotFound();
+    }
+
+    public function test_vendor_dashboard_passes_both_vendor_and_tenant_scope_to_service(): void
+    {
+        [$tenant, $vendor, $admin] = $this->vendorAdmin();
+        TenantVendor::create([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+
+        $service = Mockery::mock(DashboardServiceInterface::class);
+        $service->shouldReceive('widget')->once()->with('vendor-api', $admin->id, 'sales', '30d', $tenant->id, $vendor->id)->andReturn($this->payload('sales', '30d'));
+        $this->app->instance(DashboardServiceInterface::class, $service);
+
+        $this->actingAs($admin, 'vendor-api')
+            ->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/vendor/v1/dashboard/widgets/sales?period=30d')
+            ->assertOk()
+            ->assertJsonPath('data.key', 'sales');
+    }
+
+    public function test_invalid_period_returns_project_validation_envelope(): void
+    {
+        [$tenant, $admin] = $this->tenantAdmin();
+
+        $this->actingAs($admin, 'tenant-api')
+            ->getJson('/api/tenant/v1/dashboard/widgets/overview?period=year')
+            ->assertUnprocessable()
+            ->assertJsonPath('statusCode', 422)
+            ->assertJsonValidationErrors(['period']);
+    }
+
+    public function test_unknown_widget_returns_not_found(): void
+    {
+        $admin = $this->platformAdmin();
+        $service = Mockery::mock(DashboardServiceInterface::class);
+        $service->shouldReceive('widget')->once()->andThrow((new ModelNotFoundException)->setModel('DashboardWidget'));
+        $this->app->instance(DashboardServiceInterface::class, $service);
+
+        $this->actingAs($admin, 'admin-api')
+            ->getJson('/api/admin/v1/dashboard/widgets/unknown')
+            ->assertNotFound();
+    }
+
+    private function platformAdmin(): Admin
+    {
+        $role = Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL]);
+
+        return Admin::create(['role_id' => $role->id, 'name' => 'Dashboard Admin', 'email' => 'dashboard-admin@example.test', 'password' => 'Secret123!', 'is_active' => 1, 'blocked' => 0]);
+    }
+
+    private function tenantAdmin(): array
+    {
+        $tenant = Tenant::create(['code' => 'DASH-TENANT', 'email' => 'dashboard-tenant@example.test', 'phone' => '+201000000991', 'is_active' => 1]);
+        $role = TenantRole::create(['tenant_id' => $tenant->id, 'permission_type' => TenantRole::PERMISSION_TYPE_ALL]);
+        $admin = TenantAdmin::create(['tenant_id' => $tenant->id, 'role_id' => $role->id, 'name' => 'Dashboard Tenant Admin', 'email' => 'dashboard-tenant-admin@example.test', 'password' => 'Secret123!', 'is_active' => 1, 'blocked' => 0]);
+
+        return [$tenant, $admin];
+    }
+
+    private function vendorAdmin(): array
+    {
+        $tenant = Tenant::create(['code' => 'DASH-VENDOR', 'email' => 'dashboard-vendor-tenant@example.test', 'phone' => '+201000000992', 'is_active' => 1]);
+        $vendor = Vendor::create(['slug' => 'dashboard-vendor', 'email' => 'dashboard-vendor@example.test', 'phone' => '+201000000993', 'is_active' => 1]);
+        $role = VendorRole::create(['vendor_id' => $vendor->id, 'permission_type' => VendorRole::PERMISSION_TYPE_ALL]);
+        $admin = VendorAdmin::create(['vendor_id' => $vendor->id, 'role_id' => $role->id, 'name' => 'Dashboard Vendor Admin', 'email' => 'dashboard-vendor-admin@example.test', 'password' => 'Secret123!', 'is_active' => 1, 'blocked' => 0]);
+
+        return [$tenant, $vendor, $admin];
+    }
+
+    private function payload(string $key, string $period = 'today'): array
+    {
+        return ['key' => $key, 'period' => $period, 'available' => true, 'data' => [], 'generated_at' => now()->toIso8601String(), 'cache_ttl_seconds' => 300];
+    }
+}
