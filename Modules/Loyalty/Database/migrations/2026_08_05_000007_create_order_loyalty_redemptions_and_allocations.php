@@ -65,8 +65,9 @@ return new class extends Migration
                 ['order_loyalty_redemption_id', 'order_item_id'],
                 'olra_redemption_item_uq'
             );
-            $table->index(['tenant_id', 'order_item_id']);
-            $table->index(['tenant_id', 'vendor_id']);
+            // Short names: table + columns push default auto-names over MySQL's 64-char limit.
+            $table->index(['tenant_id', 'order_item_id'], 'olra_tenant_item_idx');
+            $table->index(['tenant_id', 'vendor_id'], 'olra_tenant_vendor_idx');
         });
     }
 
