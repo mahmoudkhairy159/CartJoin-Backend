@@ -10,6 +10,7 @@ use Illuminate\Database\Seeder;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Models\WorkingHourSlot;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\Database\Seeders\TenantSeeder;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 
@@ -98,106 +99,7 @@ class TenantAdminSeeder extends Seeder
                 'phone_verified_at' => now(),
                 'tenant_code' => 'TEN006',
             ],
-            [
-                'name' => 'Teacher Mahmoud Khairy',
-                'username' => 'teacher.mahmoud.khairy',
-                'email' => 'mahmoudkhairy15@gmail.com',
-                'password' => '12345678',
-                'phone' => '+20 1117507345',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN002',
-            ],
-            [
-                'name' => 'Ahmed Eissa',
-                'username' => 'ahmed.eissa',
-                'email' => 'ahmed.eissa@mentmena.com',
-                'password' => '12345678',
-                'phone' => '+20 101 234 5678',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Ahmed Adel',
-                'username' => 'ahmed.adel',
-                'email' => 'ahmed.adel@mentmena.com',
-                'password' => '12345678',
-                'phone' => '+20 102 345 6789',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Salah Mohsen',
-                'username' => 'salah.mohsen',
-                'email' => 'salah.mohsen@mentmena.com',
-                'password' => '12345678',
-                'phone' => '+20 103 456 7890',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Abdullah Ali',
-                'username' => 'abdullah.ali',
-                'email' => 'abdullah.ali@mentmena.com',
-                'phone' => '+20 104 567 8901',
-                'password' => '12345678',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Ali Younis',
-                'username' => 'ali.younis',
-                'email' => 'ali.younis@mentmena.com',
-                'phone' => '+20 105 678 9012',
-                'password' => '12345678',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Assem Ammar',
-                'username' => 'assem.ammar',
-                'email' => 'assem.ammar@mentmena.com',
-                'phone' => '+20 106 789 0123',
-                'password' => '12345678',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            // Staging — Tenant admin (Mentmena) & corporate dashboard (TEN001 first corporate tenant in TenantSeeder)
-            [
-                'name' => 'Tenant Admin',
-                'username' => 'test.tenant.admin',
-                'email' => 'test.tenant.admin@mentmena.com',
-                'phone' => '+20 109 990 0004',
-                'password' => 'Alouf@12345',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN006',
-            ],
-            [
-                'name' => 'Corporate Admin',
-                'username' => 'test.corporate.admin',
-                'email' => 'test.corporate.admin@mentmena.com',
-                'phone' => '+20 109 990 0005',
-                'password' => 'Alouf@12345',
-                'role_id' => 1,
-                'email_verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_code' => 'TEN001',
-            ],
+          
         ];
 
         foreach ($predefinedAdmins as $adminData) {
