@@ -1,163 +1,136 @@
 # MediaUpload Module — Implementation
 
-> **Status**: Draft
+> **Status**: Ready for implementation
 > **Spec Type**: IMPLEMENT
-> **Phase**: Operations & Platform (Tier 9, per `specs/SPEC-KIT-BACKLOG.md`)
 > **Feature ID**: 066
 > **Module**: `Modules/MediaUpload/`
 
 ## Overview
 
-MediaUpload provides a central media registry — dedup, image variant
-generation, per-tenant storage quotas, and morphs-to-owner linkage — built
-on top of the presigned direct-upload infrastructure that already exists
-and is real, live code in `Modules\Core`.
+MediaUpload adds the central tenant-scoped media registry that is missing from
+the current application. It uses Core's existing presigned-upload endpoint and
+S3 key generation; it does not recreate Core's upload-session or the
+ImportExport job tables.
 
-## Problem / Current State
+## Current-state findings
 
-`Modules/MediaUpload/` is a 100% scaffold: zero migrations, zero
-Contracts/Services/Repositories, and only a default Laravel resource-stub
-User controller.
+- `Modules/MediaUpload` is scaffold-only.
+- Core already owns `PresignedUploadServiceInterface` and the four authenticated
+  presigned-upload surfaces.
+- Core presigning does not inspect objects or enforce tenant quota. MediaUpload
+  therefore adds a quota-gated presign endpoint and a registration endpoint.
+- The current media-upload document incorrectly assigns `UploadSession`,
+  `ImportJob`, `ImportRowError`, and `ExportJob` to this module. Those concepts
+  remain out of scope and are owned by the platform's import/export design.
+- There is no image library dependency. The MVP uses the PHP GD extension,
+  already required by the project's test/runtime dependency set, and stores
+  generated variants on the configured S3 disk.
 
-**Severe doc-internal contradiction found and resolved.** The doc's main
-"Models"/"Database Tables" section describes `UploadSession`, `ImportJob`,
-`ImportRowError`, `ExportJob` tables. But
-`documentation/modules/import-export.md` (the next module in this same
-tier, 067) independently documents the **identical**
-`ImportJob`/`ImportRowError`/`ExportJob` tables as *its own* models — a
-genuine duplicate-ownership claim across two different module docs, not
-merely overlapping wording. Meanwhile, MediaUpload's own separate
-"Business Feature Brief" section describes an entirely different,
-non-overlapping responsibility: a central media registry (dedup, variants
-like thumb/medium/large, morphs to owner, per-tenant storage quotas) built
-on top of presigned direct uploads — and explicitly notes "presigned direct
-uploads (endpoint already live in Core)." This is confirmed true: `Modules\
-Core\App\Services\PresignedUpload\PresignedUploadService` is real, live
-code — it generates real S3 presigned URLs via a `ModelRegistry`
-directory mapping — but has zero registry, dedup, variant, or quota
-tracking of its own.
+## User scenarios and acceptance
 
-This spec treats the Business Feature Brief as authoritative for
-MediaUpload's real scope; the main section's `UploadSession`/`ImportJob`/
-`ImportRowError`/`ExportJob` content is a documentation error (almost
-certainly copy-paste bleed from ImportExport's own planning doc) — those
-tables belong to ImportExport (067), not MediaUpload, and are not built
-here.
+### US1 — Upload and register media
 
-## Outcome
+As a tenant or vendor operator, I can request a presigned upload only after the
+tenant quota check passes, upload directly to S3, and register the completed
+object. Registration reads the object bytes/metadata from storage and never
+trusts the file extension or client MIME type.
 
-`Modules/MediaUpload` gains a `media` registry table + model
-(dedup-capable, morphs to any owning entity, `tenant_id`/nullable
-`vendor_id`, variants json, status lifecycle), a Contract/Service layer
-consuming Core's existing `PresignedUploadService` rather than duplicating
-it, server-side MIME sniffing (never trusting the client-supplied file
-extension), EXIF stripping, queued variant generation (thumb/medium/large),
-per-tenant storage quota enforcement at presign time, and an orphan-sweeper
-scheduled job.
+Acceptance scenarios:
 
-## Actors & Scopes
+1. A quota-eligible request receives Core's presigned URL payload.
+2. A request that would exceed quota is rejected before Core presigning is
+   called.
+3. Registering an object whose detected MIME type conflicts with its extension
+   is rejected and does not create a media row.
+4. A valid object creates a `pending` media row and dispatches processing.
 
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `tenant-api` | Library view, replace/delete, quota visibility | Own tenant |
-| Vendor Admin | `vendor-api` | Upload/manage media on own entities | Own vendor + active (approved) tenant workspace |
-| Platform Admin | `admin-api` | Quota config, abuse takedown | All tenants |
+### US2 — Process image variants
 
-## User Stories
+As a storefront consumer, I receive usable image variants. A queued job strips
+metadata by decoding and re-encoding images, writes `thumb`, `medium`, and
+`large` variants, and marks the media `ready`. Non-image files become `ready`
+without variants. Processing failures mark the row `failed` and are logged.
 
-- As a **Vendor Admin**, I want my product image upload to reliably become a usable, correctly-sized asset, so that I don't have to manually generate thumbnails myself.
-- As a **Tenant Admin**, I want to see how much storage my tenant is using, so that I know when I'm approaching a quota limit.
-- As a **Platform Admin**, I want a malicious file (e.g. a renamed executable) to be rejected regardless of what extension it claims, so that the platform isn't a vector for hosting harmful content.
+### US3 — Manage scoped media
 
-## Functional Requirements
+Tenant Admins can list, inspect, delete, and view quota for their tenant.
+Vendor Admins can register and delete only media for their authenticated vendor
+in the approved `X-Tenant-ID` workspace. Cross-tenant or cross-vendor lookups
+return 404. Platform Admins can quarantine media and change a tenant quota.
 
-### Media Registration on Upload
+### US4 — Sweep abandoned uploads
 
-**REQ-066-001**: `MediaServiceInterface::registerUpload(string $s3Key, string $modelName, $owner, int $tenantId, ?int $vendorId): Media` creates a `pending` `Media` row after a client confirms a presigned upload completed (via Core's existing `PresignedUploadService` flow), sniffing the actual file's MIME type server-side (never trusting the client-declared type or file extension) and rejecting a mismatch.
-- Acceptance: A file uploaded with a `.jpg` extension but actual PDF content is rejected at registration time, not accepted based on its name.
+A scheduled job deletes only `pending` media with no owner whose age exceeds the
+configured TTL, including the source object. Ready or attached media is not
+deleted by the sweep.
 
-### Variant Generation
+## Functional requirements
 
-**REQ-066-002**: A queued job strips EXIF metadata and generates `thumb`/`medium`/`large` variants for image-type media, updating the `Media` row's `variants` json and transitioning `status` from `pending` to `ready` on success (or `failed` on error, never left silently `pending` forever).
-- Acceptance: A successfully processed image has all three variant URLs populated and no EXIF/GPS metadata remaining in any stored variant.
+- **FR-066-001**: Store `tenant_id` on every media row from resolved context;
+  never accept it from the request body. Vendor rows also store `vendor_id`.
+- **FR-066-002**: Expose quota-gated presign operations for the same model
+  aliases supported by Core. The incoming byte count is checked before Core's
+  `PresignedUploadServiceInterface` is invoked.
+- **FR-066-003**: Registration must inspect the completed S3 object, derive its
+  MIME type from content, compare it with the allowed type/extension policy, and
+  reject mismatches. The stored MIME type is the detected value.
+- **FR-066-004**: Persist `path`, `disk`, detected MIME, byte size, optional
+  owner morph, optional vendor, lifecycle status, and variant paths in `media`.
+- **FR-066-005**: Queue image processing; strip EXIF by re-encoding; generate
+  three configured dimensions; mark success or failure deterministically.
+- **FR-066-006**: Centralize tenant and optional vendor filtering in the media
+  repository. Admin reads are cross-tenant; non-admin reads are not.
+- **FR-066-007**: Enforce the custom ACL middleware on every external route.
+- **FR-066-008**: Register an hourly orphan sweep and make its TTL configurable.
+- **FR-066-009**: Use the standard API response envelope and Form Request
+  validation conventions.
 
-### Per-Tenant Quota Enforcement
+## Data and lifecycle
 
-**REQ-066-003**: `MediaServiceInterface::checkQuota(int $tenantId, int $incomingBytes): void` is called before a presigned URL is even issued (not just at registration), rejecting the request with a specific "quota exceeded" reason if the tenant's cumulative stored size plus the incoming file would exceed its configured limit.
-- Acceptance: A tenant at 99% of quota is rejected for a file that would push it over 100%, before any presigned URL is generated — never after the client has already uploaded the file.
+`media.status` is a tiny integer-backed `MediaStatus`: `PENDING`, `READY`,
+`FAILED`, or `QUARANTINED`. A row normally follows
+`pending → ready|failed`; quarantine is an administrative terminal state.
 
-### Orphan Sweeping
+The `owner_type`/`owner_id` morph is nullable while an upload is unattached.
+The MVP does not retrofit Product, CMS, or other consumers; they can adopt the
+registry in later, named work.
 
-**REQ-066-004**: `SweepOrphanedMediaJob` (scheduled) deletes any `Media` row still `pending` (never confirmed/attached to an owner) past a configurable TTL, along with its underlying stored file.
-- Acceptance: A `pending` row past its TTL with no owner attached is removed by the sweeper; an attached, `ready` row is never touched by it.
+## Security and isolation
 
-### Vendor Dual Scoping
+- Wrong-tenant and wrong-vendor resource access is indistinguishable from a
+  missing resource (404).
+- Vendor scope is `vendor_id` plus resolved tenant plus the existing approved
+  `tenant_vendors` middleware/workspace contract.
+- Client filename, extension, MIME declaration, and request tenant fields are
+  not trusted for security decisions.
+- Quota usage is the sum of source media sizes for non-deleted rows. A failed
+  or quarantined row still consumes storage until it is explicitly deleted.
 
-**REQ-066-005**: A Vendor Admin's media operations (upload, replace, delete) are dual-scoped by `vendor_id` (from the authenticated Vendor Admin) and the resolved, `tenant_vendors`-approved `tenant_id`.
-- Acceptance: A Vendor Admin's request for another vendor's media returns 404, not 403.
+## Out of scope
 
-## Compliance Gaps
+Upload sessions, import/export job tracking, CDN invalidation, WebP/AVIF
+conversion, antivirus scanning, and retrofitting existing module-specific
+media tables/traits.
 
-| Gap | Source | Severity |
-|---|---|---|
-| Doc's main "Models"/"Database Tables" section claims ownership of `UploadSession`/`ImportJob`/`ImportRowError`/`ExportJob` — tables `documentation/modules/import-export.md` independently and identically claims as its own | Documentation drift (duplicate-ownership conflict across two module docs) | Resolved — Business Feature Brief treated as authoritative; those tables belong to ImportExport (067) |
-| No `MediaStatus` backed enum exists (the doc's own TODO explicitly requests one: "Add media lifecycle states: uploaded, scanned, attached, quarantined, deleted") | Constitution Principle III | Medium |
+## Success criteria
 
-## Success Criteria
-
-- A file's actual content type is always verified server-side, regardless of its name or client-declared type.
-- A tenant can never exceed its configured storage quota via a new upload.
-- An abandoned (never-attached) upload is eventually cleaned up automatically.
-- A Vendor Admin's media operations never cross vendor or tenant boundaries.
-
-## Tenant Isolation Rules
-
-- `media.tenant_id` is always resolved from context, never the request body.
-- `media.vendor_id` is nullable — set only for vendor-owned media, dual-scoped per REQ-066-005.
-
-## Key Entities
-
-| Entity | Description | Tenant-Scoped? |
-|--------|-------------|----------------|
-| `Media` | A registered, uploaded file with variant metadata and owner linkage | Yes (dual with vendor when vendor-owned) |
-
-## Reference Modules
-
-- `Core` (`PresignedUploadService`) — the real, already-live presigned-upload mechanism this spec builds a registry layer on top of, never duplicating.
-- `ImportExport` (067, next in this tier) — the module that actually owns the `UploadSession`/`ImportJob`/`ImportRowError`/`ExportJob` concept this spec's own doc mistakenly also claimed.
-
-## Documentation Sources
-
-- `documentation/modules/media-upload.md`
-- `documentation/modules/import-export.md` (confirms the duplicate-ownership conflict)
-- `.specify/memory/constitution.md`
-- `Modules/Core/App/Services/PresignedUpload/PresignedUploadService.php` (the real, existing infrastructure this spec builds on)
-
-## Edge Cases
-
-- A non-image file (e.g. a vendor PDF document) — skips variant generation entirely (REQ-066-002 applies only to image-type media); transitions directly to `ready` after MIME validation passes.
-- A vendor suspended after uploading media — per the doc's own "Marketplace scenarios" note, media is never deleted on vendor suspension; only the owning product/entity is hidden, not the underlying `Media` row.
-
-## Assumptions
-
-- Per the doc's own open decision ("local disk vs. S3-compatible as default?"), this spec follows whatever Core's existing `PresignedUploadService` already targets (S3, per its actual implementation) rather than introducing a second storage backend decision.
-- Per the doc's own open decision ("WebP/AVIF conversion in MVP?"), this MVP generates variants in the source image's own format (typically JPEG/PNG) — next-gen format conversion is deferred.
-- CDN invalidation strategy (doc's own listed TODO) is out of scope — a future refinement once a CDN is actually configured in front of the storage backend.
-
-## Dependencies
-
-- **Requires**: `Core` (already real, supplies `PresignedUploadService`), `Vendor` (already real, supplies `tenant_vendors.approved` for dual-scoping).
-- **Enables**: Product, CMS, Review, SupportTicket, and Vendor-document upload flows can adopt this registry once built, though wiring each of those consumers is separate follow-up work (mirrors AuditLog's 065 own consumer-retrofit scoping).
-
-## Out of Scope
-
-- `UploadSession`/`ImportJob`/`ImportRowError`/`ExportJob` — belong to ImportExport (067), not this module; see Compliance Gaps.
-- WebP/AVIF next-gen format conversion — deferred per the doc's own open decision.
-- CDN invalidation strategy — deferred, doc's own listed TODO.
-- Retrofitting existing per-module `UploadFileTrait` usages (Product, CMS, etc.) onto this new registry — separate follow-up work, mirroring AuditLog's (065) consumer-retrofit scoping precedent.
+- No upload request that exceeds the configured tenant quota receives a
+  presigned URL.
+- A renamed or client-mislabeled file is rejected when its content violates the
+  allowed media policy.
+- Successful images expose all three variants with metadata removed.
+- Vendor operations cannot read or mutate another vendor's media or another
+  tenant's media.
+- The scheduled sweep removes abandoned pending objects without touching ready
+  or attached media.
 
 ## Clarifications
 
-### Session 2026-07-10
+### Session 2026-08-06
 
-- Q: Given the doc's main section and Business Feature Brief describe two entirely different, non-overlapping systems (job-tracking tables that duplicate ImportExport's own doc vs. a media registry building on Core's real presigned-upload service), which should this spec build? → A: The media registry (Business Feature Brief); the main section's tables are a confirmed duplicate-ownership conflict with ImportExport's own doc, and building them here would either recreate ImportExport's own upcoming spec's work or create two competing implementations of the same tables — the Brief's media-registry scope is MediaUpload's own genuinely distinct responsibility, consistent with the module's name.
+- The Business Feature Brief is authoritative for MediaUpload. The duplicated
+  upload/import/export tables in the old module document are not implemented.
+- Core remains the owner of presigned URL generation. MediaUpload adds a
+  quota-gated wrapper endpoint rather than duplicating S3 signing.
+- Native GD is the MVP image processor because no Intervention Image package is
+  installed and adding a dependency is outside this implementation request.

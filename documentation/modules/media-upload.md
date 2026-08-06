@@ -1,132 +1,71 @@
 # Media Upload Module
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
+> **Status:** Implemented MVP — central media registry, quota-gated Core
+> presigning, content-based registration, queued image variants, scoped API
+> management, and orphan cleanup.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
-
-**Namespace**: `Modules\Core\App\Media`
-**Guards**: all authenticated guards
-**Route files**: `admin-api.php`, `tenant-api.php`, `vendor-api.php`, `user-api.php`
-**Priority**: P1 - product, CMS, review, ticket, and vendor documents
+**Namespace:** Modules\\MediaUpload
+**Guards:** admin-api, tenant-api, vendor-api, user-api
+**Route files:** admin-api.php, tenant-api.php, vendor-api.php, user-api.php
 
 ## Responsibility
 
-Provides secure chunked file upload sessions, asynchronous CSV/XLSX import and export workflows. File upload sessions enable atomic commit/rollback of uploads (e.g. product images, vendor documents). Import/export jobs are tenant-scoped, actor-tracked, and auditable.
+MediaUpload owns the tenant-scoped media registry. Core remains the owner of
+presigned S3 URL generation. MediaUpload checks quota before delegating to Core,
+then inspects the completed object before registering it. Existing Product,
+CMS, Review, ticket, and vendor-document tables are not retrofitted by this MVP.
 
-## Models
+The old document's UploadSession, ImportJob, ImportRowError, and ExportJob
+section was duplicate ownership documentation. Those physical tables belong to
+Core's existing infrastructure and are not recreated here.
 
-| Model | Table | Key Fields |
-|---|---|---|
-| `UploadSession` | `upload_sessions` | `tenant_id`, `actor_type`, `actor_id`, `status`, `expires_at` |
-| `ImportJob` | `import_jobs` | `tenant_id`, `actor_type`, `actor_id`, `module`, `file_path`, `status`, `total_rows`, `processed_rows`, `error_count` |
-| `ImportRowError` | `import_row_errors` | `tenant_id`, `import_job_id`, `row_number`, `field`, `message` |
-| `ExportJob` | `export_jobs` | `tenant_id`, `actor_type`, `actor_id`, `module`, `file_path`, `status`, `expires_at` |
+## Flow
 
-## Database Tables
+1. Tenant/vendor/user calls media/presign with a file size.
+2. MediaUpload compares current tenant usage with the configured quota.
+3. On success, MediaUpload delegates URL generation/key naming to Core.
+4. The client uploads directly to S3 and calls media/register.
+5. MediaUpload reads the object, detects MIME from content, rejects extension
+   mismatches, and creates a pending row.
+6. Images are queued for GD re-encoding and thumb/medium/large variants;
+   non-images become ready immediately.
 
-### `upload_sessions`
+## Data model
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | nullable |
-| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
-| `actor_type` | varchar | nullable (nullableMorphs) |
-| `status` | enum(open, committed, rolled_back, expired) | default `open` |
-| `expires_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+### media
 
-Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, status)`
+Tenant-owned fields are tenant_id, optional vendor_id, disk, path,
+server-detected mime_type, source size, tiny-integer status, and variant paths.
+owner_type/owner_id is nullable while an upload is unattached.
 
----
+Statuses are pending, ready, failed, and quarantined. Failed and quarantined
+objects continue to count toward quota until deleted.
 
-### `import_jobs`
+### media_quotas
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
-| `actor_type` | varchar | nullable (nullableMorphs) |
-| `module` | varchar | — |
-| `file_path` | varchar | — |
-| `status` | enum(queued, previewing, processing, completed, failed, cancelled) | default `queued` |
-| `total_rows` | int unsigned | default `0` |
-| `processed_rows` | int unsigned | default `0` |
-| `error_count` | int unsigned | default `0` |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+One row per tenant stores an optional persistent quota_bytes override. The
+configured default applies when no override exists.
 
-Indexes: `INDEX(tenant_id, module)`, `INDEX(tenant_id, status)`
+## API surface
 
----
+| Surface | Routes |
+|---|---|
+| Tenant | GET /media, GET /media/quota, POST /media/presign, POST /media/register, DELETE /media/{id} |
+| Vendor | GET /media, POST /media/presign, POST /media/register, DELETE /media/{id} |
+| User | POST /media/presign, POST /media/register, DELETE /media/{id} |
+| Admin | GET /media/{id}, PUT /media/quota-config, POST /media/{id}/quarantine |
 
-### `import_row_errors`
+Vendor routes mount ResolveVendorTenantMiddleware; the workspace comes from
+X-Tenant-ID and must be an approved tenant_vendors relationship. All
+cross-scope misses return 404.
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `import_job_id` | bigint unsigned | FK → import_jobs, cascade |
-| `row_number` | int unsigned | — |
-| `field` | varchar | nullable |
-| `message` | text | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+## Configuration
 
-Indexes: `INDEX(tenant_id, import_job_id)`, `INDEX(import_job_id, row_number)`
+config/mediaupload.php controls the disk, default quota, orphan TTL, allowed
+MIME types, and variant widths. The scheduled SweepOrphanedMediaJob runs
+hourly and deletes only old pending rows without an owner.
 
----
+## Deferred work
 
-### `export_jobs`
-
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `actor_id` | bigint unsigned | nullable (nullableMorphs) |
-| `actor_type` | varchar | nullable (nullableMorphs) |
-| `module` | varchar | — |
-| `file_path` | varchar | nullable |
-| `status` | enum(queued, processing, completed, failed, expired) | default `queued` |
-| `expires_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, module)`, `INDEX(tenant_id, status)`
-
-## Rules
-
-- Upload sessions commit or roll back atomically; expired sessions are purged by a scheduled job.
-- Vendor uploads require both `vendor_id` and current tenant validation.
-- Import row errors are stored per-row to allow selective re-import.
-- Exports expire after a configurable TTL; download URLs are signed.
-
-## TODOs
-
-- [ ] Add media lifecycle states: uploaded, scanned, attached, quarantined, deleted.
-- [ ] Add CDN invalidation strategy for replaced storefront assets.
-- [ ] Add orphan cleanup scheduled job.
-- [ ] Standardize import preview, commit, and rollback flow.
-- [ ] Add progress notifications and retention cleanup.
-
----
-
-## MediaUpload — Business Feature Brief
-
-### Problem & outcome
-
-Every module needs images/files; today each rolls its own via `UploadFileTrait` with no dedup, variants, or quotas. Outcome: a central media service — presigned direct uploads (endpoint already live in Core), a `media` registry with morphs to owners, image variant generation (thumb/medium/large) on queue, and per-tenant storage quotas.
-
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `auth:tenant-api` | Library view, replace/delete, quota visibility | Own tenant |
-| Vendor Admin | `auth:vendor-api` | Upload/manage media on own entities | Own vendor + current tenant |
-| Platform Admin | `auth:admin-api` | Quota config, abuse takedown | All tenants |
-
-**MVP stories:** vendor uploads product images via presigned URL → registry row `pending` → variant job → `ready` — acceptance: MIME sniffed server-side (not extension-trusted), EXIF stripped, per-tenant quota enforced at presign time, orphan sweeper deletes unattached media after TTL.
-
-**Marketplace scenarios:** media rows carry `tenant_id` (+ `vendor_id` when vendor-owned); vendor suspension doesn't delete media (products are hidden, not destroyed).
-
-**KPIs / risks / open decisions:** storage per tenant, orphan ratio, variant job latency. Risks: malicious file upload (sniff + re-encode images), hotlinking costs (signed CDN URLs). Open: local disk vs S3-compatible as default? WebP/AVIF conversion in MVP?
+CDN invalidation, antivirus scanning, WebP/AVIF conversion policy, and
+retrofitting existing module-specific media consumers remain separate work.

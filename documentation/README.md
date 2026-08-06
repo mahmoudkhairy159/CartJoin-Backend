@@ -165,7 +165,7 @@ should always agree with it.
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
 | Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
 | AuditLog | Implemented — P2 | [modules/audit-log.md](modules/audit-log.md) |
-| Media/Upload | Scaffolded — P2 | [modules/media-upload.md](modules/media-upload.md) |
+| Media/Upload | Implemented MVP — P2 | [modules/media-upload.md](modules/media-upload.md) |
 | Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
 | SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
 | Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |

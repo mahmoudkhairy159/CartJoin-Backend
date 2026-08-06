@@ -1,7 +1,9 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
-use Modules\MediaUpload\App\Http\Controllers\User\MediaUploadController;
+use Modules\MediaUpload\App\Http\Controllers\User\MediaController;
 
 /*
     |--------------------------------------------------------------------------
@@ -15,5 +17,9 @@ use Modules\MediaUpload\App\Http\Controllers\User\MediaUploadController;
 */
 
 Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('mediauploads', MediaUploadController::class)->names('mediaupload');
+    Route::controller(MediaController::class)->prefix('media')->name('media.')->group(function (): void {
+        Route::post('/presign', 'presign')->name('presign');
+        Route::post('/register', 'register')->name('register');
+        Route::delete('/{id}', 'destroy')->name('destroy')->whereNumber('id');
+    });
 });

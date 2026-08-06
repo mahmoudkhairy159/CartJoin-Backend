@@ -1,43 +1,15 @@
-# Quickstart: Verifying the MediaUpload Implementation
+# Quickstart: MediaUpload
 
-## REQ-066-001 — MIME sniffing
+1. Authenticate against a tenant/vendor/user guard.
+2. Call the MediaUpload `media/presign` route with a byte count. A request over
+   quota must fail before Core's presigned service is called.
+3. PUT the bytes to the returned Core URL, then call `media/register` with the
+   returned S3 key. A valid image is pending immediately and ready after the
+   queued job; a non-image is ready without variants.
+4. Call tenant quota/list or delete routes. Vendor requests must include the
+   approved `X-Tenant-ID` workspace and cannot see another vendor's rows.
+5. Dispatch the sweep job in a controlled environment to verify only old,
+   unattached pending rows are removed.
 
-```bash
-# Upload a PDF but register it claiming it's an image
-curl -X POST /api/user/v1/media/register -H "Authorization: Bearer <user-jwt>" \
-  -d '{"s3_key": "uploads/fake.jpg", "model_name": "SupportTicket"}'
-# Expect: rejected — server-side MIME sniff detects the real content type
-# doesn't match what the extension/registration implied.
-```
-
-## REQ-066-002 — Variant generation
-
-```bash
-php artisan tinker
->>> $media = \Modules\MediaUpload\App\Models\Media::factory()->create(['status' => 'pending']);
->>> \Modules\MediaUpload\App\Jobs\GenerateMediaVariantsJob::dispatchSync($media->id);
->>> $media->fresh()->status; // expect 'ready'
->>> $media->fresh()->variants; // expect thumb/medium/large URLs, no EXIF data in any
-```
-
-## REQ-066-003 — Quota enforcement
-
-```bash
-curl -X POST /api/vendor/v1/media/register -H "Authorization: Bearer <vendor-admin-jwt>" -H "X-Tenant-Id: 1" \
-  -d '{"file_name": "huge.jpg", "file_size": 999999999999, "model_name": "Product"}'
-# Expect: rejected with a specific "quota exceeded" reason before any presigned URL is generated.
-```
-
-## REQ-066-004 — Orphan sweep
-
-```bash
-php artisan tinker
->>> \Modules\MediaUpload\App\Jobs\SweepOrphanedMediaJob::dispatchSync();
-# Expect: pending, unattached media past its TTL is removed; ready/attached media is untouched.
-```
-
-## Regression check
-
-```bash
-php artisan test Modules/MediaUpload/tests/Feature/
-```
+Tests are intentionally not run by the implementation agent unless separately
+authorized by the repository owner.

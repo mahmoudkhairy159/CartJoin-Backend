@@ -1,35 +1,15 @@
-# API Contract: MediaUpload Module — Implementation
+# API Contracts: MediaUpload
 
-## User surface (`api/user/v1`) — MODIFIED (replacing the stub)
+- `POST /api/{tenant|vendor|user}/v1/media/presign`: accepts Core-compatible
+  `file_name`, `file_type`, `file_size`, `upload_group_uuid`, and `model`; checks
+  quota then delegates URL generation to Core.
+- `POST /api/{tenant|vendor|user}/v1/media/register`: accepts `s3_key`, `model`,
+  optional owner morph, and optional vendor context; inspects the uploaded
+  object and returns the pending media resource.
+- `GET /api/tenant/v1/media` and `GET /api/admin/v1/media`: scoped library/list.
+- `GET /api/tenant/v1/media/quota`: usage and configured quota.
+- `DELETE /api/{tenant|vendor|user}/v1/media/{id}`: scoped physical deletion.
+- `PUT /api/admin/v1/media/quota-config`: set tenant quota.
+- `POST /api/admin/v1/media/{id}/quarantine`: administrative takedown.
 
-| Route | Description |
-|---|---|
-| `POST /media/register` | `{s3_key, model_name}` — confirm a completed presigned upload |
-| `DELETE /media/{id}` | Own uploaded, unattached media only |
-
-## Tenant surface (`api/tenant/v1`) — NEW
-
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `GET /media` | `tenantPermission:media.show` | Library view, own tenant |
-| `DELETE /media/{id}` | `tenantPermission:media.delete` | Replace/delete |
-| `GET /media/quota` | `tenantPermission:media.show` | Current usage vs. configured limit |
-
-## Vendor surface (`api/vendor/v1`) — NEW
-
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `POST /media/register` | `vendorPermission:media.upload` | Own vendor + active tenant workspace |
-| `DELETE /media/{id}` | `vendorPermission:media.delete` | Own vendor's media only |
-
-## Admin surface (`api/admin/v1`) — NEW
-
-| Route | Guard/Permission | Description |
-|---|---|---|
-| `PUT /media/quota-config` | `permission:media.quota-config` | Configure per-tenant quota |
-| `POST /media/{id}/quarantine` | `permission:media.abuse-takedown` | Abuse takedown |
-
-## Response shape
-
-`MediaResource` exposes `path`/`mime_type`/`size`/`status`/`variants`
-(thumb/medium/large URLs once ready).
+All responses use the project response envelope; cross-scope misses are 404.
