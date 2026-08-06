@@ -1,128 +1,146 @@
 # Tasks: Storefront Module — Implementation
 
 **Input**: Design documents from `/specs/073-storefront/`
-**Prerequisites**: plan.md, spec.md, research.md, data-model.md, contracts/api-contracts.md, quickstart.md
+**Prerequisites**: spec.md, research.md, data-model.md, plan.md,
+contracts/api-contracts.md, quickstart.md (all rewritten 2026-08-07).
 
-**Tests**: Included — net-new business logic; Constitution Principle VII requires coverage from day one.
+**Tests**: Included from day one (Constitution Principle VII).
 
-**Organization**: US1 = Storefront Settings, US2 = Maintenance Mode, US3 = Home Page Composition, US4 = Product Detail Composition, US5 = Product Listing Composition, US6 = Cache Strategy with Invalidation.
+**Organization**: US1 = Settings, US2 = Home config, US3 = Maintenance
+mode, US4 = Home composition, US5 = PDP composition, US6 = PLP
+composition, US7 = Cache + vendor-suspend invalidation, US8 =
+Default-page provisioning.
 
 ## Format: `[ID] [P?] [Story] Description`
 
-## Phase 1: Setup
+## Phase 1: Setup & Dead-Schema Removal
 
-- [ ] T001 Confirm current branch is `073-storefront` and working tree is clean (`git status`)
-- [ ] T002 Add `Modules/Storefront/tests` test suite entry to `phpunit.xml`
+- [ ] T001 Confirm branch `073-storefront` and clean tree (`git status`)
+- [ ] T002 Add `Modules/Storefront/Tests` testsuite entry to `phpunit.xml` (case-sensitive `Tests` dir per `composer.json` autoload)
+- [ ] T003 Delete dead scaffold: `Modules/Storefront/App/Models/{StorefrontPage,StorefrontPageTranslation,StorefrontMenu,StorefrontMenuItem}.php`
+- [ ] T004 Delete dead scaffold: `Modules/Storefront/App/Filters/{StorefrontPageFilter,StorefrontMenuFilter,StorefrontMenuItemFilter}.php`
+- [ ] T005 Delete the four dead create-migrations `2026_06_20_301{000,100,200,300}_*.php`
+- [ ] T006 Create `2026_08_07_000100_drop_storefront_pages_table.php` and `2026_08_07_000200_drop_storefront_menus_table.php` — each `up()` drops the table + dependents, each `down()` re-creates it verbatim from the deleted originals
+- [ ] T007 Strip the page/menu references from `Modules/Storefront/Database/Seeders/StorefrontDatabaseSeeder.php` (leave settings-only)
+
+**Checkpoint**: dead schema gone; `php artisan module:migrate-fresh-ordered` runs clean.
 
 ---
 
 ## Phase 2: US1 — Storefront Settings
 
-**Goal**: One settings row per tenant, safely upserted and updated.
-
-- [ ] T003 [US1] Create `Modules/Storefront/App/Contracts/StorefrontSettingsServiceInterface.php`
-- [ ] T004 [US1] Create `Modules/Storefront/App/Repositories/StorefrontSettingsRepository.php` extending `CustomBaseRepository`
-- [ ] T005 [US1] Implement `StorefrontSettingsService::get()` (upserts a default row on first access) / `update()`
-- [ ] T006 [US1] Feature test: exactly one settings row per tenant; updating one tenant never affects another, in `Modules/Storefront/tests/Feature/SettingsTest.php` (depends on T003-T005)
+- [ ] T008 Create migration `2026_08_07_000000_add_home_config_to_storefront_settings_table.php` (nullable json `home_config`; reversible `down()`)
+- [ ] T009 Update `Modules/Storefront/App/Models/StorefrontSettings.php`: add `home_config` to `$fillable` and `$casts` (`'array'`)
+- [ ] T010 [US1] Create `App/Contracts/StorefrontSettingsServiceInterface.php` — `get(int $tenantId)`, `update(array $data, int $tenantId)`
+- [ ] T011 [US1] Create `App/Repositories/StorefrontSettingsRepository.php` extending `CustomBaseRepository` (model + filter binding)
+- [ ] T012 [US1] Implement `App/Services/StorefrontSettingsService.php` — `get()` upserts a default row; `update()` casts `home_config`, strips any body-supplied `tenant_id`, persists
+- [ ] T013 [US1] Create `App/Http/Requests/Tenant/Storefront/UpdateStorefrontSettingsRequest.php` with `failedValidation()` override; validates announcement/maintenance/cookie/copyright/social/home_config; `home_config.sections` validated structurally (`array`, each item `type` in allowed set)
+- [ ] T014 [US1] Feature test `Tests/Feature/StorefrontSettingsTest.php`: one row per tenant (upsert); update never crosses tenants; `tenant_id` from body is ignored; wrong tenant → 404 (depends T008–T013)
 
 **Checkpoint**: US1 complete.
 
 ---
 
-## Phase 3: US2 — Maintenance Mode
+## Phase 3: US3 — Maintenance Mode
 
-**Goal**: Maintenance mode hides the storefront from guests while preserving admin access.
-
-- [ ] T007 [US2] Create `Modules/Storefront/App/Http/Middleware/MaintenanceModeMiddleware.php` — 503 with `maintenance_message` (defaulting sensibly if unset) for unauthenticated storefront routes when `maintenance_mode` is on
-- [ ] T008 [US2] Register the middleware on public storefront routes only (not Tenant/Admin API)
-- [ ] T009 [US2] Feature test: a guest gets 503 during maintenance; the Tenant Admin's own API remains accessible, in `Modules/Storefront/tests/Feature/MaintenanceModeTest.php` (depends on T007-T008)
-
-**Checkpoint**: US2 complete.
-
----
-
-## Phase 4: US3 — Home Page Composition
-
-**Goal**: A single home-page request composes banners and featured collections, excluding non-serviceable content.
-
-- [ ] T010 [US3] Create `Modules/Storefront/App/Contracts/StorefrontCompositionServiceInterface.php`
-- [ ] T011 [US3] Implement `StorefrontCompositionService::home()` — aggregates active `Banner` placements and featured `Product`/category collections
-- [ ] T012 [US3] Feature test: response never includes unpublished/out-of-stock/suspended-vendor content; a tenant with zero active banners returns an empty array, not an error, in `Modules/Storefront/tests/Feature/HomeCompositionTest.php` (depends on T010-T011)
+- [ ] T015 [US3] Create `App/Support/StorefrontTenantResolver.php` (or import CMS's) — auth claim → host subdomain (`tenants.code`) → validated `X-Tenant-ID` → null; active-tenant check
+- [ ] T016 [US3] Create `App/Http/Middleware/MaintenanceModeMiddleware.php` — resolves tenant; if `storefront_settings.maintenance_mode` on and request is to a public storefront route, return 503 with `maintenance_message` (default if unset); skip for `tenant-api`/`admin-api` authenticated requests
+- [ ] T017 [US3] Register the middleware alias in `StorefrontServiceProvider` and apply it to the public storefront route group only
+- [ ] T018 [US3] Feature test `Tests/Feature/MaintenanceModeTest.php`: guest gets 503 with configured message; default message when unset; Tenant Admin API unaffected; Admin API unaffected (depends T016–T017)
 
 **Checkpoint**: US3 complete.
 
 ---
 
-## Phase 5: US4 — Product Detail Composition
+## Phase 4: US2 + US4 + US5 — Composition Service
 
-**Goal**: One PDP request returns variants/price/stock/reviews/related-items/SEO, degrading gracefully per section.
+- [ ] T019 Create `App/Support/StorefrontCacheKeys.php` — `home()`, `product()`, `listing()`, and `tenantPrefix(int)` helpers
+- [ ] T020 [US4/US5] Create `App/Contracts/StorefrontCompositionServiceInterface.php` — `home()`, `productDetail()`, `productListing()`, `flushForTenant()`
+- [ ] T021 [US2/US4] Implement `StorefrontCompositionService::home()` — read `home_config`; resolve each section via `BannerServiceInterface`, `ProductServiceInterface` (`published=>true`, `tenantId`), `ContentBlockServiceInterface`; cache via `StorefrontCacheKeys::home()`; never serialize `tenant_id`; null/empty config → default composition
+- [ ] T022 [US5] Implement `productListing()` — delegate to `ProductServiceInterface::getAll()` forcing `tenantId`+`published`; add `SeoServiceInterface::getMeta(CATEGORY)` when `categoryId` present; cache via `listing()` key (hash of filters)
+- [ ] T023 [US5] Implement `productDetail()` — `Product::published()->with([...])` (mirror `User\ProductController::show()`); per-variant stock badge via `InventoryServiceInterface::getBalance()` (fail-open); `ReviewServiceInterface::ratingSummary()`; `RecommendationServiceInterface::forProduct()`; `SeoServiceInterface::getMeta(PRODUCT)` + `SeoStructuredDataServiceInterface::forProductJsonLd()`; `BannerServiceInterface::getActiveBanners('product_page_side')`; cache via `product()` key; suspended-vendor/unpublished → not-found shape
+- [ ] T024 Implement `flushForTenant(int $tenantId)` — forget every key matching `tenantPrefix($tenantId)` (array-store-safe via per-tenant key registry)
+- [ ] T025 [US4] Feature test `Tests/Feature/HomeCompositionTest.php`: composed payload has banners+sections+blocks; zero-banner tenant returns empty array; suspended-vendor products excluded; `tenant_id` absent everywhere (depends T021)
+- [ ] T026 [US5] Feature test `Tests/Feature/ProductListingCompositionTest.php`: filter results match calling Product's own filter for same criteria; only published content; `tenant_id` absent (depends T022)
+- [ ] T027 [US5] Feature test `Tests/Feature/ProductDetailCompositionTest.php`: full composed payload; zero-review product → empty summary not missing key; no-balance variant → "unknown" badge; suspended-vendor product → 404 not partial (depends T023)
 
-- [ ] T013 [US4] Implement `StorefrontCompositionService::productDetail()` — composes `Product` variants/stock (`Inventory`), `Review`'s rating summary, `RecommendationEngine`'s real related-products, `Seo`'s meta/JSON-LD
-- [ ] T014 [US4] Feature test: a suspended vendor's product returns not-found, not a partial payload; a product with zero reviews returns an empty rating summary, not a missing key, in `Modules/Storefront/tests/Feature/ProductDetailCompositionTest.php` (depends on T013)
-
-**Checkpoint**: US4 complete.
-
----
-
-## Phase 6: US5 — Product Listing Composition
-
-**Goal**: Listing filters behave identically to Product's own filtering.
-
-- [ ] T015 [US5] Implement `StorefrontCompositionService::productListing()` — reuses `Product`'s existing `ProductFilter`/search directly, not a divergent reimplementation
-- [ ] T016 [US5] Feature test: listing filter results match calling `Product`'s own filter directly for the same criteria, in `Modules/Storefront/tests/Feature/ProductListingCompositionTest.php` (depends on T015)
-
-**Checkpoint**: US5 complete.
+**Checkpoint**: US2/US4/US5 complete.
 
 ---
 
-## Phase 7: US6 — Cache Strategy with Invalidation
+## Phase 5: US7 — Cache Invalidation on Vendor Suspend
 
-**Goal**: Cached responses are correctly keyed and promptly invalidated on vendor suspension.
+- [ ] T028 Create `Modules/Vendor/App/Events/TenantVendorStatusChanged.php` (constructor: `$tenantVendorId, $tenantId, $vendorId, $status, $previousStatus = null`)
+- [ ] T029 Modify `Modules/Vendor/App/Services/TenantVendorService.php::transition()` — capture previous status, dispatch `TenantVendorStatusChanged` after the successful commit (additive; no behavior change)
+- [ ] T030 [US7] Create `Modules/Storefront/App/Listeners/FlushStorefrontCacheOnVendorStatusChange.php` — calls `StorefrontCompositionService::flushForTenant($event->tenantId)`
+- [ ] T031 Register the listener in `Modules/Storefront/App/Providers/EventServiceProvider.php` against `TenantVendorStatusChanged::class`
+- [ ] T032 [US7] Additive Vendor feature test `Modules/Vendor/Tests/Feature/TenantVendorStatusChangedEventTest.php` — event fires on approve/suspend/reject/reset; carries correct `tenantId`/`vendorId`/`status`/`previousStatus`; no dispatch on failed transition
+- [ ] T033 [US7] Feature test `Tests/Feature/CacheInvalidationOnVendorSuspendTest.php` — cache a tenant's home/PDP; suspend a vendor in that tenant; next request reflects exclusion; a second tenant's cache is untouched (depends T021/T023/T024/T028–T031)
 
-- [ ] T017 [US6] Wrap `home()`/`productDetail()`/`productListing()` in `Cache::remember()` keyed by `(tenant, locale, currency, page-specific key)`
-- [ ] T018 [US6] Add a vendor-suspension event listener that invalidates every cached page tagged with the suspended vendor's id
-- [ ] T019 [US6] Feature test: a vendor suspended after a page was cached is excluded on the next request, not served stale until natural expiry, in `Modules/Storefront/tests/Feature/CacheInvalidationTest.php` (depends on T011, T013, T017-T018)
-
-**Checkpoint**: US6 complete.
-
----
-
-## Phase 8: RBAC and Surfaces (cross-cutting)
-
-- [ ] T020 Create `Modules/Storefront/config/{acl,tenant_acl}.php` registering `storefront.settings.manage`
-- [ ] T021 Register configs + bind both interfaces in `StorefrontServiceProvider`
-- [ ] T022 Create `Modules/Storefront/App/Http/Controllers/{Admin,Tenant}/*Controller.php` and replace `User/StorefrontController`'s stub with real composition endpoints; wire all three route files
-- [ ] T023 Create `Modules/Storefront/App/resources/{Admin,Tenant,User}/*Resource*.php`
-- [ ] T024 Feature test: no response ever contains `tenant_id`; guard + permission matrix across surfaces, in `Modules/Storefront/tests/Feature/TenantLeakTest.php` (depends on T020-T023)
+**Checkpoint**: US7 complete.
 
 ---
 
-## Phase 9: Polish & Cross-Cutting Concerns
+## Phase 6: US8 — Default-Page Provisioning
 
-- [ ] T025 [P] Run `./vendor/bin/pint` against all new `Modules/Storefront` files
-- [ ] T026 Run `specs/073-storefront/quickstart.md` scenarios end-to-end
-- [ ] T027 Update `documentation/modules/storefront.md`: correct the CMS-duplicate-schema claim (note `StorefrontPage`/`StorefrontMenu` are unbuilt, CMS's real implementation is used), fix the stale "Route files" header, update the stale "Scaffolded" status banner
-- [ ] T028 Update `specs/SPEC-KIT-BACKLOG.md` row for `073-storefront` to `issued` once GitHub issues are created
+- [ ] T034 [US8] Create `Modules/Storefront/App/Listeners/ProvisionDefaultPages.php` — `handle(string|Tenant $event, array $payload=[])`; seed `about/terms/privacy/contact` `CmsPage` drafts + `main-menu` `NavigationMenu` via CMS services; idempotent (skip existing slug/location); swallow + `Log::error` on failure
+- [ ] T035 Register the listener against `'eloquent.created: '.Tenant::class` in `Modules/Storefront/App/Providers/EventServiceProvider.php`
+- [ ] T036 [US8] Feature test `Tests/Feature/ProvisionDefaultPagesTest.php` — new tenant gets exactly the 4 draft pages + main-menu; idempotent re-run no-ops; provisioning failure logs and does not roll back tenant creation; tenant A's pages never owned by tenant B (depends T034–T035)
+
+**Checkpoint**: US8 complete.
+
+---
+
+## Phase 7: RBAC, Surfaces & Wiring (cross-cutting)
+
+- [ ] T037 Create `Modules/Storefront/config/{acl.php,tenant_acl.php}` — keys: `storefront.settings.show`, `storefront.settings.manage`, `storefront.home.manage`
+- [ ] T038 Update `Modules/Storefront/config/config.php` (permissions/middleware refs as needed)
+- [ ] T039 Rewrite `Modules/Storefront/App/Providers/StorefrontServiceProvider.php` — `registerConfig()` merging `config.php`/`acl`/`tenant_acl` (module lower-precedence merge, per Settings pattern); bind both interfaces in `registerServices()`; register `MaintenanceModeMiddleware` alias
+- [ ] T040 Rewrite `Modules/Storefront/App/Providers/RouteServiceProvider.php` — three route groups (`api/admin`, `api/tenant`, `api/user`) with correct prefixes; vendor group stays empty
+- [ ] T041 Create `App/Http/Controllers/Tenant/{StorefrontSettingsController,StorefrontHomeConfigController}.php` — lazy `tenantId()` per action (not constructor); correct `tenantPermission:` middleware per method
+- [ ] T042 Create `App/Http/Controllers/Admin/StorefrontSettingsController.php` — read-only; `?tenant_id=` query param (sanctioned admin exception)
+- [ ] T043 Rewrite `App/Http/Controllers/User/StorefrontController.php` — `home()`, `products()` (listing), `productDetail($slug)`, `publicSettings()`; tenant via `StorefrontTenantResolver` → 404 on unresolvable; `MaintenanceModeMiddleware` applied at the route group
+- [ ] T044 Wire the three route files: `user-api.php` (public, 4 routes), `tenant-api.php` (4 routes), `admin-api.php` (1 route); `vendor-api.php` left empty with a comment
+- [ ] T045 Create the Resources: `resources/{Admin,Tenant,User}/Storefront/*Resource.php` (public settings resource omits `maintenance_mode` internals + `tenant_id`)
+- [ ] T046 Create `lang/{en,ar}/storefront.php` translation files (maintenance message defaults, error messages, section labels)
+- [ ] T047 Feature test `Tests/Feature/TenantLeakTest.php` — assert no `tenant_id` key in any of home/products/PDP/public-settings responses; guard + permission matrix across surfaces; wrong `X-Tenant-ID` → 404 with body parity (anti-enumeration) (depends T037–T045)
+
+**Checkpoint**: all surfaces wired.
+
+---
+
+## Phase 8: Polish & Cross-Cutting Concerns
+
+- [ ] T048 Run `./vendor/bin/pint` against all new/modified `Modules/Storefront` and `Modules/Vendor` files
+- [ ] T049 Run `php artisan optimize` + `php artisan route:list` to confirm routes load with no fatal
+- [ ] T050 Run the quickstart.md scenarios end-to-end (manual smoke)
+- [ ] T051 [P] Update `documentation/modules/storefront.md`: status Scaffolded→Implemented; correct the CMS-duplicate-schema claim (note page/menu tables dropped, CMS is canonical); fix stale "Route files" header; note `home_config`, `TenantVendorStatusChanged`, `ProvisionDefaultPages`
+- [ ] T052 Update `specs/SPEC-KIT-BACKLOG.md` row for `073-storefront` to reflect the replan + implementation
+- [ ] T053 Update `documentation/planning/17-seo-storefront-cms.md` Part B if its schema description now diverges (note the drop + the composition layer)
 
 ---
 
 ## Dependencies & Execution Order
 
-- **Setup (Phase 1)**: No dependencies.
-- **US1 (Phase 2)**: Foundational — settings underlie maintenance mode.
-- **US2 (Phase 3)**: Depends on US1.
-- **US3 (Phase 4)**: Independent of US1/US2, can run in parallel.
-- **US4 (Phase 5)**: Independent, can run in parallel.
-- **US5 (Phase 6)**: Independent, can run in parallel.
-- **US6 (Phase 7)**: Depends on US3/US4 (caches the responses they build).
-- **RBAC/Surfaces (Phase 8)**: Depends on US1-US6.
-- **Polish (Phase 9)**: Depends on all desired stories being complete.
+- **Phase 1 (Setup/Drop)**: no deps — foundational; unblocks everything.
+- **Phase 2 (US1 Settings)**: depends on Phase 1 (`home_config` migration).
+- **Phase 3 (US3 Maintenance)**: depends on US1 (reads `storefront_settings`).
+- **Phase 4 (US2/US4/US5 Composition)**: depends on US1; independent of US3 (can run in parallel after US1).
+- **Phase 5 (US7 Cache invalidation)**: depends on US4/US5 (caches the responses they build) + the additive Vendor event (T028–T029).
+- **Phase 6 (US8 Provisioning)**: independent of US1–US7; depends only on CMS being real (it is).
+- **Phase 7 (Surfaces/Wiring)**: depends on US1–US5 (the services it wires).
+- **Phase 8 (Polish)**: depends on everything.
 
 ## Implementation Strategy
 
 ### MVP First
 
-1. Setup → US1 (settings) → US2 (maintenance mode) — the foundational tenant-configuration layer.
-2. **STOP and VALIDATE** with quickstart.md scenario 1.
-3. US3 (home) → US4 (PDP) → US5 (PLP) — the core composition capability; validate with quickstart.md scenario 2.
-4. US6 (caching/invalidation) → RBAC/Surfaces — validate with quickstart.md scenario 3; this closes out Storefront end to end.
+1. **Phase 1 → Phase 2 (Settings)** — the foundational tenant-config layer.
+   **STOP and VALIDATE** with quickstart "Maintenance mode" (settings write + read).
+2. **Phase 3 (Maintenance)** — **VALIDATE** the 503 gating + admin/Tenant unaffected.
+3. **Phase 4 (Composition home/PDP/PLP)** — the core BFF capability;
+   **VALIDATE** with quickstart home + PDP scenarios.
+4. **Phase 5 (Cache + Vendor event)** — **VALIDATE** the suspend-invalidates-cache scenario.
+5. **Phase 6 (Provisioning)** — **VALIDATE** a new tenant gets its default pages.
+6. **Phase 7 (Surfaces/RBAC)** — full guard/permission matrix; **VALIDATE** the tenant-leak test.
+7. **Phase 8 (Polish/docs/backlog)** — close out.

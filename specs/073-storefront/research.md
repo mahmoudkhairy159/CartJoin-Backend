@@ -1,74 +1,165 @@
 # Research: Storefront Module Implementation
 
-## R1 — Confirming the CMS duplicate-schema conflict
+> Replanned 2026-08-07 against the live `Modules/` tree, the
+> fully-implemented CMS (043), and the actual state of every dependency
+> the Business Feature Brief names.
 
-**Decision**: Do not build `StorefrontPage`/`StorefrontMenu`/
-`StorefrontMenuItem` CRUD; the composition layer reads pages/menus through
-CMS's own real service.
+## R1 — Duplicate-ownership: CMS is canonical for pages/menus
 
-**Evidence**: `Modules/Cms/App/Models/{CmsPage,CmsPageTranslation,
-NavigationMenu,NavigationMenuItem}.php` and their migrations
-(`create_cms_pages_table`, `create_navigation_menus_table`, etc.) are real,
-already-implemented (043-cms, Tier 4). `Modules/Storefront/App/Models/
-{StorefrontPage,StorefrontMenu,StorefrontMenuItem}.php` describe the
-functionally identical concept — static pages with translations, and
-handle-based navigation menus with items.
+**Decision**: Drop `StorefrontPage` / `StorefrontPageTranslation` /
+`StorefrontMenu` / `StorefrontMenuItem` tables, models, and filters.
+Consume CMS's (043) real implementation; seed default pages as
+`CmsPage` rows.
 
-**Rationale**: This is the second occurrence in this rollout of two
-modules independently building schema for the same real-world concept
-(the first was earlier import-job documentation's overlapping import-job
-tables, 066/067). The resolution principle is the same: identify which
-module's implementation is real and treat it as authoritative, rather than
-building a second, competing implementation. Here, CMS's is real and
-already shipped; Storefront's is pure scaffold. Building
-StorefrontPage/Menu CRUD now would create exactly the kind of drift risk
-(two sources of truth for "what are this tenant's pages/menus") this
-rollout has already flagged as a problem to avoid.
+**Evidence** (read directly this session):
+- `Modules/Cms/App/Models/{CmsPage,CmsPageTranslation,NavigationMenu,
+  NavigationMenu,NavigationMenuItem,ContentBlock}.php` and their
+  migrations are real and shipped (043-cms, "103 Cms tests pass").
+- `Modules/Cms/App/Contracts/` ships three working service interfaces:
+  - `CmsPageServiceInterface::findPublishedBySlug(int $tenantId, string $slug): ?CmsPage`
+  - `NavigationMenuServiceInterface::findActiveByLocation(int $tenantId, string $location): ?NavigationMenu`
+  - `ContentBlockServiceInterface::findActiveByKey(int $tenantId, string $key): ?ContentBlock`
+- `Modules/Cms/App/Http/Controllers/User/CmsController.php` already
+  exposes the public routes the doc's "API Endpoints" lists:
+  `GET /api/user/v1/cms/pages`, `.../pages/{slug}`,
+  `.../navigation-menus/{location}`, `.../content-blocks[/{key}]`.
+- `Modules/Cms/App/Support/StorefrontTenantResolver.php` already
+  implements the exact auth-claim → host-subdomain → `X-Tenant-Id`
+  chain Storefront needs.
+- `Modules/Storefront/App/Models/StorefrontPage.php` describes the same
+  concept (static page + translation + `is_published`), and its
+  `StorefrontMenu`/`StorefrontMenuItem` mirror `NavigationMenu*` 1:1.
 
-**Alternatives considered**: Build Storefront's own page/menu CRUD as
-literally described in the doc's main section, migrating away from CMS's
-implementation later — rejected; this would require deprecating a real,
-working module's feature to replace it with a duplicate, a worse outcome
-than simply not building the duplicate in the first place.
+**Rationale**: Building a second, parallel pages/menus CRUD would create
+the dual-source-of-truth drift the rollout has already resolved twice
+(import-job tables 066/067; earlier). The doc's *intent* (default pages,
+nav menus, public read surface) is fully met by consuming CMS and
+provisioning `CmsPage` rows on tenant creation.
 
-## R2 — Route-files header treated as stale
+**Why drop rather than leave unbuilt** (user-confirmed): the empty
+tables/models are an ongoing trap — a future contributor reading
+`storefront.md`'s main section would reasonably build against them. A
+clean removal with hard-down migrations eliminates that risk for good;
+no production data exists in these tables (the module is scaffold).
+
+## R2 — Route-files header is stale; `user-api.php` is in scope
 
 **Decision**: `user-api.php` and public routes are in scope, despite the
-main section's terse "Route files: `admin-api.php`, `tenant-api.php`" line.
+doc main section's terse "Route files: `admin-api.php`, `tenant-api.php`".
 
-**Rationale**: The same doc's own "API Endpoints" section documents
-`/api/user/pages/{slug}`, `/api/user/menus/{handle}`, `/api/user/
-storefront/settings` — routes that can only exist on `user-api.php`. The
-Business Feature Brief's entire premise is "the public-in-user-api
-composition layer." Three separate parts of the same doc (API Endpoints,
-Brief's Problem/Outcome, Brief's Actors table) all assume a user-api/public
-surface exists; only the one-line "Route files" header omits it — the
-header itself is the stale outlier, not the rest of the document.
+**Evidence**: The same doc's "API Endpoints" section documents
+`/api/user/pages/{slug}`, `/api/user/menus/{handle}`,
+`/api/user/storefront/settings`; the Business Feature Brief's entire
+premise is "the public-in-`user-api` composition layer." Three parts of
+the doc assume a public surface; only the one-line header omits it. The
+header is the stale outlier.
 
 ## R3 — Composition aggregates real dependencies only
 
-**Decision**: `home()`/`productDetail()`/`productListing()` compose from
-`Product`, `Cms` (043), `Banner` (038), `Seo` (072), `Review` (071), and
-`RecommendationEngine`'s (070) real related-products capability — all
-already real in this rollout.
+**Decision**: `home()` / `productDetail()` / `productListing()` compose
+from already-real modules via their service contracts — no direct Eloquent
+imports of sibling models (Principle II).
 
-**Rationale**: Unlike most other Tier 9/10 modules, every one of
-Storefront's documented dependencies is already real code by this point in
-the rollout — no "explicit unavailable" degradation pattern is needed here.
-This is a rare case where the full documented MVP is buildable as
-specified.
+**Verified dependency surface** (read directly this session):
 
-## R4 — Cache invalidation on vendor suspension
+| Need | Contract method (real, bound) |
+|---|---|
+| Featured/listed products | `ProductServiceInterface::getAll(array $filters, …): LengthAwarePaginator` (`ProductFilter` accepts `tenantId`, `published`, `search`, `categoryId`, `brandId`, `minPrice`, `maxPrice`, `sort`) |
+| Product detail (variants, images, attrs) | `Product::published()->with([...])` (mirrors `User\ProductController::show()`) |
+| Active banners by placement | `BannerServiceInterface::getActiveBanners(string $placement, int $tenantId): Collection` |
+| PDP rating summary | `ReviewServiceInterface::ratingSummary(int $tenantId, int $productId): array` (avg + count + histogram; lazy-recompute) |
+| Related products | `RecommendationServiceInterface::forProduct(int $productId, int $tenantId, ?Placement, ?int $limit): Collection` (real, eligibility-filtered) |
+| SEO meta | `SeoServiceInterface::getMeta(SeoEntityType, int $entityId, int $tenantId): array` |
+| SEO JSON-LD | `SeoStructuredDataServiceInterface::forProductJsonLd(Product): array` / `forBreadcrumbJsonLd(array): array` |
+| CMS content (pages/menus/blocks) | `CmsPageServiceInterface` / `NavigationMenuServiceInterface` / `ContentBlockServiceInterface` (all real) |
+| Stock status per variant | `InventoryServiceInterface::getBalance(int $variantId, int $tenantId): ?InventoryBalance` (fail-open when null, per Cart's existing usage) |
 
-**Decision**: A vendor-suspension domain event (already fired by `Vendor`/
-the existing tenant-setting integration, both real) triggers invalidation of every cached
-composed page containing that vendor's products.
+Every dependency named in the Brief is real code by this point in the
+rollout — the full documented MVP is buildable as specified.
 
-**Evidence**: Doc's own "Marketplace scenarios" note: "vendor suspension
-purges cached pages containing their products (event-driven invalidation)."
+## R4 — Cache invalidation needs a Vendor event that does not exist
 
-**Rationale**: A cache keyed only by `(tenant, locale, currency, page key)`
-with no invalidation hook would serve stale, suspended-vendor content
-until natural expiry — directly contradicting the doc's own stated
-requirement and the constitution's general expectation that suspended
-content doesn't linger in a customer-visible surface.
+**Decision**: Add `Modules\Vendor\App\Events\TenantVendorStatusChanged`
+(additive), dispatched from `TenantVendorService::transition()` on every
+status transition (approve / suspend / reject / reset-to-pending).
+Storefront listens and flushes the affected tenant's composed-page cache.
+
+**Evidence**:
+- `documentation/modules/storefront.md` Marketplace scenarios:
+  "vendor suspension purges cached pages containing their products
+  (event-driven invalidation)."
+- `Modules/Vendor/App/Services/TenantVendorService.php` — `suspend()`,
+  `approve()`, `reject()`, `resetToPending()` all funnel through
+  `transition()`, which mutates the row and dispatches **nothing**
+  (verified by grep: the only `dispatch` in `Modules/Vendor/App/` is
+  `ImportVendorsJob::dispatch`).
+
+**Rationale**: A cache keyed only by `(tenant, locale, currency, page)`
+with no invalidation hook would serve stale suspended-vendor content
+until natural expiry — contradicting the doc and the constitution's
+expectation that suspended content doesn't linger in a customer surface.
+The event is additive (Vendor's behavior is unchanged); the listener is
+in Storefront (Constitution Principle II — Vendor must not know
+Storefront exists). The flush is **tenant-scoped** (flush tenant A's
+cache never touches tenant B's), satisfying Principle I.
+
+**Why flush the whole tenant and not "only pages containing that
+vendor's products"**: a vendor→cache-key index is more state to keep
+correct than it's worth, and a partial flush risks leaving a page that
+*partially* contained the vendor's products still half-stale. A full
+tenant re-warm on the rare event of a vendor suspension is cheap and
+correct. (Edge case: a no-cache-yet tenant no-ops cleanly.)
+
+## R5 — Home-page configuration needs storage
+
+**Decision**: Add a nullable `home_config` JSON column to
+`storefront_settings` storing the tenant admin's ordered home sections.
+
+**Evidence**: Brief user story — "As a **tenant admin**, I want a
+configurable home page (hero banners, featured categories/products), so
+that merchandising doesn't need deploys." No storage for this exists
+today.
+
+**Shape** (small, well-defined for MVP):
+```json
+{
+  "sections": [
+    {"type": "banner_placement", "placement": "homepage_hero"},
+    {"type": "featured_category", "category_id": 12, "limit": 8},
+    {"type": "featured_products", "label": "Trending", "limit": 10},
+    {"type": "featured_category", "category_id": 7, "limit": 4}
+  ]
+}
+```
+`StorefrontCompositionService::home()` reads it and resolves each
+section to real content via the contracts in R3. A null/empty
+`home_config` yields a default composition (banner placements + a small
+featured-products rail), never an error. A full visual builder is out of
+scope (front-end work); this ships the JSON schema + the composition
+that consumes it.
+
+## R6 — Default-page provisioning follows the Settings precedent
+
+**Decision**: A `ProvisionDefaultPages` listener on
+`eloquent.created: Modules\Tenant\App\Models\Tenant` seeds four default
+draft `CmsPage`s + a default `NavigationMenu` through CMS's services.
+
+**Evidence**:
+- `documentation/modules/storefront.md` lines 163–171 require it.
+- `Modules/Settings/App/Listener/ProvisionTenantSettings.php` is the
+  canonical precedent: synchronous, `handle(string|Tenant $event, array
+  $payload = [])`, swallow-and-`Log::error` on failure, registered in
+  the module's own `EventServiceProvider` against
+  `'eloquent.created: '.Tenant::class`.
+- `Modules/Tenant/App/Models/Tenant.php` fires no custom events; the
+  `TenantObserver` only fills `code` on `creating` — so downstream
+  modules hook Eloquent's built-in `eloquent.created:` event (exactly
+  what Settings does).
+- `CmsPageService::createOne()` already forces `status = DRAFT` and
+  strips `published_at`, so the seeded pages cannot go live by accident
+  (REQ-043-001 invariant preserved).
+
+**Rationale**: A buyer-facing storefront with no Terms / Privacy /
+About / Contact is non-compliant on day one; the doc explicitly lists
+these as pre-seeded. Seeding as `draft` lets the tenant admin review and
+publish; idempotency (skip-if-slug-exists) makes re-runs safe.
