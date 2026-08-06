@@ -1,7 +1,7 @@
 # Specification Quality Checklist: Seo Module — Implementation
 
 **Purpose**: Validate specification completeness and quality before proceeding to planning
-**Created**: 2026-07-11
+**Created**: 2026-07-11 (re-validated 2026-08-07)
 **Feature**: [spec.md](../spec.md)
 
 ## Content Quality
@@ -34,3 +34,13 @@
 - All items pass. The Vendor Admin scope tension between the doc's two
   sections was resolved during spec-writing and is recorded under
   Clarifications — no outstanding ambiguity blocks `/speckit.plan`.
+- **2026-08-07 re-validation**: a deeper codebase read surfaced nine gaps
+  the original draft missed; all are now folded into the spec/plan/data
+  model. The three that required an explicit decision (Vendor deferred;
+  native-enum violation rewritten in place; Seo-local tenant resolver) are
+  recorded under Clarifications (Session 2026-08-07). The most material
+  correctness change is the Constitution Principle III violation
+  (`seo_meta_overrides.entity_type` was a database-native `enum` column) —
+  the plan now *closes* that violation rather than inheriting it. All
+  checklist items continue to pass after the amendments; no new ambiguity
+  was introduced.

@@ -1,0 +1,100 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Seo\App\Repositories;
+
+use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Seo\App\Enums\SeoEntityType;
+use Modules\Seo\App\Models\SeoMetaOverride;
+
+/**
+ * Every tenant scoping rule for meta overrides lives here, so adopting a
+ * global tenant scope later is a change to this file rather than a hunt
+ * through controllers (per the constitution's tenant-isolation guidance).
+ */
+class SeoMetaOverrideRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return SeoMetaOverride::class;
+    }
+
+    public function fileFields(): array
+    {
+        return [];
+    }
+
+    public function create(array $data): SeoMetaOverride
+    {
+        return parent::createOne($data);
+    }
+
+    /**
+     * `$id` is intentionally untyped — BaseRepository::update(array, $id)
+     * declares it untyped and PHP forbids a child adding a type a concrete
+     * parent left off.
+     */
+    public function update(array $data, $id): SeoMetaOverride
+    {
+        return parent::updateOne($data, (int) $id);
+    }
+
+    public function findOverride(int $tenantId, SeoEntityType $entityType, int $entityId): ?SeoMetaOverride
+    {
+        return SeoMetaOverride::where('tenant_id', $tenantId)
+            ->where('entity_type', $entityType->value)
+            ->where('entity_id', $entityId)
+            ->first();
+    }
+
+    /**
+     * Upsert by `(tenant_id, entity_type, entity_id)` — one row per entity,
+     * updated in place, never duplicated.
+     */
+    public function upsert(int $tenantId, SeoEntityType $entityType, int $entityId, array $data): SeoMetaOverride
+    {
+        return SeoMetaOverride::updateOrCreate(
+            [
+                'tenant_id' => $tenantId,
+                'entity_type' => $entityType->value,
+                'entity_id' => $entityId,
+            ],
+            $data,
+        );
+    }
+
+    /**
+     * Entity ids of a given type flagged `noindex` for a tenant — used by the
+     * sitemap generator to exclude them (REQ-072-002).
+     *
+     * @return array<int, int>
+     */
+    public function noindexEntityIds(int $tenantId, SeoEntityType $entityType): array
+    {
+        return SeoMetaOverride::where('tenant_id', $tenantId)
+            ->where('entity_type', $entityType->value)
+            ->where('noindex', 1)
+            ->pluck('entity_id')
+            ->all();
+    }
+
+    public function listForTenant(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return SeoMetaOverride::where('tenant_id', $tenantId)
+            ->filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+
+    /**
+     * Platform-admin surface only — deliberately unscoped by tenant.
+     */
+    public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator
+    {
+        return SeoMetaOverride::filter($filters)
+            ->latest()
+            ->paginate($perPage);
+    }
+}

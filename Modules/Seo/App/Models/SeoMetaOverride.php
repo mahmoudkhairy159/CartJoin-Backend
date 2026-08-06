@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Seo\App\Filters\SeoMetaOverrideFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -35,6 +36,7 @@ class SeoMetaOverride extends Model
     ];
 
     protected $casts = [
+        'entity_type' => SeoEntityType::class,
     ];
 
     protected $appends = ['og_image_url'];

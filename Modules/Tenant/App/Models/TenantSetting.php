@@ -39,12 +39,19 @@ class TenantSetting extends Model
         'return_window_days',
         'vendor_product_auto_publish',
         'review_auto_approve',
+        'seo_google_analytics_id',
+        'seo_google_tag_manager_id',
+        'seo_facebook_pixel_id',
+        'seo_robots_custom',
+        'seo_noindex_out_of_stock',
+        'seo_sitemap_change_frequency',
     ];
 
     protected $casts = [
         'tax_percentage' => 'decimal:2',
         'low_stock_threshold' => 'integer',
         'return_window_days' => 'integer',
+        'seo_noindex_out_of_stock' => 'boolean',
     ];
 
     protected $appends = [

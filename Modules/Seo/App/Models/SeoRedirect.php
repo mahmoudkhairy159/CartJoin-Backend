@@ -9,6 +9,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Seo\App\Enums\SeoRedirectType;
 use Modules\Seo\App\Filters\SeoRedirectFilter;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -30,7 +31,7 @@ class SeoRedirect extends Model
     ];
 
     protected $casts = [
-        'type' => 'integer',
+        'type' => SeoRedirectType::class,
 
         'hit_count' => 'integer',
     ];

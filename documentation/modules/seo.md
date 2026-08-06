@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (072-seo, 2026-08-07) — full Contract/Service/Repository stack across Admin/Tenant/public surfaces; `SeoRedirectType`/`SeoEntityType` backed enums; redirect chain-collapse + loop-prevention; nightly `GenerateSitemapJob` (excludes `noindex` + vendor-suspended-on-this-tenant, keyed on `tenant.code`); JSON-LD structured data; host-/header-resolved public `sitemap.xml`/`robots.txt`; the 6 `tenant_settings.seo_*` columns; and a Principle-III-corrected `entity_type` column (native `enum` → `tinyInteger`). Vendor self-service meta editing is deferred pending the doc's own open "are vendor meta edits moderated?" decision; Tenant Admin manages all meta for now. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\SEO`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public

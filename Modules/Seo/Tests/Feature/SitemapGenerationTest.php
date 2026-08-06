@@ -1,0 +1,160 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Seo\Tests\Feature;
+
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Modules\Product\App\Enums\ProductStatus;
+use Modules\Product\App\Models\Product;
+use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
+use Modules\Seo\App\Enums\SeoEntityType;
+use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\Vendor;
+use Tests\TestCase;
+
+/**
+ * REQ-072-002 — sitemap excludes noindex + vendor-suspended-on-this-tenant
+ * entities, and writes per-tenant files keyed on `tenant.code`.
+ */
+final class SitemapGenerationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private SitemapGeneratorServiceInterface $generator;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->generator = app(SitemapGeneratorServiceInterface::class);
+        Storage::fake('local');
+    }
+
+    public function test_a_noindex_product_is_excluded_from_the_sitemap(): void
+    {
+        [$tenant, $included, $excluded] = $this->seedTenantWithTwoProducts();
+
+        // Flag the "excluded" product noindex.
+        $this->generator->generateSitemap((int) $tenant->id); // first ensure dir exists
+        app(SeoServiceInterface::class)->updateMeta(
+            SeoEntityType::PRODUCT,
+            (int) $excluded->id,
+            (int) $tenant->id,
+            ['noindex' => true],
+        );
+
+        $this->generator->generateSitemap((int) $tenant->id);
+
+        $productsXml = Storage::disk('local')->get("sitemaps/{$tenant->code}/sitemap-products.xml");
+
+        $this->assertStringContainsString('/products/'.$included->slug, $productsXml);
+        $this->assertStringNotContainsString('/products/'.$excluded->slug, $productsXml);
+    }
+
+    public function test_a_vendor_suspended_on_this_tenant_is_excluded_but_still_appears_where_approved(): void
+    {
+        $tenantA = Tenant::factory()->create();
+        $tenantB = Tenant::factory()->create();
+        $vendor = Vendor::factory()->create();
+
+        // Same vendor linked to both tenants: APPROVED on A, SUSPENDED on B.
+        TenantVendor::create([
+            'tenant_id' => $tenantA->id, 'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::APPROVED->value,
+        ]);
+        TenantVendor::create([
+            'tenant_id' => $tenantB->id, 'vendor_id' => $vendor->id,
+            'status' => TenantVendorStatus::SUSPENDED->value,
+        ]);
+
+        $productOnA = $this->createPublishedProduct((int) $tenantA->id, (int) $vendor->id, 'on-a');
+        $productOnB = $this->createPublishedProduct((int) $tenantB->id, (int) $vendor->id, 'on-b');
+
+        $this->generator->generateSitemap((int) $tenantA->id);
+        $this->generator->generateSitemap((int) $tenantB->id);
+
+        $xmlA = Storage::disk('local')->get("sitemaps/{$tenantA->code}/sitemap-products.xml");
+        $xmlB = Storage::disk('local')->get("sitemaps/{$tenantB->code}/sitemap-products.xml");
+
+        // The vendor is APPROVED on A → product appears in A's sitemap.
+        $this->assertStringContainsString('/products/'.$productOnA->slug, $xmlA);
+        // The vendor is SUSPENDED on B → product does NOT appear in B's sitemap.
+        $this->assertStringNotContainsString('/products/'.$productOnB->slug, $xmlB);
+    }
+
+    public function test_sitemap_index_and_sub_files_are_written_under_tenant_code_directory(): void
+    {
+        $tenant = Tenant::factory()->create();
+
+        $this->generator->generateSitemap((int) $tenant->id);
+
+        $disk = Storage::disk('local');
+        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap.xml"));
+        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-products.xml"));
+        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-categories.xml"));
+        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-pages.xml"));
+        $this->assertTrue($disk->exists("sitemaps/{$tenant->code}/sitemap-brands.xml"));
+    }
+
+    public function test_robots_uses_custom_override_when_present(): void
+    {
+        $tenant = Tenant::factory()->create();
+        TenantSetting::create([
+            'tenant_id' => $tenant->id,
+            'seo_robots_custom' => "User-agent: *\nDisallow: /private",
+        ]);
+
+        $robots = $this->generator->getRobotsContent((int) $tenant->id);
+
+        $this->assertStringContainsString('Disallow: /private', $robots);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers
+    // ------------------------------------------------------------------
+
+    /**
+     * @return array{0:Tenant,1:Product,2:Product}
+     */
+    private function seedTenantWithTwoProducts(): array
+    {
+        $tenant = Tenant::factory()->create();
+        $included = $this->createPublishedProduct((int) $tenant->id, null, 'incl');
+        $excluded = $this->createPublishedProduct((int) $tenant->id, null, 'excl');
+
+        return [$tenant, $included, $excluded];
+    }
+
+    private function createPublishedProduct(int $tenantId, ?int $vendorId, string $slugSuffix): Product
+    {
+        $product = Product::create([
+            'tenant_id' => $tenantId,
+            'vendor_id' => $vendorId,
+            'type' => 1, // SIMPLE
+            'status' => ProductStatus::ACTIVE->value,
+            'sku' => 'SKU-seo-'.$slugSuffix.'-'.uniqid(),
+            'slug' => 'prod-'.$slugSuffix.'-'.uniqid(),
+            'is_featured' => 0,
+            'sort_order' => 0,
+            'published_at' => now(),
+        ]);
+
+        // scopePublished requires an active variant with price > 0.
+        \DB::table('product_variants')->insert([
+            'product_id' => $product->id,
+            'tenant_id' => $tenantId,
+            'sku' => 'VAR-seo-'.$slugSuffix.'-'.uniqid(),
+            'price' => 19.99,
+            'is_active' => 1,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return $product;
+    }
+}

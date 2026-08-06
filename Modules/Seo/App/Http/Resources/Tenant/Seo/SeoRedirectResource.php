@@ -1,0 +1,26 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Seo\App\Http\Resources\Tenant\Seo;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class SeoRedirectResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'from_path' => $this->from_path,
+            'to_path' => $this->to_path,
+            'type' => $this->type?->value,
+            'type_label' => $this->type?->label(),
+            'is_active' => (bool) $this->is_active,
+            'hit_count' => (int) $this->hit_count,
+            'tenant_id' => (int) $this->tenant_id,
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

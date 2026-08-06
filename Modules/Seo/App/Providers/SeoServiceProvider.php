@@ -1,8 +1,17 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Seo\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Seo\App\Contracts\SeoServiceInterface;
+use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
+use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
+use Modules\Seo\App\Jobs\GenerateSitemapJob;
+use Modules\Seo\App\Services\SeoService;
+use Modules\Seo\App\Services\SeoStructuredDataService;
+use Modules\Seo\App\Services\SitemapGeneratorService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class SeoServiceProvider extends ModuleServiceProvider
@@ -33,6 +42,65 @@ class SeoServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function register(): void
+    {
+        parent::register();
+        $this->registerServices();
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+        $this->registerSchedules();
+    }
+
+    /**
+     * Bind the three service interfaces. Repositories are concrete-only
+     * (project convention) — the container resolves them unaided.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(SeoServiceInterface::class, SeoService::class);
+        $this->app->bind(SitemapGeneratorServiceInterface::class, SitemapGeneratorService::class);
+        $this->app->bind(SeoStructuredDataServiceInterface::class, SeoStructuredDataService::class);
+    }
+
+    /**
+     * Nightly sitemap regeneration for every active tenant (REQ-072-002).
+     * Uses the same `$this->app->booted(...)` pattern FlashSale uses, since
+     * the scheduler is only available after the app has booted. The queue is
+     * passed as the second arg to `job()` (Loyalty's pattern) — CallbackEvent
+     * has no `onQueue()` mutator.
+     */
+    protected function registerSchedules(): void
+    {
+        $this->app->booted(function (): void {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->job(GenerateSitemapJob::class, 'maintenance')->dailyAt('02:30');
+        });
+    }
+
+    /**
+     * Normal module config, plus this module's ACL definitions merged into
+     * the global admin/tenant permission trees. The merge keys are
+     * hyphenated ('tenant-acl') even though the file on disk is underscored
+     * — matches the Review/OrderReturn convention.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+    }
 
     /**
      * Define module schedules.

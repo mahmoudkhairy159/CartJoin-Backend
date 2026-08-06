@@ -1,19 +1,8 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use Modules\Seo\App\Http\Controllers\User\SeoController;
+declare(strict_types=1);
 
-/*
-    |--------------------------------------------------------------------------
-    | API Routes
-    |--------------------------------------------------------------------------
-    |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
-    |
-*/
-
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('seos', SeoController::class)->names('seo');
-});
+// No User-surface SEO capability exists — `documentation/modules/seo.md`'s
+// own "Route files" declaration lists only `admin-api.php` and
+// `tenant-api.php`, plus the public web routes. This file is intentionally
+// empty (the stray `seos` apiResource stub was removed in 072-seo).

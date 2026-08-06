@@ -149,6 +149,9 @@
         <testsuite name="Review">
             <directory>Modules/Review/Tests</directory>
         </testsuite>
+        <testsuite name="Seo">
+            <directory>Modules/Seo/Tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>
