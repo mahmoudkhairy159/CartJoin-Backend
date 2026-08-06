@@ -1,46 +1,50 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Webhook\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
+use Modules\Webhook\App\Contracts\WebhookServiceInterface;
+use Modules\Webhook\App\Jobs\RetryFailedWebhookDeliveriesJob;
+use Modules\Webhook\App\Services\WebhookDispatcherService;
+use Modules\Webhook\App\Services\WebhookService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
-class WebhookServiceProvider extends ModuleServiceProvider
+final class WebhookServiceProvider extends ModuleServiceProvider
 {
-    /**
-     * The name of the module.
-     */
     protected string $name = 'Webhook';
 
-    /**
-     * The lowercase version of the module name.
-     */
     protected string $nameLower = 'webhook';
 
-    /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
+    protected array $providers = [EventServiceProvider::class, RouteServiceProvider::class];
 
-    /**
-     * Provider classes to register.
-     *
-     * @var string[]
-     */
-    protected array $providers = [
-        EventServiceProvider::class,
-        RouteServiceProvider::class,
-    ];
+    public function register(): void
+    {
+        parent::register();
+        $this->app->bind(WebhookServiceInterface::class, WebhookService::class);
+        $this->app->bind(WebhookDispatcherServiceInterface::class, WebhookDispatcherService::class);
+    }
 
-    /**
-     * Define module schedules.
-     *
-     * @param  $schedule
-     */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function boot(): void
+    {
+        parent::boot();
+        $this->loadMigrationsFrom(module_path($this->name, 'Database/migrations'));
+    }
+
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+        $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
+        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+    }
+
+    protected function configureSchedules(Schedule $schedule): void
+    {
+        $schedule->job(new RetryFailedWebhookDeliveriesJob, (string) config('webhook.maintenance_queue', 'maintenance'))
+            ->everyFiveMinutes()
+            ->name('retry-outbound-webhook-deliveries')
+            ->withoutOverlapping();
+    }
 }

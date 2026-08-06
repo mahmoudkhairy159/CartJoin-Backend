@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Models;
 
-use App\Traits\HasActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,9 +14,7 @@ use Modules\Webhook\App\Filters\TenantWebhookFilter;
 
 class TenantWebhook extends Model
 {
-    use Filterable,
-        HasActiveScope,
-        HasFactory;
+    use Filterable, HasFactory;
 
     protected $table = 'tenant_webhooks';
 
@@ -29,11 +26,24 @@ class TenantWebhook extends Model
         'is_active',
         'last_triggered_at',
         'last_status_code',
+        'failure_started_at',
+        'consecutive_failures',
+        'disabled_at',
+        'blocked_at',
+        'blocked_by_admin_id',
+        'block_reason',
+        'secret_last_rotated_at',
     ];
 
     protected $casts = [
         'events' => 'array',
-
+        'secret' => 'encrypted',
+        'is_active' => 'integer',
+        'failure_started_at' => 'datetime',
+        'consecutive_failures' => 'integer',
+        'disabled_at' => 'datetime',
+        'blocked_at' => 'datetime',
+        'secret_last_rotated_at' => 'datetime',
         'last_triggered_at' => 'datetime',
         'last_status_code' => 'integer',
     ];
@@ -51,5 +61,10 @@ class TenantWebhook extends Model
     public function deliveries(): HasMany
     {
         return $this->hasMany(TenantWebhookDelivery::class, 'tenant_webhook_id');
+    }
+
+    public function isDeliverable(): bool
+    {
+        return (int) $this->is_active === 1 && $this->blocked_at === null;
     }
 }

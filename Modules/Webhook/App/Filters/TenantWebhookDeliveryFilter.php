@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Webhook\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Webhook\App\Enums\TenantWebhookDeliveryStatus;
 
 class TenantWebhookDeliveryFilter extends ModelFilter
 {
@@ -13,9 +14,17 @@ class TenantWebhookDeliveryFilter extends ModelFilter
         return $this->whereLike('event_type', "%$search%");
     }
 
-    public function status($status)
+    public function status($status): static
     {
-        return $this->where('status', $status);
+        if (is_string($status) && TenantWebhookDeliveryStatus::isValidName(strtoupper($status))) {
+            /** @var TenantWebhookDeliveryStatus $case */
+            $case = constant(TenantWebhookDeliveryStatus::class.'::'.strtoupper($status));
+            $status = $case->value;
+        }
+
+        return TenantWebhookDeliveryStatus::isValidValue($status)
+            ? $this->where('status', (int) $status)
+            : $this;
     }
 
     public function tenantId($id)
@@ -31,6 +40,11 @@ class TenantWebhookDeliveryFilter extends ModelFilter
     public function eventType($type)
     {
         return $this->where('event_type', $type);
+    }
+
+    public function deliveryId(string $id): static
+    {
+        return $this->where('public_id', $id);
     }
 
     public function dateRange($dates): static

@@ -20,7 +20,22 @@ class TenantWebhookFilter extends ModelFilter
 
     public function isActive($value)
     {
-        return $this->where('is_active', (bool) $value);
+        return $this->where('is_active', (int) $value);
+    }
+
+    public function event(string $event): static
+    {
+        return $this->whereJsonContains('events', $event);
+    }
+
+    public function blocked($value): static
+    {
+        return (int) $value === 1 ? $this->whereNotNull('blocked_at') : $this->whereNull('blocked_at');
+    }
+
+    public function disabled($value): static
+    {
+        return (int) $value === 1 ? $this->whereNotNull('disabled_at') : $this->whereNull('disabled_at');
     }
 
     public function dateRange($dates): static

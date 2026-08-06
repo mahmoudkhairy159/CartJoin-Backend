@@ -1,55 +1,69 @@
-# Quickstart: Verifying the Webhook Implementation
+# Quickstart: Validate Outbound Tenant Webhooks
 
-## REQ-069-001 — Signed delivery
+> PHPUnit commands are documented for the owner to run. This implementation does
+> not execute tests without separate confirmation.
 
-```bash
-curl -X POST /api/tenant/v1/webhooks -H "Authorization: Bearer <tenant-admin-jwt>" \
-  -d '{"url": "https://example.com/hook", "events": ["inventory.low_stock"]}'
-# Expect: 201, secret returned once in this response only.
-
-php artisan tinker
->>> app(\Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface::class)
-    ->dispatch('inventory.low_stock', ['sku' => 'ABC123', 'on_hand' => 2], $tenantId);
-# Expect: a queued delivery POSTs to the registered URL with a valid
-# X-Webhook-Signature verifiable using the tenant's own secret copy.
-```
-
-## REQ-069-004 — SSRF protection
+## 1. Create and isolate a subscription
 
 ```bash
-curl -X POST /api/tenant/v1/webhooks -H "Authorization: Bearer <tenant-admin-jwt>" \
-  -d '{"url": "http://127.0.0.1/admin", "events": ["inventory.low_stock"]}'
-# Expect: 422, rejected — private/loopback IP.
-
-curl -X POST /api/tenant/v1/webhooks -H "Authorization: Bearer <tenant-admin-jwt>" \
-  -d '{"url": "http://169.254.169.254/latest/meta-data", "events": ["inventory.low_stock"]}'
-# Expect: 422, rejected — link-local range (cloud metadata endpoint).
+curl -X POST /api/tenant/v1/webhooks \
+  -H "Authorization: Bearer <tenant-admin-jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"https://receiver.example/webhooks","events":["order.placed"],"is_active":1}'
 ```
 
-## REQ-069-002/003 — Retry and auto-disable
+Expect 201 and a generated `secret` in this response only. Re-read the subscription
+and confirm the secret is absent. Repeat with another tenant's identifier and expect
+404.
+
+## 2. Reject unsafe destinations
+
+Try `http://example.com`, `https://127.0.0.1`,
+`https://169.254.169.254`, a URL containing `user:pass@`, port 8443, and a hostname
+whose DNS results include a private address. Expect 422 for registration. Delivery
+revalidates and pins DNS; it never follows redirects.
+
+## 3. Verify a signed delivery
+
+Create an order for the subscribed tenant. Inspect the queued delivery/received
+request and compute:
+
+```text
+hash_hmac('sha256', X-Webhook-Timestamp + '.' + exact_request_body, secret)
+```
+
+Expect equality with `X-Webhook-Signature`. Change one payload byte and expect a
+mismatch. Confirm the v1 envelope and stable UUID.
+
+## 4. Verify retry and replay
+
+Point a subscription at a public endpoint returning 503. Expect one initial attempt
+plus five scheduled retries near 1m, 5m, 30m, 2h, and 12h with jitter, then
+`exhausted`. No seventh automatic attempt is queued. Manual replay preserves the
+delivery UUID/body and creates a separately attributed attempt row.
+
+## 5. Verify sustained-failure containment
+
+With a controlled clock, maintain uninterrupted failures for three days. Expect the
+subscription to deactivate and tenant administrators to receive one notification.
+A success before the threshold clears the window. Admin block prevents tenant
+reactivation; unblock does not activate automatically.
+
+## 6. Verify the event catalog
+
+Exercise committed transitions for order, payment, refund, shipment, inventory,
+review publication, return approval/refund, and tenant user creation. Confirm only
+selected event names produce tenant-scoped, allowlisted payloads.
+
+## Owner-run commands
 
 ```bash
-php artisan tinker
->>> // Simulate 3 consecutive delivery failures for one delivery
->>> // Expect: status stays failed after the 3rd attempt, no 4th automatic retry.
-
->>> // Simulate continuous failure across every delivery for 3 days (fast-forward test clock)
->>> // Expect: the TenantWebhook's is_active becomes false, tenant admin notified.
+php artisan test Modules/Webhook/tests
+php artisan test Modules/Order/tests Modules/Payment/tests Modules/Refund/tests
+php artisan test Modules/Shipping/tests Modules/Inventory/tests
+php artisan test Modules/Review/tests Modules/OrderReturn/tests Modules/User/tests
+./vendor/bin/pint --test Modules/Webhook
 ```
 
-## REQ-069-005 — Real event wiring
-
-```bash
-php artisan test --filter=RealEventWiringTest
-# Expect: a genuine Inventory low-stock trigger and a genuine User
-# registration each produce a real webhook delivery; other event names
-# remain subscribable but never actually fire in this pass.
-```
-
-## Regression check
-
-```bash
-php artisan test Modules/Webhook/tests/Feature/
-php artisan test Modules/Inventory/tests/Feature/
-php artisan test Modules/User/tests/Feature/
-```
+Expected: all Webhook tests and affected producer regressions pass; style check is
+clean. Do not run migrations against a shared environment for this quickstart.

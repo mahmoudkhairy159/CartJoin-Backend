@@ -1,50 +1,85 @@
-# Implementation Plan: Webhook Module — Implementation
+# Implementation Plan: Outbound Tenant Webhooks
 
-**Branch**: `069-webhook` | **Date**: 2026-07-10 | **Spec**: [spec.md](spec.md)
+**Branch**: `master` (active feature selected through `.specify/feature.json`) | **Date**: 2026-08-06 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/069-webhook/spec.md`
 
 ## Summary
 
-Webhook's models/migrations already match the doc's schema; this plan adds
-the full Contract/Service/Repository stack across Admin/Tenant surfaces
-(removing the out-of-scope User stub, confirming Vendor's Phase-2 status),
-HMAC-SHA256 signed delivery with SSRF-protected subscriber URLs,
-per-delivery retry (max 3) plus per-webhook auto-disable (3-day sustained
-failure), and real dispatch wiring for the two currently-real event
-producers (Inventory's low-stock check, User's registration flow).
+Implement the necessary outbound-integration module as an Admin/Tenant Laravel
+module surface. Add tenant-scoped subscription management, a versioned event
+catalog, encrypted per-subscription secrets, SSRF-safe pinned delivery, immutable
+payload snapshots, HMAC signing, attempt history, five jittered retries, three-day
+auto-disable, notification, block/unblock controls, and adapters for every real v1
+commerce event. Remove the unrelated User stub; keep Vendor explicitly deferred.
 
 ## Technical Context
 
-**Language/Version**: PHP 8.1+, Laravel 12 (existing codebase — no change)
+**Language/Version**: PHP 8.1+ with `declare(strict_types=1);`; Laravel 12
 
-**Primary Dependencies**: `nwidart/laravel-modules`, `prettus/laravel-repository`, `tucker-eric/eloquentfilter` (filters already exist), Laravel's HTTP client (for delivery), Laravel's queue system (`default` queue, per the doc).
+**Primary Dependencies**: Existing `nwidart/laravel-modules`,
+`prettus/laravel-repository`, `tucker-eric/eloquentfilter`, Laravel HTTP client,
+queue, scheduler, encryption, events, validation, and Notification service. No new
+Composer dependency.
 
-**Storage**: MySQL/MariaDB. No new migration — `tenant_webhooks`/`tenant_webhook_deliveries` already exist with the correct schema.
+**Storage**: Existing shared MySQL/MariaDB schema plus additive Webhook migrations.
+The legacy database enum is converted to a tiny integer, and delivery-attempt and
+health/audit fields are added reversibly.
 
-**Testing**: PHPUnit feature tests under `Modules/Webhook/tests/Feature` (registered in `phpunit.xml`), including an HMAC-signature-verification test, an SSRF-rejection test, and a retry/auto-disable test.
+**Testing**: PHPUnit feature/unit tests under `Modules/Webhook/tests`, registered in
+`phpunit.xml`. Tests are written in this implementation but are not executed without
+the repository owner's separate confirmation.
 
-**Target Platform**: Existing Laravel API — Admin/Tenant guards only; User surface removed; Vendor surface confirmed correctly empty (Phase 2).
+**Target Platform**: Existing Laravel JSON API and queue workers; Tenant and Admin
+JWT surfaces only.
 
-**Performance Goals**: Delivery must never block the request that fired the domain event — always queued.
+**Project Type**: Laravel modular-monolith web service.
 
-**Constraints**: The webhook secret must be stored via a reversible encryption mechanism (Laravel's `encrypted` cast), never hashed. A subscriber URL resolving to a private/internal IP must be rejected both at registration and at delivery time (resolve-then-connect pinning, not re-resolved at each attempt).
+**Performance Goals**: Producer transactions perform no network I/O; dispatch work
+is queued after commit. Tenant/Admin list endpoints remain paginated. Response
+diagnostics are capped at 8 KiB. Delivery connection timeout is 5 seconds and total
+timeout is 15 seconds.
 
-**Scale/Scope**: No new migrations. One new Contract/Service/Repository set, one new enum, one queued delivery job, one scheduled retry/auto-disable job, ACL configs for two guards, two real dispatch call sites added to already-real modules.
+**Constraints**: Tenant identity never comes from request data. Wrong-tenant access
+is 404. Outbound URLs are HTTPS/443, redirect-free, public-address only, and cURL
+resolution is pinned to the validated address. Exact payload bytes and public
+delivery ID remain stable across attempts. Automatic attempts are capped at six
+total (initial + five retries).
+
+**Scale/Scope**: Two primary entities plus one attempt entity; two service contracts,
+three concrete repositories, two API controllers, two FormRequest pairs plus action
+requests, resource/collection classes, two jobs, event catalog/serializer/listener,
+one notification, and narrow producer-event additions in Order, Shipping, Review,
+OrderReturn, and User.
 
 ## Constitution Check
 
-*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+*GATE: Passed before research and re-checked after design.*
 
-- **Principle I (Tenant Isolation)** — `tenant_webhooks`/`tenant_webhook_deliveries` are tenant-scoped via `tenant_id`, always resolved from context.
-- **Principle II (Module-First Architecture)** — Full stack; `dispatch()` is a producer-owned entry point any real module can call (Inventory/User in this pass) without Webhook needing to know about their internals.
-- **Principle III (Convention Over Invention)** — New `TenantWebhookDeliveryStatus` (`pending`/`delivered`/`failed`) backed enum with the full standard helper set.
-- **Principle IV (Layered Guards and RBAC)** — New `config/acl.php`/`tenant_acl.php` registering `webhooks.manage`/`webhooks.deliveries.view`/`webhooks.deliveries.retry`; no Vendor/User ACL, confirmed correctly out of scope.
-- **Principle V (Migration Discipline)** — No new migration.
-- **Principle VI (API Surface Consistency)** — Routes follow `api/{admin,tenant}/v1/webhooks/...` prefixes.
-- **Principle VII (Observability and Testability)** — Feature tests from day one, including the SSRF-rejection and HMAC-verification tests (the two highest-risk security properties in this spec).
+- **I — Tenant Isolation: PASS.** Every tenant repository method requires a
+  trusted tenant ID; both delivery and attempt tables carry `tenant_id`; nested IDs
+  are verified under the same tenant and parent; producer adapters take tenant ID
+  from the committed model. Cross-tenant lookups return 404.
+- **II — Module-First Architecture: PASS.** Webhook business logic stays in
+  `Modules/Webhook`; controllers depend on `WebhookServiceInterface`; dispatch
+  consumers depend on `WebhookDispatcherServiceInterface`; repositories extend
+  `CustomBaseRepository`. Producer modules publish producer-owned events only.
+- **III — Convention Over Invention: PASS.** ApiResponseTrait, FormRequests with the
+  mandatory failed-validation envelope, Resources/Collections, filters, integer
+  backed enum helpers, and existing queue/event patterns are reused.
+- **IV — Layered Guards/RBAC: PASS.** Admin and Tenant routes have explicit guard and
+  one permission middleware entry. `acl.php` and `tenant_acl.php` are registered.
+  User/Vendor routes expose nothing.
+- **V — Migration Discipline: PASS.** Changes are additive/reversible and module
+  scoped; booleans and statuses are tiny integers; all new tenant tables have
+  cascade foreign keys. The old native enum is corrected by a reversible migration.
+- **VI — API Consistency: PASS.** Routes live under `api/admin/v1` and
+  `api/tenant/v1`, with `admin-api.webhooks.*` and `tenant-api.webhooks.*` names.
+- **VII — Observability/Testability: PASS.** Network delivery and retry are queued;
+  scheduler registration is explicit; attempt rows and bounded logs expose failure
+  state; PHPUnit coverage is added but execution remains user-controlled.
 
-No violations requiring Complexity Tracking justification.
+No constitution waiver is required.
 
 ## Project Structure
 
@@ -52,61 +87,56 @@ No violations requiring Complexity Tracking justification.
 
 ```text
 specs/069-webhook/
+├── spec.md
 ├── plan.md
 ├── research.md
 ├── data-model.md
 ├── quickstart.md
-├── contracts/
-└── tasks.md   # /speckit.tasks — not created here
+├── contracts/api-contracts.md
+├── checklists/requirements.md
+└── tasks.md
 ```
 
 ### Source Code (repository root)
 
 ```text
-Modules/Webhook/App/
-├── Enums/
-│   └── TenantWebhookDeliveryStatus.php  # NEW — pending/delivered/failed
-├── Contracts/
-│   └── WebhookDispatcherServiceInterface.php  # NEW — dispatch(), retry(), sendTest()
-├── Services/
-│   ├── WebhookDispatcherService.php     # NEW
-│   └── SubscriberUrlValidator.php       # NEW — SSRF protection (private-IP rejection, resolve-then-connect pinning)
-├── Jobs/
-│   ├── DeliverWebhookJob.php            # NEW — queued, HMAC-signs, POSTs, records result
-│   └── RetryFailedWebhookDeliveriesJob.php  # NEW — scheduled every 5 minutes
-├── Repositories/
-│   ├── TenantWebhookRepository.php          # NEW — extends CustomBaseRepository
-│   └── TenantWebhookDeliveryRepository.php  # NEW
-├── Http/
-│   └── Controllers/
-│       ├── Admin/WebhookController.php   # NEW (cross-tenant delivery health)
-│       └── Tenant/WebhookController.php  # NEW (CRUD, test, deliveries, retry)
-├── resources/{Admin,Tenant}/{TenantWebhook,TenantWebhookDelivery}/  # NEW — Resource
-└── Providers/WebhookServiceProvider.php  # MODIFIED — register configs, bind interface
+Modules/Webhook/
+├── App/
+│   ├── Contracts/{WebhookServiceInterface,WebhookDispatcherServiceInterface}.php
+│   ├── Enums/{TenantWebhookDeliveryStatus,WebhookAttemptTrigger}.php
+│   ├── Exceptions/UnsafeWebhookUrlException.php
+│   ├── Filters/{TenantWebhookFilter,TenantWebhookDeliveryFilter}.php
+│   ├── Http/
+│   │   ├── Controllers/{Admin,Tenant}/WebhookController.php
+│   │   ├── Requests/Tenant/Webhook/*.php
+│   │   └── Resources/{Admin,Tenant}/Webhook/*.php
+│   ├── Jobs/{DeliverWebhookJob,RetryFailedWebhookDeliveriesJob}.php
+│   ├── Listeners/DispatchOutboundWebhook.php
+│   ├── Models/{TenantWebhook,TenantWebhookDelivery,TenantWebhookDeliveryAttempt}.php
+│   ├── Notifications/WebhookSubscriptionDisabledNotification.php
+│   ├── Repositories/{TenantWebhookRepository,TenantWebhookDeliveryRepository,TenantWebhookDeliveryAttemptRepository}.php
+│   ├── Services/{WebhookService,WebhookDispatcherService,WebhookDeliveryService,SubscriberUrlValidator}.php
+│   └── Support/{WebhookEventCatalog,WebhookEventSerializer}.php
+├── Database/migrations/*_harden_outbound_webhooks.php
+├── config/{config,acl,tenant_acl}.php
+├── routes/{admin-api,tenant-api,user-api,vendor-api}.php
+└── tests/{Feature,Unit}/
 
-Modules/Webhook/App/Http/Controllers/User/WebhookController.php  # REMOVED — out-of-scope stub
-
-Modules/Webhook/config/
-├── acl.php           # NEW
-└── tenant_acl.php     # NEW
-
-Modules/Webhook/routes/{admin,tenant}-api.php  # MODIFIED — wire real routes
-Modules/Webhook/routes/user-api.php             # MODIFIED — emptied (no User surface)
-Modules/Webhook/routes/vendor-api.php            # UNCHANGED — confirmed correctly empty (Phase 2)
-
-# Real dispatch wiring into already-real modules:
-Modules/Inventory/App/...   # MODIFIED — low-stock threshold check calls dispatch('inventory.low_stock', ...)
-Modules/User/App/...        # MODIFIED — registration flow calls dispatch('user.registered', ...)
-
-Modules/Webhook/tests/Feature/  # NEW — SignedDeliveryTest, RetryAutoDisableTest, SsrfProtectionTest, RealEventWiringTest
+Modules/{Order,Shipping,Review,OrderReturn,User}/App/Events/   # narrow producer-owned events
+Modules/{Order,Shipping,Review,OrderReturn,User}/App/...       # dispatch only after commit
+documentation/modules/webhook.md
+documentation/README.md
+phpunit.xml
+AGENTS.md
+CLAUDE.md
 ```
 
-**Structure Decision**: No new migrations. Full stack added within
-`Modules/Webhook`; two small additions to already-real modules (Inventory,
-User) to call the new `dispatch()` entry point. `Modules/Webhook/tests`
-must be added to `phpunit.xml`'s testsuites (confirmed not currently
-present).
+**Structure Decision**: Webhook owns delivery policy and serialization. Producer
+modules expose only factual committed domain events, avoiding direct dependencies on
+Webhook. Existing Order/Payment/Refund/Inventory events are consumed without changing
+their contracts; missing Shipping/Review/Return/User producer signals are added at
+their authoritative transition points.
 
 ## Complexity Tracking
 
-*No Constitution Check violations requiring justification.*
+No constitution violations or exceptional architecture are introduced.

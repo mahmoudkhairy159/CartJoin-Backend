@@ -1,8 +1,12 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Review\App\Providers;
 
 use Illuminate\Console\Scheduling\Schedule;
+use Modules\Review\App\Models\Review;
+use Modules\Review\App\Observers\ReviewObserver;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ReviewServiceProvider extends ModuleServiceProvider
@@ -33,6 +37,12 @@ class ReviewServiceProvider extends ModuleServiceProvider
         EventServiceProvider::class,
         RouteServiceProvider::class,
     ];
+
+    public function boot(): void
+    {
+        parent::boot();
+        Review::observe(ReviewObserver::class);
+    }
 
     /**
      * Define module schedules.

@@ -22,6 +22,7 @@ use Modules\Order\App\Contracts\PaymentInitiatorInterface;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Order\App\Enums\PaymentStatus;
 use Modules\Order\App\Enums\ShippingStatus;
+use Modules\Order\App\Events\OrderPlaced;
 use Modules\Order\App\Exceptions\CheckoutValidationException;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderAddress;
@@ -338,6 +339,8 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
             'idempotency_key' => $idempotencyKey,
             'placed_at' => now(),
         ]);
+
+        DB::afterCommit(fn () => OrderPlaced::dispatch($order->fresh()));
 
         // Create OrderItem snapshots
         foreach ($cartItems as $item) {

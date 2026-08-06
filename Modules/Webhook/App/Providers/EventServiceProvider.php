@@ -1,27 +1,42 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Webhook\App\Providers;
 
 use Illuminate\Foundation\Support\Providers\EventServiceProvider as ServiceProvider;
+use Modules\Inventory\App\Events\LowStockThresholdReached;
+use Modules\Order\App\Events\OrderCancelled;
+use Modules\Order\App\Events\OrderConfirmed;
+use Modules\Order\App\Events\OrderDelivered;
+use Modules\Order\App\Events\OrderPlaced;
+use Modules\Order\App\Events\OrderStatusChanged;
+use Modules\OrderReturn\App\Events\ReturnStatusChanged;
+use Modules\Payment\App\Events\PaymentFailed;
+use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Refund\App\Events\RefundSucceeded;
+use Modules\Review\App\Events\ReviewPublished;
+use Modules\Shipping\App\Events\ShipmentStatusChanged;
+use Modules\User\App\Events\UserRegistered;
+use Modules\Webhook\App\Listeners\DispatchOutboundWebhook;
 
-class EventServiceProvider extends ServiceProvider
+final class EventServiceProvider extends ServiceProvider
 {
-    /**
-     * The event handler mappings for the application.
-     *
-     * @var array<string, array<int, string>>
-     */
-    protected $listen = [];
+    protected $listen = [
+        OrderPlaced::class => [DispatchOutboundWebhook::class],
+        OrderConfirmed::class => [DispatchOutboundWebhook::class],
+        OrderStatusChanged::class => [DispatchOutboundWebhook::class],
+        OrderCancelled::class => [DispatchOutboundWebhook::class],
+        OrderDelivered::class => [DispatchOutboundWebhook::class],
+        PaymentSucceeded::class => [DispatchOutboundWebhook::class],
+        PaymentFailed::class => [DispatchOutboundWebhook::class],
+        RefundSucceeded::class => [DispatchOutboundWebhook::class],
+        ShipmentStatusChanged::class => [DispatchOutboundWebhook::class],
+        LowStockThresholdReached::class => [DispatchOutboundWebhook::class],
+        ReviewPublished::class => [DispatchOutboundWebhook::class],
+        ReturnStatusChanged::class => [DispatchOutboundWebhook::class],
+        UserRegistered::class => [DispatchOutboundWebhook::class],
+    ];
 
-    /**
-     * Indicates if events should be discovered.
-     *
-     * @var bool
-     */
-    protected static $shouldDiscoverEvents = true;
-
-    /**
-     * Configure the proper event listeners for email verification.
-     */
-    protected function configureEmailVerification(): void {}
+    protected static $shouldDiscoverEvents = false;
 }

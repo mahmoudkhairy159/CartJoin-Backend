@@ -1,171 +1,172 @@
-﻿# Webhook Module (Outbound)
+# Webhook Module (Outbound)
 
-> **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
-
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
-
-**Namespace**: `Modules\Webhook`
-**Guards**: `auth:admin-api`, `auth:tenant-api`
-**Route files**: `admin-api.php`, `tenant-api.php`
-**Priority**: P2 — needed for tenant third-party integrations (ERP, CRM, accounting)
-
-## Responsibility
-
-Manages tenant-configured outbound webhooks: tenants register HTTP endpoints
-and select which business events to receive. When a domain event fires (order
-placed, payment confirmed, shipment dispatched, etc.), the system posts a
-signed JSON payload to each registered webhook endpoint and tracks delivery
-status with retry support.
-
-This is different from **inbound** webhooks (payment/shipping provider callbacks)
-which are handled by the Payment and Shipping modules.
-
-## Models
-
-| Model | Table | Key Fields |
-|---|---|---|
-| `TenantWebhook` | `tenant_webhooks` | `tenant_id`, `url`, `secret` (encrypted), `events` (json array), `is_active`, `last_triggered_at`, `last_status_code` |
-| `TenantWebhookDelivery` | `tenant_webhook_deliveries` | `tenant_webhook_id`, `event_type`, `payload` (json), `status` (pending\|delivered\|failed), `http_status_code`, `response_body`, `attempt_count`, `next_retry_at`, `delivered_at` |
-
-## Services & Contracts
-
-| Interface | Implementation |
+| Property | Value |
 |---|---|
-| `WebhookDispatcherServiceInterface` | `WebhookDispatcherService` |
+| Status | Implemented — P2 |
+| Namespace | `Modules\Webhook` |
+| Guards | `auth:admin-api`, `auth:tenant-api` |
+| Route files | `admin-api.php`, `tenant-api.php` |
 
-### Key Service Methods
-- `dispatch(string $eventType, array $payload, int $tenantId): void`
-- `retry(TenantWebhookDelivery $delivery): void`
-- `sendTest(TenantWebhook $webhook): TenantWebhookDelivery`
+## Purpose
 
-## Supported Outbound Events
+Webhook is the outbound integration boundary for tenant-owned ERP, CRM,
+accounting, and automation consumers. A Tenant Admin subscribes a public HTTPS
+endpoint to selected business events. The module creates an immutable delivery,
+signs its exact JSON bytes, delivers it asynchronously, and records every
+attempt.
 
-```
-order.placed / order.confirmed / order.status_changed / order.cancelled / order.delivered
-payment.succeeded / payment.failed / payment.refunded
-shipment.dispatched / shipment.delivered / shipment.status_changed
-inventory.low_stock
-review.published
-return.approved / return.refunded
-user.registered
-```
+This module is necessary and is intentionally separate from inbound payment and
+carrier callbacks, which remain owned by Payment and Shipping. There is no User
+API surface. Vendor-managed subscriptions remain Phase 2 and the Vendor route
+file is intentionally empty.
 
-## Delivery Flow
+## Actors and scope
 
-```
-Domain event fires (e.g. OrderPlaced)
-  → WebhookDispatcherListener
-      → Find active tenant_webhooks WHERE events CONTAINS 'order.placed'
-      → Create tenant_webhook_delivery (status=pending) for each webhook
-      → Dispatch DeliverWebhookJob (queue: default)
+| Actor | Capabilities | Scope |
+|---|---|---|
+| Tenant Admin | CRUD subscriptions, rotate secret, test, inspect deliveries, manually replay | Resolved authenticated tenant only |
+| Platform Admin | Cross-tenant health monitoring, inspect deliveries, block/unblock destinations | Platform-wide |
 
-DeliverWebhookJob:
-  → POST payload to webhook.url with headers:
-      X-Webhook-Event: order.placed
-      X-Webhook-Delivery-ID: {delivery_id}
-      X-Webhook-Signature: HMAC-SHA256(secret, payload)
-  → On 2xx: status=delivered, record response
-  → On failure: status=failed, increment attempt_count
-  → Retry with exponential backoff (1min, 5min, 30min) — max 3 attempts
-  → After 3 failures: notify tenant admin
-```
+`tenant_id` is never accepted from the request body. Every Tenant query is
+repository-scoped, and wrong-tenant webhook or delivery identifiers return 404.
+A platform block overrides tenant activation.
 
-## Payload Signature
+## V1 event catalog
 
-HMAC-SHA256 signature in `X-Webhook-Signature` header.
-Tenant verifies signature on their end using the shared secret.
+- Orders: `order.placed`, `order.confirmed`, `order.status_changed`,
+  `order.cancelled`, `order.delivered`
+- Payments: `payment.succeeded`, `payment.failed`, `payment.refunded`
+- Shipping: `shipment.dispatched`, `shipment.delivered`,
+  `shipment.status_changed`
+- Other: `inventory.low_stock`, `review.published`, `return.approved`,
+  `return.refunded`, `user.registered`
 
-## ACL Permission Keys (`config/acl.php`)
+Producer modules publish producer-owned events only after their transaction
+commits. Webhook maps those events through explicit allowlists; model dumps,
+credentials, internal comments, and unrestricted metadata are never serialized.
+The unique `(tenant_webhook_id, event_key)` constraint makes delivery creation
+idempotent.
 
-```
-webhooks.manage
-webhooks.deliveries.view
-webhooks.deliveries.retry
-```
+## Delivery contract
 
-## API Endpoints
+The exact stored body is delivered and reused for every automatic or manual
+attempt:
 
-```
-// Tenant admin
-GET|POST         /api/tenant/webhooks
-GET|PUT|DELETE   /api/tenant/webhooks/{webhook}
-POST             /api/tenant/webhooks/{webhook}/test
-GET              /api/tenant/webhooks/{webhook}/deliveries
-POST             /api/tenant/webhooks/{webhook}/deliveries/{delivery}/retry
-
-// Admin (monitoring cross-tenant)
-GET              /api/admin/webhooks/deliveries?status=failed
+```json
+{
+  "id": "delivery-uuid",
+  "event": "order.placed",
+  "schema_version": 1,
+  "occurred_at": "2026-08-06T12:00:00+00:00",
+  "data": {}
+}
 ```
 
-## Database Tables
+Headers:
+
+```text
+X-Webhook-Event: order.placed
+X-Webhook-Delivery-ID: {public UUID}
+X-Webhook-Timestamp: {Unix timestamp}
+X-Webhook-Signature: HMAC-SHA256(secret, timestamp + "." + exact_body)
+```
+
+The generated 256-bit secret is shown only on creation or rotation and stored
+with Laravel's reversible encrypted cast, because HMAC delivery requires the
+original key. Resources and logs never expose it.
+
+## Delivery, retry, and containment
+
+- Network delivery runs on the `default` queue with a 5-second connect timeout,
+  15-second total timeout, no redirects, and an 8 KiB response-body cap.
+- Any timeout, connection error, or non-2xx response fails the attempt.
+- Policy is one initial attempt plus five jittered retries, based on 1 minute,
+  5 minutes, 30 minutes, 2 hours, and 12 hours. Six failed automatic attempts
+  produce `exhausted`; no seventh automatic attempt is scheduled.
+- An authorized Tenant Admin may manually replay a failed or delivered delivery.
+  The public UUID, timestamp, and exact payload bytes remain unchanged, and the
+  actor/trigger is recorded in the attempt ledger.
+- A successful delivery resets the subscription failure window. Continuous
+  failure for three days disables the subscription once and queues a Tenant
+  Admin notification.
+- Platform Admin block/unblock is independent of automatic disablement.
+
+## SSRF boundary
+
+Subscriber URLs must use HTTPS on port 443 without embedded credentials. Every
+DNS answer must be a public address. DNS is resolved again immediately before
+each attempt, redirects are disabled, and the selected public address is pinned
+with cURL `CURLOPT_RESOLVE` to prevent DNS rebinding between validation and
+connection.
+
+## Persistence
 
 ### `tenant_webhooks`
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `url` | varchar | — |
-| `secret` | text | nullable; encrypted HMAC secret |
-| `events` | json | nullable; subscribed event names |
-| `is_active` | tinyint unsigned | default `1` |
-| `last_triggered_at` | timestamp | nullable |
-| `last_status_code` | smallint unsigned | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
-
-Indexes: `INDEX(tenant_id, is_active)`
-
----
+Stores tenant, URL, encrypted secret, event allowlist, active/disabled/block
+state, rotation timestamp, failure window/counter, and last delivery health.
 
 ### `tenant_webhook_deliveries`
 
-| Column | Type | Notes |
-|---|---|---|
-| `id` | bigint unsigned | PK |
-| `tenant_id` | bigint unsigned | FK → tenants, cascade |
-| `tenant_webhook_id` | bigint unsigned | FK → tenant_webhooks, cascade |
-| `event_type` | varchar | — |
-| `payload` | json | nullable |
-| `status` | enum(pending, delivered, failed) | default `pending` |
-| `http_status_code` | smallint unsigned | nullable |
-| `response_body` | text | nullable |
-| `attempt_count` | tinyint unsigned | default `0` |
-| `next_retry_at` | timestamp | nullable |
-| `delivered_at` | timestamp | nullable |
-| `created_at` | timestamp | — |
-| `updated_at` | timestamp | — |
+Stores tenant/subscription ownership, public UUID, deterministic event key,
+event/schema/occurrence metadata, allowlisted data, immutable serialized body,
+signature timestamp, integer status, bounded response/error details, automatic
+and manual counts, retry timestamps, and delivery/exhaustion timestamps.
 
-Indexes: `INDEX(tenant_webhook_id, status)`, `INDEX(status, next_retry_at)`
+Statuses are integer-backed: `pending`, `delivered`, `failed`, `exhausted`, and
+`cancelled`.
 
----
+### `tenant_webhook_delivery_attempts`
 
-## Scheduled Jobs
+Append-only attempt history containing tenant/delivery ownership, attempt
+number, automatic/manual/test trigger, optional requesting actor, HTTP outcome,
+bounded response/error, and start/completion timestamps.
 
-| Job | Schedule | Purpose |
-|---|---|---|
-| `RetryFailedWebhookDeliveriesJob` | Every 5 minutes | Retry pending failed deliveries |
+## API endpoints
 
-## Dependencies
+```text
+# Tenant Admin — /api/tenant/v1
+GET    /webhooks
+POST   /webhooks
+GET    /webhooks/{webhook}
+PUT    /webhooks/{webhook}
+DELETE /webhooks/{webhook}
+POST   /webhooks/{webhook}/rotate-secret
+POST   /webhooks/{webhook}/test
+GET    /webhooks/{webhook}/deliveries
+GET    /webhooks/{webhook}/deliveries/{delivery}
+POST   /webhooks/{webhook}/deliveries/{delivery}/retry
 
-`Core`, `Tenant`, `Notification`
+# Platform Admin — /api/admin/v1
+GET  /webhooks
+GET  /webhooks/deliveries
+GET  /webhooks/{webhook}/deliveries/{delivery}
+POST /webhooks/{webhook}/block
+POST /webhooks/{webhook}/unblock
+```
 
----
+## Permissions
 
-## Webhook — Business Feature Brief
+Tenant ACL: `webhooks.show`, `webhooks.create`, `webhooks.update`,
+`webhooks.destroy`, `webhooks.test`, `webhook-deliveries.show`, and
+`webhook-deliveries.retry`.
 
-### Problem & outcome
+Admin ACL: `webhook-deliveries.show`, `webhooks.block`, and
+`webhooks.unblock`.
 
-Two directions of eventing: inbound gateway/carrier webhooks (Payment/Shipping own their handlers) and **outbound** tenant integrations (notify a tenant's ERP when an order lands). Outcome: outbound webhook subscriptions per tenant with HMAC signing, retries with backoff, delivery logs, and auto-disable on sustained failure.
+## Scheduling and dependencies
 
-| Actor | Guard | Capabilities | Data scope |
-|---|---|---|---|
-| Tenant Admin | `auth:tenant-api` | Subscription CRUD (URL, events, secret rotation), delivery log | Own tenant |
-| Vendor Admin | `auth:vendor-api` | (Phase 2) own-scope subscriptions (their orders/stock) | Own vendor + current tenant |
-| Platform Admin | `auth:admin-api` | Global delivery health, abuse blocklist | All tenants |
+`RetryFailedWebhookDeliveriesJob` runs every five minutes on the `maintenance`
+queue with overlap prevention. It redispatches due attempts and applies the
+three-day disable rule.
 
-**MVP stories:** tenant subscribes `order.placed` to their URL — acceptance: payload HMAC-signed with per-subscription secret; retries 5× exponential backoff on non-2xx; 3-day sustained failure auto-disables with notification; deliveries idempotency-keyed so consumer replays are detectable; payloads never include other tenants' data (scoped serializers).
+Producer dependencies: Order, Payment, Refund, Shipping, Inventory, Review,
+OrderReturn, and User. Framework dependencies: queue workers, Laravel HTTP
+client/cURL, scheduler, and database encryption key.
 
-**Marketplace scenarios:** vendor-scope events (Phase 2) filter to dual-scoped payloads (their sub-orders only).
+## Verification status
 
-**KPIs / risks / open decisions:** delivery success rate, p95 latency, disabled-subscription count. Risks: SSRF via subscriber URLs (block private IP ranges, resolve-then-connect pinning), secret leakage (show once, hash at rest), thundering retries (jitter). Open: event catalog for v1 (orders, payments, stock?); payload versioning strategy.
+PHPUnit coverage is written and registered in `phpunit.xml`, but was not run as
+part of the 069 implementation because repository policy requires separate
+owner confirmation. Static syntax, style, route, configuration, and schema
+review are the authorized verification boundary.

@@ -12,6 +12,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Shipping\App\Contracts\ShipmentServiceInterface;
 use Modules\Shipping\App\Enums\ShipmentStatus;
+use Modules\Shipping\App\Events\ShipmentStatusChanged;
 use Modules\Shipping\App\Models\Shipment;
 use Modules\Shipping\App\Models\ShipmentEvent;
 use Modules\Shipping\App\Repositories\ShipmentEventRepository;
@@ -91,9 +92,11 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
 
             // Sync the shipment's status from the event when present.
             if (! empty($data['status'])) {
+                $from = $shipment->status;
                 $shipment->status = $data['status'];
                 $this->stampDelivered($shipment);
                 $shipment->save();
+                $this->dispatchStatusChanged($shipment, $from);
             }
 
             return $event;
@@ -155,6 +158,10 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             $this->stampDispatched($shipment);
             $shipment->save();
 
+            if ($shipment->status !== ShipmentStatus::PENDING) {
+                $this->dispatchStatusChanged($shipment, ShipmentStatus::PENDING);
+            }
+
             return $shipment->fresh(['order', 'shippingMethod', 'events']);
         });
     }
@@ -189,9 +196,11 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
             $event = $this->persistEvent($shipment, $data);
 
             if (! empty($data['status'])) {
+                $from = $shipment->status;
                 $shipment->status = $data['status'];
                 $this->stampDelivered($shipment);
                 $shipment->save();
+                $this->dispatchStatusChanged($shipment, $from);
             }
 
             return $event;
@@ -238,6 +247,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
      */
     protected function applyLifecycleUpdate(Shipment $shipment, array $data): void
     {
+        $from = $shipment->status;
         $shipment->fill([
             'status' => $data['status'] ?? $shipment->status,
             'carrier' => $data['carrier'] ?? $shipment->carrier,
@@ -249,6 +259,17 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $this->stampDelivered($shipment);
 
         $shipment->save();
+        $this->dispatchStatusChanged($shipment, $from);
+    }
+
+    protected function dispatchStatusChanged(Shipment $shipment, ShipmentStatus $from): void
+    {
+        $to = $shipment->status;
+        if ($to === $from) {
+            return;
+        }
+
+        DB::afterCommit(fn () => ShipmentStatusChanged::dispatch($shipment->fresh(), $from, $to));
     }
 
     protected function stampDispatched(Shipment $shipment): void

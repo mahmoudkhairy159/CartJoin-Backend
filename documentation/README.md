@@ -164,7 +164,7 @@ should always agree with it.
 | Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
 | Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
 | AuditLog | Implemented — P2 | [modules/audit-log.md](modules/audit-log.md) |
-| Webhook | Scaffolded — P2 | [modules/webhook.md](modules/webhook.md) |
+| Webhook | **Implemented** — P2 (tenant outbound subscriptions, signed versioned delivery, retries/replay, SSRF containment, admin monitoring/blocking) | [modules/webhook.md](modules/webhook.md) |
 | SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
 | Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |
 | Subscription (tenant SaaS billing) | Planned — P2 (no module folder yet) | [modules/subscription.md](modules/subscription.md) |

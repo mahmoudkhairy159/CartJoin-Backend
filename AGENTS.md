@@ -449,6 +449,6 @@ stage.
 <!-- SPECKIT START -->
 For additional context about technologies to be used, project structure,
 shell commands, and other important information, read the current plan:
-`specs/062-core-vendor-surface/plan.md` (with `research.md`, `data-model.md`,
+`specs/069-webhook/plan.md` (with `research.md`, `data-model.md`,
 `contracts/`, `quickstart.md`, and `tasks.md`).
 <!-- SPECKIT END -->

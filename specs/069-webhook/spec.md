@@ -1,199 +1,310 @@
-# Webhook Module — Implementation
+# Webhook Module — Outbound Tenant Integrations
 
-> **Status**: Draft
+> **Status**: Approved
 > **Spec Type**: IMPLEMENT
-> **Phase**: Operations & Platform (Tier 9, per `specs/SPEC-KIT-BACKLOG.md`)
+> **Phase**: Operations & Platform (Tier 9)
 > **Feature ID**: 069
 > **Module**: `Modules/Webhook/`
 
 ## Overview
 
-Webhook manages tenant-configured *outbound* webhooks — tenants register
-HTTP endpoints and subscribe to business events; when a domain event fires,
-the system posts a signed JSON payload to each registered endpoint and
-tracks delivery status with retry support. This is the final module in
-Tier 9.
+Webhook lets a tenant connect its storefront to external ERP, CRM, accounting,
+warehouse, and automation systems without polling. Tenant administrators choose
+business events and an HTTPS endpoint; the platform sends a tenant-scoped,
+versioned, signed payload and records every delivery, retry, and administrative
+action.
+
+This module owns only **outbound tenant webhooks**. Inbound payment and carrier
+callbacks remain owned by Payment and ShippingProvider.
 
 ## Problem / Current State
 
-`Modules/Webhook/` has real `TenantWebhook`/`TenantWebhookDelivery` models
-and migrations matching the doc's schema exactly, plus filters — but no
-Contracts/Services/Repositories/ACL exist. The only wired controller (User
-guard) is a default Laravel resource-stub `apiResource` route, despite the
-doc's own "Guards" header listing only `admin-api`/`tenant-api` — no
-`user-api` at all. This stray route/stub is removed, matching the pattern
-already established this session. Vendor Admin is explicitly marked
-"(Phase 2)" in the doc's own Actors table — `vendor-api.php`'s empty state
-is confirmed correct, not a gap (unlike an earlier tenant-setting design, where
-Vendor was real MVP scope).
+`Modules/Webhook/` is a scaffold with two tables and models, empty Admin/Tenant
+routes, and an unrelated User resource stub. It cannot create or safely manage a
+subscription, publish an event, sign a payload, retry a failure, notify a tenant,
+or provide delivery-health visibility. The existing feature pack is also stale:
+it assumes Order, Payment, Refund, Shipping, Review, and OrderReturn are not real,
+although those modules now exist and several already publish usable domain events.
 
-**Minor doc-internal inconsistency, resolved.** The main "Delivery Flow"
-section specifies a concrete retry schedule (1min/5min/30min backoff, max 3
-attempts per delivery). The Business Feature Brief separately states
-"retries 5× exponential backoff" and, independently, "3-day sustained
-failure auto-disables." Read together, these describe two different
-mechanisms at different levels, not a genuine contradiction: per-delivery
-retry is capped at 3 attempts (the main section's specific, authoritative
-numbers), while a separate webhook-level failure counter tracks consecutive
-delivery failures and auto-disables the *entire* `TenantWebhook`
-subscription once failures span 3 days — a distinct, higher-level
-threshold. This spec builds both mechanisms as described, resolving the
-apparent "3 vs 5" mismatch as two different counters, not one.
-
-**Secret storage clarified.** The doc's Models table states `secret
-(encrypted)`; the Brief separately says "hash at rest." This spec treats
-the Models table as authoritative: the secret must be *reversibly
-encrypted* (Laravel's `encrypted` cast), never one-way hashed — a hash
-cannot be used to recompute an HMAC-SHA256 signature at delivery time, so
-"hash at rest" would make the entire signing mechanism non-functional.
-
-**Dependency reality.** The doc's own "Supported Outbound Events" list
-(`order.*`, `payment.*`, `shipment.*`, `return.*`, `review.published`)
-mostly depends on `Order`/`Payment`/`Shipment`/`Return`/`Review` producers
-that are either specced-but-not-implemented or not yet reached in this
-rollout. Only `inventory.low_stock` (`Inventory`, real) and
-`user.registered` (`User`, real) have real firing producers today. This
-spec builds the full generic dispatch/delivery/retry/signing/auto-disable
-infrastructure — usable by any future real event producer without further
-Webhook-side changes — but wires actual `dispatch()` call sites only into
-these two currently-real producers, mirroring Dashboard's (063) and
-Reports' (064) already-established resolution for the same class of gap.
-The rest of the event catalog is registered by name (tenants can subscribe
-to it now) but has no real trigger yet.
+Without this feature, every tenant integration requires bespoke coupling or
+polling and the documented P2 integration capability is unmet. Webhook is therefore
+necessary and must be implemented; removal is not justified.
 
 ## Outcome
 
-`Modules/Webhook` gains a full Contract/Service/Repository stack across
-Admin/Tenant surfaces (no Vendor/User surface, both confirmed correctly
-out of scope); HMAC-SHA256 payload signing with an encrypted, reversible
-secret; SSRF-protected subscriber URL validation; per-delivery retry with
-backoff (max 3 attempts) and per-webhook auto-disable after 3 days of
-sustained failure; idempotency-keyed deliveries via the existing delivery
-ID (no new column needed); and real dispatch wiring for the two
-currently-real event producers.
+Tenant administrators can securely manage outbound subscriptions and inspect or
+retry their own deliveries. Platform administrators can monitor failures and
+block abusive subscriptions. All documented v1 commerce events are emitted from
+real domain transitions, serialized through tenant-safe allowlists, signed with a
+per-subscription secret, delivered asynchronously, and retried predictably without
+creating cross-tenant or SSRF exposure.
 
 ## Actors & Scopes
 
 | Actor | Guard | Capabilities | Data scope |
 |---|---|---|---|
-| Tenant Admin | `tenant-api` | Subscription CRUD (URL, events, secret rotation), delivery log | Own tenant |
-| Platform Admin | `admin-api` | Global delivery health, abuse blocklist | All tenants |
-
-Vendor Admin is explicitly Phase 2 — not built in this pass. User has no
-capability at all — the existing stray route/stub is removed.
+| Tenant Admin | `tenant-api` | Subscription CRUD, secret rotation, test delivery, delivery log, manual replay | Own tenant only |
+| Platform Admin | `admin-api` | Cross-tenant delivery health, inspect subscription health, block/unblock abusive subscriptions | All tenants |
+| Vendor Admin | `vendor-api` | None in v1; vendor-scoped subscriptions remain Phase 2 | Not applicable |
+| Customer/User | `user-api` | None | Not applicable |
 
 ## User Stories
 
-- As a **Tenant Admin**, I want to subscribe my ERP's endpoint to `inventory.low_stock`, so that my external system is notified without polling.
-- As a **Tenant Admin**, I want a failed delivery retried automatically with backoff, so that a brief outage on my end doesn't require me to manually resend anything.
-- As a **Tenant Admin**, I want my webhook automatically disabled after sustained failure, so that a permanently broken endpoint doesn't retry forever and pollute my delivery log.
-- As a **Platform Admin**, I want a subscriber URL that resolves to a private IP address to be rejected, so that the platform can't be used as an SSRF vector against internal infrastructure.
+### US1 — Manage a secure subscription (P1)
+
+As a **Tenant Admin**, I want to register an integration endpoint and choose its
+events so that my external system receives only the notifications I requested.
+
+- Given a valid public HTTPS endpoint and allowed event names, creation returns a
+  secret exactly once and the subscription is visible only inside that tenant.
+- Given another tenant's subscription identifier, every read or mutation returns
+  404 without revealing that the record exists.
+- Rotating the secret returns a new value once; later deliveries use the new secret
+  and no API response ever reveals the stored value again.
+
+### US2 — Receive signed, versioned business events (P1)
+
+As a **Tenant Admin**, I want each delivery to be authentic, replay-detectable,
+and schema-versioned so that my integration can safely process it.
+
+- Each delivery carries a stable delivery identifier, event name, schema version,
+  occurrence time, tenant-safe event data, and a signature verifiable with the
+  subscription secret.
+- A retry reuses the same delivery identifier and exact payload bytes.
+- A domain transition creates at most one delivery per matching subscription.
+
+### US3 — Recover from transient failures (P1)
+
+As a **Tenant Admin**, I want failed deliveries retried automatically and manually
+replayable so that brief outages do not lose business events.
+
+- A timeout, connection error, or non-2xx response follows the retry policy.
+- The initial attempt may be followed by at most five automatic retries with
+  exponential backoff and jitter; no seventh automatic attempt occurs.
+- An authorized manual replay uses the same delivery identifier and payload, is
+  audit-visible, and cannot target another tenant's delivery.
+
+### US4 — Contain unsafe or persistently broken endpoints (P1)
+
+As a **Platform Operator**, I want internal-network destinations and sustained
+failure contained so that outbound delivery cannot become an SSRF or retry-storm
+vector.
+
+- Private, loopback, link-local, multicast, reserved, non-HTTP(S), credentialed,
+  and non-standard-port destinations are rejected at registration and again before
+  every connection.
+- DNS resolution is pinned for the connection, so DNS rebinding cannot redirect a
+  validated public hostname to an internal address.
+- A subscription with uninterrupted failed deliveries spanning three days is
+  disabled and its tenant administrators are notified; any successful delivery
+  resets the sustained-failure window.
+- A Platform Admin can block or unblock an abusive subscription with a recorded
+  reason; a blocked subscription cannot be reactivated by its tenant.
+
+### US5 — Monitor delivery health (P2)
+
+As a **Tenant Admin or Platform Admin**, I want filterable delivery history and
+health information so that I can diagnose integration failures.
+
+- Tenant results contain only the authenticated tenant's subscriptions and
+  deliveries; Platform Admin results may span tenants.
+- Logs expose bounded response diagnostics, attempt counts, timestamps, and the
+  next retry time, but never subscription secrets or authorization credentials.
 
 ## Functional Requirements
 
-### Signed Delivery
+### Subscription Lifecycle
 
-**REQ-069-001**: `WebhookDispatcherServiceInterface::dispatch(string $eventType, array $payload, int $tenantId): void` finds every `active` `TenantWebhook` for the tenant subscribed to `$eventType`, creates a `pending` `TenantWebhookDelivery` for each, and queues `DeliverWebhookJob` (queue: `default`, per the doc), which POSTs the payload with `X-Webhook-Event`, `X-Webhook-Delivery-ID` (the delivery's own row id, serving as the idempotency key per the doc's own MVP acceptance criterion — no new column needed), and `X-Webhook-Signature` (HMAC-SHA256 of the payload using the webhook's own reversibly-encrypted secret).
-- Acceptance: A registered webhook subscribed to the fired event type receives a POST with a correctly-computed HMAC signature the tenant can verify with their own copy of the secret; the delivery ID in the header is stable and unique per delivery, allowing the receiving system to detect a duplicate delivery.
+**REQ-069-001**: The platform MUST let a Tenant Admin create, list, read, update,
+deactivate, delete, test, and rotate the secret of subscriptions belonging to the
+authenticated tenant.
+- Acceptance: All lifecycle actions work for the owner tenant and return 404 for a
+  wrong-tenant identifier; `tenant_id` supplied by a client is ignored or rejected.
 
-### Per-Delivery Retry
+**REQ-069-002**: A subscription MUST accept only supported v1 event names and a
+public HTTPS destination. The secret MUST be generated by the platform, displayed
+only on creation/rotation, protected at rest, and omitted from all later responses
+and logs.
+- Acceptance: Invalid event names, insecure destinations, and internal destinations
+  fail validation; no list/detail/delivery response contains the secret.
 
-**REQ-069-002**: A non-2xx response marks the delivery `failed`, increments `attempt_count`, and schedules `next_retry_at` per the doc's own backoff schedule (1min, 5min, 30min); after 3 total attempts, the delivery stays `failed` permanently (no further automatic retry for that specific delivery, though it remains manually retryable via the doc's own `POST .../retry` endpoint).
-- Acceptance: A delivery that fails 3 times is never automatically retried a 4th time; it remains visible in the delivery log as `failed` and can still be manually retried on demand.
+### Event Catalog and Payload Safety
 
-### Per-Webhook Auto-Disable
+**REQ-069-003**: The v1 catalog MUST support:
+`order.placed`, `order.confirmed`, `order.status_changed`, `order.cancelled`,
+`order.delivered`, `payment.succeeded`, `payment.failed`, `payment.refunded`,
+`shipment.dispatched`, `shipment.delivered`, `shipment.status_changed`,
+`inventory.low_stock`, `review.published`, `return.approved`, `return.refunded`,
+and `user.registered`.
+- Acceptance: Each event is emitted from its real committed domain transition and
+  a subscription receives only selected event names.
 
-**REQ-069-003**: A `TenantWebhook` with sustained delivery failure spanning 3 days (tracked independently of any single delivery's own 3-attempt cap) is automatically set `is_active = false`, and the Tenant Admin is notified.
-- Acceptance: A webhook whose every delivery attempt has failed continuously for 3 days is disabled and the tenant admin receives a notification; a webhook with intermittent successes within that window is never disabled.
+**REQ-069-004**: Every event MUST be serialized through an explicit event-specific
+allowlist and scoped to the event's tenant. Payloads MUST NOT contain credentials,
+internal notes, payment secrets, unrelated vendor/customer data, or records from a
+different tenant.
+- Acceptance: Security review of every v1 payload shows only documented fields;
+  cross-tenant fixtures never appear in a delivery.
 
-### SSRF Protection
+**REQ-069-005**: Every payload MUST use a stable v1 envelope containing a public
+delivery identifier, event name, schema version `1`, occurrence timestamp, and
+event data. The exact serialized bytes MUST remain unchanged across retries.
+- Acceptance: A consumer can deduplicate all retries by delivery identifier and
+  parse all v1 event types through the same envelope.
 
-**REQ-069-004**: A subscriber URL is validated at registration time (and re-validated before each delivery attempt) to reject private/internal IP ranges (RFC 1918, loopback, link-local) — resolved via DNS then the resolved IP is what's actually connected to (resolve-then-connect pinning), preventing a DNS-rebinding bypass.
-- Acceptance: Registering a webhook URL that resolves to `127.0.0.1`, `10.0.0.0/8`, `192.168.0.0/16`, or `169.254.0.0/16` is rejected; a URL that initially resolves to a public IP but is rebound to a private IP between validation and delivery is still blocked at delivery time (the connection targets the pinned, validated IP, not a freshly-re-resolved one).
+### Signed Asynchronous Delivery
 
-### Real Event Wiring (Currently-Real Producers Only)
+**REQ-069-006**: Matching subscriptions MUST receive asynchronous HTTP POST
+deliveries with `X-Webhook-Event`, `X-Webhook-Delivery-ID`,
+`X-Webhook-Timestamp`, and `X-Webhook-Signature` headers. The signature MUST cover
+the timestamp and exact payload bytes using the subscription's current secret.
+- Acceptance: A consumer independently verifies a genuine delivery; changing the
+  timestamp or any payload byte causes verification to fail.
 
-**REQ-069-005**: `dispatch('inventory.low_stock', ...)` is called from `Inventory`'s existing low-stock threshold check; `dispatch('user.registered', ...)` is called from `User`'s existing registration flow. Every other event in the doc's "Supported Outbound Events" list is registered as a valid subscription target (so a Tenant Admin can create a subscription for it now) but has no real trigger call site in this pass.
-- Acceptance: A tenant subscribed to `inventory.low_stock` or `user.registered` receives real deliveries when those events genuinely occur; a tenant subscribed to `order.placed` (not yet wired) never receives a delivery, since `Order` doesn't fire it yet — this is expected, not a bug, per Clarifications.
+**REQ-069-007**: Event publication MUST be transaction-safe and idempotent. A
+rolled-back business transaction creates no delivery, while one committed domain
+event creates at most one delivery per matching subscription.
+- Acceptance: Replaying the same producer event identity does not create duplicate
+  delivery rows for the same subscription.
 
-## Compliance Gaps
+### Failure Handling
 
-| Gap | Source | Severity |
-|---|---|---|
-| A `User`-guard `apiResource` route + stub controller exists despite the doc's own "Guards" header never listing `user-api` at all | Scope/doc mismatch | Low |
-| Main section's concrete retry schedule (3 attempts) vs. Brief's "5×" wording | `documentation/modules/webhook.md` internal inconsistency | Resolved — two distinct mechanisms (per-delivery cap vs. per-webhook auto-disable), not a real conflict |
-| Models table's "encrypted" vs. Brief's "hash at rest" for the shared secret | `documentation/modules/webhook.md` internal inconsistency | Resolved — encrypted (reversible) is correct and necessary for HMAC signing; "hash" is imprecise wording |
-| No `TenantWebhookDeliveryStatus` backed enum exists despite the migration defining an exact 3-value enum set | Constitution Principle III | Medium |
+**REQ-069-008**: Each failed delivery MUST record a bounded diagnostic and follow
+the automatic policy of one initial attempt plus at most five retries with
+exponential delays of approximately 1 minute, 5 minutes, 30 minutes, 2 hours, and
+12 hours, each jittered to avoid synchronized retry storms.
+- Acceptance: Six failed attempts exhaust automatic delivery; a seventh is never
+  scheduled, and a 2xx response at any point marks the delivery delivered.
+
+**REQ-069-009**: An authorized Tenant Admin MUST be able to manually replay an
+owned failed or delivered delivery. Manual replay MUST preserve the delivery
+identifier and payload, re-run destination safety validation, and record who
+requested it.
+- Acceptance: Manual replay is visible in delivery history and cannot bypass
+  tenant isolation, block status, or SSRF checks.
+
+**REQ-069-010**: Continuous delivery failure spanning three days MUST deactivate
+the subscription and notify its tenant administrators. Any success resets the
+failure window. Exhausting one delivery alone MUST NOT fabricate three days of
+failure.
+- Acceptance: Time-controlled verification demonstrates disablement only after the
+  three-day continuous window and confirms notification and reset behavior.
+
+### Administration and Observability
+
+**REQ-069-011**: Tenant Admins MUST have tenant-scoped, filterable subscription and
+delivery views. Platform Admins MUST have cross-tenant delivery-health views and
+the ability to block/unblock a subscription with a reason.
+- Acceptance: Permission checks are enforced on every endpoint; tenant requests are
+  force-scoped, and block/unblock actions are attributable.
+
+**REQ-069-012**: Delivery diagnostics MUST be bounded and safe: response bodies are
+truncated, secrets and sensitive headers are never stored, failures are logged with
+delivery/tenant identifiers, and retry/disable counts are measurable.
+- Acceptance: Oversized or sensitive remote responses cannot expand storage without
+  limit or expose configured secrets through APIs or application logs.
 
 ## Success Criteria
 
-- Every delivered payload's HMAC signature is verifiable by the receiving tenant using their own secret copy.
-- No delivery is automatically retried more than 3 times.
-- A webhook with 3 days of continuous failure is always auto-disabled with a notification; one with any success in that window never is.
-- No webhook URL resolving to a private/internal IP address can ever be registered or delivered to.
+- 100% of supported event deliveries use the versioned envelope and verifiable
+  signature, and every retry preserves the same delivery identifier and bytes.
+- 100% of tenant reads and mutations are force-scoped; wrong-tenant identifiers
+  return 404.
+- No private, loopback, link-local, reserved, or DNS-rebound destination reaches the
+  HTTP client.
+- No delivery exceeds five automatic retries after its initial attempt.
+- Every subscription failing continuously for three days is disabled and notified;
+  every intervening success resets the window.
+- Domain transactions are not delayed by outbound network calls.
 
 ## Tenant Isolation Rules
 
-- `tenant_webhooks`/`tenant_webhook_deliveries` are tenant-scoped via
-  `tenant_id`, always resolved from context, never the request body.
-- Every delivered payload is built from the firing module's own
-  tenant-scoped data — this spec doesn't introduce a new leak vector, but
-  relies on each real event's own payload builder (`Inventory`'s,
-  `User`'s) already being correctly tenant-scoped, per the doc's own
-  "payloads never include other tenants' data" rule.
+- `tenant_webhooks` and `tenant_webhook_deliveries` are owned by exactly one tenant.
+- Tenant identity comes from authenticated/resolved context or the trusted producer
+  event, never from request payloads or subscriber-controlled content.
+- Repository methods centralize tenant filters; wrong-tenant access returns 404.
+- Event serializers load only already-scoped records and expose explicit allowlists.
+- Vendor-scoped outbound subscriptions are not part of v1; no partial vendor surface
+  may ship.
 
 ## Key Entities
 
 | Entity | Description | Tenant-Scoped? |
-|--------|-------------|----------------|
-| `TenantWebhook` | A tenant's registered outbound webhook subscription | Yes |
-| `TenantWebhookDelivery` | A single delivery attempt (or retry) of an event to a webhook | Yes (via parent) |
+|---|---|---|
+| `TenantWebhook` | Subscription, event selection, protected secret, health/block state | Yes |
+| `TenantWebhookDelivery` | Immutable event envelope plus mutable attempt/result state | Yes |
+| `WebhookEventCatalog` | Canonical v1 event names and payload serializers | By event |
 
 ## Reference Modules
 
-- `Dashboard` (`063-dashboard`) / `Reports` (`064-reports`) — the "build the generic infrastructure, wire only currently-real producers" resolution pattern this spec applies to its own event catalog.
+- `ShippingProvider` — signed webhook boundary and HTTP integration patterns.
+- `Payment` — idempotent queued webhook/event processing and sensitive diagnostics.
+- `AuditLog` — recent Admin/Tenant service/repository scoping and API conventions.
+- `Inventory`, `Order`, `Payment`, `Refund` — existing producer-owned domain events.
 
 ## Documentation Sources
 
 - `documentation/modules/webhook.md`
+- `documentation/business-rules.md`
+- `documentation/api-reference.md`
+- `documentation/architecture.md`
+- `documentation/multitenancy.md`
+- `documentation/planning/10-events-jobs-queues.md`
+- `documentation/planning/21-platform-operations.md`
 - `.specify/memory/constitution.md`
-- `specs/063-dashboard/spec.md` / `specs/064-reports/spec.md` (the dependency-reality resolution pattern this spec reuses)
 
 ## Edge Cases
 
-- A webhook's `events` json array subscribes to an event name that is not
-  yet real (e.g. `order.placed`) — accepted at registration time (the
-  subscription itself is valid), simply never triggers a delivery until
-  `Order` is implemented and wired.
-- A delivery's HTTP response takes longer than a configured timeout — treated
-  as a failure (same retry/backoff path as a non-2xx response), never left
-  hanging indefinitely.
+- DNS returns multiple addresses and any candidate is non-public: reject the
+  destination rather than choosing a convenient public address.
+- A hostname changes between attempts: resolve and validate again, then pin that
+  attempt's connection to the validated address.
+- A remote endpoint returns a redirect: do not follow it automatically; redirects
+  could bypass destination validation.
+- A subscription is rotated, deactivated, blocked, or deleted while a delivery is
+  queued: the worker rechecks current state before connecting and records a safe
+  terminal result when delivery is no longer allowed.
+- A timeout occurs after the consumer accepted the payload: the later retry uses the
+  same delivery identifier so the consumer can deduplicate it.
+- An event commits while no subscription matches: no delivery row is created.
 
 ## Assumptions
 
-- Payload versioning strategy (doc's own listed open decision) is deferred
-  — this MVP ships a single, unversioned payload shape per event type; a
-  versioning scheme can be added later without breaking this spec's
-  delivery/signing mechanism.
-- The event catalog for v1 (doc's own listed open decision, "orders,
-  payments, stock?") is resolved by dependency reality itself (see
-  Dependency Reality) rather than a separate product decision — only
-  currently-real producers get real dispatch wiring.
+- The Business Feature Brief is the newer product-level authority for retry count;
+  v1 therefore uses five retries after the initial attempt. The earlier 3-attempt
+  flow in `documentation/modules/webhook.md` must be corrected as documentation
+  drift, not reinterpreted as another counter.
+- Secrets are reversibly encrypted at rest because outbound signing requires the
+  original secret. The brief's phrase “hash at rest” is corrected to “protect at
+  rest”; one-way hashing would make HMAC delivery impossible.
+- V1 supports HTTPS on port 443 only. Local HTTP exceptions, arbitrary ports, and
+  redirects are excluded because they weaken the SSRF boundary.
+- Payload schema version `1` is selected now to avoid an unversioned public contract;
+  future incompatible shapes use a new version without changing historical rows.
 
 ## Dependencies
 
-- **Requires**: `Inventory` (already real, supplies the `inventory.low_stock` trigger), `User` (already real, supplies the `user.registered` trigger).
-- **Enables**: Once `Order`/`Payment`/`Shipment`/`Return`/`Review` are implemented, their own modules can call `dispatch()` for their respective events without any change to this spec's own infrastructure.
+- **Requires**: Core, Tenant, Notification, Order, Payment, Refund, Shipping,
+  Inventory, Review, OrderReturn, and User domain models/events.
+- **Enables**: Tenant ERP/CRM/accounting/warehouse integrations and future
+  dual-scoped vendor subscriptions.
 
 ## Out of Scope
 
-- Wiring `dispatch()` into `Order`/`Payment`/`Shipment`/`Return`/`Review`'s event flows — none of those producers are real/implemented yet in this rollout.
-- Payload versioning — doc's own listed open decision, deferred.
-- Vendor Admin subscriptions — explicitly Phase 2 per the doc's own Actors table.
-- An abuse-blocklist management UI for Platform Admin (doc's own mention of "abuse blocklist") beyond the basic cross-tenant delivery-health read endpoint — a smaller follow-up.
+- Inbound payment or carrier webhooks.
+- Vendor Admin subscriptions (Phase 2).
+- Arbitrary custom event names or tenant-authored payload templates.
+- Payload schema versions beyond v1.
+- Following HTTP redirects or allowing private-network destinations.
 
 ## Clarifications
 
-_(none — both doc-internal inconsistencies were resolved directly by
-reading the two sections together and recognizing they describe distinct
-mechanisms, not a genuine open question requiring `/speckit.clarify`)_
+### Session 2026-08-06
+
+- No user question was required: live-code inspection disproved the old dependency
+  premise, and the newer MVP brief resolves retry behavior to five retries after
+  the initial attempt.
+- “Hash at rest” is normalized to protected, reversible encryption because the
+  signing secret must be recovered to compute outbound HMAC signatures.
+- The open payload-versioning decision is resolved to an explicit v1 envelope to
+  prevent an unversioned external contract.

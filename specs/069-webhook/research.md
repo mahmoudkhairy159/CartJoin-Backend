@@ -1,88 +1,161 @@
-# Research: Webhook Module Implementation
+# Research: Outbound Tenant Webhooks
 
-## R1 — Reconciling the retry-count discrepancy
+## R1 — Keep and implement the module
 
-**Decision**: Per-delivery retry is capped at 3 attempts (main section's
-concrete backoff schedule); a separate, independent webhook-level counter
-tracks sustained failure and auto-disables the subscription after 3 days.
+**Decision**: Webhook is necessary.
 
-**Evidence**: Main "Delivery Flow" section: "Retry with exponential backoff
-(1min, 5min, 30min) — max 3 attempts. After 3 failures: notify tenant
-admin." Business Feature Brief: "retries 5× exponential backoff on
-non-2xx; 3-day sustained failure auto-disables with notification."
+**Rationale**: `documentation/modules/webhook.md` assigns a distinct P2 business
+outcome—tenant ERP/CRM/accounting integrations—to outbound delivery. Payment and
+ShippingProvider handle the opposite direction and cannot replace it. Removing the
+module would remove an explicit business capability and would not simplify inbound
+webhook ownership.
 
-**Rationale**: Reading both together, the Brief's "5×" doesn't actually
-contradict "max 3 attempts" if interpreted as two different counters at
-two different scopes: an individual delivery's own retry cap (3, very
-short-lived — minutes) vs. a rolling window of *consecutive* delivery
-failures across a longer period (3 days) that triggers full subscription
-disable. The main section's specific numbers are more concrete and
-directly tied to the job's own scheduled cadence, so they're treated as
-authoritative for the per-delivery mechanism; the Brief's 3-day
-auto-disable is a distinct, additional mechanism, not conflicting once
-separated.
+**Alternatives considered**: Remove Webhook and let every commerce module call tenant
+URLs directly. Rejected because it duplicates signing/retry/security policy and
+couples domain transactions to integration transport.
 
-**Alternatives considered**: Treat this as an unresolved genuine
-contradiction requiring `/speckit.clarify` — rejected; the two mechanisms
-operate at different levels (single delivery vs. whole subscription) and
-don't actually need to agree on a single retry count once that distinction
-is made explicit.
+## R2 — Retry policy
 
-## R2 — Encrypted, not hashed, secret storage
+**Decision**: One initial attempt plus five automatic retries. Delays are 1 minute,
+5 minutes, 30 minutes, 2 hours, and 12 hours, with bounded random jitter.
 
-**Decision**: `TenantWebhook.secret` uses Laravel's `encrypted` cast
-(reversible), not a one-way hash.
+**Rationale**: The Business Feature Brief explicitly defines the MVP as “retries 5×
+exponential backoff” and is the newer product-level statement. The older detailed
+flow's three-attempt sentence is documentation drift, not a different counter.
+Three-day auto-disable remains a subscription-level health rule independent of one
+delivery's retry count.
 
-**Evidence**: Doc's own Models table: "`secret` (encrypted)." The Brief's
-"hash at rest" appears in its Risks section, likely conflating "secret
-leakage" mitigation strategies generically (hashing is the standard
-mitigation for *passwords*, which never need to be reversed) without
-accounting for this specific use case's actual requirement.
+**Alternatives considered**: Three total attempts (old flow); five total attempts;
+unbounded queue retries. Rejected because they either miss the MVP acceptance or
+create ambiguous/unbounded behavior.
 
-**Rationale**: HMAC-SHA256 signing requires the exact original secret value
-at delivery time to compute a signature the tenant can verify with their
-own copy. A one-way hash cannot be used for this — the Models table's
-"encrypted" is the only interpretation that makes the signing mechanism
-functional at all.
+## R3 — Secret lifecycle
 
-## R3 — SSRF protection: resolve-then-connect pinning
+**Decision**: Generate 32 random bytes, return the encoded secret only on creation or
+rotation, and store it with Laravel's reversible encrypted cast.
 
-**Decision**: At both registration and each delivery attempt, the
-subscriber URL's hostname is resolved via DNS once, the resolved IP is
-checked against private/internal ranges, and the actual HTTP connection is
-pinned to that specific validated IP (not re-resolved by the HTTP client
-at connection time).
+**Rationale**: Outbound HMAC generation requires the original key. A one-way hash
+cannot sign later payloads. Encryption at rest plus show-once API behavior meets the
+actual leakage risk while preserving function.
 
-**Evidence**: Doc's own listed risk: "SSRF via subscriber URLs (block
-private IP ranges, resolve-then-connect pinning)."
+**Alternatives considered**: One-way hash (non-functional for signing); tenant-supplied
+secret (weaker entropy and accidental request logging); plaintext (unacceptable).
 
-**Rationale**: A naive check-then-connect approach (resolve, validate,
-then let the HTTP client re-resolve the same hostname to connect) is
-vulnerable to DNS rebinding — an attacker's DNS server returns a public IP
-for the validation check, then a private IP for the actual connection
-moments later. Pinning the connection to the already-validated IP closes
-this gap.
+## R4 — Signature and immutable payload
 
-## R4 — Idempotency key reuses the existing delivery ID
+**Decision**: Serialize a v1 envelope once, persist exact bytes in `payload_body`, and
+sign `"{unix_timestamp}.{payload_body}"` with HMAC-SHA256. Send the hex digest in
+`X-Webhook-Signature`, timestamp separately, and preserve both payload body and public
+delivery UUID across retries.
 
-**Decision**: `X-Webhook-Delivery-ID` (the delivery row's own primary key,
-already specified in the doc's own Delivery Flow header list) serves as
-the idempotency key — no new column needed.
+**Rationale**: Timestamp binding prevents signature transplantation; persisting exact
+bytes avoids JSON re-encoding differences; UUIDs avoid exposing sequential database
+volume and give consumers a stable dedupe key.
 
-**Rationale**: The doc's own MVP acceptance criterion ("deliveries
-idempotency-keyed so consumer replays are detectable") is already
-satisfiable by the existing `X-Webhook-Delivery-ID` header — a receiving
-system can track which delivery IDs it has already processed and detect a
-duplicate delivery (e.g. from a retry after a successful-but-unacknowledged
-delivery) without any new schema.
+**Alternatives considered**: Sign only decoded/re-encoded JSON; expose numeric row ID;
+create a new delivery row per retry. Rejected for signature instability, information
+leakage, or broken replay detection.
 
-## R5 — Real event wiring scope
+## R5 — Event idempotency
 
-**Decision**: Only `inventory.low_stock` (Inventory) and `user.registered`
-(User) get real `dispatch()` call sites; the rest of the event catalog is
-name-registered only.
+**Decision**: Each adapter derives a deterministic `event_key` from the producer type,
+record identity, terminal/transition identity, and committed timestamp/history key.
+The database enforces uniqueness on `(tenant_webhook_id, event_key)`.
 
-**Rationale**: Directly mirrors Dashboard's (063) and Reports' (064)
-already-established resolution for this exact class of gap — most of the
-doc's own event catalog depends on producers (`Order`, `Payment`,
-`Shipment`, `Return`, `Review`) that aren't real code yet in this rollout.
+**Rationale**: Existing producer events do not share a UUID contract. A deterministic
+key provides at-most-one delivery per subscription without modifying every event
+class. The outbound public delivery UUID remains separate.
+
+**Alternatives considered**: Random event IDs (cannot dedupe producer replay); global
+unique key (would suppress different subscriptions); no constraint (race-prone).
+
+## R6 — SSRF boundary
+
+**Decision**: Allow HTTPS, port 443, no URL credentials, and no redirects. Resolve all
+addresses, reject the URL if any result is not globally routable, then keep the
+original hostname in the URL while pinning cURL with `CURLOPT_RESOLVE` to the selected
+validated address. Repeat for every attempt.
+
+**Rationale**: Keeping the hostname preserves TLS SNI/certificate validation while
+pinning prevents a second resolver lookup from enabling DNS rebinding. Rejecting any
+mixed public/private answer avoids address-selection ambiguity.
+
+**Alternatives considered**: Validate then let the client resolve again; replace the
+URL hostname with an IP; follow redirects. Rejected for DNS rebinding, TLS mismatch,
+or redirect-based SSRF.
+
+## R7 — Delivery state and attempt history
+
+**Decision**: Replace the native string enum with integer-backed
+`TenantWebhookDeliveryStatus`; retain one delivery row per event/subscription and add
+an append-only `tenant_webhook_delivery_attempts` row per network attempt. Automatic
+attempt count remains on the delivery for efficient scheduling; manual replay is
+recorded separately and does not reopen automatic retries.
+
+**Rationale**: Project rules forbid database-native enums and require tiny integers.
+An attempt table is necessary to truthfully record every attempt while preserving the
+stable delivery identity.
+
+**Alternatives considered**: Overwrite the last response only (loses history); new
+delivery per attempt (breaks idempotency); string status (violates conventions).
+
+## R8 — Producer integration
+
+**Decision**: Webhook listens to producer-owned events. Existing Order, Payment,
+Refund, and Inventory events are reused. Missing committed signals are added to their
+own modules: OrderPlaced dispatch, ShipmentStatusChanged, ReviewPublished,
+ReturnStatusChanged, and UserRegistered. `WebhookEventSerializer` converts events to
+catalog names and explicit allowlisted data.
+
+**Rationale**: The old feature pack's dependency premise is stale. Listening keeps
+producers independent of Webhook and avoids direct service calls scattered through
+commerce code. Producer-owned events also serve future consumers.
+
+**Alternatives considered**: Wire only Inventory/User (stale); inject Webhook into
+every producer service (coupled); Eloquent observers inside Webhook for foreign models
+(hidden cross-module behavior).
+
+## R9 — Sustained failure and notification
+
+**Decision**: Store `failure_started_at` and `consecutive_failures` on the
+subscription. Every successful delivery clears both. A failure starts/increments the
+window; the scheduled sweep disables active, unblocked subscriptions once the window
+is at least three days and sends one database notification to tenant administrators.
+
+**Rationale**: Persisted health state makes the rule deterministic and cheap to
+schedule. A dedicated `disabled_at` prevents duplicate notifications.
+
+**Alternatives considered**: Infer from delivery rows every run (expensive and
+ambiguous); disable after one exhausted delivery (does not represent three days).
+
+## R10 — Platform blocking
+
+**Decision**: Block/unblock a specific subscription using `blocked_at`,
+`blocked_by_admin_id`, and `block_reason`. Tenant activation is refused while blocked.
+
+**Rationale**: This satisfies the documented abuse-control capability with an
+attributable action and without inventing a global domain/IP policy language in v1.
+
+**Alternatives considered**: Separate global URL-pattern blocklist. Deferred because
+matching semantics, precedence, and tenant appeals are not specified.
+
+## R11 — Diagnostics and response handling
+
+**Decision**: Do not persist request headers or secrets. Store status code, exception
+class/message stripped to a bounded string, and at most 8 KiB of response body. Use a
+5-second connect timeout, 15-second total timeout, and do not retry inside the HTTP
+client.
+
+**Rationale**: Application-level attempts remain observable and deterministic while
+remote responses cannot cause unbounded storage or secret leakage.
+
+## R12 — API surfaces and permissions
+
+**Decision**: Tenant permissions are `webhooks.show`, `webhooks.create`,
+`webhooks.update`, `webhooks.destroy`, `webhooks.test`,
+`webhook-deliveries.show`, and `webhook-deliveries.retry`. Admin permissions are
+`webhook-deliveries.show`, `webhooks.block`, and `webhooks.unblock`.
+
+**Rationale**: One action per middleware entry follows the repository ACL convention
+better than the old broad `webhooks.manage` key. User has no surface; Vendor remains
+Phase 2.

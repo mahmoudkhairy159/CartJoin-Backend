@@ -140,6 +140,9 @@
         <testsuite name="AuditLog">
             <directory>Modules/AuditLog/tests</directory>
         </testsuite>
+        <testsuite name="Webhook">
+            <directory>Modules/Webhook/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

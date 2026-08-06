@@ -17,6 +17,7 @@ use Modules\OrderReturn\App\Enums\ReturnItemCondition;
 use Modules\OrderReturn\App\Enums\ReturnRefundMethod;
 use Modules\OrderReturn\App\Enums\ReturnStatus;
 use Modules\OrderReturn\App\Enums\VendorReturnRecommendation;
+use Modules\OrderReturn\App\Events\ReturnStatusChanged;
 use Modules\OrderReturn\App\Exceptions\InvalidReturnStatusTransitionException;
 use Modules\OrderReturn\App\Exceptions\ReturnIneligibleException;
 use Modules\OrderReturn\App\Models\ReturnItem;
@@ -332,7 +333,10 @@ class ReturnService implements ReturnServiceInterface
                 (int) $locked->id,
             );
 
-            return $locked->fresh();
+            $updated = $locked->fresh();
+            DB::afterCommit(fn () => ReturnStatusChanged::dispatch($updated, $from, $to));
+
+            return $updated;
         });
     }
 

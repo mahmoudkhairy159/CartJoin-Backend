@@ -12,12 +12,14 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Imports\UsersImportPreview;
 use Modules\User\App\Jobs\ImportUsersJob;
@@ -37,6 +39,14 @@ class UserService extends BaseService implements UserServiceInterface
     protected function getRepository(): CustomBaseRepository
     {
         return $this->userRepository;
+    }
+
+    public function createOne(array $data): Model
+    {
+        $user = parent::createOne($data);
+        DB::afterCommit(fn () => UserRegistered::dispatch($user->fresh()));
+
+        return $user;
     }
 
     // ── Entity-specific list variants ──
