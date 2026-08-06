@@ -146,6 +146,9 @@
         <testsuite name="RecommendationEngine">
             <directory>Modules/RecommendationEngine/tests</directory>
         </testsuite>
+        <testsuite name="Review">
+            <directory>Modules/Review/tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

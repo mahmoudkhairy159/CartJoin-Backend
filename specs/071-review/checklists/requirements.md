@@ -31,7 +31,12 @@
 
 ## Notes
 
-- All items pass. The critical dependency-reality conflict (verified
-  purchase requiring unbuilt Order data) was resolved during spec-writing
-  and is recorded under Clarifications — no outstanding ambiguity blocks
-  `/speckit.plan`.
+- All items pass.
+- **Revision 2026-08-06**: the prior "dependency-reality conflict"
+  (verified purchase requiring unbuilt `Order` data) was based on a
+  false premise — `Order` is fully implemented (`OrderItem`,
+  `OrderStatus::DELIVERED`, `OrderDelivered` event). Verified-purchase
+  is now enforced (REQ-071-001) and the post-delivery review-request
+  email + notifications are in scope (new US8). See `spec.md`
+  "Correction to the prior draft" and `research.md` R2 (retracted),
+  R6–R8.

@@ -21,7 +21,10 @@ return new class extends Migration
 
             $table->text('question');
 
-            $table->enum('status', ['pending', 'published', 'hidden'])->default('pending');
+            // tinyInteger-backed enum (project convention — never DB-native
+            // enum). 1 = pending (default), 2 = published, 3 = hidden. See
+            // Modules\Review\App\Enums\ProductQuestionStatus.
+            $table->unsignedTinyInteger('status')->default(1);
 
             $table->timestamps();
 

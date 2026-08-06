@@ -7,6 +7,8 @@ namespace Modules\Review\App\Models;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Review\App\Enums\ReviewVoteType;
+use Modules\User\App\Models\User;
 
 class ReviewVote extends Model
 {
@@ -20,8 +22,17 @@ class ReviewVote extends Model
         'vote',
     ];
 
+    protected $casts = [
+        'vote' => ReviewVoteType::class,
+    ];
+
     public function review(): BelongsTo
     {
         return $this->belongsTo(Review::class, 'review_id');
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 }

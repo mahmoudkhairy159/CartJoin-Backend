@@ -25,6 +25,7 @@ class ProductAnswer extends Model
     ];
 
     protected $casts = [
+        'is_official' => 'boolean',
         'helpful_count' => 'integer',
     ];
 

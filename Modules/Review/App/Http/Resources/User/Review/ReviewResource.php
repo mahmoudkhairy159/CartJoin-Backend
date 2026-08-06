@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Review\App\Http\Resources\User\Review;
+
+use Illuminate\Http\Resources\Json\JsonResource;
+
+class ReviewResource extends JsonResource
+{
+    public function toArray($request): array
+    {
+        return [
+            'id' => $this->id,
+            'product_id' => $this->product_id,
+            'user_id' => $this->user_id,
+            'rating' => $this->rating,
+            'title' => $this->title,
+            'body' => $this->body,
+            'status' => $this->status?->value,
+            'status_label' => $this->status?->label(),
+            'is_verified_purchase' => (bool) $this->is_verified_purchase,
+            'helpful_count' => (int) $this->helpful_count,
+            'images' => ReviewImageResource::collection($this->whenLoaded('images')),
+            'responses' => ReviewResponseResource::collection($this->whenLoaded('responses')),
+            'created_at' => $this->created_at,
+            'updated_at' => $this->updated_at,
+        ];
+    }
+}

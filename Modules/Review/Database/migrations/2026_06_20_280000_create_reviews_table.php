@@ -26,7 +26,10 @@ return new class extends Migration
             $table->string('title')->nullable();
             $table->text('body')->nullable();
 
-            $table->enum('status', ['pending', 'approved', 'rejected', 'hidden'])->default('pending');
+            // tinyInteger-backed enum (project convention — never DB-native
+            // enum). 1 = pending (default), 2 = approved, 3 = rejected,
+            // 4 = hidden. See Modules\Review\App\Enums\ReviewStatus.
+            $table->unsignedTinyInteger('status')->default(1);
 
             $table->unsignedTinyInteger('is_verified_purchase')->default(0);
             $table->integer('helpful_count')->default(0);

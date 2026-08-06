@@ -17,7 +17,10 @@ return new class extends Migration
             $table->unsignedBigInteger('user_id');
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
 
-            $table->enum('vote', ['helpful', 'not_helpful'])->default('helpful');
+            // tinyInteger-backed enum (project convention — never DB-native
+            // enum). 1 = helpful (default), 2 = not_helpful. See
+            // Modules\Review\App\Enums\ReviewVoteType.
+            $table->unsignedTinyInteger('vote')->default(1);
 
             $table->timestamps();
 

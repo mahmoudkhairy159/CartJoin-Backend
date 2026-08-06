@@ -9,6 +9,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Product\App\Models\Product;
+use Modules\Review\App\Enums\ProductQuestionStatus;
 use Modules\Review\App\Filters\ProductQuestionFilter;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -28,6 +30,10 @@ class ProductQuestion extends Model
         'status',
     ];
 
+    protected $casts = [
+        'status' => ProductQuestionStatus::class,
+    ];
+
     public function modelFilter(): string
     {
         return $this->provideFilter(ProductQuestionFilter::class);
@@ -41,6 +47,14 @@ class ProductQuestion extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Soft reference to the product (no FK constraint).
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
     }
 
     public function answers(): HasMany

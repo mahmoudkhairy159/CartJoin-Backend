@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
+use Modules\Review\App\Contracts\ReviewModerationServiceInterface;
+use Modules\Review\App\Contracts\ReviewServiceInterface;
 use Modules\Review\App\Models\Review;
 use Modules\Review\App\Observers\ReviewObserver;
+use Modules\Review\App\Services\ReviewModerationService;
+use Modules\Review\App\Services\ReviewService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class ReviewServiceProvider extends ModuleServiceProvider
@@ -38,10 +41,54 @@ class ReviewServiceProvider extends ModuleServiceProvider
         RouteServiceProvider::class,
     ];
 
+    public function register(): void
+    {
+        parent::register();
+        $this->registerServices();
+    }
+
+    /**
+     * Bind the two service interfaces. Repositories are concrete-only (project
+     * convention) — the container resolves them unaided.
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(ReviewServiceInterface::class, ReviewService::class);
+        $this->app->bind(ReviewModerationServiceInterface::class, ReviewModerationService::class);
+    }
+
     public function boot(): void
     {
         parent::boot();
+        // Registered here (not in register) so the observer's constructor
+        // dependencies resolve after the bindings above are in place.
         Review::observe(ReviewObserver::class);
+    }
+
+    /**
+     * Normal module config, plus this module's ACL definitions merged into
+     * the global admin/tenant/vendor permission trees. The merge keys are
+     * hyphenated ('tenant-acl', 'vendor-acl') even though the files on disk
+     * are underscored — matches the OrderReturn/Commission convention.
+     */
+    protected function registerConfig(): void
+    {
+        parent::registerConfig();
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant-acl'
+        );
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/vendor_acl.php'),
+            'vendor-acl'
+        );
     }
 
     /**

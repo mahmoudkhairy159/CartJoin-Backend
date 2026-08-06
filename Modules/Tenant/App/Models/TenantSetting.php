@@ -38,6 +38,7 @@ class TenantSetting extends Model
         'low_stock_threshold',
         'return_window_days',
         'vendor_product_auto_publish',
+        'review_auto_approve',
     ];
 
     protected $casts = [

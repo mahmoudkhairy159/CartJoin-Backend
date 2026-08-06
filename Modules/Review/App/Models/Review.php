@@ -9,6 +9,9 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Modules\Order\App\Models\OrderItem;
+use Modules\Product\App\Models\Product;
+use Modules\Review\App\Enums\ReviewStatus;
 use Modules\Review\App\Filters\ReviewFilter;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
@@ -35,6 +38,8 @@ class Review extends Model
 
     protected $casts = [
         'rating' => 'integer',
+        'status' => ReviewStatus::class,
+        'is_verified_purchase' => 'boolean',
         'helpful_count' => 'integer',
     ];
 
@@ -51,6 +56,25 @@ class Review extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * Soft reference to the reviewed product (no FK constraint — the review
+     * snapshot survives product deletion). Used by the vendor dual-scoping
+     * join (`reviews.product_id → products.vendor_id`).
+     */
+    public function product(): BelongsTo
+    {
+        return $this->belongsTo(Product::class, 'product_id');
+    }
+
+    /**
+     * Soft reference to the delivered order line that backs the verified
+     * badge (no FK constraint — order_items keeps its own snapshot).
+     */
+    public function orderItem(): BelongsTo
+    {
+        return $this->belongsTo(OrderItem::class, 'order_item_id');
     }
 
     public function images(): HasMany

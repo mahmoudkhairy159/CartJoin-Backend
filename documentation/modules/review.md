@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (2026-08-06) — full Controller→Service→Repository→Contract stack across Admin/Tenant/Vendor/User/public surfaces; verified-purchase enforced against real `order_items → orders` (status = delivered) data; atomic `ProductRatingSummary` via a bound `ReviewObserver`; vendor dual-scoped replies; Q&A; helpful voting; 5-image cap; post-delivery review-request email on `OrderDelivered`; moderation/reply notifications. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Review`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, `auth:vendor-api`, `auth:user-api`, public
@@ -42,7 +42,7 @@ table for fast storefront display.
 | `rating` | tinyint | — |
 | `title` | varchar | nullable |
 | `body` | text | nullable |
-| `status` | enum(pending, approved, rejected, hidden) | default `pending` |
+| `status` | tinyInteger | default `1` (pending). Int-backed: 1=pending, 2=approved, 3=rejected, 4=hidden (`ReviewStatus` enum). Never DB-native enum per constitution. |
 | `is_verified_purchase` | tinyint unsigned | default `0` |
 | `helpful_count` | integer | default `0` |
 | `created_at` | timestamp | — |
@@ -74,7 +74,7 @@ Indexes: `INDEX(review_id)`
 | `id` | bigint unsigned | PK |
 | `review_id` | bigint unsigned | FK → reviews, cascade |
 | `user_id` | bigint unsigned | FK → users, cascade |
-| `vote` | enum(helpful, not_helpful) | default `helpful` |
+| `vote` | tinyInteger | default `1` (helpful). Int-backed: 1=helpful, 2=not_helpful (`ReviewVoteType` enum). Never DB-native enum per constitution. |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -129,7 +129,7 @@ Unique: `(product_id, tenant_id)`. Indexes: `INDEX(tenant_id, product_id)`
 | `product_id` | bigint unsigned | soft ref (no FK) |
 | `user_id` | bigint unsigned | FK → users, cascade |
 | `question` | text | — |
-| `status` | enum(pending, published, hidden) | default `pending` |
+| `status` | tinyInteger | default `1` (pending). Int-backed: 1=pending, 2=published, 3=hidden (`ProductQuestionStatus` enum). Never DB-native enum per constitution. |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 
@@ -174,7 +174,7 @@ Indexes: `INDEX(question_id)`
 
 - Verified purchase: `order_item_id IS NOT NULL` AND order status = delivered
 - One review per `(tenant_id, product_id, user_id)` — UNIQUE constraint
-- `auto_approve` setting in tenant_settings bypasses moderation queue
+- `review_auto_approve` setting in `tenant_settings` bypasses moderation queue (added 2026-08-06; the doc's original `auto_approve` name was a column that did not exist)
 - Rating summary updated atomically by `ReviewObserver` on every status change
 - Minimum 3 days after delivery before review request email fires
 - Review photos: max 5, stored via `UploadFileTrait`
