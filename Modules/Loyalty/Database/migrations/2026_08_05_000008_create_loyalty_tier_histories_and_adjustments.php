@@ -33,7 +33,11 @@ return new class extends Migration
             $table->json('evaluation_snapshot')->nullable();
             $table->timestamps();
 
-            $table->index(['tenant_id', 'loyalty_account_id', 'effective_from']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->index(
+                ['tenant_id', 'loyalty_account_id', 'effective_from'],
+                'lth_tenant_acct_eff_idx'
+            );
             $table->index(['tenant_id', 'new_tier_id']);
         });
 
@@ -60,7 +64,10 @@ return new class extends Migration
 
             $table->unique(['tenant_id', 'idempotency_key']);
             $table->index(['tenant_id', 'status']);
-            $table->index(['tenant_id', 'loyalty_account_id', 'status']);
+            $table->index(
+                ['tenant_id', 'loyalty_account_id', 'status'],
+                'lar_tenant_acct_status_idx'
+            );
         });
     }
 

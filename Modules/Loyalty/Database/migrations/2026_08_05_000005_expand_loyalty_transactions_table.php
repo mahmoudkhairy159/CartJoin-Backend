@@ -102,7 +102,11 @@ return new class extends Migration
         Schema::table('loyalty_transactions', function (Blueprint $table): void {
             $table->unique(['tenant_id', 'idempotency_key']);
             $table->unique(['tenant_id', 'source_event_key']);
-            $table->index(['tenant_id', 'loyalty_account_id', 'effective_at', 'id']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->index(
+                ['tenant_id', 'loyalty_account_id', 'effective_at', 'id'],
+                'ltx_tenant_acct_eff_id_idx'
+            );
             $table->index(['tenant_id', 'type', 'effective_at']);
             $table->index('reversal_of_transaction_id');
         });
@@ -113,7 +117,7 @@ return new class extends Migration
         Schema::table('loyalty_transactions', function (Blueprint $table): void {
             $table->dropIndex('reversal_of_transaction_id');
             $table->dropIndex(['tenant_id', 'type', 'effective_at']);
-            $table->dropIndex(['tenant_id', 'loyalty_account_id', 'effective_at', 'id']);
+            $table->dropIndex('ltx_tenant_acct_eff_id_idx');
             $table->dropUnique(['tenant_id', 'source_event_key']);
             $table->dropUnique(['tenant_id', 'idempotency_key']);
         });

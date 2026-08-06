@@ -103,8 +103,15 @@ return new class extends Migration
 
             $table->timestamps();
 
-            $table->unique(['tenant_id', 'loyalty_program_id', 'version_number']);
-            $table->index(['tenant_id', 'loyalty_program_id', 'status']);
+            // Explicit short names: MySQL identifiers max 64 chars.
+            $table->unique(
+                ['tenant_id', 'loyalty_program_id', 'version_number'],
+                'lpv_tenant_program_version_uq'
+            );
+            $table->index(
+                ['tenant_id', 'loyalty_program_id', 'status'],
+                'lpv_tenant_program_status_idx'
+            );
             $table->index(['tenant_id', 'status', 'effective_from']);
         });
 

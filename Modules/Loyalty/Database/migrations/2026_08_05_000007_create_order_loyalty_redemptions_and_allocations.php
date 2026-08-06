@@ -32,7 +32,11 @@ return new class extends Migration
             $table->tinyInteger('status')->unsigned()->default(1); // OrderRedemptionStatus
             $table->timestamps();
 
-            $table->unique(['tenant_id', 'order_id', 'reservation_id']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->unique(
+                ['tenant_id', 'order_id', 'reservation_id'],
+                'olr_tenant_order_res_uq'
+            );
             $table->index(['tenant_id', 'loyalty_account_id']);
             $table->index(['tenant_id', 'order_id']);
         });
@@ -52,7 +56,10 @@ return new class extends Migration
             $table->unsignedInteger('allocation_order');
             $table->timestamps();
 
-            $table->unique(['order_loyalty_redemption_id', 'order_item_id']);
+            $table->unique(
+                ['order_loyalty_redemption_id', 'order_item_id'],
+                'olra_redemption_item_uq'
+            );
             $table->index(['tenant_id', 'order_item_id']);
             $table->index(['tenant_id', 'vendor_id']);
         });

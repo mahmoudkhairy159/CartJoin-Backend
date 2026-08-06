@@ -36,7 +36,11 @@ return new class extends Migration
             $table->timestamps();
 
             // FIFO index: account scope → status → earliest expiry → oldest.
-            $table->index(['tenant_id', 'loyalty_account_id', 'status', 'expires_at', 'created_at', 'id']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->index(
+                ['tenant_id', 'loyalty_account_id', 'status', 'expires_at', 'created_at', 'id'],
+                'lpl_fifo_idx'
+            );
             $table->index(['tenant_id', 'status', 'expires_at']);
             $table->index('source_transaction_id');
         });
@@ -64,8 +68,14 @@ return new class extends Migration
             $table->timestamps();
 
             $table->unique(['tenant_id', 'idempotency_key']);
-            $table->index(['tenant_id', 'loyalty_account_id', 'status']);
-            $table->index(['tenant_id', 'status', 'expires_at']);
+            $table->index(
+                ['tenant_id', 'loyalty_account_id', 'status'],
+                'lrr_tenant_acct_status_idx'
+            );
+            $table->index(
+                ['tenant_id', 'status', 'expires_at'],
+                'lrr_tenant_status_exp_idx'
+            );
             $table->index(['tenant_id', 'cart_id', 'status']);
             $table->index(['tenant_id', 'order_id']);
         });
@@ -79,7 +89,7 @@ return new class extends Migration
             $table->bigInteger('restored_points')->default(0);
             $table->timestamps();
 
-            $table->unique(['reservation_id', 'point_lot_id']);
+            $table->unique(['reservation_id', 'point_lot_id'], 'lra_res_lot_uq');
             $table->index(['tenant_id', 'point_lot_id']);
         });
     }

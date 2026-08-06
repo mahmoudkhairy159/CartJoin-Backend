@@ -50,6 +50,7 @@ This project **always uses** the Repository pattern:
 - **Names** — `create_{table}_table`, `add_{column}_to_{table}_table`, `create_{pivot}_table`
 - **Reversibility** — Implement `down()`; avoid dropping columns/tables that might have data without a backup/strategy
 - **Indexes** — Index FKs and columns used in `WHERE`, `ORDER BY`, and `GROUP BY`; composite indexes for common filter combinations
+- **MySQL identifier length** — Index/unique names must be ≤ **64** characters. Laravel’s auto-name `{table}_{cols}_unique|index` often exceeds this on long tables + multi-column tenant uniques. Pass an explicit short second argument (`lpv_tenant_program_version_uq`). Drop custom-named indexes **by name** in `down()`, not by column array.
 - **Foreign keys** — `$table->foreignId('user_id')->constrained()->cascadeOnDelete();` (or `nullOnDelete()` when appropriate)
 - **Timestamps** — `$table->timestamps()`; `$table->softDeletes()` if needed
 

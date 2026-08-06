@@ -80,7 +80,11 @@ return new class extends Migration
             $table->timestamps();
 
             $table->index(['tenant_id', 'action', 'occurred_at']);
-            $table->index(['tenant_id', 'target_type', 'target_public_id']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->index(
+                ['tenant_id', 'target_type', 'target_public_id'],
+                'lae_tenant_target_idx'
+            );
             $table->index(['tenant_id', 'correlation_id']);
         });
 
@@ -93,7 +97,11 @@ return new class extends Migration
             $table->tinyInteger('status')->unsigned()->default(1); // NotificationDeliveryStatus
             $table->timestamps();
 
-            $table->unique(['tenant_id', 'source_event_key', 'template_key']);
+            // Short name: default auto-name exceeds MySQL's 64-char identifier limit.
+            $table->unique(
+                ['tenant_id', 'source_event_key', 'template_key'],
+                'lnd_tenant_event_tmpl_uq'
+            );
             $table->index(['tenant_id', 'user_id']);
         });
     }
