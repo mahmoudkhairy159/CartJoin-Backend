@@ -1,10 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Storefront\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
+/**
+ * Replaces the nwidart scaffold provider. Shape mirrors CoreServiceProvider /
+ * SettingsServiceProvider (the nearest audited siblings with config to merge):
+ * register configs (module lower precedence so several modules can contribute
+ * to the shared `acl` / `tenant_acl` keys), bind the service interfaces, and
+ * boot the route + event child providers.
+ */
 class StorefrontServiceProvider extends ModuleServiceProvider
 {
     /**
@@ -18,13 +26,6 @@ class StorefrontServiceProvider extends ModuleServiceProvider
     protected string $nameLower = 'storefront';
 
     /**
-     * Command classes to register.
-     *
-     * @var string[]
-     */
-    // protected array $commands = [];
-
-    /**
      * Provider classes to register.
      *
      * @var string[]
@@ -35,12 +36,118 @@ class StorefrontServiceProvider extends ModuleServiceProvider
     ];
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Boot the module's services.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    public function boot(): void
+    {
+        $this->registerTranslations();
+        $this->registerConfig();
+        $this->registerViews();
+        $this->loadMigrationsFrom(module_path($this->name, 'Database/migrations'));
+    }
+
+    public function register(): void
+    {
+        foreach ($this->providers as $provider) {
+            $this->app->register($provider);
+        }
+
+        $this->registerServices();
+    }
+
+    /**
+     * Bind every Contract -> implementation (Constitution Principle II).
+     */
+    protected function registerServices(): void
+    {
+        $this->app->bind(
+            \Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface::class,
+            \Modules\Storefront\App\Services\StorefrontSettingsService::class,
+        );
+
+        $this->app->bind(
+            \Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface::class,
+            \Modules\Storefront\App\Services\StorefrontCompositionService::class,
+        );
+    }
+
+    /**
+     * Merge this module's config into the platform-wide keys. The ACL trees
+     * feed the admin/tenant role editors (Constitution Principle IV).
+     */
+    protected function registerConfig(): void
+    {
+        $this->publishes([
+            module_path($this->name, 'config/config.php') => config_path($this->nameLower.'.php'),
+        ], 'config');
+
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/config.php'),
+            $this->nameLower
+        );
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/acl.php'),
+            'acl'
+        );
+        $this->mergeConfigFrom(
+            module_path($this->name, 'config/tenant_acl.php'),
+            'tenant_acl'
+        );
+    }
+
+    public function registerTranslations(): void
+    {
+        $langPath = resource_path('lang/modules/'.$this->nameLower);
+
+        if (is_dir($langPath)) {
+            $this->loadTranslationsFrom($langPath, $this->nameLower);
+        } else {
+            $this->loadTranslationsFrom(module_path($this->name, 'lang'), $this->nameLower);
+        }
+    }
+
+    public function registerViews(): void
+    {
+        $viewPath = resource_path('views/modules/'.$this->nameLower);
+        $sourcePath = module_path($this->name, 'resources/views');
+
+        $this->publishes([$sourcePath => $viewPath], ['views', $this->nameLower.'-module-views']);
+
+        $this->loadViewsFrom(array_merge($this->getPublishableViewPaths(), [$sourcePath]), $this->nameLower);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function getPublishableViewPaths(): array
+    {
+        $paths = [];
+
+        foreach (config('view.paths') as $path) {
+            if (is_dir($path.'/modules/'.$this->nameLower)) {
+                $paths[] = $path.'/modules/'.$this->nameLower;
+            }
+        }
+
+        return $paths;
+    }
+
+    /**
+     * Module config takes LOWER precedence than an already-present value, so a
+     * published/app-level override wins and several modules can contribute to
+     * the same shared key (`acl`, `tenant_acl`) without one clobbering another.
+     * Same override CoreServiceProvider / SettingsServiceProvider use.
+     *
+     * @param  string  $path
+     * @param  string  $key
+     */
+    protected function mergeConfigFrom($path, $key): void
+    {
+        $config = $this->app->make('config');
+
+        $config->set($key, array_merge(
+            require $path,
+            $config->get($key, [])
+        ));
+    }
 }

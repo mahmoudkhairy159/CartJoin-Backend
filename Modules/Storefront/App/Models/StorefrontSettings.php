@@ -36,10 +36,12 @@ class StorefrontSettings extends Model
         'favicon',
         'logo',
         'og_default_image',
+        'home_config',
     ];
 
     protected $casts = [
         'social_links' => 'array',
+        'home_config' => 'array',
     ];
 
     protected $appends = [

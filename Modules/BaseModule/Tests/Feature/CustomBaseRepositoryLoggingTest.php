@@ -1,9 +1,10 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\BaseModule\Tests\Feature;
 
 use Illuminate\Database\Schema\Blueprint;
-use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -26,13 +27,12 @@ use Tests\TestCase;
  *   1. The `false`-return contract is unchanged (REQ-055-002).
  *   2. The caught `\Throwable` is now reported via Laravel's log channel.
  *
- * Tests are written but NOT executed per the hard override; assertions are
- * re-read against the code they exercise.
+ * RefreshDatabase is intentionally NOT used: the suite only needs this
+ * ad-hoc table, and full-graph migrations currently fail on SQLite when
+ * dropping foreign keys by name.
  */
 class CustomBaseRepositoryLoggingTest extends TestCase
 {
-    use RefreshDatabase;
-
     private const TABLE = 'base_module_test_records';
 
     /**
@@ -41,7 +41,7 @@ class CustomBaseRepositoryLoggingTest extends TestCase
      */
     private function makeRepository(): CustomBaseRepository
     {
-        return new class extends CustomBaseRepository
+        return new class($this->app) extends CustomBaseRepository
         {
             public function model(): string
             {
@@ -59,6 +59,8 @@ class CustomBaseRepositoryLoggingTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        Schema::dropIfExists(self::TABLE);
 
         // Ad-hoc table with a UNIQUE constraint so a duplicate insert triggers
         // a real QueryException inside createOne()'s try block.
@@ -95,7 +97,8 @@ class CustomBaseRepositoryLoggingTest extends TestCase
         // NEW behaviour (REQ-055-001): the underlying QueryException was reported.
         Log::shouldHaveReceived('error')
             ->withArgs(function ($message): bool {
-                return str_contains((string) $message, 'Integrity constraint violation');
+                return str_contains((string) $message, 'Integrity constraint violation')
+                    || str_contains((string) $message, 'UNIQUE constraint failed');
             })
             ->atLeast()
             ->once();
@@ -132,11 +135,18 @@ class CustomBaseRepositoryLoggingTest extends TestCase
         Log::spy();
 
         $repo = $this->makeRepository();
+        $id = DB::table(self::TABLE)->insertGetId([
+            'code' => 'DEL',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
-        // Deleting a non-existent ID makes findOrFail() throw
-        // ModelNotFoundException inside the try block — a deliberately
-        // forced failure path.
-        $result = $repo->deleteOne(99999);
+        // ModelNotFoundException is in Laravel's internalDontReport list, so
+        // report(findOrFail-miss) would not hit Log::error. Force a reportable
+        // QueryException instead by removing the table under the repository.
+        Schema::drop(self::TABLE);
+
+        $result = $repo->deleteOne($id);
 
         $this->assertFalse($result, 'deleteOne() must still return false on failure');
 

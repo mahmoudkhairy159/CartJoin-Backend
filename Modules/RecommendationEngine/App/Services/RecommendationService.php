@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Modules\BaseModule\App\Services\BaseService;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Order\App\Enums\OrderStatus;
 use Modules\Product\App\Models\Product;
 use Modules\RecommendationEngine\App\Contracts\RecommendationServiceInterface;
@@ -53,8 +54,12 @@ class RecommendationService extends BaseService implements RecommendationService
 
     /**
      * Required by BaseService; not used for the rail-specific reads here.
+     *
+     * Declares the CustomBaseRepository return type so the method stays
+     * LSP-compatible with BaseService::getRepository() — ProductRelationRepository
+     * extends CustomBaseRepository, so the narrower concrete type is valid.
      */
-    protected function getRepository()
+    protected function getRepository(): CustomBaseRepository
     {
         return $this->productRelationRepository;
     }

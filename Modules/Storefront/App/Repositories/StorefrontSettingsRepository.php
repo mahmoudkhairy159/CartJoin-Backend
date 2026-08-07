@@ -1,0 +1,69 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\Storefront\App\Repositories;
+
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Storefront\App\Models\StorefrontSettings;
+
+/**
+ * Data access for the `storefront_settings` table.
+ *
+ * Every tenant-scoped query funnels through this class rather than being
+ * scattered across controllers, so adopting a global tenant scope later is a
+ * change here and nowhere else (constitution — "centralize tenant filtering in
+ * the Repository").
+ */
+class StorefrontSettingsRepository extends CustomBaseRepository
+{
+    public function model(): string
+    {
+        return StorefrontSettings::class;
+    }
+
+    protected function fileFields(): array
+    {
+        return [];
+    }
+
+    public function findByTenantId(int $tenantId): ?StorefrontSettings
+    {
+        return $this->model->newQuery()->where('tenant_id', $tenantId)->first();
+    }
+
+    /**
+     * Create a default row for a tenant.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function createForTenant(int $tenantId, array $attributes = []): StorefrontSettings
+    {
+        // tenant_id is stamped from the caller's resolved context and can
+        // never be overridden by a stray key in $attributes.
+        return $this->model->newQuery()->create(
+            array_merge($attributes, ['tenant_id' => $tenantId])
+        );
+    }
+
+    /**
+     * Update one tenant's row. Returns null when the tenant has no row yet.
+     *
+     * @param  array<string, mixed>  $attributes
+     */
+    public function updateForTenant(int $tenantId, array $attributes): ?StorefrontSettings
+    {
+        $settings = $this->findByTenantId($tenantId);
+
+        if ($settings === null) {
+            return null;
+        }
+
+        // tenant_id can never be overwritten by the body (Principle I).
+        unset($attributes['tenant_id']);
+
+        $settings->update($attributes);
+
+        return $settings->refresh();
+    }
+}
