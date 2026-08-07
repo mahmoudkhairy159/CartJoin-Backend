@@ -54,6 +54,11 @@ return new class extends Migration
             $table->text('secret')->nullable(false)->change();
         });
 
+        // MySQL may back the tenant_webhook_id FK with the composite
+        // (tenant_webhook_id, status) index. Add a dedicated FK index first
+        // so that composite can be dropped while the status column is rewritten.
+        $this->ensureTenantWebhookIdIndex();
+
         Schema::table('tenant_webhook_deliveries', function (Blueprint $table): void {
             $table->dropIndex(['tenant_webhook_id', 'status']);
             $table->dropIndex(['status', 'next_retry_at']);
@@ -158,6 +163,11 @@ return new class extends Migration
                 'signature_timestamp', 'last_error', 'manual_replay_count',
                 'first_attempted_at', 'exhausted_at',
             ]);
+        });
+
+        $this->ensureTenantWebhookIdIndex();
+
+        Schema::table('tenant_webhook_deliveries', function (Blueprint $table): void {
             $table->dropIndex(['tenant_webhook_id', 'status']);
             $table->dropIndex(['status', 'next_retry_at']);
             $table->string('status_text')->default('pending')->after('payload');
@@ -183,6 +193,17 @@ return new class extends Migration
                 'failure_started_at', 'consecutive_failures', 'disabled_at', 'blocked_at',
                 'blocked_by_admin_id', 'block_reason', 'secret_last_rotated_at',
             ]);
+        });
+    }
+
+    private function ensureTenantWebhookIdIndex(): void
+    {
+        if (Schema::hasIndex('tenant_webhook_deliveries', ['tenant_webhook_id'])) {
+            return;
+        }
+
+        Schema::table('tenant_webhook_deliveries', function (Blueprint $table): void {
+            $table->index('tenant_webhook_id');
         });
     }
 };
