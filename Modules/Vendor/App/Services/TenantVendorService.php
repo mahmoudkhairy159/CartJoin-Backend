@@ -14,6 +14,7 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Enums\TenantVendorStatus;
+use Modules\Vendor\App\Events\TenantVendorStatusChanged;
 use Modules\Vendor\App\Exceptions\InvalidTenantVendorTransitionException;
 use Modules\Vendor\App\Models\TenantVendor;
 use Modules\Vendor\App\Repositories\TenantVendorRepository;
@@ -99,7 +100,19 @@ class TenantVendorService extends BaseService implements TenantVendorServiceInte
             'notes' => request()->filled('notes') ? request()->input('notes') : $association->notes,
         ]);
 
-        return $association->fresh();
+        $association = $association->fresh();
+
+        // Notify downstream modules (e.g. Storefront cache flush) of the
+        // status change. Additive — no existing Vendor behavior changes.
+        event(new TenantVendorStatusChanged(
+            (int) $association->id,
+            (int) $association->tenant_id,
+            (int) $association->vendor_id,
+            $status,
+            $current,
+        ));
+
+        return $association;
     }
 
     public function approve(int $id, ?int $approverId = null)
