@@ -69,11 +69,15 @@ class BasePriceStage implements PriceStage
     private function resolveUnit(PriceContext $ctx, int $variantId): array
     {
         // 1. Active price-list override for the context's user group.
+        // Feature 074: the resolver resolves the user's group membership
+        // internally from $userId (was always-null $userGroupId) and enforces
+        // min_quantity against $quantity.
         $listPrice = $this->priceListResolver->resolve(
             $variantId,
             $ctx->tenantId,
             $ctx->currency,
-            $ctx->userGroupId,
+            $ctx->userId,
+            $ctx->quantity,
             $ctx->evaluatedAt(),
         );
 

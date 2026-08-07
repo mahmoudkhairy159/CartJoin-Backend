@@ -1,47 +1,85 @@
-# Implementation Plan: PriceList Module — Implementation
+# Implementation Plan: PriceList Module — Implementation (Replanned 2026-08-07)
 
-**Branch**: `074-price-list` | **Date**: 2026-07-11 | **Spec**: [spec.md](spec.md)
+**Branch**: `074-price-list` | **Date**: 2026-08-07 | **Spec**: [spec.md](spec.md)
 
 **Input**: Feature specification from `/specs/074-price-list/spec.md`
 
 ## Summary
 
-PriceList's 4 models/migrations already match the doc's schema (aside from
-one confirmed gap); this plan adds the full Controller→Service→Repository→
-Contract stack across Admin/Tenant surfaces, a `min_quantity` column, and a
-new `PriceListStage` in Pricing's real pipeline, positioned immediately
-after `FlashSaleStage` per the doc's own numbered resolution order. This is
-the final module in this rollout.
+This plan REPLACES the 2026-07-11 draft. The draft proposed adding a new
+`PriceListStage`; a live-code audit proved resolution **already** lives in
+`BasePriceStage` via the existing `PriceListResolverInterface` (landed by
+`036`). The real work is: (1) fix two documented bugs that make price-list
+overrides never apply (the `currency`/`currency_id` SQL error and the
+always-null `userGroupId`), (2) add `min_quantity` gating, (3) build the full
+Admin/Tenant CRUD stack mirroring `FlashSale`, and (4) thread `userId` +
+`quantity` through the two Pricing call sites.
 
 ## Technical Context
 
-**Language/Version**: PHP 8.1+, Laravel 12 (existing codebase — no change)
+**Language/Version**: PHP 8.2+, Laravel 12, `declare(strict_types=1);`.
 
-**Primary Dependencies**: `nwidart/laravel-modules`, `prettus/laravel-repository`, `tucker-eric/eloquentfilter` (filters already exist) — no new dependency.
+**Primary Dependencies**: `nwidart/laravel-modules`, `prettus/l5-repository`
+(via `Modules\BaseModule\App\Repositories\CustomBaseRepository`),
+`tucker-eric/eloquentfilter` (filters already exist). No new dependency.
 
-**Storage**: MySQL/MariaDB. One new migration: `price_list_items.min_quantity` (nullable, default `1`).
+**Storage**: MySQL/MariaDB (SQLite in-memory for tests). One additive
+migration: `price_list_items.min_quantity` (nullable, default `1`).
 
-**Testing**: PHPUnit feature tests under `Modules/PriceList/tests/Feature` (registered in `phpunit.xml`), plus a Pricing-side regression test for the new stage.
+**Testing**: PHPUnit feature tests under `Modules/PriceList/Tests/Feature`
+(newly registered in `phpunit.xml`) plus a Pricing-side wiring test. **Written,
+not executed** — `AGENTS.md` forbids running the suite without explicit owner
+confirmation.
 
-**Target Platform**: Existing Laravel API — Admin/Tenant guards; User/Vendor confirmed correctly absent.
+**Target Platform**: Existing Laravel API — Admin (`admin-api`) + Tenant
+(`tenant-api`) guards; User/Vendor confirmed correctly absent.
 
-**Performance Goals**: None targeted beyond standard indexed lookups.
+**Performance Goals**: None beyond standard indexed lookups. The resolver's
+existing composite index `(tenant_id, user_group_id, is_active)` and the
+`variant_id` index on `price_list_items` cover the hot path.
 
-**Constraints**: An expired price list must never apply — checked at resolution time, not just cached. `min_quantity` must gate the override price per line. No response may ever reveal which list/group produced a price.
+**Constraints**:
+- An expired/early price list must never apply — checked at resolution time,
+  not cached past the window.
+- `min_quantity` must gate the override per line.
+- No response may reveal which list/group produced a price.
+- `tenant_id` never trusted from the body — stamped from auth.
+- Cross-tenant access returns **404**, never 403.
 
-**Scale/Scope**: One new migration (one column). Full stack for PriceList's own 4 tables — one Contract, one Service, multiple Repositories, no new enums needed (schema uses simple booleans/dates, not a status machine), ACL configs for two guards, one new Pricing stage.
+**Scale/Scope**: One new migration (one column). Full CRUD stack for PriceList's
+3 models (one CRUD-service interface for UserGroup, one for PriceList, the
+existing resolver interface fixed). Three repositories, two CRUD services, four
+Admin/Tenant controllers, form requests, per-surface resources, two ACL configs,
+routes. Two small cross-module edits in `Modules/Pricing`.
 
 ## Constitution Check
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-- **Principle I (Tenant Isolation)** — `user_groups`/`price_lists`/`price_list_items` are tenant-scoped via `tenant_id`, always resolved from context.
-- **Principle II (Module-First Architecture)** — `PriceListStage` (in `Pricing`) consumes `PriceListServiceInterface::resolvePrice()` — a producer-owned contract, mirroring `GiftCardStage`'s (059)/`LoyaltyStage`'s (060) relationship to their own service interfaces, not a direct cross-module Model query.
-- **Principle III (Convention Over Invention)** — No new enum required; `is_active`/`is_default` remain simple booleans per the existing schema convention.
-- **Principle IV (Layered Guards and RBAC)** — New `config/acl.php`/`tenant_acl.php` registering the doc's own listed 10 permission keys (`user_groups.*`, `price_lists.*`).
-- **Principle V (Migration Discipline)** — The new `min_quantity` migration is additive with a working `down()`.
-- **Principle VI (API Surface Consistency)** — Routes follow `api/{admin,tenant}/v1/...` prefixes.
-- **Principle VII (Observability and Testability)** — Feature tests from day one, including a Pricing-side regression test confirming `PriceListStage` doesn't break `FlashSaleStage`/`PromotionStage`/`CouponStage`/`TaxStage`/`GiftCardStage`/`LoyaltyStage`.
+- **Principle I (Tenant Isolation)** — `user_groups`/`price_lists` are
+  tenant-scoped via `tenant_id` from resolved context; `price_list_items` and
+  `user_group_members` inherit scope; cross-tenant → 404. The resolver's query
+  always filters `tenant_id` first. ✅
+- **Principle II (Module-First Architecture)** — Pricing already depends only
+  on `PriceListResolverInterface` (a scalar-only contract owned by PriceList);
+  this spec keeps it that way and moves user→group resolution inside PriceList
+  (the data owner). No new cross-module model imports. ✅
+- **Principle III (Convention Over Invention)** — `ApiResponseTrait`,
+  `BaseFormRequest`, `BaseController` hooks, eloquentfilter (filters already
+  exist), per-surface resources — all mirroring `FlashSale`. No new enum
+  needed (`is_active`/`is_default` stay booleans). ✅
+- **Principle IV (Layered Guards and RBAC)** — new `config/acl.php` +
+  `config/tenant_acl.php` with the doc's 10 permission keys; controllers set
+  the guard via `Auth::setDefaultDriver(...)` and apply `permission:` /
+  `tenantPermission:` middleware. ✅
+- **Principle V (Migration Discipline)** — `min_quantity` migration is
+  additive (`unsignedInteger`, nullable, default `1`) with a working `down()`. ✅
+- **Principle VI (API Surface Consistency)** — routes use
+  `api/{admin,tenant}/v1/...` prefixes and `<surface>-api.<entity>.<action>`
+  names. ✅
+- **Principle VII (Observability and Testability)** — feature tests from day
+  one (written, not executed per repo rule); a Pricing-side test confirms the
+  wiring doesn't regress the 5-stage pipeline. ✅
 
 No violations requiring Complexity Tracking justification.
 
@@ -51,59 +89,75 @@ No violations requiring Complexity Tracking justification.
 
 ```text
 specs/074-price-list/
-├── plan.md
-├── research.md
-├── data-model.md
-├── quickstart.md
-├── contracts/
-└── tasks.md   # /speckit.tasks — not created here
+├── plan.md            (this file)
+├── research.md        (R1–R6 decisions)
+├── data-model.md      (migration + entities + contracts)
+├── quickstart.md      (validation scenarios)
+├── contracts/api-contracts.md
+├── checklists/requirements.md
+└── tasks.md
 ```
 
 ### Source Code (repository root)
 
 ```text
 Modules/PriceList/Database/migrations/
-└── 2026_07_11_xxxxxx_add_min_quantity_to_price_list_items_table.php  # NEW
+└── 2026_08_07_080300_add_min_quantity_to_price_list_items_table.php  # NEW
 
 Modules/PriceList/App/
 ├── Contracts/
-│   └── PriceListServiceInterface.php  # NEW — resolvePrice(), getGroupForUser(), createGroup(), addMembers(), syncPriceListItems()
-├── Services/
-│   └── PriceListService.php
-├── Repositories/
-│   ├── UserGroupRepository.php        # NEW — extends CustomBaseRepository
+│   ├── PriceListResolverInterface.php       # MODIFIED — userId + quantity
+│   ├── UserGroupServiceInterface.php        # NEW — extends BaseServiceInterface
+│   └── PriceListServiceInterface.php        # NEW — extends BaseServiceInterface
+├── DTOs/
+│   └── PriceListPrice.php                   # UNCHANGED
+├── Repositories/                             # NEW dir
+│   ├── UserGroupRepository.php
 │   ├── PriceListRepository.php
 │   └── PriceListItemRepository.php
-├── Http/Controllers/
-│   ├── Admin/UserGroupController.php
-│   └── Tenant/{UserGroupController,PriceListController}.php
-├── resources/{Admin,Tenant}/  # NEW — Resource
-└── Providers/PriceListServiceProvider.php  # MODIFIED — register configs, bind interface
-
-Modules/PriceList/App/Http/Controllers/User/PriceListController.php  # REMOVED — out-of-scope stub
+├── Services/
+│   ├── PriceListResolver.php                # MODIFIED — currency/user-group/min-qty fixes
+│   ├── UserGroupService.php                 # NEW
+│   └── PriceListService.php                 # NEW
+├── Http/
+│   ├── Controllers/
+│   │   ├── Admin/{UserGroupController,PriceListController}.php   # NEW
+│   │   └── Tenant/{UserGroupController,PriceListController}.php  # NEW
+│   └── Requests/Tenant/
+│       ├── UserGroup/{StoreUserGroupRequest,UpdateUserGroupRequest,AddMembersRequest}.php
+│       └── PriceList/{StorePriceListRequest,UpdatePriceListRequest,SyncItemsRequest}.php
+├── resources/{Admin,Tenant}/                # NEW — per-surface resources
+│   ├── UserGroup/{UserGroupResource,UserGroupCollection}.php
+│   ├── PriceList/{PriceListResource,PriceListCollection}.php
+│   └── PriceListItem/{PriceListItemResource,PriceListItemCollection}.php
+├── Models/
+│   ├── PriceListItem.php                    # MODIFIED — min_quantity fillable/cast
+│   └── (UserGroup, PriceList unchanged)
+└── Providers/PriceListServiceProvider.php   # MODIFIED — bindings + registerConfig
 
 Modules/PriceList/config/
 ├── acl.php           # NEW
-└── tenant_acl.php     # NEW
+└── tenant_acl.php    # NEW
 
-Modules/PriceList/routes/{admin,tenant}-api.php  # MODIFIED — wire real routes
-Modules/PriceList/routes/user-api.php             # MODIFIED — emptied (no User surface)
-Modules/PriceList/routes/vendor-api.php            # UNCHANGED — confirmed correctly empty (Phase 2)
+Modules/PriceList/routes/
+├── admin-api.php     # MODIFIED — read-only user-groups index
+├── tenant-api.php    # MODIFIED — full user-groups + price-lists + nested
+├── user-api.php      # EMPTIED (Phase 1 — no User surface)
+└── vendor-api.php    # UNCHANGED (correctly empty — Phase 2)
 
-Modules/Pricing/App/Services/Stages/
-└── PriceListStage.php  # NEW — positioned after FlashSaleStage, before PromotionStage
+Modules/Pricing/App/Services/
+├── Stages/BasePriceStage.php   # MODIFIED — pass userId + quantity to resolver
+└── PriceResolver.php           # MODIFIED — displayCacheKey uses userId segment
 
-Modules/Pricing/App/Services/PriceResolver.php  # MODIFIED — inject and call PriceListStage in the pipeline
-
-Modules/PriceList/tests/Feature/  # NEW — UserGroupTest, PriceListResolutionTest, MinQuantityTest, SegmentLeakageTest
-Modules/Pricing/tests/Feature/
-└── PriceListStageTest.php  # NEW
+phpunit.xml  # MODIFIED — add PriceList testsuite
 ```
 
-**Structure Decision**: One new migration (`min_quantity` column). Full
-stack added within `Modules/PriceList`; one new stage file plus a small
-pipeline-wiring change in `Modules/Pricing`. `Modules/PriceList/tests` must
-be added to `phpunit.xml`'s testsuites (confirmed not currently present).
+**Structure Decision**: One additive migration. The full CRUD stack mirrors
+`FlashSale`'s proven shape (three-contract split: CRUD service per entity +
+the read-only resolver interface). Cross-module changes are two small,
+surgical edits in `Modules/Pricing`. The resolver contract change
+(`userGroupId` → `userId`) keeps the dependency direction correct — Pricing
+passes a scalar `userId` and PriceList resolves groups internally.
 
 ## Complexity Tracking
 

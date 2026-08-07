@@ -2,7 +2,13 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented (Feature 074, 2026-08-07) — full Admin/Tenant CRUD
+> stack for user groups, membership, price lists, and items; the
+> `PriceListResolverInterface` is fixed (the `currency`/`currency_id` SQL
+> error and the always-null `userGroupId` gap from the `036` audit are closed),
+> `min_quantity` gating is enforced, and resolution is wired through
+> `BasePriceStage` via `$ctx->userId`. Resolved-price responses expose no list
+> or group identifiers. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\PriceList`
 **Guards**: `auth:admin-api`, `auth:tenant-api`
@@ -23,7 +29,7 @@ in the price resolution chain.
 | `UserGroup` | `user_groups` | `tenant_id`, `name`, `description`, `is_default` (unsignedTinyInteger) |
 | `UserGroupMember` | `user_group_members` | `user_group_id`, `user_id` |
 | `PriceList` | `price_lists` | `tenant_id`, `user_group_id`, `name`, `currency_id` (FK→currencies), `is_active`, `valid_from`, `valid_to` |
-| `PriceListItem` | `price_list_items` | `price_list_id`, `variant_id`, `price` (decimal 10,2) |
+| `PriceListItem` | `price_list_items` | `price_list_id`, `variant_id`, `price` (decimal 10,2), `min_quantity` (unsigned int, default 1) |
 
 ## Services & Contracts
 
@@ -32,11 +38,15 @@ in the price resolution chain.
 | `PriceListServiceInterface` | `PriceListService` |
 
 ### Key Service Methods
-- `resolvePrice(int $variantId, ?User $user, int $tenantId): ?float` — returns override price or null
-- `getGroupForUser(User $user, int $tenantId): ?UserGroup`
-- `createGroup(array $data): UserGroup`
-- `addMembers(UserGroup $group, array $userIds): void`
-- `syncPriceListItems(PriceList $list, array $items): void` — bulk set prices
+- `PriceListResolverInterface::resolve(int $variantId, int $tenantId, string $currency, ?int $userId, int $quantity, \DateTimeInterface $evaluatedAt): ?PriceListPrice` — resolves the user's group membership internally and returns the active, in-window, min-quantity-eligible override price, or null
+- `UserGroupServiceInterface::getGroupIdsForUser(int $userId, int $tenantId): int[]`
+- `UserGroupServiceInterface::addMembers(int $groupId, array $userIds): void`
+- `PriceListServiceInterface::syncItems(int $priceListId, array $items): void` — bulk upsert on `(price_list_id, variant_id)`
+
+> Resolution lives in `Modules\Pricing\App\Services\Stages\BasePriceStage`
+> (the first base-price candidate), NOT a separate stage. Feature 074 closed
+> the `currency`/`currency_id` SQL defect and the always-null `userGroupId`
+> gap documented by the `036-pricing-audit`.
 
 ## Price Resolution Integration
 
@@ -142,6 +152,7 @@ Indexes: `INDEX(tenant_id)`, `INDEX(tenant_id, user_group_id, is_active)`
 | `price_list_id` | bigint unsigned | FK → price_lists, cascade |
 | `variant_id` | bigint unsigned | — |
 | `price` | decimal(10,2) | — |
+| `min_quantity` | unsigned integer, nullable, default 1 | Added by Feature 074 — the cart-line quantity threshold an override requires (NULL treated as 1) |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
 

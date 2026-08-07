@@ -21,10 +21,12 @@ class PriceListItem extends Model
         'price_list_id',
         'variant_id',
         'price',
+        'min_quantity',
     ];
 
     protected $casts = [
         'price' => 'decimal:2',
+        'min_quantity' => 'integer',
     ];
 
     public function modelFilter(): string

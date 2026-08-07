@@ -154,7 +154,10 @@ class PriceResolver implements PriceResolverInterface
 
     protected function displayCacheKey(PriceContext $ctx, int $variantId): string
     {
-        $segment = $ctx->userGroupId ?? 'guest';
+        // Feature 074: segment by userId (was always-null userGroupId, which
+        // made every user share the 'guest' cache slot — a cross-segment leak
+        // risk once price-list overrides actually apply).
+        $segment = $ctx->userId ?? 'guest';
 
         return "price:display:{$ctx->tenantId}:{$variantId}:{$ctx->currency}:{$segment}:{$ctx->quantity}";
     }

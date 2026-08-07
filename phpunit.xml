@@ -155,6 +155,9 @@
         <testsuite name="Storefront">
             <directory>Modules/Storefront/Tests</directory>
         </testsuite>
+        <testsuite name="PriceList">
+            <directory>Modules/PriceList/Tests</directory>
+        </testsuite>
     </testsuites>
     <source>
         <include>

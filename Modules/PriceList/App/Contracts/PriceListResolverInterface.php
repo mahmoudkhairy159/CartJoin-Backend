@@ -18,18 +18,29 @@ use Modules\PriceList\App\DTOs\PriceListPrice;
  *
  * Only scalars cross the boundary: the contract must not reference Pricing's
  * PriceContext, which would invert the dependency direction.
+ *
+ * Feature 074 (2026-08-07): the 4th argument changed from `?int $userGroupId`
+ * to `?int $userId`, and `int $quantity` was added. PriceList now resolves the
+ * user's group membership internally (closing the always-null `userGroupId`
+ * gap documented by the 036-pricing-audit) and enforces `min_quantity`.
  */
 interface PriceListResolverInterface
 {
     /**
-     * Resolve the active price-list override for a variant, or null when no
-     * active list targets it.
+     * Resolve the active, currently-valid, min-quantity-eligible price-list
+     * override for a variant, or null when no list targets it.
+     *
+     * The user's group membership is resolved internally from `$userId` (scoped
+     * to `$tenantId`); a null `$userId` resolves no group-scoped list (only a
+     * tenant-wide `NULL user_group_id` list may still match for an
+     * authenticated tenant context).
      */
     public function resolve(
         int $variantId,
         int $tenantId,
         string $currency,
-        ?int $userGroupId,
+        ?int $userId,
+        int $quantity,
         \DateTimeInterface $evaluatedAt,
     ): ?PriceListPrice;
 }

@@ -1,11 +1,18 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\PriceList\App\Providers;
 
-use Illuminate\Console\Scheduling\Schedule;
 use Modules\PriceList\App\Contracts\PriceListResolverInterface;
+use Modules\PriceList\App\Contracts\PriceListServiceInterface;
+use Modules\PriceList\App\Contracts\UserGroupServiceInterface;
 use Modules\PriceList\App\Services\PriceListResolver;
+use Modules\PriceList\App\Services\PriceListService;
+use Modules\PriceList\App\Services\UserGroupService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
+use RecursiveDirectoryIterator;
+use RecursiveIteratorIterator;
 
 class PriceListServiceProvider extends ModuleServiceProvider
 {
@@ -46,23 +53,72 @@ class PriceListServiceProvider extends ModuleServiceProvider
     /**
      * Bind service contracts to their concrete implementations.
      *
-     * PriceListResolverInterface is the read contract price-computing consumers
-     * (Modules\Pricing) depend on instead of importing PriceList's Eloquent
-     * models — see 036-pricing-audit, mirroring the FlashSale module's
-     * FlashSalePriceResolverInterface.
+     * Three-contract split mirroring FlashSale (040): a CRUD service per
+     * entity (UserGroup, PriceList) plus the read-only resolver interface
+     * that price-computing consumers (Modules\Pricing's BasePriceStage)
+     * depend on instead of importing PriceList's Eloquent models — see
+     * 036-pricing-audit (constitution Principle II).
      */
     protected function registerServices(): void
     {
         $this->app->bind(PriceListResolverInterface::class, PriceListResolver::class);
+        $this->app->bind(UserGroupServiceInterface::class, UserGroupService::class);
+        $this->app->bind(PriceListServiceInterface::class, PriceListService::class);
     }
 
     /**
-     * Define module schedules.
-     *
-     * @param  $schedule
+     * Override registerConfig to additionally merge acl.php / tenant_acl.php
+     * into the GLOBAL `acl` / `tenant-acl` config keys (the parent only
+     * registers them under the module namespace, which never reaches the
+     * permission catalog). Mirrors the FlashSale provider and the 024/037
+     * post-merge fix: `App\Helpers\Core::getTenantACL()` reads `tenant-acl`
+     * (hyphenated), not `tenant_acl`.
      */
-    // protected function configureSchedules(Schedule $schedule): void
-    // {
-    //     $schedule->command('inspire')->hourly();
-    // }
+    protected function registerConfig(): void
+    {
+        $configPath = module_path($this->name, config('modules.paths.generator.config.path'));
+
+        if (is_dir($configPath)) {
+            $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($configPath));
+
+            foreach ($iterator as $file) {
+                if ($file->isFile() && $file->getExtension() === 'php') {
+                    $config = str_replace($configPath.DIRECTORY_SEPARATOR, '', $file->getPathname());
+                    $configKey = str_replace(DIRECTORY_SEPARATOR, '.', $config);
+                    $configKey = str_replace('.php', '', $configKey);
+
+                    $segments = explode('.', $this->nameLower.'.'.$configKey);
+                    $normalized = [];
+                    foreach ($segments as $segment) {
+                        if (end($normalized) !== $segment) {
+                            $normalized[] = $segment;
+                        }
+                    }
+
+                    $key = ($config === 'config.php') ? $this->nameLower : implode('.', $normalized);
+                    $this->merge_config_from($file->getPathname(), $key);
+
+                    if ($config === 'acl.php') {
+                        $this->mergeConfigFrom(module_path($this->name, 'config/acl.php'), 'acl');
+                    }
+
+                    if ($config === 'tenant_acl.php') {
+                        $this->mergeConfigFrom(module_path($this->name, 'config/tenant_acl.php'), 'tenant-acl');
+                    }
+                }
+            }
+        }
+    }
+
+    protected function merge_config_from(string $path, string $key): void
+    {
+        if (app()->configurationIsCached()) {
+            return;
+        }
+
+        $existing = config($key, []);
+        $moduleConfig = require $path;
+
+        config([$key => array_replace_recursive($existing, $moduleConfig)]);
+    }
 }
