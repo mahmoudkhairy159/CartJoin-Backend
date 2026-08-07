@@ -170,17 +170,16 @@ Modules/Storefront/config/
 └── tenant_acl.php      # NEW
 
 Modules/Storefront/Database/migrations/
-├── 2026_08_07_000000_add_home_config_to_storefront_settings_table.php   # NEW (additive)
-├── 2026_08_07_000100_drop_storefront_pages_table.php                    # NEW (drop dead)
-└── 2026_08_07_000200_drop_storefront_menus_table.php                    # NEW (drop dead)
+├── 2026_06_20_301400_create_storefront_settings_table.php              # KEPT (unchanged)
+└── 2026_08_07_000000_add_home_config_to_storefront_settings_table.php  # NEW (additive)
 
 Modules/Storefront/routes/{admin,tenant,user}-api.php   # MODIFIED (real routes)
 Modules/Storefront/routes/vendor-api.php                # UNCHANGED (empty)
 
-# DELETED (dead duplicate schema):
+# DELETED (dead duplicate schema — removed outright, no drop-migration needed in dev):
 Modules/Storefront/App/Models/{StorefrontPage,StorefrontPageTranslation,StorefrontMenu,StorefrontMenuItem}.php
 Modules/Storefront/App/Filters/{StorefrontPageFilter,StorefrontMenuFilter,StorefrontMenuItemFilter}.php
-Modules/Storefront/Database/migrations/2026_06_20_301{000,100,200,300}_*.php   # removed; superseded by the drop migrations
+Modules/Storefront/Database/migrations/2026_06_20_301{000,100,200,300}_*.php
 
 Modules/Vendor/                                          # ADDITIVE (event only)
 ├── App/Events/TenantVendorStatusChanged.php             # NEW
@@ -205,6 +204,6 @@ Modules/Storefront/Tests/Feature/                        # NEW suite, added to p
 - `home_config` validation lives in the Form Request, not the model —
   the JSON shape is validated on write and resolved on read.
 - The two dead-scaffold create-migrations from `2026_06_20_301*` are
-  deleted outright (not "rolled back" by a drop) — they are scaffold
-  this rollout owns, and the new drop migrations make
-  `migrate`/`migrate:fresh`/`migrate:rollback` all consistent.
+  deleted outright (not "rolled back" by a drop) — the project is in dev,
+  no data exists in those tables, and CMS (043) is canonical for
+  pages/menus. No drop-migration is needed.

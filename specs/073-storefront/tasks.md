@@ -21,15 +21,13 @@ Default-page provisioning.
 
 ## Phase 1: Setup & Dead-Schema Removal
 
-- [ ] T001 Confirm branch `073-storefront` and clean tree (`git status`)
-- [ ] T002 Add `Modules/Storefront/Tests` testsuite entry to `phpunit.xml` (case-sensitive `Tests` dir per `composer.json` autoload)
-- [ ] T003 Delete dead scaffold: `Modules/Storefront/App/Models/{StorefrontPage,StorefrontPageTranslation,StorefrontMenu,StorefrontMenuItem}.php`
-- [ ] T004 Delete dead scaffold: `Modules/Storefront/App/Filters/{StorefrontPageFilter,StorefrontMenuFilter,StorefrontMenuItemFilter}.php`
-- [ ] T005 Delete the four dead create-migrations `2026_06_20_301{000,100,200,300}_*.php`
-- [ ] T006 Create `2026_08_07_000100_drop_storefront_pages_table.php` and `2026_08_07_000200_drop_storefront_menus_table.php` — each `up()` drops the table + dependents, each `down()` re-creates it verbatim from the deleted originals
-- [ ] T007 Strip the page/menu references from `Modules/Storefront/Database/Seeders/StorefrontDatabaseSeeder.php` (leave settings-only)
+- [x] T001 Confirm branch `073-storefront` and clean tree (`git status`)
+- [x] T002 Add `Modules/Storefront/Tests` testsuite entry to `phpunit.xml` (case-sensitive `Tests` dir per `composer.json` autoload)
+- [x] T003 Delete dead scaffold: `Modules/Storefront/App/Models/{StorefrontPage,StorefrontPageTranslation,StorefrontMenu,StorefrontMenuItem}.php`
+- [x] T004 Delete dead scaffold: `Modules/Storefront/App/Filters/{StorefrontPageFilter,StorefrontMenuFilter,StorefrontMenuItemFilter}.php`
+- [x] T005 Delete the four dead create-migrations `2026_06_20_301{000,100,200,300}_*.php` outright — the project is in dev, no data exists in these tables, and CMS (043) is canonical. No drop-migration is needed (it would only reverse a create that no longer exists).
 
-**Checkpoint**: dead schema gone; `php artisan module:migrate-fresh-ordered` runs clean.
+**Checkpoint**: dead schema gone; migrations folder contains only `create_storefront_settings_table` + `add_home_config_to_storefront_settings_table`.
 
 ---
 

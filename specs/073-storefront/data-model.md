@@ -18,32 +18,16 @@ Migration: `2026_08_07_000000_add_home_config_to_storefront_settings_table.php`
 copyright, social_links, custom_css, favicon, logo, og_default_image)
 are unchanged and already migrated.
 
-### 2. Drop dead duplicate tables (hard-down migrations)
+### 2. Dead duplicate schema removed outright
 
-Four new "drop" migrations remove the unused Storefront page/menu
-schema (REQ: dead-schema resolution). CMS's `cms_pages` /
-`cms_page_translations` / `navigation_menus` / `navigation_menu_items`
-remain canonical.
-
-```text
-- storefront_page_translations   (drop)
-- storefront_pages               (drop)
-- storefront_menu_items          (drop)
-- storefront_menus               (drop)
-```
-
-Migrations (timestamps *after* the original `2026_06_20_301*` creates,
-so ordering is correct on fresh `migrate` and on `migrate:fresh`):
-- `2026_08_07_000100_drop_storefront_pages_table.php`
-- `2026_08_07_000200_drop_storefront_menus_table.php`
-
-Each `down()` re-creates the original table verbatim (so the rollback
-restores the scaffold exactly). The corresponding models
-(`StorefrontPage`, `StorefrontPageTranslation`, `StorefrontMenu`,
-`StorefrontMenuItem`) and filters
-(`StorefrontPageFilter`, `StorefrontMenuFilter`,
-`StorefrontMenuItemFilter`) are deleted; the `StorefrontDatabaseSeeder`
-references to them are removed.
+The four unused Storefront page/menu create-migrations
+(`storefront_pages`, `storefront_page_translations`, `storefront_menus`,
+`storefront_menu_items`), their models, and their filters were **deleted
+outright** — the project is in dev, no data exists in these tables, and CMS
+(043) is canonical for pages/menus. No drop-migration is needed (and none
+would make sense: there is no prior create to reverse). CMS's
+`cms_pages` / `cms_page_translations` / `navigation_menus` /
+`navigation_menu_items` remain the single source of truth.
 
 ## Entities in Scope
 
