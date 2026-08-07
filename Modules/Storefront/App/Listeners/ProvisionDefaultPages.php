@@ -50,7 +50,6 @@ class ProvisionDefaultPages
     }
 
     /**
-     * @param  string|Tenant  $event
      * @param  array<int, mixed>  $payload
      */
     public function handle(string|Tenant $event, array $payload = []): void

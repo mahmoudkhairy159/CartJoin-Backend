@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Providers;
 
+use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
+use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Services\StorefrontCompositionService;
+use Modules\Storefront\App\Services\StorefrontSettingsService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 /**
@@ -61,13 +65,13 @@ class StorefrontServiceProvider extends ModuleServiceProvider
     protected function registerServices(): void
     {
         $this->app->bind(
-            \Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface::class,
-            \Modules\Storefront\App\Services\StorefrontSettingsService::class,
+            StorefrontSettingsServiceInterface::class,
+            StorefrontSettingsService::class,
         );
 
         $this->app->bind(
-            \Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface::class,
-            \Modules\Storefront\App\Services\StorefrontCompositionService::class,
+            StorefrontCompositionServiceInterface::class,
+            StorefrontCompositionService::class,
         );
     }
 

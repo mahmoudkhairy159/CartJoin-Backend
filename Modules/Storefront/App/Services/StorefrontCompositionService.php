@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Storefront\App\Services;
 
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Modules\Banner\App\Contracts\BannerServiceInterface;
 use Modules\Cms\App\Contracts\ContentBlockServiceInterface;
 use Modules\Inventory\App\Contracts\InventoryServiceInterface;
@@ -18,6 +18,7 @@ use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
 use Modules\Seo\App\Enums\SeoEntityType;
 use Modules\Storefront\App\Contracts\StorefrontCompositionServiceInterface;
 use Modules\Storefront\App\Contracts\StorefrontSettingsServiceInterface;
+use Modules\Storefront\App\Models\StorefrontSettings;
 use Modules\Storefront\App\Support\StorefrontCacheKeys;
 use Throwable;
 
@@ -383,7 +384,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
     }
 
     /**
-     * @param  \Modules\Product\App\Models\Product  $product
+     * @param  Product  $product
      * @return array<string, mixed>
      */
     protected function productSeo($product, int $tenantId): array
@@ -463,7 +464,7 @@ class StorefrontCompositionService implements StorefrontCompositionServiceInterf
      * or tenant_id. The guest-facing storefront only needs the announcement bar,
      * branding, social links, and copyright text.
      *
-     * @param  \Modules\Storefront\App\Models\StorefrontSettings  $settings
+     * @param  StorefrontSettings  $settings
      * @return array<string, mixed>
      */
     protected function publicSettingsSubset($settings): array
