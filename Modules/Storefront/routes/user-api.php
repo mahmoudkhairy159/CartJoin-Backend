@@ -1,19 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Support\Facades\Route;
 use Modules\Storefront\App\Http\Controllers\User\StorefrontController;
+use Modules\Storefront\App\Http\Middleware\MaintenanceModeMiddleware;
 
 /*
     |--------------------------------------------------------------------------
-    | API Routes
+    | Public Storefront Routes (composition / BFF surface)
     |--------------------------------------------------------------------------
     |
-    | Here is where you can register API routes for your application. These
-    | routes are loaded by the RouteServiceProvider within a group which
-    | is assigned the "api" middleware group. Enjoy building your API!
+    | Guest-accessible. The tenant is resolved inside the controller via the
+    | StorefrontTenantResolver (auth claim -> host subdomain -> validated
+    | X-Tenant-Id header). The MaintenanceModeMiddleware short-circuits to 503
+    | before the controller when the resolved tenant is in maintenance mode.
     |
 */
 
-Route::prefix('v1')->name('user-api.')->middleware('auth:user-api')->group(function () {
-    Route::apiResource('storefronts', StorefrontController::class)->names('storefront');
+Route::prefix('v1')->name('user-api.')->group(function () {
+    Route::prefix('storefront')->name('storefront.')->middleware(MaintenanceModeMiddleware::class)->group(function () {
+        Route::get('/home', [StorefrontController::class, 'home'])->name('home');
+        Route::get('/products', [StorefrontController::class, 'products'])->name('products.index');
+        Route::get('/products/{slug}', [StorefrontController::class, 'productDetail'])->name('products.show');
+        Route::get('/settings', [StorefrontController::class, 'publicSettings'])->name('settings.public');
+    });
 });
