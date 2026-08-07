@@ -2,7 +2,7 @@
 
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
-> **Status:** Scaffolded — module folder exists; routes/controllers are stubs. See the [Module Status Matrix](../README.md#module-status-matrix).
+> **Status:** Implemented — the public composition/BFF layer (home/PDP/PLP) + storefront-wide settings + maintenance mode + default-page provisioning are live (spec `073-storefront`, 2026-08-07). CMS (043) is canonical for pages/menus/content-blocks — Storefront's own page/menu tables were duplicate scaffold and have been dropped; this module consumes CMS instead. See the [Module Status Matrix](../README.md#module-status-matrix).
 
 **Namespace**: `Modules\Storefront`
 **Guards**: `auth:admin-api`, `auth:tenant-api`, public

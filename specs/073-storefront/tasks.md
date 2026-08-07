@@ -1,5 +1,11 @@
 # Tasks: Storefront Module — Implementation
 
+> **Implemented 2026-08-07** on branch `073-storefront`. All phases below
+> landed; see the per-phase git history and `specs/SPEC-KIT-BACKLOG.md` for
+> the implementation summary. Tests are written but NOT executed — the
+> repo-wide test env has a pre-existing migration-ordering failure
+> (`admin_fcm_tokens` FK → `admins`) that blocks the full suite on master.
+
 **Input**: Design documents from `/specs/073-storefront/`
 **Prerequisites**: spec.md, research.md, data-model.md, plan.md,
 contracts/api-contracts.md, quickstart.md (all rewritten 2026-08-07).
