@@ -2,8 +2,8 @@
 
 > **Status:** Planning only. Do not install/configure or change application code until this document is approved and an explicit implement request is made.  
 > **Scope:** Adopt `stancl/tenancy` for single shared-database tenancy on the existing Laravel modular-monolith marketplace.  
-> **Date:** 2026-08-07  
-> **Package docs:** [Tenancy for Laravel](https://tenancyforlaravel.com/) · [Single-database tenancy](https://tenancyforlaravel.com/docs/v3/single-database-tenancy) · [Configuration](https://tenancyforlaravel.com/docs/v3/configuration) · [Tenant identification](https://tenancyforlaravel.com/docs/v3/tenant-identification)
+> **Date:** 2026-08-07 · **Last reviewed:** 2026-08-08
+> **Package docs:** [Tenancy for Laravel](https://tenancyforlaravel.com/) · [Installation](https://tenancyforlaravel.com/docs/v3/installation) · [Single-database tenancy](https://tenancyforlaravel.com/docs/v3/single-database-tenancy) · [Configuration](https://tenancyforlaravel.com/docs/v3/configuration) · [Tenant identification](https://tenancyforlaravel.com/docs/v3/tenant-identification) · [Early identification](https://tenancyforlaravel.com/docs/v3/early-identification) · [Manual initialization](https://tenancyforlaravel.com/docs/v3/manual-initialization)
 
 ---
 
@@ -36,7 +36,7 @@ This project already implements **manual single-database multitenancy**: shared 
 | Blind `BelongsToTenant` on Vendor, VendorAdmin, or nullable hybrid tables |
 | Treating “tenancy not initialized” as open platform access |
 
-**Safest first implementation milestone:** Phases 0–3 (baseline tests + publish config with DB features off + Tenant contract adapter + `TenantContext` + init middleware behind flag with **zero behavior change**) → Phase 4 pilot module **Faqs**.
+**Safest first implementation milestone:** Phases 0–3 (baseline tests + run the official installer as a controlled scaffolding step + remove/neutralize its multi-database defaults before any migration command + Tenant contract adapter + `TenantContext` + init middleware behind a flag with **zero behavior change**) → Phase 4 pilot module **Faqs**.
 
 **Confirmed product decisions for this plan:**
 
@@ -61,6 +61,29 @@ This project already implements **manual single-database multitenancy**: shared 
 Locked package requires `illuminate/support: ^10\|^11\|^12\|^13` and `php: ^8.0` — compatible with this stack.
 
 **Decision:** Pin Composer to `"stancl/tenancy": "^3.10"` on implement (stop unbounded `*`). Do **not** jump to Tenancy v4 without a separate spike.
+
+### 2.1 Official installation workflow and repository-specific interpretation
+
+The official v3 installation sequence is:
+
+```bash
+composer require stancl/tenancy
+php artisan tenancy:install
+```
+
+It then requires registering `App\Providers\TenancyServiceProvider::class` in `bootstrap/providers.php`. The installer publishes `config/tenancy.php`, `routes/tenant.php`, `app/Providers/TenancyServiceProvider.php`, two central migrations (`tenants` and `domains`), and `database/migrations/tenant/`.
+
+This repository already satisfies the package-install step: `stancl/tenancy` is present in `composer.json` and locked at v3.10.1. During implementation, replace the unbounded constraint without performing an unnecessary package upgrade:
+
+```bash
+composer require "stancl/tenancy:^3.10" --no-update
+```
+
+Run `composer update stancl/tenancy --with-all-dependencies` only if the lock file no longer resolves to an approved v3.10.x release. Do not run `composer install` merely to publish tenancy scaffolding.
+
+`php artisan tenancy:install` **must still be run** to follow the supported publishing workflow, but it is a scaffolding command—not an instruction to accept the generated multi-database architecture. Immediately after it runs, reconcile every generated file as specified in Section 5 **before** running `php artisan migrate`, `module:migrate-fresh-ordered`, or any other migration command.
+
+Laravel 12 exceeds the documented Laravel 9 minimum. This project uses the same shared connection for central and tenant-owned rows, so `tenancy.database.central_connection` must resolve to the existing `DB_CONNECTION`. Do not add a second `central` connection unless a separately approved infrastructure change introduces a genuinely different central database.
 
 **Official single-DB requirements** ([docs](https://tenancyforlaravel.com/docs/v3/single-database-tenancy)):
 
@@ -97,7 +120,7 @@ Locked package requires `illuminate/support: ^10\|^11\|^12\|^13` and `php: ^8.0`
 ```
 admin-api     → no tenant context (optional filters); cross-tenant by design
 tenant-api    → Auth::guard('tenant-api')->user()->tenant_id
-user-api      → user.tenant_id AND/OR X-Tenant-Id / subdomain (inconsistent)
+user-api      → user.tenant_id AND/OR X-Tenant-ID / subdomain (selection rules are inconsistent)
 vendor-api    → JWT vendor_id + X-Tenant-ID validated against tenant_vendors.approved
 storefront    → StorefrontTenantResolver / SeoTenantResolver (auth → subdomain=code → header)
 Eloquent      → NO TenantScope
@@ -116,7 +139,7 @@ Key files:
 ### 3.3 Known defects to fix during migration (not package-caused)
 
 1. Vendor route groups **missing** `ResolveVendorTenantMiddleware` on some modules (e.g. Category, Tax) — controllers may read `VendorAdmin->tenant_id` which **does not exist** → broken scoping.
-2. Header casing / validation drift: `X-Tenant-ID` vs `X-Tenant-Id`; Wishlist allows query `tenant_id`; Cart sometimes weak validation.
+2. Tenant-selection input drift: Wishlist allows query `tenant_id` and Cart has weaker validation paths. `X-Tenant-ID` is the canonical documented spelling; casing alone is not a security defect because HTTP header names are case-insensitive.
 3. Duplicated storefront resolvers (Cms vs Seo vs per-controller).
 4. Observers generally **do not** stamp `tenant_id` — services/controllers must remain the write authority until a deliberate observer phase.
 5. Some FormRequests use global `unique:` / `exists:` without `tenant_id` (Tax, User, Wishlist variants, Faqs reorder, RecEng exclusions, etc.).
@@ -189,9 +212,59 @@ Wrong-tenant resource access remains **404** (anti-enumeration), per constitutio
 
 ---
 
-## 5. Package configuration (implement-time target)
+## 5. Controlled installation and package configuration
 
-Publish config; **do not** run package migrations that recreate `tenants` / `domains`.
+Follow the official installer, then immediately adapt its generated scaffolding to this existing single-database architecture. **Do not run any migration command between `tenancy:install` and completion of the reconciliation steps below.**
+
+### 5.1 Pre-install checks
+
+1. Confirm `config/tenancy.php`, `routes/tenant.php`, `app/Providers/TenancyServiceProvider.php`, `database/migrations/2019_09_15_000010_create_tenants_table.php`, and `database/migrations/2019_09_15_000020_create_domains_table.php` do not already exist. If any exists, inspect it and stop rather than overwriting it.
+2. Record `git status --short`; preserve all unrelated user changes.
+3. Confirm the existing module-owned tenants migration remains `Modules/Tenant/Database/migrations/2024_04_24_120538_create_tenants_table.php` and uses bigint auto-increment IDs.
+4. Confirm `bootstrap/providers.php` does not already register `App\Providers\TenancyServiceProvider`.
+
+### 5.2 Run the supported installer
+
+```bash
+composer require "stancl/tenancy:^3.10" --no-update
+php artisan tenancy:install
+```
+
+Expected generated artifacts:
+
+| Generated artifact | Required disposition before application boot/migrations |
+|---|---|
+| `config/tenancy.php` | Keep and rewrite to the target values in Section 5.4 |
+| `app/Providers/TenancyServiceProvider.php` | Keep; remove all tenant-database lifecycle pipelines and retain tenancy bootstrap/revert listeners |
+| `routes/tenant.php` | Keep as an intentionally empty, strict-types route file; remove the generated domain route and closure |
+| `database/migrations/2019_09_15_000010_create_tenants_table.php` | Remove; it conflicts with the existing module-owned bigint `tenants` table and assumes string IDs plus a JSON `data` column |
+| `database/migrations/2019_09_15_000020_create_domains_table.php` | Remove; domains are deferred and the generated FK type conflicts with bigint tenant IDs |
+| `database/migrations/tenant/` | Remove if empty; never place migrations here for this shared-database project |
+
+The installer prints a reminder to run `php artisan migrate`; **do not follow that reminder until the two generated central migrations have been removed and the provider/config have been hardened.** No `tenants:migrate`, `tenants:seed`, database-creation, or tenant-database migration command is valid for this project.
+
+### 5.3 Register and harden the generated provider
+
+Add the generated provider to `bootstrap/providers.php` after `AppServiceProvider`:
+
+```php
+return [
+    App\Providers\AppServiceProvider::class,
+    App\Providers\TenancyServiceProvider::class,
+    App\Providers\CacheServiceProvider::class,
+];
+```
+
+Before enabling the provider in any environment:
+
+1. Set `Events\TenantCreated::class` listeners to an empty array; remove the generated `CreateDatabase`, `MigrateDatabase`, and optional `SeedDatabase` pipeline.
+2. Set `Events\TenantDeleted::class` listeners to an empty array; remove `DeleteDatabase`.
+3. Retain `Listeners\BootstrapTenancy` on `TenancyInitialized` and `Listeners\RevertToCentralContext` on `TenancyEnded`.
+4. Do not register the generated domain-based application route. Existing module route providers remain authoritative.
+5. Add the project-owned initialization middleware to Laravel's middleware priority so auth/workspace resolution runs first and `SubstituteBindings` runs afterward; do not rely only on the generated package middleware-priority list.
+6. Set `InitializeTenancyByRequestData::$header = 'X-Tenant-ID'` and `::$queryParameter = null`; define an indistinguishable 404 `$onFail` handler before mounting any package identification middleware.
+
+### 5.4 Target `config/tenancy.php`
 
 | Key | Target value |
 |---|---|
@@ -199,14 +272,31 @@ Publish config; **do not** run package migrations that recreate `tenants` / `dom
 | `id_generator` | `null` (bigint autoincrement) |
 | `domain_model` / domains | Unused in early phases |
 | `central_domains` | Set from env for future subdomain helpers; not primary ID strategy |
+| `database.central_connection` | `env('DB_CONNECTION')`; the existing shared connection, not a second tenant/central database |
+| `database.template_tenant_connection` | `null`; unused because database switching is disabled |
 | Bootstrappers — Database | **Removed / disabled** |
 | Bootstrappers — Queue | Enable in Phase 7 after job audit |
 | Bootstrappers — Cache | **Off** until Redis-tagged store is production default |
 | Bootstrappers — Filesystem | **Off** until path inventory |
 | Bootstrappers — Redis | **Off** until key-prefix plan |
 | Features | None that assume multi-DB |
+| `routes` | `false` until tenant asset routing is explicitly designed; module routes are unaffected |
+| `migration_parameters` / `seeder_parameters` | Retain only as inert vendor-compatible config; never invoke tenant DB commands |
 | `TenantCreated` listeners | **Empty** of Create/Migrate/Seed Database |
 | `TenantDeleted` listeners | **No** DeleteDatabase |
+
+### 5.5 Installation verification gate
+
+Phase 1 cannot exit until all checks pass:
+
+- `bootstrap/providers.php` registers `TenancyServiceProvider` exactly once.
+- The only `tenants` table migration is the existing Tenant module migration.
+- No `domains` migration or `database/migrations/tenant/` migration is executable.
+- `DatabaseTenancyBootstrapper`, `CreateDatabase`, `MigrateDatabase`, `SeedDatabase`, and `DeleteDatabase` are absent from active configuration/listeners.
+- `config('tenancy.tenant_model')` targets the existing module Tenant model and `id_generator` is `null`.
+- `config('tenancy.database.central_connection')` equals the existing shared `DB_CONNECTION`.
+- The application route list contains no generated `/` tenant demo route and no unwanted `/tenancy/assets/*` route while `tenancy.routes=false`.
+- No database migration has been run as part of installing/publishing the package.
 
 ---
 
@@ -224,13 +314,50 @@ Preserve: table name, bigint PK, fillable, translations, ActiveScope, Filterable
 | `HasDataColumn` | **No** unless a later ADR requires JSON attrs |
 | `HasDomains` | **Defer** (no domains table; optional later product phase) |
 | `HasScopedValidationRules` | **Yes** (when validation migration starts) |
-| Internal keys / TenantRun / etc. | Only as needed for Contract compliance — verify against package source at implement time |
+| `HasInternalKeys` | **No** — it maps internal keys to `tenancy_*` Eloquent attributes that this table does not contain. Implement `getInternal()` / `setInternal()` explicitly with a non-persisted internal map while database/domain features are disabled; add persistent columns only through a separately approved migration if a future feature needs them |
+| `TenantRun` | **No** — implement `run()` explicitly with `try/finally` so the prior tenant/central context is restored even when the callback throws |
+| Tenant key methods | Implement `getTenantKeyName(): string` as `getKeyName()` and `getTenantKey()` as `getKey()` |
+| `InvalidatesResolverCache` | **No initially** — enable only if cached package resolvers are introduced |
 
 ---
 
 ## 7. Tenant identification strategy
 
-Primary strategy: **request-data / auth claim hybrid + manual initialization**, not domain-first. Aligns with JWT API marketplace and existing `X-Tenant-ID` vendor UX. (Package supports domain, subdomain, path, request data, and manual init — [docs](https://tenancyforlaravel.com/docs/v3/tenant-identification).)
+Primary strategy: **application-owned resolution followed by manual package initialization**. The resolver source varies by surface (authenticated claim, validated `X-Tenant-ID`, trusted provider mapping, or existing storefront subdomain code), but every successful path calls the same `TenantContext::initialize()` adapter. Do not mount a package identification middleware directly on all API routes: the stock request-data resolver resolves only the tenant key and cannot enforce tenant-admin, vendor, or customer membership.
+
+### 7.1 Package identification method decision matrix
+
+| Package method | Middleware | Decision for this migration | Reason / prerequisite |
+|---|---|---|---|
+| Domain | `InitializeTenancyByDomain` | **Deferred** | Requires `HasDomains` plus a `domains` table. Neither exists, and the generated string FK conflicts with bigint tenant IDs |
+| Subdomain | `InitializeTenancyBySubdomain` | **Do not use in Phase 1–4** | Current storefront subdomain resolution maps to `tenants.code`, not package domain records; preserve it behind the unified application resolver |
+| Domain or subdomain | `InitializeTenancyByDomainOrSubdomain` | **Deferred** | Same schema/`HasDomains` dependency; introduce only through a separate custom-domain feature and bigint-safe migration |
+| Path | `InitializeTenancyByPath` | **Rejected for current APIs** | Would require `/{tenant}` route prefixes and break the established `api/{surface}/v1` contracts and Postman collections |
+| Request data | `InitializeTenancyByRequestData` | **Supported input shape, not the primary membership middleware** | Its installed resolver calls `tenancy()->find($payload)` only; custom middleware must authenticate and validate membership before initialization |
+| Manual | `tenancy()->initialize($tenant)` through `TenantContext` | **Selected** | Supports JWT claims, vendor workspaces, webhooks, queues, CLI, and current storefront rules without coupling domain modules to package globals |
+| Custom resolver | Application `TenantResolverInterface` implementations | **Selected where needed** | Package explicitly permits custom resolvers; use them to encode actor membership and trusted-provider mappings |
+
+### 7.2 Request-data hardening
+
+Configure the package middleware statics defensively in the hardened `app/Providers/TenancyServiceProvider.php`, even though application middleware remains authoritative:
+
+```php
+use Stancl\Tenancy\Middleware\InitializeTenancyByRequestData;
+
+InitializeTenancyByRequestData::$header = 'X-Tenant-ID';
+InitializeTenancyByRequestData::$queryParameter = null;
+```
+
+Rules:
+
+1. Accept tenant workspace selection only from `X-Tenant-ID` on header-driven routes; never fall back to the package's default `tenant` query parameter.
+2. Require one positive base-10 integer compatible with the existing bigint tenant key. Reject arrays, signs, decimals, whitespace-padded values, and multiple conflicting header values.
+3. Treat the header as a candidate identifier, not authorization. Resolve an active Tenant and then validate the authenticated actor's membership before initializing tenancy.
+4. Ignore or reject body/query `tenant_id` as an authority. Existing endpoint-specific tenant filters for platform admins are separate, explicitly authorized inputs.
+5. Configure `$onFail` for any package identification middleware that is deliberately mounted so missing, malformed, unknown, inactive, and unauthorized tenant selections converge on the project's indistinguishable 404 API envelope. Do not redirect API failures to a central domain.
+6. Standardize documentation and clients on `X-Tenant-ID`; HTTP header names remain case-insensitive.
+
+### 7.3 Surface resolution matrix
 
 | Surface | Identify from | Membership / validation | Initialize stancl? |
 |---|---|---|---|
@@ -248,6 +375,19 @@ Primary strategy: **request-data / auth claim hybrid + manual initialization**, 
 **Header standard:** `X-Tenant-ID` (match `ResolveVendorTenantMiddleware`). Disable query-parameter tenant selection on mutating APIs.
 
 **Never** accept `tenant_id` from JSON body as authority. Constitution Principle I.
+
+### 7.4 Early-identification and constructor-DI policy
+
+Official v3 documentation warns that route middleware can run after controller construction. This repository extensively constructor-injects Service interfaces, so replacing all constructor DI would violate established module layering and create unnecessary churn. Apply these rules instead:
+
+1. **No tenant-sensitive constructor work:** controller, service, repository, policy, resource, and validator constructors may only assign dependencies. They must not query models, build and retain scoped Eloquent builders, read tenant cache/filesystem/config, call `tenant()`, or call `TenantContext::id()`.
+2. **Resolve lazily after middleware:** all tenant-sensitive work begins inside controller actions, Form Request methods, service methods invoked by actions, or explicitly memoized methods first called after initialization.
+3. **Audit repositories:** Prettus repository construction may instantiate a model, but no repository may execute or retain a query builder before `InitializeCurrentTenant`. Create builders inside repository methods after context initialization.
+4. **Do not globally initialize auth-derived tenancy:** a global middleware runs before guard-specific route authentication and lacks vendor membership/route intent. Global request-data initialization could scope admin/central routes incorrectly or initialize an unapproved vendor workspace.
+5. **Public storefront exception:** continue using the application storefront resolver. If future constructor-sensitive storefront dependencies require earlier context, introduce a dedicated early middleware only for a narrowly allowlisted storefront host/path set, followed by a route-intent guard; do not apply it globally.
+6. **Route binding still requires priority:** `InitializeCurrentTenant` must execute before `SubstituteBindings`, Form Requests, permissions, and controller actions as specified in Section 9.2.
+
+Phase 0 must inventory constructor bodies across `Modules/*/App/Http/Controllers`, Services, Repositories, policies, custom validators, and middleware. Any constructor with tenant-sensitive work is a blocking remediation before that module receives the global tenant scope.
 
 ---
 
@@ -438,14 +578,18 @@ Source: `modules_statuses.json` (50 modules) + all `Schema::create` under `Modul
 
 ### 9.2 Middleware order (tenant/vendor/user/storefront)
 
-1. `api` group (`SetApiLanguage`, `SetTimezone`)
-2. `auth:{guard}` (omit for public storefront)
-3. Membership / workspace (`ResolveVendorTenantMiddleware` for vendor; claim/header reconciliation for user)
-4. **`InitializeCurrentTenant`** → TenantContext → stancl initialize
-5. Permission: `permission` / `tenantPermission` / `vendorPermission`
-6. Controller / FormRequest / scoped route-model binding
+Required execution order:
 
-If step 4 fails → **404**. Tenancy init must run **before** bindings and tenant-keyed rate limits.
+1. `SetApiLanguage` and `SetTimezone` from the `api` group.
+2. `auth:{guard}` (omit only for genuinely public storefront routes).
+3. Membership/workspace resolution (`ResolveVendorTenantMiddleware` for vendors; claim/header reconciliation for users; storefront resolver for guests).
+4. **`InitializeCurrentTenant`** → application `TenantContext` → `tenancy()->initialize($tenant)`.
+5. `Illuminate\Routing\Middleware\SubstituteBindings` and any tenant-keyed rate limiter.
+6. Permission middleware: `permission` / `tenantPermission` / `vendorPermission`.
+7. Form Request validation and controller execution.
+8. Guaranteed tenancy teardown in response/exception termination handling.
+
+The generated provider only raises the priority of package-supplied identification middleware; this project uses a custom auth/membership-aware initializer. Configure Laravel's middleware priority in `bootstrap/app.php` (or prepend the exact custom classes from the hardened provider) so the order above is enforced rather than inferred from route-array order. If step 4 fails, return **404** before bindings or tenant-owned validation queries execute.
 
 ### 9.3 Per-guard matrix
 
@@ -526,7 +670,7 @@ Known offenders to fix when modules migrate: Tax code unique; User email/phone/u
 
 | Pattern | Rule |
 |---|---|
-| One-tenant job | Capture tenant id at dispatch; QueueTenancyBootstrapper restores; `end()` after; include tenant in unique/lock keys |
+| One-tenant job | Dispatch inside `TenantContext::run($tenant, ...)` so `QueueTenancyBootstrapper` writes `tenant_id` into the queue payload; retain an explicit tenant ID in the job DTO for authorization/audit; restore and clear context around handling; include tenant in unique/lock keys |
 | Central platform job | Never initializes tenancy; only global tables |
 | Fan-out job | Scheduler loads active tenant ids; dispatches one job per tenant (preferred over null-means-all) |
 | Webhook job | Resolve tenant from trusted DB mapping; skip/quarantine null |
@@ -534,6 +678,8 @@ Known offenders to fix when modules migrate: Tax code unique; User email/phone/u
 | afterCommit | Use when dispatching from DB transactions writing tenant data |
 
 Prevent worker leakage: sequential-job tests with tenant A then B; Octane request teardown.
+
+`QueueTenancyBootstrapper` does **not** infer tenancy from a job constructor property. Its payload hook copies the current package tenant only when the job is dispatched while tenancy is initialized, except on queue connections marked `central`. Therefore, every existing per-tenant dispatch site must be classified and either wrapped in `TenantContext::run()` or given explicit project-owned queue middleware before the bootstrapper is enabled. Central jobs must be dispatched without initialized tenancy and use a queue connection/configuration intentionally marked central where appropriate.
 
 ### 12.2 Complete job classification (50)
 
@@ -684,6 +830,12 @@ Patterns:
 18. Webhooks resolve from trusted mappings  
 19. Financial modules cannot cross tenants  
 20. Faqs pilot covers all four guards where routes exist  
+21. `X-Tenant-ID` succeeds only for a valid positive bigint tenant key on routes that permit header selection
+22. The `tenant` and `tenant_id` query parameters cannot initialize or switch tenancy
+23. Unknown, inactive, malformed, missing, and unauthorized header selections return the same 404 envelope
+24. A valid vendor header without an approved `(vendor_id, tenant_id)` pivot cannot initialize usable tenancy
+25. Controller/service/repository constructors perform no tenant query, cache, filesystem, binding, or context read before route middleware
+26. Route action dependencies and model bindings observe initialized tenant A/B contexts and never the prior central/request context
 
 ### 16.2 Factories
 
@@ -699,8 +851,8 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 
 | Phase | Goal | Schema/data | Flag | Rollback | Exit criteria |
 |---|---|---|---|---|---|
-| **0** | Baseline isolation tests + read-only data audit report | None | — | N/A | Documented gaps; critical tests exist even if red |
-| **1** | Pin `^3.10`; publish `config/tenancy.php`; disable DB bootstrapper + DB jobs; no runtime change | None | `TENANCY_PACKAGE_ENABLED=false` | Revert config | App boots; existing tests green |
+| **0** | Baseline isolation tests + read-only data audit + constructor/early-resolution audit | None | — | N/A | Documented gaps; tenant-sensitive constructor work identified/remediated in tasks; critical tests exist even if red |
+| **1** | Pin `^3.10`; run `tenancy:install`; remove conflicting generated migrations/demo route; harden config/provider; register provider; no tenancy runtime behavior | None — package-generated migrations are removed before migration execution | `TENANCY_PACKAGE_ENABLED=false` | Remove provider registration and generated/hardened scaffolding; restore Composer constraint/lock | Section 5.5 gate passes; app boots; existing tests green |
 | **2** | Tenant implements Contract; `id_generator=null`; no UUID/domains migration | None | false | Revert model | Tenant CRUD/API unchanged |
 | **3** | TenantContext + init middleware in shadow mode; ResolvesTenantContext delegates | None | shadow | Disable MW | Parity: resolved ids identical |
 | **4** | **Faqs pilot:** BelongsToCurrentTenant + scoped validation + isolation tests | Only if Faqs indexes missing | enable for Faqs | Remove trait / disable flag | Faqs isolation green all guards |
@@ -721,10 +873,27 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 ### 17.2 Deployment order (each phase)
 
 1. Deploy code with flag off  
-2. Run migrations if any (forward-only, reversible `down()`)  
+2. For Phase 1, complete the Section 5.5 installation gate before running any migration command; for later phases, run only reviewed module-owned migrations (forward-only, reversible `down()`)
 3. Enable flag in staging → run isolation suite  
 4. Enable production gradually  
 5. Monitor  
+
+### 17.3 Phase 1 controlled-install runbook
+
+Execute in this order; do not reorder:
+
+1. Capture repository status and confirm the six expected generated paths do not pre-exist.
+2. Run `composer require "stancl/tenancy:^3.10" --no-update`.
+3. Run `php artisan tenancy:install` once.
+4. Remove only the newly generated conflicting `tenants` and `domains` migrations and the empty `database/migrations/tenant/` directory.
+5. Rewrite `config/tenancy.php` for shared-database mode and set all optional bootstrappers off initially.
+6. Rewrite the generated `TenancyServiceProvider` event map so no tenant-database job is reachable.
+7. Empty `routes/tenant.php`; do not import existing modular API routes into it.
+8. Register `TenancyServiceProvider` in `bootstrap/providers.php` after `AppServiceProvider`.
+9. Clear configuration/route caches, inspect the route list, and run non-mutating configuration assertions.
+10. Run the approved baseline test set only after user confirmation, per repository instructions.
+
+Rollback Phase 1 by removing the provider registration and the three retained generated files (`config/tenancy.php`, `routes/tenant.php`, provider), restoring the Composer constraint/lock, clearing caches, and verifying the pre-install application boot path. The existing Tenant module migration and tenant data are never modified by this rollback.
 
 ---
 
@@ -732,6 +901,13 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 
 | Risk | Level | Mitigation |
 |---|---|---|
+| Running migrations immediately after `tenancy:install` | Critical | Remove the generated string-ID `tenants` and `domains` migrations before any migration command; enforce Section 5.5 gate |
+| Generated provider creates/deletes tenant databases | Critical | Remove `CreateDatabase`, `MigrateDatabase`, `SeedDatabase`, and `DeleteDatabase` pipelines before provider registration/runtime enablement |
+| Generated domain demo route bypasses modular route design | High | Keep `routes/tenant.php` empty and `tenancy.routes=false` until asset/domain routing is separately approved |
+| Stock request-data middleware accepts query fallback | Critical | Set `InitializeTenancyByRequestData::$queryParameter=null`; test that `tenant`/`tenant_id` query values cannot initialize tenancy |
+| Stock request-data resolver proves identity but not membership | Critical | Use application auth/membership resolver before manual initialization; never treat `tenancy()->find()` as authorization |
+| Route middleware initializes after controller construction | High | Enforce side-effect-free constructors, lazy tenant-sensitive work, constructor audit, and binding/action-context tests |
+| Global early middleware initializes admin/central routes | High | Do not globally initialize auth-derived tenancy; allowlist any future public-storefront early middleware by host/path and route intent |
 | Package unscoped when no tenant | High | Fail-closed middleware + wrapper trait |
 | Double source of tenant context | High | Single TenantContext; legacy delegates |
 | Admin accidentally scoped | High | Never auto-init on admin-api |
@@ -748,6 +924,11 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 ## 19. Acceptance criteria (planning complete when…)
 
 - [x] Package version/compatibility decided from lock + official docs  
+- [x] Official `composer require` / `tenancy:install` / provider-registration workflow adapted safely for this existing repository
+- [x] Generated installer artifacts have explicit keep/modify/remove dispositions and a pre-migration safety gate
+- [x] All package identification methods classified as selected, deferred, or rejected for this architecture
+- [x] Request-data identification standardized on header-only `X-Tenant-ID` with membership validation and uniform 404 failures
+- [x] Early-identification risk addressed without removing the project's constructor-injected service interfaces
 - [x] Single-DB: Database bootstrapper + lifecycle jobs disabled in design  
 - [x] Tenant bigint preserved; no UUID migration  
 - [x] All modules/tables classified (Section 8)  
@@ -768,7 +949,7 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 3. Exact S3/CDN key layout for FilesystemTenancyBootstrapper.  
 4. Final product intent for `loyalty_tiers` and `order_gift_card_redemptions` nullability.  
 5. Whether future storefront custom domains warrant `HasDomains` (separate ADR).  
-6. Spec-kit `specs/001-platform-multitenancy` folder still missing — optional after this plan.  
+6. Spec-kit `specs/001-platform-multitenancy` folder is still missing; implementation must enter the repository's mandatory spec-kit pipeline before application code is changed. This file-only planning update does not create it.
 7. `tenant_translations` column shape vs FK-only — verify at Phase 2.  
 
 ---
@@ -786,10 +967,11 @@ New tests under `Modules/{Module}/Tests` must be listed in `phpunit.xml` if a ne
 
 **First implementation milestone (when you choose to implement):**  
 
-1. Pin dependency + publish single-DB config (flag off)  
-2. Adapt Tenant model to Contract without schema change  
-3. Ship `TenantContext` + middleware shadow mode  
-4. Migrate **Faqs** end-to-end with full isolation tests  
+1. Pin the existing dependency, run `php artisan tenancy:install`, and complete the Section 5 reconciliation/safety gate with the flag off
+2. Register the hardened provider; confirm no database bootstrapper, lifecycle database job, generated schema migration, or demo route remains active
+3. Adapt Tenant model to Contract without schema change
+4. Ship `TenantContext` + middleware shadow mode
+5. Migrate **Faqs** end-to-end with full isolation tests
 
 Do not big-bang BelongsToTenant across commerce/financial modules.
 
@@ -801,6 +983,6 @@ Do not big-bang BelongsToTenant across commerce/financial modules.
 `composer.json`, `composer.lock`, `bootstrap/providers.php`, `bootstrap/app.php`, `config/auth.php`, `config/cache.php`, `config/queue.php`, `config/filesystems.php`, `config/database.php`, `phpunit.xml`, `modules_statuses.json`, `Modules/Tenant/App/Models/Tenant.php`, tenants migration, `app/Traits/ResolvesTenantContext.php`, `Modules/Vendor/App/Http/Middleware/ResolveVendorTenantMiddleware.php`, module RouteServiceProviders, `Modules/*/App/Jobs`, `documentation/multitenancy.md`, `documentation/ecommerce-roadmap.md`, `.specify/memory/*`, `specs/SPEC-KIT-BACKLOG.md`.
 
 **Official docs cited:**  
-https://tenancyforlaravel.com/ · https://tenancyforlaravel.com/docs/v3/single-database-tenancy · https://tenancyforlaravel.com/docs/v3/configuration · https://tenancyforlaravel.com/docs/v3/tenant-identification
+https://tenancyforlaravel.com/ · https://tenancyforlaravel.com/docs/v3/installation · https://tenancyforlaravel.com/docs/v3/single-database-tenancy · https://tenancyforlaravel.com/docs/v3/configuration · https://tenancyforlaravel.com/docs/v3/tenant-identification · https://tenancyforlaravel.com/docs/v3/early-identification · https://tenancyforlaravel.com/docs/v3/manual-initialization
 
 **Out of scope for this file’s creation:** installing/configuring the package, editing PHP, running migrations/tests, writing separate `documentation/planning/*` files.
