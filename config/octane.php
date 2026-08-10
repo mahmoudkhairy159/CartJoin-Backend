@@ -22,6 +22,7 @@ use Laravel\Octane\Listeners\FlushUploadedFiles;
 use Laravel\Octane\Listeners\ReportException;
 use Laravel\Octane\Listeners\StopWorkerIfNecessary;
 use Laravel\Octane\Octane;
+use Stancl\Tenancy\Tenancy;
 
 return [
 
@@ -152,7 +153,7 @@ return [
     ],
 
     'flush' => [
-        //
+        Tenancy::class,
     ],
 
     /*

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Dashboard\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -27,7 +28,7 @@ class DashboardController extends Controller
         $actor = Auth::guard('tenant-api')->user();
 
         try {
-            return $this->successResponse($this->service->widget('tenant-api', (int) $actor->id, $key, (string) $request->input('period', 'today'), (int) $actor->tenant_id));
+            return $this->successResponse($this->service->widget('tenant-api', (int) $actor->id, $key, (string) $request->input('period', 'today'), (int) app(TenantContextInterface::class)->id()));
         } catch (ModelNotFoundException) {
             return $this->errorResponse([], __('dashboard::app.not-found'), 404);
         }

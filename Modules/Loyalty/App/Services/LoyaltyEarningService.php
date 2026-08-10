@@ -6,17 +6,17 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
-use Modules\Loyalty\App\DTOs\AwardResult;
 use Modules\Loyalty\App\DTOs\AwardedItemResult;
+use Modules\Loyalty\App\DTOs\AwardResult;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
-use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
-use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
+use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyTier;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -66,11 +66,13 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 if ($existing !== null) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, $existing->id, eligible: true, reason: 'replay');
                     $wasReplay = true;
+
                     continue;
                 }
 
                 if ($this->isExcluded($version, $item)) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, null, eligible: false, reason: 'excluded');
+
                     continue;
                 }
 
@@ -79,6 +81,7 @@ final class LoyaltyEarningService implements LoyaltyEarningInterface
                 $points = $this->applyTierMultiplier($basePoints, $tier);
                 if ($points <= 0) {
                     $awardedItems[] = new AwardedItemResult($item->orderItemId, 0, null, eligible: false, reason: 'zero_points');
+
                     continue;
                 }
 

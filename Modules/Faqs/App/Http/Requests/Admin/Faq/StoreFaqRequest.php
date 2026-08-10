@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Http\Requests\Admin\Faq;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreFaqRequest extends BaseFormRequest
@@ -22,7 +23,10 @@ class StoreFaqRequest extends BaseFormRequest
         }
 
         $rules['tenant_id'] = ['required', 'exists:tenants,id'];
-        $rules['faq_category_id'] = ['nullable', 'exists:faq_categories,id'];
+        $rules['faq_category_id'] = [
+            'nullable',
+            Rule::exists('faq_categories', 'id')->where('tenant_id', (int) $this->input('tenant_id')),
+        ];
         $rules['sort_order'] = ['nullable', 'integer', 'min:1'];
         $rules['is_active'] = ['required', 'in:0,1'];
 

@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Search\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Http\Requests\User\Search\SearchProductsRequest;
@@ -18,11 +17,8 @@ use Modules\Search\App\Http\Requests\User\Search\SearchProductsRequest;
  * Storefront-facing search controller. Customers and guests search published
  * products scoped to the resolved tenant.
  *
- * Tenant scoping is resolved from an authenticated user's tenant_id when
- * present; otherwise from a validated public X-Tenant-ID header. This
- * deviates from the spec's "domain/subdomain" clarification because no
- * such mechanism exists in the codebase (no tenants.domain column, no
- * subdomain-resolution middleware). Unresolvable tenant → 404 (anti-enumeration).
+ * Tenant scoping comes only from canonical TenantContext. Unresolvable tenant
+ * addresses are rejected by middleware before the controller runs.
  *
  * Duplicated from Product\User\ProductController::resolvedTenantId() — no
  * shared storefront tenant-context helper exists yet. A future centralization
@@ -88,36 +84,6 @@ class SearchController extends Controller
      */
     protected function resolvedTenantId(): ?int
     {
-        // Prefer authenticated user's tenant_id when a scoped guard is active.
-        foreach (['user-api', 'tenant-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                $tenantId = Auth::guard($guard)->user()->tenant_id;
-                if ($tenantId !== null) {
-                    return (int) $tenantId;
-                }
-            }
-        }
-
-        // Fallback: validated public X-Tenant-ID header.
-        $raw = request()->header('X-Tenant-ID');
-
-        if ($raw === null || $raw === '') {
-            return null;
-        }
-
-        if (! ctype_digit($raw)) {
-            return null;
-        }
-
-        $tenantId = (int) $raw;
-
-        if ($tenantId <= 0) {
-            return null;
-        }
-
-        // Confirm the tenant exists and is active.
-        $tenant = DB::table('tenants')->where('id', $tenantId)->where('is_active', 1)->first();
-
-        return $tenant ? $tenantId : null;
+        return app(TenantContextInterface::class)->id();
     }
 }

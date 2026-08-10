@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
@@ -57,8 +58,8 @@ class FlashSaleServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->job(ActivateScheduledFlashSalesJob::class)->everyMinute();
-            $schedule->job(EndExpiredFlashSalesJob::class)->everyMinute();
+            $schedule->job(new FanOutTenantsJob(ActivateScheduledFlashSalesJob::class))->everyMinute();
+            $schedule->job(new FanOutTenantsJob(EndExpiredFlashSalesJob::class))->everyMinute();
         });
     }
 

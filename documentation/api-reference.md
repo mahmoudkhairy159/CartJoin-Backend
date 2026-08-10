@@ -1,5 +1,11 @@
 # API Reference
 
+> **Tenancy failure contract:** tenant resolution occurs after authentication
+> and before route binding. Missing, malformed, unknown, suspended,
+> non-member, unapproved-vendor, and claim-mismatch contexts all return the same
+> 404 response envelope. Vendor module route groups are workspace-scoped except
+> the explicitly global Area, Currency, and Auth surfaces.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 This document describes the **implemented** API surface. Run

@@ -13,8 +13,6 @@ class CountryFilter extends ModelFilter
         });
     }
 
-  
-
     public function isActive($value)
     {
         return $this->where('is_active', (int) $value);

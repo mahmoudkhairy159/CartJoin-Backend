@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Loyalty\App\Models\LoyaltyAdjustmentRequest;
 use Modules\Loyalty\App\Models\LoyaltyAuditEvent;
 use Modules\Loyalty\App\Models\LoyaltyExport;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
 use Modules\Loyalty\App\Models\LoyaltyTierHistory;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 final class LoyaltyOperationsRepository extends CustomBaseRepository
 {

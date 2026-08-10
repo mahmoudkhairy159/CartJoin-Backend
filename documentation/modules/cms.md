@@ -214,3 +214,7 @@ Audit publishes and content changes (who/what/when). KPIs: page views (via Store
 
 1. Block-based editor schema vs. plain rich text for MVP?
 2. Are legal-policy pages mandatory per tenant (blocking checkout if absent)?
+
+## Tenancy Ownership (Feature 077)
+
+Pages, navigation menus, and content blocks are `T`; media, menu items, and translations are `P→T`.

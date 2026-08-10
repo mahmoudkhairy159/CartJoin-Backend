@@ -1,14 +1,30 @@
 <?php
 
+use App\Exceptions\Tenancy\TenantContextMissing;
+use App\Exceptions\Tenancy\TenantNotResolvable;
+use App\Http\Middleware\EndTenancyAfterResponse;
+use App\Http\Middleware\InitializeCurrentTenant;
 use App\Http\Middleware\SetApiLanguage;
 use App\Http\Middleware\SetTimezone;
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Console\Scheduling\Schedule;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
+use Illuminate\Contracts\Session\Middleware\AuthenticatesSessions;
+use Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse;
+use Illuminate\Cookie\Middleware\EncryptCookies;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Foundation\Http\Middleware\HandlePrecognitiveRequests;
+use Illuminate\Routing\Middleware\SubstituteBindings;
+use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Routing\Middleware\ThrottleRequestsWithRedis;
 use Illuminate\Routing\Route;
+use Illuminate\Session\Middleware\StartSession;
 use Illuminate\Support\Facades\DB;
+use Illuminate\View\Middleware\ShareErrorsFromSession;
 use Maatwebsite\Excel\ExcelServiceProvider;
 use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRedirectFilter;
 use Mcamara\LaravelLocalization\Middleware\LaravelLocalizationRoutes;
@@ -41,13 +57,47 @@ return Application::configure(basePath: dirname(__DIR__))
             'tenantPermission' => TenantCheckPermission::class,
             'vendorPermission' => VendorCheckPermission::class,
             'vendorWorkspace' => ResolveVendorTenantMiddleware::class,
+            'initializeTenant' => InitializeCurrentTenant::class,
+            'endTenancy' => EndTenancyAfterResponse::class,
         ]);
         $middleware->api(prepend: [
             SetApiLanguage::class,
             SetTimezone::class,
         ]);
+        $middleware->api(append: [
+            InitializeCurrentTenant::class,
+            EndTenancyAfterResponse::class,
+        ]);
+        $middleware->priority([
+            HandlePrecognitiveRequests::class,
+            EncryptCookies::class,
+            AddQueuedCookiesToResponse::class,
+            StartSession::class,
+            ShareErrorsFromSession::class,
+            AuthenticatesRequests::class,
+            ResolveVendorTenantMiddleware::class,
+            InitializeCurrentTenant::class,
+            ThrottleRequests::class,
+            ThrottleRequestsWithRedis::class,
+            AuthenticatesSessions::class,
+            SubstituteBindings::class,
+            Authorize::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions) {
+        $exceptions->render(function (TenantNotResolvable|TenantContextMissing $exception, $request) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'data' => null,
+                    'success' => false,
+                    'statusCode' => 404,
+                    'message' => __('basemodule::app.route-not-found'),
+                ], 404);
+            }
+
+            return null;
+        });
+
         // Handle authentication exceptions for API routes
         $exceptions->render(function (AuthenticationException $e, $request) {
             if ($request->expectsJson() || $request->is('api/*')) {
@@ -113,7 +163,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // Without this a captured payment whose transition job exhausted its
         // retries leaves the order unpaid forever.
         $schedule
-            ->job(new RetryFailedPaymentWebhooksJob)
+            ->job(new FanOutTenantsJob(RetryFailedPaymentWebhooksJob::class))
             ->everyFiveMinutes()
             ->withoutOverlapping();
     })

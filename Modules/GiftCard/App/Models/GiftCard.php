@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -17,8 +19,10 @@ use Modules\Tenant\App\Models\Tenant;
 
 class GiftCard extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'gift_cards';
 
@@ -86,6 +90,6 @@ class GiftCard extends Model
 
     public function getMaskedCodeAttribute(): string
     {
-        return trim(($this->code_prefix ?: 'GC').'-••••-'.($this->code_last_four ?: '••••'));
+        return trim(($this->code_prefix ?: 'GC').'-????-'.($this->code_last_four ?: '????'));
     }
 }

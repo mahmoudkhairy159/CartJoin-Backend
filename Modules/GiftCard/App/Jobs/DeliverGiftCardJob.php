@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -17,7 +18,7 @@ use Modules\GiftCard\App\Notifications\GiftCardDeliveryNotification;
 
 final class DeliverGiftCardJob implements ShouldQueue
 {
-    use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
+    use Dispatchable,InteractsWithQueue,Queueable,SerializesModels,TenantAwareJob;
 
     public int $tries = 5;
 

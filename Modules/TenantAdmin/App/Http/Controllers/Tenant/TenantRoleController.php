@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Support\AdminDropdown;
 use App\Traits\ApiResponseTrait;
@@ -23,8 +24,6 @@ class TenantRoleController extends Controller
 
     protected array $_config;
 
-    protected ?int $tenantId;
-
     public function __construct(
         protected TenantRoleServiceInterface $tenantRoleService
     ) {
@@ -32,9 +31,6 @@ class TenantRoleController extends Controller
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
-        $this->tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
-        request()->merge(['tenant_id' => $this->tenantId]);
-
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-roles.show'])->only(['index', 'listDropdown', 'getAllWithoutPagination', 'show']);
     }
@@ -43,9 +39,7 @@ class TenantRoleController extends Controller
     {
         try {
             $perPage = (int) request()->get('per_page', config('app.pagination.per_page'));
-            // REQ-028-002: scope the list to the acting tenant (the merged
-            // tenant_id is now consumed by TenantRoleFilter::tenantId()).
-            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId()]);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
@@ -66,7 +60,7 @@ class TenantRoleController extends Controller
         try {
             $perPage = AdminDropdown::perPageFromRequestDefault(10);
             // REQ-028-002: scope the dropdown to the acting tenant.
-            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId()]);
             $with = [];
             $selected = ['id'];
             $withCount = [];
@@ -86,7 +80,7 @@ class TenantRoleController extends Controller
     {
         try {
             // REQ-028-002: scope the unpaged list to the acting tenant.
-            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId]);
+            $filters = array_merge(request()->only(['search']), ['tenantId' => $this->tenantId()]);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
@@ -106,12 +100,12 @@ class TenantRoleController extends Controller
     {
         try {
             $data = $this->tenantRoleService->findOneById($id, ['tenantAdmins' => function ($query) {
-                $query->where('tenant_id', auth()->guard($this->guard)->user()->tenant_id);
+                $query->where('tenant_id', app(TenantContextInterface::class)->id());
             }]);
 
             // REQ-028-002: a role belonging to another tenant returns 404
             // (never 403) — cross-tenant existence cannot be enumerated.
-            if ((int) $data->tenant_id !== (int) $this->tenantId) {
+            if ((int) $data->tenant_id !== $this->tenantId()) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -127,5 +121,10 @@ class TenantRoleController extends Controller
                 404
             );
         }
+    }
+
+    private function tenantId(): int
+    {
+        return (int) app(TenantContextInterface::class)->id();
     }
 }

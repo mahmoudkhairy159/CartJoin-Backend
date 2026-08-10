@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Tenant\App\Models\Tenant;
@@ -12,6 +13,7 @@ use Modules\User\App\Filters\UserAddressFilter;
 
 class UserAddress extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable;
 
     protected $fillable = [

@@ -78,6 +78,7 @@ class RouteServiceProvider extends ServiceProvider
      */
     protected function mapVendorApiRoutes(): void
     {
+        // Intentionally unscoped: authentication must complete before workspace selection.
         Route::prefix('api/vendor')
             ->middleware('api')
             ->group(module_path($this->name, '/routes/vendor-api.php'));

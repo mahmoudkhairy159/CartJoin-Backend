@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Jobs;
 
+use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -12,7 +13,7 @@ use Illuminate\Queue\SerializesModels;
 use Modules\AuditLog\App\Models\AuditLog;
 use Throwable;
 
-final class PersistAuditLogJob implements ShouldQueue
+final class PersistAuditLogJob implements RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 

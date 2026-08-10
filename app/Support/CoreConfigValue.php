@@ -46,6 +46,7 @@ final class CoreConfigValue
         }
 
         try {
+            // Deliberately hybrid T?: a null tenant row is the platform default.
             $value = DB::table('core_configs')->where('key', $key)->value('value');
             self::$cache[$key] = $value !== null ? (string) $value : null;
 

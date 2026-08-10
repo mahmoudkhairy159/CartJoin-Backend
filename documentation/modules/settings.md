@@ -134,3 +134,7 @@ Cache invalidation races on multi-instance deploys (use cache tags or versioned 
 1. ~~Migrate Core's `core_configs` into `platform_settings`?~~ → **No.** Core remains the public-read layer for its existing keys; `PlatformSetting` is a separate registry for Settings-owned keys.
 2. ~~Secrets manager vs Laravel `encrypted` cast?~~ → **Laravel's `Crypt`**, applied per-key through an accessor (a `$casts` entry is per-model and cannot be conditional). No new infrastructure.
 3. ~~Percentage rollouts in v1?~~ → **Boolean only.** A `rollout_percentage` column can be added later without changing `is_enabled`'s semantics.
+
+## Tenancy Ownership (Feature 077)
+
+Feature flags and platform settings remain `T?`: a nullable tenant means a platform default and therefore these models never receive the tenancy trait.

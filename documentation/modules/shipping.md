@@ -428,3 +428,7 @@ Address edited after rate quote (re-quote before payment, lock at placement); fr
 
 1. Who pays shipping on multi-vendor orders — per-vendor charge lines (recommended) or blended?
 2. Buyer-visible split: show per-vendor shipping lines or one aggregated line?
+
+## Tenancy Ownership (Feature 077)
+
+Zones, methods, rates, shipments, and shipment events are `T`; translations and zone-region links are `P→T`.

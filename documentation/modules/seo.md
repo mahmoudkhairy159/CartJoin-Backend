@@ -187,3 +187,7 @@ Multi-vendor: vendor edits to meta fields can be moderated like other material f
 ### KPIs / risks / open decisions
 
 KPIs: indexed-page count, redirect hit rate. Risks: redirect loops (validation), duplicate content across tenants sharing catalog text (canonical strategy). Open: are vendor meta edits moderated? hreflang support for `en/ar` in MVP?
+
+## Tenancy Ownership (Feature 077)
+
+SEO redirects and meta overrides are `T`; the public resolver delegates to the canonical tenant context.

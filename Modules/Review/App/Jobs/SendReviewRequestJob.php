@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -33,12 +34,17 @@ class SendReviewRequestJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
     use SerializesModels;
+    use TenantAwareJob;
 
     public int $tries = 3;
 
+    public readonly int $tenantId;
+
     public function __construct(
         public readonly Order $order,
-    ) {}
+    ) {
+        $this->tenantId = (int) $order->tenant_id;
+    }
 
     public function handle(NotificationServiceInterface $notifications): void
     {

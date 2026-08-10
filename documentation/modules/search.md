@@ -186,3 +186,7 @@ DB-level `LIKE` search won't scale to very large catalogs — Scout/Meilisearch 
 1. Engine: Laravel Scout + Meilisearch (recommended) vs. Typesense vs. MySQL FULLTEXT?
 2. Are CMS/FAQ documents in a future phase scope?
 3. Index-per-tenant vs. single index with mandatory `tenant_id` filter (cost vs. isolation trade-off)?
+
+## Tenancy Ownership (Feature 077)
+
+Search query logs are `T`; queued logging carries an explicit non-null tenant ID.

@@ -4,13 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Support\AdminDropdown;
+use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Eloquent\Model;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Faqs\App\Models\FaqCategory;
 
 class FaqCategoryRepository extends CustomBaseRepository
 {
+    public function __construct(
+        Application $app,
+        private readonly TenantContextInterface $tenantContext,
+    ) {
+        parent::__construct($app);
+    }
+
     public function model(): string
     {
         return FaqCategory::class;
@@ -33,6 +42,7 @@ class FaqCategoryRepository extends CustomBaseRepository
      */
     public function findOneByIdForTenant(int $id, int $tenantId, array $with = [], array $selected = [], array $withCount = []): Model
     {
+        $tenantId = $this->tenantContext->id() ?? $tenantId;
         $query = $this->model->newQuery()
             ->where('id', $id)
             ->where('tenant_id', $tenantId);
@@ -49,11 +59,9 @@ class FaqCategoryRepository extends CustomBaseRepository
      * so a cross-tenant toggle throws ModelNotFoundException (→ 404).
      * When null (Admin), the current unscoped behavior is preserved.
      */
-    public function toggleIsActive(int $id, ?int $tenantId = null): bool
+    public function toggleIsActive(int $id, int $tenantId): bool
     {
-        $category = $tenantId !== null
-            ? $this->findOneByIdForTenant($id, $tenantId)
-            : $this->model->findOrFail($id);
+        $category = $this->findOneByIdForTenant($id, $tenantId);
 
         return $category->update(['is_active' => ! $category->is_active]);
     }

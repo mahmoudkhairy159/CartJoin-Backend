@@ -104,7 +104,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
             // Single-statement conditional UPDATE: the cap check and the
             // increment cannot interleave, so the coupon can never be
             // over-redeemed under concurrency.
-            if (! $this->couponRepository->claimUsageSlot($couponId)) {
+            if (! $this->couponRepository->claimUsageSlot($tenantId, $couponId)) {
                 return null;
             }
 
@@ -121,7 +121,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 // Lost a race on (coupon_id, order_id): another request
                 // already recorded this order's redemption. Give back the
                 // slot we just claimed and return theirs.
-                $this->couponRepository->releaseUsageSlot($couponId);
+                $this->couponRepository->releaseUsageSlot($tenantId, $couponId);
 
                 return $orderId !== null
                     ? $this->redemptionRepository->findForOrder($couponId, $orderId)
@@ -158,7 +158,7 @@ class CouponRedemptionService implements CouponRedemptionServiceInterface
                 'released_at' => now(),
             ])->save();
 
-            $this->couponRepository->releaseUsageSlot((int) $redemption->coupon_id);
+            $this->couponRepository->releaseUsageSlot((int) $redemption->tenant_id, (int) $redemption->coupon_id);
 
             return $redemption->refresh();
         });

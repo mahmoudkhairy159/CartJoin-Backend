@@ -17,12 +17,14 @@ abstract class ReportController extends Controller
     protected function showReport(Request $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): JsonResponse
     {
         [$granularity, $start, $end] = $this->period($request);
+
         return $this->successResponse($service->read($type, $tenantId, $vendorId, $granularity, $start, $end));
     }
 
     protected function queueExport(Request $request, ReportServiceInterface $service, string $type, ?int $tenantId, ?int $vendorId, string $actorType, int $actorId): JsonResponse
     {
         [$granularity, $start, $end] = $this->period($request);
+
         return $this->successResponse(['job_id' => $service->export($type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)]);
     }
 
@@ -38,6 +40,7 @@ abstract class ReportController extends Controller
         $start = (string) $request->input('from', now()->startOfDay()->toDateString());
         $end = (string) $request->input('to', $start);
         abort_unless(preg_match('/^\d{4}-\d{2}-\d{2}$/', $start) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $end) && $start <= $end, 422);
+
         return [$granularity, $start, $end];
     }
 }

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Auth;
@@ -206,13 +208,13 @@ class PromotionService extends BaseService implements PromotionServiceInterface
      */
     private function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         if ($tenantId === null) {
-            throw new \RuntimeException(__('promotion::app.promotions.tenant-context-missing'));
+            throw new TenantContextMissing(static::class);
         }
 
-        return (int) $tenantId;
+        return $tenantId;
     }
 
     /**

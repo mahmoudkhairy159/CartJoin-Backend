@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Http\Requests\Tenant\FlashSaleProduct;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
@@ -54,6 +54,7 @@ class StoreFlashSaleProductRequest extends BaseFormRequest
 
             $regularPrice = DB::table('product_variants')
                 ->where('id', $variantId)
+                ->where('tenant_id', $this->resolvedTenantId())
                 ->value('price');
 
             if ($regularPrice === null || (float) $regularPrice <= 0) {
@@ -76,6 +77,6 @@ class StoreFlashSaleProductRequest extends BaseFormRequest
      */
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 }

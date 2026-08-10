@@ -155,3 +155,7 @@ adjustments, expiry, notifications, reporting. Registered in `phpunit.xml`.
 The suite is the required verification gate. It was not executed during the
 2026-08-05 implementation review because repository policy requires explicit
 user approval before running tests.
+
+## Tenancy Ownership (Feature 077)
+
+Loyalty programs, accounts, ledgers, lots, reservations, adjustments, exports, alerts, and audit records are immutable `T-FIN`; translations are `P→T`. Tier ownership is backfilled from its program before NOT NULL enforcement.

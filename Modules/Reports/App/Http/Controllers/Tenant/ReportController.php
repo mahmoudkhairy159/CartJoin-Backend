@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Reports\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
@@ -20,7 +21,7 @@ class ReportController extends BaseReportController
 
     private function tenantId(): int
     {
-        return (int) Auth::guard('tenant-api')->user()->tenant_id;
+        return (int) app(TenantContextInterface::class)->id();
     }
 
     public function show(Request $request, ReportServiceInterface $service, string $type)

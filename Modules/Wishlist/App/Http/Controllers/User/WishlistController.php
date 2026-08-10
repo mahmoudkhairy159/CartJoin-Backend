@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wishlist\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -23,6 +24,7 @@ class WishlistController extends Controller
 
     public function __construct(
         protected WishlistServiceInterface $wishlistService,
+        private readonly TenantContextInterface $tenantContext,
     ) {
         Auth::setDefaultDriver('user-api');
 
@@ -35,9 +37,7 @@ class WishlistController extends Controller
      */
     protected function resolveTenantId(Request $request): ?int
     {
-        $tenantId = $request->header('X-Tenant-Id') ?? $request->query('tenant_id');
-
-        return $tenantId !== null ? (int) $tenantId : null;
+        return $this->tenantContext->id();
     }
 
     /**

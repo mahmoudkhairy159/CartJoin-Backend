@@ -185,3 +185,7 @@ Variant hard-deleted (soft ref survives — render "no longer available"); wishl
 ### Tests
 
 Feature tests written (`WishlistControllerTest`, `WishlistTenantIsolationTest`) but not executed this session. Tests cover: 401 auth matrix, 422 tenant-missing on all actions, validation, idempotent add (201/200), cross-tenant isolation (404), legacy cross-tenant item display (`is_available: false`), move-to-cart blocking (422), and product-reassignment mismatch detection.
+
+## Tenancy Ownership (Feature 077)
+
+Wishlists and wishlist items are `T`; request/query tenant identifiers are not accepted.

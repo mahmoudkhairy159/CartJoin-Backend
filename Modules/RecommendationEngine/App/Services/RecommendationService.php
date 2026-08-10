@@ -213,9 +213,11 @@ class RecommendationService extends BaseService implements RecommendationService
             $purchasedProductIds = $this->userPurchasedProductIds($userId, $tenantId, $historyDays);
 
             // Taste profile: categories the user has bought into.
-            $categoryIds = DB::table('product_category')
-                ->whereIn('product_id', $purchasedProductIds)
-                ->pluck('category_id')
+            $categoryIds = DB::table('product_category as pc')
+                ->join('products as p', 'p.id', '=', 'pc.product_id')
+                ->where('p.tenant_id', $tenantId)
+                ->whereIn('pc.product_id', $purchasedProductIds)
+                ->pluck('pc.category_id')
                 ->unique()
                 ->values();
 
@@ -228,6 +230,7 @@ class RecommendationService extends BaseService implements RecommendationService
             // scored by tenant popularity (recent order count).
             $candidateRows = DB::table('products as p')
                 ->join('product_category as pc', 'pc.product_id', '=', 'p.id')
+                ->where('p.tenant_id', $tenantId)
                 ->whereIn('pc.category_id', $categoryIds)
                 ->whereNotIn('p.id', $purchasedProductIds)
                 ->select('p.id', DB::raw('COUNT(pc.category_id) as score'))
@@ -509,9 +512,11 @@ class RecommendationService extends BaseService implements RecommendationService
         $recentProductIds = collect(Redis::lrange($rvKey ?? '', 0, $buffer))
             ->map(fn ($v) => (int) $v);
 
-        $categoryIds = DB::table('product_category')
-            ->whereIn('product_id', $recentProductIds)
-            ->pluck('category_id')
+        $categoryIds = DB::table('product_category as pc')
+            ->join('products as p', 'p.id', '=', 'pc.product_id')
+            ->where('p.tenant_id', $tenantId)
+            ->whereIn('pc.product_id', $recentProductIds)
+            ->pluck('pc.category_id')
             ->unique()
             ->values();
 

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Http\Requests\Tenant\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateUserRequest extends BaseFormRequest
@@ -14,15 +16,16 @@ class UpdateUserRequest extends BaseFormRequest
     public function rules(): array
     {
         $userId = $this->route('id') ?? $this->route('user');
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return [
             'name' => ['nullable', 'string', 'min:3', 'max:255'],
             //   'username' => ['required', 'string', 'min:3', 'max:255', 'unique:users,username,' . $userId],
-            'email' => ['sometimes', 'nullable', 'email', 'max:255', 'unique:users,email,'.$userId],
+            'email' => ['sometimes', 'nullable', 'email', 'max:255', Rule::unique('users', 'email')->where('tenant_id', $tenantId)->ignore($userId)],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                'unique:users,phone,'.$userId,
+                Rule::unique('users', 'phone')->where('tenant_id', $tenantId)->ignore($userId),
             ],
             'password' => [
                 'nullable',
@@ -41,12 +44,10 @@ class UpdateUserRequest extends BaseFormRequest
     /**
      * Prepare data for validation
      */
-    protected function prepareForValidation()
+    protected function prepareForValidation(): void
     {
-        $tenantAdmin = auth('tenant-api')->user();
-
         $this->merge([
-            'tenant_id' => $tenantAdmin?->tenant_id,
+            'tenant_id' => app(TenantContextInterface::class)->id(),
         ]);
     }
 }

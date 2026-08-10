@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Http\Controllers\Tenant;
 
 use App\Support\AdminDropdown;
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -22,6 +23,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserController extends BaseController
 {
+    use ResolvesTenantContext;
+
     protected string $guard;
 
     protected array $_config = [];
@@ -30,8 +33,6 @@ class UserController extends BaseController
      * Authenticated tenant admin's tenant_id. Derived from the resolved auth
      * context, never the request body (Constitution Principle I).
      */
-    protected ?int $tenantID;
-
     protected UserServiceInterface $userService;
 
     public function __construct(UserServiceInterface $userService)
@@ -40,7 +41,6 @@ class UserController extends BaseController
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
-        $this->tenantID = (int) Auth::guard($this->guard)->user()?->tenant_id ?: null;
         $this->userService = $userService;
 
         // Apply auth middleware per route
@@ -85,7 +85,7 @@ class UserController extends BaseController
     {
         return array_merge(
             $request->only(['search', 'isActive', 'blocked', 'verified', 'createdBetween', 'createdBy', 'updatedBy']),
-            ['tenantId' => $this->tenantID],
+            ['tenantId' => $this->resolvedTenantId()],
         );
     }
 
@@ -114,7 +114,7 @@ class UserController extends BaseController
     {
         $user = $this->userService->findOneById($id);
 
-        if ((int) $user->tenant_id !== (int) $this->tenantID) {
+        if ((int) $user->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
     }
@@ -156,7 +156,7 @@ class UserController extends BaseController
     public function indexTenantUsers($tenantId): JsonResponse
     {
         try {
-            if ((int) $tenantId !== (int) $this->tenantID) {
+            if ((int) $tenantId !== (int) $this->resolvedTenantId()) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -186,7 +186,7 @@ class UserController extends BaseController
         try {
             $data = $request->validated();
             // tenant_id from auth context, never the body (Principle I).
-            $data['tenant_id'] = $this->tenantID;
+            $data['tenant_id'] = $this->resolvedTenantId();
             $created = $this->userService->createOne($data);
 
             if (! $created) {
@@ -273,7 +273,7 @@ class UserController extends BaseController
      */
     protected function exportFilters(Request $request): array
     {
-        return array_merge($request->all(), ['tenantId' => $this->tenantID]);
+        return array_merge($request->all(), ['tenantId' => $this->resolvedTenantId()]);
     }
 
     /**
@@ -285,7 +285,7 @@ class UserController extends BaseController
             $result = $this->userService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $request->getOverride()
             );
 
@@ -304,7 +304,7 @@ class UserController extends BaseController
             $result = $this->userService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $request->getOverride()
             );
 

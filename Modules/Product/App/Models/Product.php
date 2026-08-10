@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\UploadFileTrait;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
@@ -27,6 +28,7 @@ use Modules\Vendor\App\Models\Vendor;
 
 class Product extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory,
         TracksUserActionsTrait,

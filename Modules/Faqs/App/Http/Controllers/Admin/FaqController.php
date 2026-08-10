@@ -122,7 +122,8 @@ class FaqController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $this->faqService->toggleIsActive($id);
+            $faq = $this->faqService->findOneById($id);
+            $this->faqService->toggleIsActive($id, (int) $faq->tenant_id);
 
             return $this->messageResponse(
                 __('faqs::app.faqs.is-active-updated-successfully'),
@@ -137,7 +138,9 @@ class FaqController extends BaseController
     public function reorder(ReorderFaqsRequest $request): JsonResponse
     {
         try {
-            $this->faqService->reorder($request->input('ids'));
+            $orderedIds = $request->input('ids');
+            $faq = $this->faqService->findOneById((int) $orderedIds[0]);
+            $this->faqService->reorder($orderedIds, (int) $faq->tenant_id);
 
             return $this->messageResponse(
                 __('faqs::app.faqs.reordered-successfully'),

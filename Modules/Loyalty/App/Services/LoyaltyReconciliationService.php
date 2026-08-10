@@ -4,15 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyRiskAlertStatus;
-use Modules\Loyalty\App\Models\LoyaltyAccount;
+use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * Account/ledger/lot reconciliation. Records mismatch alerts without mutating
@@ -81,7 +80,7 @@ final class LoyaltyReconciliationService
      */
     private function reservationsHeld(int $tenantId, int $accountId): int
     {
-        return (int) \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+        return (int) LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenantId)
             ->where('loyalty_account_id', $accountId)
             ->where('status', LoyaltyReservationStatus::ACTIVE->value)

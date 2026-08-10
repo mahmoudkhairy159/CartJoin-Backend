@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -19,9 +20,9 @@ use Modules\Webhook\App\Support\WebhookEventCatalog;
 
 final class RetryFailedWebhookDeliveriesJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
-    public function __construct()
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue('maintenance');
     }
@@ -41,7 +42,10 @@ final class RetryFailedWebhookDeliveriesJob implements ShouldQueue
                             return;
                         }
                         $delivery->update(['next_retry_at' => null, 'status' => TenantWebhookDeliveryStatus::PENDING]);
-                        DB::afterCommit(fn () => DeliverWebhookJob::dispatch((int) $delivery->id)->onQueue('default'));
+                        DB::afterCommit(fn () => DeliverWebhookJob::dispatch(
+                            (int) $delivery->id,
+                            tenantId: (int) $delivery->tenant_id,
+                        )->onQueue('default'));
                     });
                 }
             });

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -77,11 +78,22 @@ class PriceListService extends BaseService implements PriceListServiceInterface
             return;
         }
 
-        DB::transaction(function () use ($list, $items): void {
+        $requestedVariantIds = collect($items)
+            ->pluck('variant_id')
+            ->map(fn ($id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->unique();
+        $ownedVariantIds = DB::table('product_variants')
+            ->where('tenant_id', $list->tenant_id)
+            ->whereIn('id', $requestedVariantIds)
+            ->pluck('id')
+            ->mapWithKeys(fn ($id): array => [(int) $id => true]);
+
+        DB::transaction(function () use ($list, $items, $ownedVariantIds): void {
             $now = now();
             foreach ($items as $item) {
                 $variantId = (int) ($item['variant_id'] ?? 0);
-                if ($variantId <= 0) {
+                if ($variantId <= 0 || ! $ownedVariantIds->has($variantId)) {
                     continue;
                 }
 
@@ -153,12 +165,6 @@ class PriceListService extends BaseService implements PriceListServiceInterface
 
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 }

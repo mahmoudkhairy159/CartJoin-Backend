@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wishlist\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,6 +15,7 @@ use Modules\Wishlist\App\Filters\WishlistItemFilter;
 
 class WishlistItem extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable;
 
     public $timestamps = false;

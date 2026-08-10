@@ -54,6 +54,7 @@ class ReturnPolicyService implements ReturnPolicyServiceInterface
 
         $history = DB::table('order_status_history')
             ->where('order_id', $order->id)
+            ->where('tenant_id', $order->tenant_id)
             ->where('to_status', OrderStatus::DELIVERED->value)
             ->max('created_at');
 

@@ -21,6 +21,7 @@ use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Exports\TenantAdminsExport;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
 use Modules\TenantAdmin\App\Jobs\ImportTenantAdminsJob;
+use Modules\TenantAdmin\App\Jobs\ImportTenantScopedAdminsJob;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
@@ -273,7 +274,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            if ($tenantId === null) {
+                ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            } else {
+                ImportTenantScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            }
 
             return [
                 'success' => true,

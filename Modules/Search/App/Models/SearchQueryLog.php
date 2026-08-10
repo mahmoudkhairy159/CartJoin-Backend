@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Search\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,6 +14,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class SearchQueryLog extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable, HasFactory;
 
     protected $table = 'search_query_logs';

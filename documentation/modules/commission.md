@@ -140,3 +140,7 @@ The marketplace's revenue model: a per-tenant-vendor cut of every vendor sale, c
 **Marketplace scenarios:** rates differ per tenant for the same vendor; category-specific rates (Phase 2) resolve most-specific-wins with a recorded resolution trace.
 
 **KPIs / risks / open decisions:** take rate, commission by vendor/category, clawback ratio. Risks: rounding drift across lines (allocate remainder deterministically); discount allocation ambiguity (consumes Coupon's frozen allocation). Open: commission on shipping fees? tax-inclusive or exclusive gross as base?
+
+## Tenancy Ownership (Feature 077)
+
+Rules, order-item commissions, and adjustments are immutable `T-FIN`.

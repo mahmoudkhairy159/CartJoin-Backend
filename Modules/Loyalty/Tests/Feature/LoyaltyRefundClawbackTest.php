@@ -5,10 +5,18 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
 use Modules\Loyalty\App\DTOs\RefundItemData;
 use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
+use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
+use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
+use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
+use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -25,8 +33,8 @@ final class LoyaltyRefundClawbackTest extends TestCase
         [$tenant, , , $version, $user, $account] = $this->loyaltyFixture(accountBalance: 0);
 
         // Seed an earn transaction tied to an order so reversal has a target.
-        $earnTransaction = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        $earnTransaction = LoyaltyTransaction::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'loyalty_account_id' => $account->id, 'type' => LoyaltyTransactionType::PURCHASE_EARN->value,
             'points' => 200, 'balance_before' => 0, 'balance_after' => 200,
             'idempotency_key' => 'earn:1', 'source_event_key' => 'earn:s:1',
@@ -35,33 +43,33 @@ final class LoyaltyRefundClawbackTest extends TestCase
             'effective_at' => now(),
         ]);
         $account->update(['points_balance' => 200, 'qualifying_points' => 200]);
-        $pointLot = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        $pointLot = LoyaltyPointLot::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'loyalty_account_id' => $account->id, 'source_transaction_id' => $earnTransaction->id,
             'program_version_id' => $version->id, 'original_points' => 200,
             'remaining_points' => 100, 'reserved_points' => 0, 'earned_at' => now(),
             'expires_at' => now()->addYear(), 'status' => 1, 'lock_version' => 0,
         ]);
 
-        $reservation = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        $reservation = LoyaltyRedemptionReservation::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'loyalty_account_id' => $account->id, 'cart_id' => 4001, 'order_id' => 5001,
             'program_version_id' => $version->id, 'currency_id' => 1,
             'requested_points' => 100, 'reserved_points' => 100, 'value_minor' => 10000,
-            'status' => \Modules\Loyalty\App\Enums\LoyaltyReservationStatus::CONSUMED->value,
+            'status' => LoyaltyReservationStatus::CONSUMED->value,
             'idempotency_key' => 'reservation:5001', 'expires_at' => now()->addHour(),
         ]);
-        $redemption = \Modules\Loyalty\App\Models\OrderLoyaltyRedemption::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        $redemption = OrderLoyaltyRedemption::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'order_id' => 5001, 'loyalty_account_id' => $account->id, 'reservation_id' => $reservation->id,
             'redemption_transaction_id' => null, 'program_version_id' => $version->id, 'currency_id' => 1,
             'points' => 100, 'value_minor' => 10000, 'status' => 1,
         ]);
-        \Modules\Loyalty\App\Models\LoyaltyReservationAllocation::query()->create([
+        LoyaltyReservationAllocation::query()->create([
             'tenant_id' => $tenant->id, 'reservation_id' => $reservation->id,
             'point_lot_id' => $pointLot->id, 'points' => 100, 'restored_points' => 0,
         ]);
-        \Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation::query()->create([
+        OrderLoyaltyRedemptionAllocation::query()->create([
             'tenant_id' => $tenant->id, 'order_loyalty_redemption_id' => $redemption->id,
             'order_item_id' => 5001, 'vendor_id' => null, 'points' => 100,
             'value_minor' => 10000, 'restored_points' => 0, 'restored_value_minor' => 0,

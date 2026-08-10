@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
@@ -53,7 +54,7 @@ class InventoryServiceProvider extends ServiceProvider
     {
         $this->app->booted(function () {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->job(ReleaseExpiredReservationsJob::class)->everyMinute();
+            $schedule->job(new FanOutTenantsJob(ReleaseExpiredReservationsJob::class))->everyMinute();
         });
     }
 

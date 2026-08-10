@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -25,7 +26,7 @@ use Modules\Payment\App\Contracts\PaymentServiceInterface;
  */
 class ProcessPaymentWebhookJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     public int $tries = 3;
 
@@ -41,6 +42,7 @@ class ProcessPaymentWebhookJob implements ShouldQueue
         public readonly int $eventId,
         public readonly int $paymentId,
         public readonly array $normalized,
+        public readonly int $tenantId,
     ) {}
 
     public function handle(PaymentServiceInterface $paymentService): void

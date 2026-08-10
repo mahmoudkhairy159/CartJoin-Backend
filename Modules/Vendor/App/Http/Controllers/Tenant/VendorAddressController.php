@@ -6,6 +6,7 @@ namespace Modules\Vendor\App\Http\Controllers\Tenant;
 
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -24,12 +25,11 @@ use Modules\Vendor\App\resources\Admin\VendorAddress\VendorAddressResource;
 class VendorAddressController extends Controller
 {
     use ApiResponseTrait;
+    use ResolvesTenantContext;
 
     protected string $guard;
 
     protected array $_config;
-
-    protected ?int $tenantID;
 
     public function __construct(
         protected VendorAddressServiceInterface $vendorAddressService
@@ -38,7 +38,6 @@ class VendorAddressController extends Controller
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-vendors.show'])->only(['index', 'show']);
@@ -48,7 +47,7 @@ class VendorAddressController extends Controller
     {
         try {
             $data = $this->vendorAddressService->listByTenantId(
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $request->only(['search', 'vendorId', 'type', 'countryId']),
                 // Eager-load translations so `vendor.name` display avoids an N+1.
                 with: ['vendor.translations'],
@@ -68,7 +67,7 @@ class VendorAddressController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $address = $this->vendorAddressService->findOneByTenantId($this->tenantID, $id, ['vendor.translations']);
+            $address = $this->vendorAddressService->findOneByTenantId($this->resolvedTenantId(), $id, ['vendor.translations']);
 
             return $this->successResponse(new VendorAddressResource($address));
         } catch (\Exception $e) {

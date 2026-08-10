@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -16,6 +17,7 @@ use Modules\OrderReturn\App\Enums\ReturnStatus;
  */
 class ReturnStatusHistory extends Model
 {
+    use BelongsToCurrentTenant;
     use HasFactory;
 
     public const UPDATED_AT = null;

@@ -504,3 +504,7 @@ open request per line).
 2. Who funds goodwill refunds on vendor lines — tenant, vendor, or split.
 3. Whether the `refunds.status` enum is extended with `manual_pending` (the
    planned design requires it) or manual refunds are modelled differently.
+
+## Tenancy Ownership (Feature 077)
+
+Refunds, events, and status history are immutable `T-FIN`; refund items are `P→T` through the refund.

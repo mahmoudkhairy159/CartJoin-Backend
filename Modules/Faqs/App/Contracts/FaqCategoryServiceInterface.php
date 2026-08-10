@@ -19,5 +19,5 @@ interface FaqCategoryServiceInterface extends BaseServiceInterface
      * Toggle the is_active status of a FAQ category.
      * When $tenantId is provided, the lookup is tenant-scoped.
      */
-    public function toggleIsActive(int $id, ?int $tenantId = null): bool;
+    public function toggleIsActive(int $id, int $tenantId): bool;
 }

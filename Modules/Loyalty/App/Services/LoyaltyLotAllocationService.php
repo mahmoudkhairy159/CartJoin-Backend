@@ -5,11 +5,10 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * Deterministic FIFO lot selection, allocation, and restoration.

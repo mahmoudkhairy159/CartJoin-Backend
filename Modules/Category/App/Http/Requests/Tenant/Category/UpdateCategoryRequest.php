@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Http\Requests\Tenant\Category;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Category\App\Models\Category;
@@ -72,12 +72,6 @@ class UpdateCategoryRequest extends BaseFormRequest
 
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 }

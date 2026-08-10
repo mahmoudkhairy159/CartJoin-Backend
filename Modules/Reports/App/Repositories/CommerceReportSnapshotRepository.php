@@ -36,6 +36,7 @@ class CommerceReportSnapshotRepository extends CustomBaseRepository
             $existing = $query->first();
             if ($existing) {
                 $existing->update($attributes);
+
                 return $existing->fresh();
             }
 

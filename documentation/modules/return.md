@@ -281,3 +281,7 @@ Notify all parties at each transition; audit full history with actor + evidence 
    category, or per reason code; is the reference date delivery or request; and
    does the fee reduce the refund or become a separate charge line (the latter
    needs the Invoice module — see [invoice.md](invoice.md)).
+
+## Tenancy Ownership (Feature 077)
+
+Return requests and status history are `T`; items and shipments are `P→T` through the return request.

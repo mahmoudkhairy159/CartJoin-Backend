@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Providers;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Foundation\Support\Providers\RouteServiceProvider as ServiceProvider;
 use Illuminate\Http\Request;
-use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Route;
 
@@ -54,7 +55,7 @@ class RouteServiceProvider extends ServiceProvider
     private function resolvedTenantId(Request $request): string
     {
         if ($request->user('tenant-api') !== null) {
-            return (string) $request->user('tenant-api')->tenant_id;
+            return (string) app(TenantContextInterface::class)->id();
         }
         if ($request->user('user-api') !== null) {
             $tenantId = filter_var($request->header('X-Tenant-Id'), FILTER_VALIDATE_INT, [

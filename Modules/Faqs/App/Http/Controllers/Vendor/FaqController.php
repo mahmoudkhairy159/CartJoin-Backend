@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -45,7 +46,7 @@ class FaqController extends Controller
      */
     protected function tenantId(): ?int
     {
-        return (int) request()->input('tenant_id') ?: null;
+        return app(TenantContextInterface::class)->id();
     }
 
     public function index(Request $request): JsonResponse

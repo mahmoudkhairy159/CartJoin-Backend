@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
@@ -19,6 +20,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class Tax extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory,

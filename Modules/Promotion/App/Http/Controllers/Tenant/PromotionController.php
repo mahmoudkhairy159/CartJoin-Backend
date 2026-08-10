@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Promotion\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Promotion\App\Contracts\PromotionServiceInterface;
 use Modules\Promotion\App\Exceptions\PromotionActivationException;
@@ -90,7 +90,7 @@ class PromotionController extends BaseController
      */
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**

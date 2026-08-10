@@ -6,13 +6,14 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
+use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyQualificationMetric;
 use Modules\Loyalty\App\Enums\LoyaltyTierStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Models\LoyaltyTierHistory;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 
 /**
  * Versioned qualification evaluation + append-only tier history. Redeeming
@@ -48,7 +49,7 @@ final class LoyaltyTierEvaluationService
             // qualifies the account for a tier it did not really reach
             // (BR-LY-013.5). Points use the pre-multiplier base so a tier's own
             // multiplier cannot ratchet qualification upward.
-            $qualifyingTransactions = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()
+            $qualifyingTransactions = LoyaltyTransaction::query()
                 ->where('tenant_id', $tenantId)
                 ->where('loyalty_account_id', $accountId)
                 ->whereIn('type', [

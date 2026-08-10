@@ -10,7 +10,7 @@ final class PurgeAuditLogsJobTest extends TestCase
     {
         config(['auditlog.retention_years' => 2]);
 
-        $job = new PurgeAuditLogsJob;
+        $job = new PurgeAuditLogsJob(1);
 
         self::assertInstanceOf(PurgeAuditLogsJob::class, $job);
         self::assertSame(3, $job->tries);

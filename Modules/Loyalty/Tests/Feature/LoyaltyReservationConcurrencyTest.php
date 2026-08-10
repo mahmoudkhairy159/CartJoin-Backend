@@ -7,6 +7,7 @@ namespace Modules\Loyalty\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
+use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -47,7 +48,7 @@ final class LoyaltyReservationConcurrencyTest extends TestCase
 
         // Manually expire the reservation, then attempt consume — consume must
         // observe the terminal expired state and not double-transition.
-        \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+        LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)
             ->update(['status' => LoyaltyReservationStatus::EXPIRED->value, 'expired_at' => now()]);
 

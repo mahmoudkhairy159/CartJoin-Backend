@@ -7,15 +7,15 @@ namespace Modules\Loyalty\Tests;
 use Illuminate\Support\Str;
 use Modules\Currency\App\Models\Currency;
 use Modules\Loyalty\App\Enums\LoyaltyAccountStatus;
+use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
+use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
-use Modules\Loyalty\App\Models\LoyaltyPointLot;
-use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 

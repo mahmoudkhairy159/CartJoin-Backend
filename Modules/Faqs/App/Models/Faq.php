@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
@@ -19,11 +20,12 @@ use Modules\Tenant\App\Models\Tenant;
 
 class Faq extends Model implements TranslatableContract
 {
-    use Filterable,
+    use BelongsToCurrentTenant,
+        Filterable,
         HasActiveScope,
         HasFactory,
-        Translatable,
-        TracksUserActionsTrait;
+        TracksUserActionsTrait,
+        Translatable;
 
     protected $table = 'faqs';
 

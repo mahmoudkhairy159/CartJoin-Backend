@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,9 +15,11 @@ use Modules\AuditLog\App\Models\AuditLog;
 
 final class PurgeAuditLogsJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     public int $tries = 3;
+
+    public function __construct(public readonly int $tenantId) {}
 
     public function handle(): void
     {
@@ -24,6 +27,7 @@ final class PurgeAuditLogsJob implements ShouldQueue
         $archiveEnabled = (bool) config('auditlog.archive.enabled', false);
 
         AuditLog::query()
+            ->where('tenant_id', $this->tenantId)
             ->where('created_at', '<', $cutoff)
             ->orderBy('id')
             ->chunkById(500, function ($rows) use ($archiveEnabled): void {
@@ -34,7 +38,10 @@ final class PurgeAuditLogsJob implements ShouldQueue
                         ->put($path, $rows->toJson(JSON_PRETTY_PRINT));
                 }
 
-                AuditLog::query()->whereIn('id', $rows->modelKeys())->delete();
+                AuditLog::query()
+                    ->where('tenant_id', $this->tenantId)
+                    ->whereIn('id', $rows->modelKeys())
+                    ->delete();
             });
     }
 }

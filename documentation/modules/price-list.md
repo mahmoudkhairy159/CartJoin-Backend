@@ -183,3 +183,7 @@ Segmented pricing — wholesale tiers, member prices, B2B contracts — beyond t
 **Marketplace scenarios:** tenant lists can cover vendor products (marketplace-wide member pricing) — vendor consent flag per tenant policy since it affects their gross.
 
 **KPIs / risks / open decisions:** revenue share by list, override depth. Risks: forgotten expired-list caching, segment leakage (never expose which list won to the client). Open: quantity-break tiers inside one entry vs separate entries? who funds tenant-wide discounts on vendor items?
+
+## Tenancy Ownership (Feature 077)
+
+Price lists and user groups are `T`; list items and group-member links are `P→T`/pivot.

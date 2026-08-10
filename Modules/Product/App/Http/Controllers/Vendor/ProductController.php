@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -64,7 +65,7 @@ class ProductController extends BaseController
      */
     protected function tenantId(): ?int
     {
-        return (int) request()->input('tenant_id') ?: null;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**

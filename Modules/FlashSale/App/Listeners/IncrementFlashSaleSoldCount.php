@@ -93,6 +93,7 @@ class IncrementFlashSaleSoldCount
                 }
 
                 $incremented = $this->flashSaleProductService->incrementSoldCount(
+                    (int) $item->tenant_id,
                     $resolved->flashSaleProductId,
                     (int) ($item->quantity ?? 1),
                 );

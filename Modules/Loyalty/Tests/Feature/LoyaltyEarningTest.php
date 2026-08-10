@@ -9,6 +9,8 @@ use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\DTOs\DeliveredOrderItemData;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -47,12 +49,12 @@ final class LoyaltyEarningTest extends TestCase
         $this->assertSame(100, (int) $account->points_balance);
 
         // Exactly one credit transaction + one lot per eligible item.
-        $txs = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()
+        $txs = LoyaltyTransaction::query()
             ->where('loyalty_account_id', $account->id)->get();
         $this->assertCount(1, $txs);
         $this->assertSame(LoyaltyTransactionType::PURCHASE_EARN->value, (int) $txs->first()->type);
 
-        $lots = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
+        $lots = LoyaltyPointLot::query()
             ->where('loyalty_account_id', $account->id)->get();
         $this->assertCount(1, $lots);
     }
@@ -77,7 +79,7 @@ final class LoyaltyEarningTest extends TestCase
         $account->refresh();
         $this->assertSame(10, (int) $account->points_balance);
 
-        $txCount = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()
+        $txCount = LoyaltyTransaction::query()
             ->where('loyalty_account_id', $account->id)->count();
         $this->assertSame(1, $txCount);
     }

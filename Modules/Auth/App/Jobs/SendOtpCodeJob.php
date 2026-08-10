@@ -2,6 +2,7 @@
 
 namespace Modules\Auth\App\Jobs;
 
+use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -10,7 +11,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 use Modules\Auth\App\Emails\OtpMail;
 
-class SendOtpCodeJob implements ShouldQueue
+class SendOtpCodeJob implements RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 

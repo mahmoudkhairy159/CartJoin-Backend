@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -11,7 +12,6 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Modules\Seo\App\Contracts\SitemapGeneratorServiceInterface;
-use Modules\Tenant\App\Models\Tenant;
 
 /**
  * Regenerates tenant sitemaps (REQ-072-002). Scheduled nightly at 02:30 and
@@ -24,33 +24,23 @@ use Modules\Tenant\App\Models\Tenant;
  */
 class GenerateSitemapJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     public int $tries = 1;
 
     public int $timeout = 120;
 
-    public function __construct(public readonly ?int $tenantId = null) {}
+    public function __construct(public readonly int $tenantId) {}
 
     public function handle(SitemapGeneratorServiceInterface $generator): void
     {
-        $tenantIds = $this->tenantId !== null
-            ? [$this->tenantId]
-            : Tenant::withoutActiveScope()
-                ->where('is_active', 1)
-                ->pluck('id')
-                ->all();
-
-        foreach ($tenantIds as $tenantId) {
-            try {
-                $generator->generateSitemap((int) $tenantId);
-            } catch (\Throwable $e) {
-                // One tenant's failure must not abort the rest of the run.
-                Log::error('GenerateSitemapJob failed for tenant', [
-                    'tenant_id' => $tenantId,
-                    'error' => $e->getMessage(),
-                ]);
-            }
+        try {
+            $generator->generateSitemap($this->tenantId);
+        } catch (\Throwable $e) {
+            Log::error('GenerateSitemapJob failed for tenant', [
+                'tenant_id' => $this->tenantId,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 }

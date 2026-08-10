@@ -6,11 +6,12 @@ namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
+use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
 use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
-use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
 use Modules\Loyalty\App\Enums\LoyaltyQualificationMetric;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
+use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -44,7 +45,7 @@ final class LoyaltyGovernanceApiTest extends TestCase
         $this->assertSame(LoyaltyProgramVersionStatus::ACTIVE->key(), $activated['status']);
 
         // Prior version must now be retired.
-        $priorActive = \Modules\Loyalty\App\Models\LoyaltyProgramVersion::query()
+        $priorActive = LoyaltyProgramVersion::query()
             ->where('tenant_id', $tenant->id)
             ->where('loyalty_program_id', $program->id)
             ->where('status', LoyaltyProgramVersionStatus::ACTIVE->value)

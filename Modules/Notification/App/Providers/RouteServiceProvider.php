@@ -79,7 +79,9 @@ class RouteServiceProvider extends ServiceProvider
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            // Topics are global, but subscriptions and actor notifications are
+            // tenant-sensitive, so the vendor surface is workspace-scoped.
+            ->middleware(['api', 'vendorWorkspace'])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

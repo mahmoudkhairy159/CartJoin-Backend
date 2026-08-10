@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
+use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -19,7 +22,7 @@ final class UserLoyaltyAccountApiTest extends TestCase
     {
         [$tenant, , , , $user, $account] = $this->loyaltyFixture(accountBalance: 250);
 
-        $service = app(\Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface::class);
+        $service = app(LoyaltyAccountServiceInterface::class);
         $result = $service->ownAccount($tenant->id, $user->id);
 
         $this->assertSame($account->public_id, $result['public_id']);
@@ -32,15 +35,15 @@ final class UserLoyaltyAccountApiTest extends TestCase
         [$tenant, , , , $user, $account] = $this->loyaltyFixture(accountBalance: 0);
 
         // Seed a couple of transactions.
-        \Modules\Loyalty\App\Models\LoyaltyTransaction::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        LoyaltyTransaction::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'loyalty_account_id' => $account->id, 'program_version_id' => null,
             'type' => 7, 'points' => 100, 'balance_before' => 0, 'balance_after' => 100,
             'idempotency_key' => 'h:1', 'source_event_key' => 'h:s:1',
             'effective_at' => now(),
         ]);
 
-        $service = app(\Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface::class);
+        $service = app(LoyaltyAccountServiceInterface::class);
         $result = $service->ownHistory($tenant->id, $user->id);
 
         $this->assertCount(1, $result['items']);
@@ -51,7 +54,7 @@ final class UserLoyaltyAccountApiTest extends TestCase
     {
         [$tenant, , , , $user] = $this->loyaltyFixture(accountBalance: 0);
 
-        $service = app(\Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface::class);
+        $service = app(LoyaltyAccountServiceInterface::class);
         $result = $service->ownExpiringPoints($tenant->id, $user->id);
 
         $this->assertArrayHasKey('buckets', $result);

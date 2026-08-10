@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Banner\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -39,16 +41,13 @@ class BannerController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        foreach (['user-api', 'tenant-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                $tenantId = Auth::guard($guard)->user()->tenant_id;
-                abort_if($tenantId === null, 401);
+        $tenantId = app(TenantContextInterface::class)->id();
 
-                return (int) $tenantId;
-            }
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
         }
 
-        abort(401);
+        return $tenantId;
     }
 
     /**

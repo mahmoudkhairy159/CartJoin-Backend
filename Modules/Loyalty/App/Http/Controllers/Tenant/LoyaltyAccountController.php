@@ -4,17 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
-use Symfony\Component\HttpFoundation\StreamedResponse;
 use Modules\Loyalty\App\Contracts\LoyaltyAccountServiceInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
 use Modules\Loyalty\App\Http\Requests\Tenant\Account\StoreExportRequest;
 use Modules\Loyalty\App\Http\Requests\Tenant\Account\SuspendAccountRequest;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 final class LoyaltyAccountController extends Controller
 {
@@ -105,6 +106,6 @@ final class LoyaltyAccountController extends Controller
 
     private function tenantId(Request $request): int
     {
-        return (int) $request->user()->tenant_id;
+        return (int) app(TenantContextInterface::class)->id();
     }
 }

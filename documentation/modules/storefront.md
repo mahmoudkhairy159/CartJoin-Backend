@@ -203,3 +203,7 @@ Multi-vendor: product cards may show vendor display name; vendor suspension purg
 ### KPIs / risks / open decisions
 
 KPIs: p95 latency, cache hit rate, LCP-relevant payload size. Risks: cache stampede on flash-sale start (pre-warm), locale/currency cache-key explosion (bounded variants). Open: SSR/edge caching strategy; vendor microstore pages in Phase 2 or 3?
+
+## Tenancy Ownership (Feature 077)
+
+Storefront settings are `T` and share the canonical storefront tenant resolver.

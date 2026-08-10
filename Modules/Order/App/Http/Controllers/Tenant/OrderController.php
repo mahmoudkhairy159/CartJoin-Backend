@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class OrderController
      */
     public function index(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $filters = $request->query();
         $paginator = $this->orderService->listForTenant($tenantId, $filters);
 
@@ -42,7 +43,7 @@ class OrderController
      */
     public function show(Request $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForTenant($tenantId, $id);
 
         return $this->successResponse(
@@ -56,7 +57,7 @@ class OrderController
      */
     public function updateStatus(UpdateOrderStatusRequest $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForTenant($tenantId, $id);
 
         $to = OrderStatus::from($request->input('status'));
@@ -80,7 +81,7 @@ class OrderController
      */
     public function cancel(Request $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForTenant($tenantId, $id);
 
         $actor = auth('tenant-api')->user();
@@ -102,7 +103,7 @@ class OrderController
      */
     public function addNote(AddNoteRequest $request, int $id): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForTenant($tenantId, $id);
 
         $actor = auth('tenant-api')->user();
@@ -125,7 +126,7 @@ class OrderController
      */
     public function export(Request $request): JsonResponse
     {
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $filters = $request->query();
 
         // Export delegates to a queued job (standard export pattern)

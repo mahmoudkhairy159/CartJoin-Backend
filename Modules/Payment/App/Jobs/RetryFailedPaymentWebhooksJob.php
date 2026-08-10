@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -28,7 +29,7 @@ use Modules\Payment\App\Models\PaymentEvent;
  */
 class RetryFailedPaymentWebhooksJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     public int $tries = 1;
 
@@ -42,7 +43,7 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
 
     protected const BATCH_SIZE = 200;
 
-    public function __construct()
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue('maintenance');
     }
@@ -52,6 +53,7 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
         $cutoff = now()->subMinutes(self::MIN_AGE_MINUTES);
 
         PaymentEvent::query()
+            ->where('tenant_id', $this->tenantId)
             ->where('processed', false)
             ->whereNotNull('tenant_id')
             ->where('created_at', '<=', $cutoff)
@@ -73,6 +75,7 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
                     (int) $event->id,
                     (int) $payment->id,
                     $this->normalize($event),
+                    (int) $event->tenant_id,
                 );
             });
     }

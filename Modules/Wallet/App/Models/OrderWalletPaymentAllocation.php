@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,7 +17,9 @@ use Modules\Tenant\App\Models\Tenant;
  */
 class OrderWalletPaymentAllocation extends Model
 {
+    use BelongsToCurrentTenant;
     use HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'order_wallet_payment_allocations';
 

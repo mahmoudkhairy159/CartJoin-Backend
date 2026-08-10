@@ -96,3 +96,7 @@ PUT /api/tenant/v1/recommendations/exclusions        tenantPermission:recommenda
 **MVP-when-scheduled:** co-occurrence "bought together" from order history — acceptance: recommendations never include unpublished/out-of-stock/suspended-vendor items (filter at serve time, not just compute time); cold-start falls back to category bestsellers.
 
 **Risks / open decisions:** popularity feedback loops (diversity injection), marketplace fairness across vendors (no pay-for-placement without disclosure). Open: build vs. buy (hosted rec API)? event pipeline prerequisite (Search query logs + order lines may suffice initially).
+
+## Tenancy Ownership (Feature 077)
+
+Relations, exclusions, metrics, and rankings are `T`; every raw aggregation carries an explicit tenant predicate.

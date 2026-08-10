@@ -10,6 +10,8 @@ use Modules\Reports\App\Contracts\ReportGeneratorInterface;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
 use Modules\Reports\App\Exceptions\ReportUnavailableException;
 use Modules\Reports\App\Jobs\ExportReportJob;
+use Modules\Reports\App\Jobs\ExportTenantReportJob;
+use Modules\Reports\App\Models\CommerceReportSnapshot;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 
 class ReportService implements ReportServiceInterface
@@ -17,17 +19,21 @@ class ReportService implements ReportServiceInterface
     /** @param array<string, ReportGeneratorInterface> $generators */
     public function __construct(private readonly CommerceReportSnapshotRepository $snapshots, private readonly array $generators) {}
 
-    public function generateSnapshot(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): \Modules\Reports\App\Models\CommerceReportSnapshot
+    public function generateSnapshot(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): CommerceReportSnapshot
     {
         $generator = $this->generator($type);
         $data = $generator->generate($tenantId, $vendorId, $start, $end);
+
         return $this->snapshots->replace(['tenant_id' => $tenantId, 'report_type' => $this->storageType($type, $vendorId), 'period_granularity' => $granularity, 'period_start' => $start, 'period_end' => $end, 'data' => ['report_type' => $type, 'period_start' => $start, 'period_end' => $end, 'available' => true, 'data' => $data], 'generated_at' => now()]);
     }
 
     public function read(string $type, ?int $tenantId, ?int $vendorId, string $granularity, string $start, string $end): array
     {
-        if (! isset($this->generators[$type])) return ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
+        if (! isset($this->generators[$type])) {
+            return ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
+        }
         $snapshot = $this->snapshots->exact($tenantId, $this->storageType($type, $vendorId), $granularity, $start, $end);
+
         return $snapshot?->data ?? ['report_type' => $type, 'available' => false, 'reason' => 'not_yet_available'];
     }
 
@@ -35,7 +41,12 @@ class ReportService implements ReportServiceInterface
     {
         $jobId = (string) Str::uuid();
         Cache::put(self::cacheKey($jobId), ['status' => 'queued', 'actor_type' => $actorType, 'actor_id' => $actorId], now()->addDay());
-        ExportReportJob::dispatch($jobId, $type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
+        if ($tenantId === null) {
+            ExportReportJob::dispatch($jobId, $type, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
+        } else {
+            ExportTenantReportJob::dispatch($jobId, $type, $tenantId, $vendorId, $granularity, $start, $end, $actorType, $actorId)->onQueue('exports');
+        }
+
         return $jobId;
     }
 
@@ -45,13 +56,16 @@ class ReportService implements ReportServiceInterface
         if (! is_array($status) || $status['actor_type'] !== $actorType || (int) $status['actor_id'] !== $actorId) {
             abort(404);
         }
+
         return $status;
     }
 
-    /** @return ReportGeneratorInterface */
     private function generator(string $type): ReportGeneratorInterface
     {
-        if (! isset($this->generators[$type])) throw new ReportUnavailableException($type);
+        if (! isset($this->generators[$type])) {
+            throw new ReportUnavailableException($type);
+        }
+
         return $this->generators[$type];
     }
 
@@ -64,5 +78,4 @@ class ReportService implements ReportServiceInterface
     {
         return "reports:export:{$jobId}";
     }
-
 }

@@ -75,6 +75,8 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformOverview(array $filters = []): array
     {
+        // Intentionally platform-wide: this method backs the platform finance
+        // surface and may optionally narrow to one tenant.
         $scope = DB::table('wallet_accounts')
             ->when($filters['tenant_id'] ?? null, fn ($query, $tenantId) => $query->where('tenant_id', (int) $tenantId))
             ->when($filters['currency_id'] ?? null, fn ($query, $currencyId) => $query->where('currency_id', (int) $currencyId));
@@ -164,6 +166,8 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function platformCases(array $filters = []): array
     {
+        // Intentionally platform-wide: access is restricted by the platform
+        // reconciliation permission at the controller boundary.
         $perPage = min(100, max(1, (int) ($filters['per_page'] ?? 15)));
         $query = DB::table('wallet_reconciliation_cases')->latest()
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
@@ -179,6 +183,8 @@ final class WalletReportingService implements WalletReportingServiceInterface
 
     public function showPlatformCase(string $publicId): array
     {
+        // Intentionally platform-wide for the permission-gated platform case
+        // detail surface; public_id is globally unique.
         $case = DB::table('wallet_reconciliation_cases')->where('public_id', $publicId)->first();
         if ($case === null) {
             throw new WalletNotFoundException;

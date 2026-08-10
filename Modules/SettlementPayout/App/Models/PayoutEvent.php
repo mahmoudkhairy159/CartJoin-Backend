@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,13 +16,15 @@ use Modules\SettlementPayout\App\Filters\PayoutEventFilter;
 use Modules\Tenant\App\Models\Tenant;
 
 /**
- * Append-only transition evidence. UPDATED_AT is intentionally null — events
+ * Append-only transition evidence. UPDATED_AT is intentionally null ? events
  * are never modified after creation (REQ-058-015).
  */
 class PayoutEvent extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     public const UPDATED_AT = null;
 

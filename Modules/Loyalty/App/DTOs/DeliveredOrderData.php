@@ -11,7 +11,7 @@ namespace Modules\Loyalty\App\DTOs;
 final readonly class DeliveredOrderData
 {
     /**
-     * @param array<int, DeliveredOrderItemData> $items
+     * @param  array<int, DeliveredOrderItemData>  $items
      */
     public function __construct(
         public int $tenantId,

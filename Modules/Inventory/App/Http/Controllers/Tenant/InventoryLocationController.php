@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -43,7 +45,7 @@ class InventoryLocationController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return array_merge(
             $request->only(['search', 'type', 'isActive']),
@@ -53,7 +55,7 @@ class InventoryLocationController extends BaseController
 
     protected function storeData(Request $request): array
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return array_merge($request->validated(), ['tenant_id' => $tenantId]);
     }
@@ -64,11 +66,13 @@ class InventoryLocationController extends BaseController
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        abort_if($tenantId === null, 401);
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
 
-        return (int) $tenantId;
+        return $tenantId;
     }
 
     /**

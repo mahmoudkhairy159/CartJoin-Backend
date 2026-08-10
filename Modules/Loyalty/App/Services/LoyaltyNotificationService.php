@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
-use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
 use Modules\Loyalty\App\Enums\LoyaltyNotificationDeliveryStatus;
+use Modules\Loyalty\App\Models\LoyaltyAccount;
+use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Notification\App\Contracts\NotificationServiceInterface;
 
 /**
@@ -25,7 +27,7 @@ final class LoyaltyNotificationService
     {
         $offsets = array_map('intval', (array) config('loyalty.reminder_offset_days', [7, 30, 60]));
         sort($offsets);
-        $baseQuery = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
+        $baseQuery = LoyaltyPointLot::query()
             ->where('status', LoyaltyLotStatus::AVAILABLE->value)
             ->whereColumn('reserved_points', '<', 'remaining_points')
             ->whereNotNull('expires_at')
@@ -64,7 +66,7 @@ final class LoyaltyNotificationService
     {
         $sourceKey = 'expiry-reminder:'.$accountId.':'.$days.':'.substr($nextExpiryAt, 0, 10);
         $templateKey = 'expiring_points';
-        $account = \Modules\Loyalty\App\Models\LoyaltyAccount::query()
+        $account = LoyaltyAccount::query()
             ->where('tenant_id', $tenantId)->whereKey($accountId)->with('user')->first();
         if ($account === null || $account->user === null) {
             return;

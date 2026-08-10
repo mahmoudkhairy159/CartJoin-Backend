@@ -2,6 +2,7 @@
 
 namespace Modules\GiftCard\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\GiftCard\App\Console\Commands\MigrateLegacyGiftCardsCommand;
 use Modules\GiftCard\App\Contracts\GiftCardCheckoutInterface;
@@ -14,7 +15,6 @@ use Modules\GiftCard\App\Contracts\OrderGiftCardRedemptionRepositoryInterface;
 use Modules\GiftCard\App\Jobs\ExpireGiftCardReservationsJob;
 use Modules\GiftCard\App\Jobs\ExpireGiftCardsJob;
 use Modules\GiftCard\App\Jobs\ReconcileGiftCardsJob;
-use Modules\GiftCard\App\Models\GiftCard;
 use Modules\GiftCard\App\Repositories\GiftCardPolicyRepository;
 use Modules\GiftCard\App\Repositories\GiftCardRepository;
 use Modules\GiftCard\App\Repositories\GiftCardReservationRepository;
@@ -78,8 +78,8 @@ class GiftCardServiceProvider extends ModuleServiceProvider
      */
     protected function configureSchedules(Schedule $schedule): void
     {
-        $schedule->job(new ExpireGiftCardReservationsJob, 'maintenance')->everyFiveMinutes()->withoutOverlapping();
-        $schedule->job(new ExpireGiftCardsJob, 'maintenance')->hourly()->withoutOverlapping();
-        $schedule->call(fn () => GiftCard::query()->distinct()->pluck('tenant_id')->each(fn ($tenantId) => ReconcileGiftCardsJob::dispatch((int) $tenantId)))->dailyAt('02:30')->name('gift-card-reconciliation')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ExpireGiftCardReservationsJob::class))->everyFiveMinutes()->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ExpireGiftCardsJob::class))->hourly()->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ReconcileGiftCardsJob::class))->dailyAt('02:30')->name('gift-card-reconciliation')->withoutOverlapping();
     }
 }

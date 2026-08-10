@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -18,6 +19,7 @@ use Modules\User\App\Models\User;
 
 class Cart extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
 

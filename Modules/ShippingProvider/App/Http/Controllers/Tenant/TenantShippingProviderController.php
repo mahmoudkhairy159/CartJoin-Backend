@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -16,13 +17,12 @@ use Modules\ShippingProvider\App\resources\Tenant\ShippingProvider\TenantShippin
 
 class TenantShippingProviderController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ShippingProviderServiceInterface $providerService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-providers.show')->only(['index']);
@@ -49,7 +49,7 @@ class TenantShippingProviderController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $data = $this->providerService->listTenantProviders(
-            (int) $this->tenantID,
+            (int) $this->resolvedTenantId(),
             $request->only(['search', 'isActive', 'dateRange']),
         );
 
@@ -60,7 +60,7 @@ class TenantShippingProviderController extends BaseController
     {
         try {
             $binding = $this->providerService->enableForTenant(
-                (int) $this->tenantID,
+                (int) $this->resolvedTenantId(),
                 $providerId,
             );
 
@@ -82,7 +82,7 @@ class TenantShippingProviderController extends BaseController
     {
         try {
             $this->providerService->updateCredentials(
-                (int) $this->tenantID,
+                (int) $this->resolvedTenantId(),
                 $providerId,
                 $request->validated()['credentials'],
             );
@@ -100,7 +100,7 @@ class TenantShippingProviderController extends BaseController
     public function activate(int $providerId): JsonResponse
     {
         try {
-            $this->providerService->toggleActive((int) $this->tenantID, $providerId, true);
+            $this->providerService->toggleActive((int) $this->resolvedTenantId(), $providerId, true);
 
             return $this->messageResponse(
                 __('shippingprovider::app.tenant.shipping_providers.activated-successfully'),
@@ -115,7 +115,7 @@ class TenantShippingProviderController extends BaseController
     public function deactivate(int $providerId): JsonResponse
     {
         try {
-            $this->providerService->toggleActive((int) $this->tenantID, $providerId, false);
+            $this->providerService->toggleActive((int) $this->resolvedTenantId(), $providerId, false);
 
             return $this->messageResponse(
                 __('shippingprovider::app.tenant.shipping_providers.deactivated-successfully'),
@@ -130,7 +130,7 @@ class TenantShippingProviderController extends BaseController
     public function destroy(int $providerId): JsonResponse
     {
         try {
-            $this->providerService->detachFromTenant((int) $this->tenantID, $providerId);
+            $this->providerService->detachFromTenant((int) $this->resolvedTenantId(), $providerId);
 
             return $this->messageResponse(
                 __('shippingprovider::app.tenant.shipping_providers.detached-successfully'),

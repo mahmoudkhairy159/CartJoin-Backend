@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -65,10 +67,13 @@ class AttributeValueController extends BaseController
 
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-        abort_if($tenantId === null, 401);
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        return (int) $tenantId;
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
+
+        return $tenantId;
     }
 
     /**

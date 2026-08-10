@@ -1026,6 +1026,8 @@ class NotificationService implements NotificationServiceInterface
 
         if ($table && $foreignKey) {
             try {
+                // Actor-token tables are identity-owned rather than tenant-owned;
+                // actor primary keys are global and the target is explicit.
                 return DB::table($table)
                     ->where($foreignKey, $userId)
                     ->where('is_active', true)

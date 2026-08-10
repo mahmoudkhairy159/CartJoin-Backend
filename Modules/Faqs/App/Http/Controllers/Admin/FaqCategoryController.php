@@ -139,7 +139,8 @@ class FaqCategoryController extends BaseController
     public function toggleIsActive(int $id): JsonResponse
     {
         try {
-            $this->faqCategoryService->toggleIsActive($id);
+            $category = $this->faqCategoryService->findOneById($id);
+            $this->faqCategoryService->toggleIsActive($id, (int) $category->tenant_id);
 
             return $this->messageResponse(
                 __('faqs::app.faq-categories.is-active-updated-successfully'),

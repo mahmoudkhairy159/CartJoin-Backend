@@ -79,6 +79,7 @@ final class WebhookDispatcherService implements WebhookDispatcherServiceInterfac
                 DB::afterCommit(fn () => DeliverWebhookJob::dispatch(
                     (int) $delivery->id,
                     $eventType === 'webhook.test' ? WebhookAttemptTrigger::TEST->value : WebhookAttemptTrigger::AUTOMATIC->value,
+                    tenantId: $tenantId,
                 )->onQueue('default'));
 
                 return $delivery;

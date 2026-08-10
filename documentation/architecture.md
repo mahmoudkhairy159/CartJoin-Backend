@@ -1,5 +1,17 @@
 # Architecture
 
+## Canonical tenancy boundary
+
+The application uses `stancl/tenancy` as a single-database context and Eloquent
+scope layer only. `InitializeCurrentTenant` establishes one module-owned
+`Tenant` instance after authentication and before route binding;
+`EndTenancyAfterResponse` reverts it unconditionally. Tenant repositories and
+raw queries retain explicit predicates, giving two independent enforcement
+layers. Package database, route, domain, filesystem, cache, Redis, feature, and
+ID-generation facilities are disabled. Background work is either a marked
+central job or a per-tenant job using `InitializeTenancyForJob`; scheduled global
+work fans out before business processing.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 ## Overview

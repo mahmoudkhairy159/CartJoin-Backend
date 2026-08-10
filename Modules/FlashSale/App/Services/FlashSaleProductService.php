@@ -51,6 +51,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         // all contexts (e.g. testing without Product).
         $variantTenantId = DB::table('product_variants')
             ->where('id', $data['variant_id'])
+            ->where('tenant_id', $flashSale->tenant_id)
             ->value('tenant_id');
 
         if ($variantTenantId !== (int) $flashSale->tenant_id) {
@@ -101,7 +102,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         return (bool) $product->delete();
     }
 
-    public function incrementSoldCount(int $flashSaleProductId, int $quantity): bool
+    public function incrementSoldCount(int $tenantId, int $flashSaleProductId, int $quantity): bool
     {
         if ($quantity < 1) {
             return false;
@@ -112,6 +113,7 @@ class FlashSaleProductService implements FlashSaleProductServiceInterface
         // Returns true when exactly one row was affected.
         $affected = DB::table('flash_sale_products')
             ->where('id', $flashSaleProductId)
+            ->where('tenant_id', $tenantId)
             ->where('is_active', 1)
             ->whereRaw('stock_limit IS NULL OR (sold_count + ?) <= stock_limit', [$quantity])
             ->increment('sold_count', $quantity);

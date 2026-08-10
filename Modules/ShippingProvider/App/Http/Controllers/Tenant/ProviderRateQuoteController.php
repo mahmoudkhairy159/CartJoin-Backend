@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -15,13 +16,12 @@ use Modules\ShippingProvider\App\resources\Tenant\ProviderRateQuote\ProviderRate
 
 class ProviderRateQuoteController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ProviderRateQuoteServiceInterface $rateQuoteService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-rate-quotes.show')->only(['index', 'show']);
@@ -47,7 +47,7 @@ class ProviderRateQuoteController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $data = $this->rateQuoteService->listForTenant(
-            (int) $this->tenantID,
+            (int) $this->resolvedTenantId(),
             $request->only(['search', 'providerId', 'isActive', 'dateRange']),
         );
 
@@ -58,7 +58,7 @@ class ProviderRateQuoteController extends BaseController
     {
         try {
             $quote = $this->rateQuoteService->createForTenant(
-                (int) $this->tenantID,
+                (int) $this->resolvedTenantId(),
                 $request->validated(),
             );
 
@@ -75,7 +75,7 @@ class ProviderRateQuoteController extends BaseController
     public function show(int $id): JsonResponse
     {
         try {
-            $quote = $this->rateQuoteService->findOneForTenant((int) $this->tenantID, $id);
+            $quote = $this->rateQuoteService->findOneForTenant((int) $this->resolvedTenantId(), $id);
 
             return $this->successResponse(new ProviderRateQuoteResource($quote->load(['provider', 'currency'])));
         } catch (\Exception $e) {
@@ -88,7 +88,7 @@ class ProviderRateQuoteController extends BaseController
         try {
             // findOneForTenant already enforced tenant scope; delete the
             // resolved instance directly to avoid a second unscoped lookup.
-            $quote = $this->rateQuoteService->findOneForTenant((int) $this->tenantID, $id);
+            $quote = $this->rateQuoteService->findOneForTenant((int) $this->resolvedTenantId(), $id);
             $quote->delete();
 
             return $this->messageResponse(

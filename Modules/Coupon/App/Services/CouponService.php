@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -62,7 +63,7 @@ class CouponService extends BaseService implements CouponServiceInterface
         return DB::transaction(function () use ($data, $productIds, $categoryIds) {
             $coupon = parent::createOne($data);
 
-            $this->syncRestrictions((int) $coupon->id, $productIds, $categoryIds);
+            $this->syncRestrictions((int) $coupon->tenant_id, (int) $coupon->id, $productIds, $categoryIds);
 
             return $coupon;
         });
@@ -87,13 +88,13 @@ class CouponService extends BaseService implements CouponServiceInterface
 
         [$data, $productIds, $categoryIds] = $this->extractRestrictions($data);
 
-        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds) {
+        return DB::transaction(function () use ($data, $id, $productIds, $categoryIds, $tenantId) {
             $updated = parent::updateOne($data, $id);
 
             // Only touch the pivots when the caller actually sent them —
             // omitting the key leaves the existing restrictions alone.
             if ($productIds !== null || $categoryIds !== null) {
-                $this->syncRestrictions($id, $productIds, $categoryIds);
+                $this->syncRestrictions($tenantId, $id, $productIds, $categoryIds);
             }
 
             return $updated;
@@ -198,14 +199,14 @@ class CouponService extends BaseService implements CouponServiceInterface
         return [$data, $productIds, $categoryIds];
     }
 
-    private function syncRestrictions(int $couponId, ?array $productIds, ?array $categoryIds): void
+    private function syncRestrictions(int $tenantId, int $couponId, ?array $productIds, ?array $categoryIds): void
     {
         if ($productIds !== null) {
-            $this->couponRepository->syncProducts($couponId, $productIds);
+            $this->couponRepository->syncProducts($tenantId, $couponId, $productIds);
         }
 
         if ($categoryIds !== null) {
-            $this->couponRepository->syncCategories($couponId, $categoryIds);
+            $this->couponRepository->syncCategories($tenantId, $couponId, $categoryIds);
         }
     }
 
@@ -222,12 +223,6 @@ class CouponService extends BaseService implements CouponServiceInterface
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 }

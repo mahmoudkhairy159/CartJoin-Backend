@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -60,7 +61,7 @@ class ShipmentController extends Controller
      */
     protected function tenantId(): ?int
     {
-        return (int) request()->input('tenant_id') ?: null;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**

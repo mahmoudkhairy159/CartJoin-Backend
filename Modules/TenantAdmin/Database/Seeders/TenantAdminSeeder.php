@@ -99,7 +99,7 @@ class TenantAdminSeeder extends Seeder
                 'phone_verified_at' => now(),
                 'tenant_code' => 'TEN006',
             ],
-          
+
         ];
 
         foreach ($predefinedAdmins as $adminData) {

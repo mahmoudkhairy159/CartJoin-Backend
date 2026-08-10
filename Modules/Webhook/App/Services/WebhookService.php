@@ -145,6 +145,7 @@ final class WebhookService implements WebhookServiceInterface
         }
         DeliverWebhookJob::dispatch(
             (int) $delivery->id,
+            $tenantId,
             WebhookAttemptTrigger::MANUAL->value,
             $actor->getMorphClass(),
             (int) $actor->getKey(),

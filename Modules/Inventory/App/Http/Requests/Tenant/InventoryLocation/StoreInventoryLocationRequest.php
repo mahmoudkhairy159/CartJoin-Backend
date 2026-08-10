@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Requests\Tenant\InventoryLocation;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Closure;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Inventory\App\Enums\InventoryLocationType;
@@ -14,7 +14,7 @@ class StoreInventoryLocationRequest extends BaseFormRequest
 {
     public function rules(): array
     {
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return [
             'code' => [

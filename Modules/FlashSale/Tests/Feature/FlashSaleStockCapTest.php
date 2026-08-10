@@ -113,7 +113,7 @@ class FlashSaleStockCapTest extends TestCase
         $sale = $this->createFlashSale($this->tenant->id);
         $product = $this->enrollVariant($sale, 100, 50.00, stockLimit: 2);
 
-        $result = $this->productService->incrementSoldCount($product->id, 1);
+        $result = $this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 1);
 
         $this->assertTrue($result);
         $this->assertEquals(1, $product->fresh()->sold_count);
@@ -125,11 +125,11 @@ class FlashSaleStockCapTest extends TestCase
         $product = $this->enrollVariant($sale, 101, 50.00, stockLimit: 1);
 
         // First increment succeeds.
-        $this->assertTrue($this->productService->incrementSoldCount($product->id, 1));
+        $this->assertTrue($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 1));
         $this->assertEquals(1, $product->fresh()->sold_count);
 
         // Second increment fails — cap reached.
-        $this->assertFalse($this->productService->incrementSoldCount($product->id, 1));
+        $this->assertFalse($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 1));
         $this->assertEquals(1, $product->fresh()->sold_count); // unchanged
     }
 
@@ -138,10 +138,10 @@ class FlashSaleStockCapTest extends TestCase
         $sale = $this->createFlashSale($this->tenant->id);
         $product = $this->enrollVariant($sale, 102, 50.00, stockLimit: null);
 
-        $this->assertTrue($this->productService->incrementSoldCount($product->id, 5));
+        $this->assertTrue($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 5));
         $this->assertEquals(5, $product->fresh()->sold_count);
 
-        $this->assertTrue($this->productService->incrementSoldCount($product->id, 10));
+        $this->assertTrue($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 10));
         $this->assertEquals(15, $product->fresh()->sold_count);
     }
 
@@ -150,7 +150,7 @@ class FlashSaleStockCapTest extends TestCase
         $sale = $this->createFlashSale($this->tenant->id);
         $product = $this->enrollVariant($sale, 103, 50.00, stockLimit: null);
 
-        $this->assertFalse($this->productService->incrementSoldCount($product->id, 0));
+        $this->assertFalse($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 0));
         $this->assertEquals(0, $product->fresh()->sold_count);
     }
 
@@ -159,7 +159,7 @@ class FlashSaleStockCapTest extends TestCase
         $sale = $this->createFlashSale($this->tenant->id);
         $product = $this->enrollVariant($sale, 104, 50.00, stockLimit: null);
 
-        $this->assertFalse($this->productService->incrementSoldCount($product->id, -1));
+        $this->assertFalse($this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, -1));
         $this->assertEquals(0, $product->fresh()->sold_count);
     }
 
@@ -178,7 +178,7 @@ class FlashSaleStockCapTest extends TestCase
         $this->createProductVariant($this->tenant->id, 200);
 
         // Cap it.
-        $this->productService->incrementSoldCount($product->id, 1);
+        $this->productService->incrementSoldCount((int) $this->tenant->id, (int) $product->id, 1);
 
         // Resolver should now return null — cap reached.
         $resolved = $this->resolver->resolve(200, $this->tenant->id, $now);

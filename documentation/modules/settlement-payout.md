@@ -129,3 +129,7 @@ Optional consumers/integrations: `Notification`, `AuditLog`, `media`, `Reports`,
 ## Delivery Reference
 
 The authoritative requirements, scope decisions, phases, and definition of done are in [settlement-payout-business-requirements-and-plan.md](../Feature%20Business%20Requirements/settlement-payout-business-requirements-and-plan.md). The executable spec-kit artifacts are under [specs/058-settlement-payout](../../specs/058-settlement-payout/).
+
+## Tenancy Ownership (Feature 077)
+
+Settlements, lines, payouts, events, and tenant-vendor settlement settings are immutable `T-FIN`.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\AuditLog\App\Contracts\AuditLogServiceInterface;
 use Modules\AuditLog\App\Jobs\PurgeAuditLogsJob;
@@ -54,7 +55,10 @@ final class AuditLogServiceProvider extends ModuleServiceProvider
 
     protected function configureSchedules(Schedule $schedule): void
     {
-        $schedule->job(new PurgeAuditLogsJob, (string) config('auditlog.queue.name', 'maintenance'))
+        $schedule->job(
+            new FanOutTenantsJob(PurgeAuditLogsJob::class, childQueue: (string) config('auditlog.queue.name', 'maintenance')),
+            'maintenance',
+        )
             ->monthlyOn(1, '02:00')
             ->withoutOverlapping();
     }

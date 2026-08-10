@@ -95,7 +95,10 @@ return new class extends Migration
             $table->dropIndex(['tenant_id', 'loyalty_program_id', 'status']);
             $table->dropUnique(['tenant_id', 'loyalty_program_id', 'code']);
             if (collect(DB::connection()->getSchemaBuilder()->getColumnListing('loyalty_tiers'))->contains('tenant_id')) {
-                try { $table->dropForeign(['tenant_id']); } catch (\Throwable) {}
+                try {
+                    $table->dropForeign(['tenant_id']);
+                } catch (Throwable) {
+                }
             }
             $table->dropColumn([
                 'public_id', 'tenant_id', 'code', 'qualification_metric', 'threshold_value',

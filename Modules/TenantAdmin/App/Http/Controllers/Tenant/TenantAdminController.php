@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -18,6 +19,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenantAdminController extends BaseController
 {
+    use ResolvesTenantContext;
+
     protected string $guard;
 
     protected array $_config;
@@ -26,8 +29,6 @@ class TenantAdminController extends BaseController
      * Authenticated tenant admin's tenant_id. Derived from the resolved auth
      * context, never the request body (Constitution Principle I).
      */
-    protected ?int $tenantID;
-
     public function __construct(
         protected TenantAdminServiceInterface $tenantAdminService
     ) {
@@ -35,7 +36,6 @@ class TenantAdminController extends BaseController
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config') ?? [];
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-admins.show'])->only(['index', 'show']);
@@ -67,7 +67,7 @@ class TenantAdminController extends BaseController
         // 'status' removed — tenant_admins has is_active/blocked, no status column.
         return array_merge(
             $request->only(['search', 'tenantId', 'roleId', 'isActive', 'blocked']),
-            ['tenantId' => $this->tenantID],
+            ['tenantId' => $this->resolvedTenantId()],
         );
     }
 
@@ -121,7 +121,7 @@ class TenantAdminController extends BaseController
     {
         $tenantAdmin = $this->tenantAdminService->findOneById($id);
 
-        if ((int) $tenantAdmin->tenant_id !== (int) $this->tenantID) {
+        if ((int) $tenantAdmin->tenant_id !== (int) $this->resolvedTenantId()) {
             throw new \Exception(__('basemodule::app.not-found'));
         }
     }
@@ -136,7 +136,7 @@ class TenantAdminController extends BaseController
         try {
             $data = $request->validated();
             // tenant_id from auth context, never the body (Principle I).
-            $data['tenant_id'] = $this->tenantID;
+            $data['tenant_id'] = $this->resolvedTenantId();
 
             $this->tenantAdminService->createOne($data);
 
@@ -176,7 +176,7 @@ class TenantAdminController extends BaseController
     protected function handleUpdate(Request $request, int $id): JsonResponse
     {
         try {
-            $this->tenantAdminService->updateOne($request->validated(), $id, $this->tenantID);
+            $this->tenantAdminService->updateOne($request->validated(), $id, $this->resolvedTenantId());
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -203,7 +203,7 @@ class TenantAdminController extends BaseController
     protected function handleDestroy(int $id): JsonResponse
     {
         try {
-            $this->tenantAdminService->deleteOne($id, $this->tenantID);
+            $this->tenantAdminService->deleteOne($id, $this->resolvedTenantId());
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -216,7 +216,7 @@ class TenantAdminController extends BaseController
         try {
             $this->requireTenantOwnership($id);
             // REQ-028-007: pass tenantID for defense-in-depth (Service re-checks).
-            $this->tenantAdminService->deactivateAdmin($id, $this->tenantID);
+            $this->tenantAdminService->deactivateAdmin($id, $this->resolvedTenantId());
 
             return $this->messageResponse(
                 __('tenantadmin::app.tenant.tenant_users.deactivated-successfully'),
@@ -236,7 +236,7 @@ class TenantAdminController extends BaseController
 
     protected function exportFilters(Request $request): array
     {
-        return array_merge($request->all(), ['tenantId' => $this->tenantID]);
+        return array_merge($request->all(), ['tenantId' => $this->resolvedTenantId()]);
     }
 
     public function importTenantAdmins(ImportTenantAdminsRequest $request): JsonResponse
@@ -245,7 +245,7 @@ class TenantAdminController extends BaseController
             $result = $this->tenantAdminService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $request->getOverride()
             );
 
@@ -261,7 +261,7 @@ class TenantAdminController extends BaseController
             $result = $this->tenantAdminService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
-                $this->tenantID,
+                $this->resolvedTenantId(),
                 $request->getOverride()
             );
 

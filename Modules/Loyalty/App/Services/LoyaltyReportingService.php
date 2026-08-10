@@ -7,16 +7,18 @@ namespace Modules\Loyalty\App\Services;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyReportingServiceInterface;
-use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 use Modules\Loyalty\App\Enums\LoyaltyExportStatus;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Jobs\GenerateLoyaltyExportJob;
 use Modules\Loyalty\App\Models\LoyaltyExport;
+use Modules\Loyalty\App\Models\LoyaltyProgram;
+use Modules\Loyalty\App\Models\LoyaltyRiskAlert;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 
 /**
  * Liability/aging/engagement reports, zero-difference reconciliation alerts,
@@ -161,7 +163,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformOverview(array $filters = []): array
     {
-        $tenants = \Modules\Loyalty\App\Models\LoyaltyProgram::query()
+        $tenants = LoyaltyProgram::query()
             ->select('tenant_id')
             ->distinct()->pluck('tenant_id');
         $overview = [];
@@ -174,7 +176,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformReconciliation(array $filters = []): array
     {
-        $tenantIds = \Modules\Loyalty\App\Models\LoyaltyProgram::query()
+        $tenantIds = LoyaltyProgram::query()
             ->when($filters['tenant_id'] ?? null, fn ($q, $tenantId) => $q->where('tenant_id', (int) $tenantId))
             ->distinct()
             ->pluck('tenant_id');
@@ -191,7 +193,7 @@ final class LoyaltyReportingService implements LoyaltyReportingServiceInterface
 
     public function platformRiskAlerts(array $filters = [], int $perPage = 15): array
     {
-        $p = \Modules\Loyalty\App\Models\LoyaltyRiskAlert::query()
+        $p = LoyaltyRiskAlert::query()
             ->when($filters['tenant_id'] ?? null, fn ($q, $t) => $q->where('tenant_id', $t))
             ->when($filters['status'] ?? null, fn ($q, $s) => $q->where('status', (int) $s))
             ->latest()->paginate($perPage);

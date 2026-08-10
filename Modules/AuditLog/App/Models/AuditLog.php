@@ -14,7 +14,7 @@ class AuditLog extends SpatieActivity
 
     protected $table = 'audit_logs';
 
-    protected $guarded = [];
+    public $guarded = [];
 
     protected $casts = [
         'properties' => 'collection',

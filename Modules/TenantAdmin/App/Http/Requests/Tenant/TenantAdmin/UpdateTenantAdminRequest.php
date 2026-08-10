@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -53,6 +54,6 @@ class UpdateTenantAdminRequest extends BaseFormRequest
      */
     private function resolvedTenantId(): ?int
     {
-        return auth('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 }

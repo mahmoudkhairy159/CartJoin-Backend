@@ -28,7 +28,7 @@ interface ProductVariantServiceInterface extends BaseServiceInterface
      * Return all variants belonging to a product, ordered by sort_order.
      * Tenant ownership must be verified by the caller before invoking this.
      *
-     * @return \Illuminate\Support\Collection<int, Model>
+     * @return Collection<int, Model>
      */
     public function getForProduct(int $productId): Collection;
 }

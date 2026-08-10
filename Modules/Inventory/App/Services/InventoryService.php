@@ -296,6 +296,7 @@ class InventoryService implements InventoryServiceInterface
             // reserve()/confirmReservation(), no read-modify-write race.
             DB::table('inventory_balances')
                 ->where('id', $balance->id)
+                ->where('tenant_id', $tenantId)
                 ->update([
                     'on_hand' => DB::raw('on_hand + '.(int) $qty),
                 ]);
@@ -346,6 +347,7 @@ class InventoryService implements InventoryServiceInterface
 
                 DB::table('inventory_balances')
                     ->where('id', $balance->id)
+                    ->where('tenant_id', $locked->tenant_id)
                     ->update([
                         'on_hand' => DB::raw('GREATEST(on_hand + '.$change.', 0)'),
                     ]);
@@ -408,6 +410,7 @@ class InventoryService implements InventoryServiceInterface
             // Atomically decrement source if it has enough available stock.
             $updated = DB::table('inventory_balances')
                 ->where('id', $source->id)
+                ->where('tenant_id', $tenantId)
                 ->whereRaw('(on_hand - reserved) >= ?', [$qty])
                 ->update([
                     'on_hand' => DB::raw('on_hand - '.$qty),
@@ -421,6 +424,7 @@ class InventoryService implements InventoryServiceInterface
 
             DB::table('inventory_balances')
                 ->where('id', $destination->id)
+                ->where('tenant_id', $tenantId)
                 ->update([
                     'on_hand' => DB::raw('on_hand + '.$qty),
                 ]);

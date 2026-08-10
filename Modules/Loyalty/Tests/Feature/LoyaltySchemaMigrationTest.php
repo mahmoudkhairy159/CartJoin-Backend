@@ -6,7 +6,11 @@ namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
+use Modules\Loyalty\App\Models\LoyaltyAccount;
+use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
+use Modules\User\App\Models\User;
 use Tests\TestCase;
 
 /**
@@ -61,42 +65,42 @@ final class LoyaltySchemaMigrationTest extends TestCase
 
         // Same code in different tenants must both succeed — uniqueness is
         // composite (tenant_id, code), never global.
-        \Modules\Loyalty\App\Models\LoyaltyProgram::query()->create([
-            'tenant_id' => $tenantA->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        LoyaltyProgram::query()->create([
+            'tenant_id' => $tenantA->id, 'public_id' => (string) Str::uuid(),
             'code' => 'DUPLICATE-CODE', 'status' => 1, 'currency_id' => 1,
         ]);
-        \Modules\Loyalty\App\Models\LoyaltyProgram::query()->create([
-            'tenant_id' => $tenantB->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        LoyaltyProgram::query()->create([
+            'tenant_id' => $tenantB->id, 'public_id' => (string) Str::uuid(),
             'code' => 'DUPLICATE-CODE', 'status' => 1, 'currency_id' => 1,
         ]);
 
-        $this->assertSame(1, \Modules\Loyalty\App\Models\LoyaltyProgram::query()->where('tenant_id', $tenantA->id)->where('code', 'DUPLICATE-CODE')->count());
-        $this->assertSame(1, \Modules\Loyalty\App\Models\LoyaltyProgram::query()->where('tenant_id', $tenantB->id)->where('code', 'DUPLICATE-CODE')->count());
+        $this->assertSame(1, LoyaltyProgram::query()->where('tenant_id', $tenantA->id)->where('code', 'DUPLICATE-CODE')->count());
+        $this->assertSame(1, LoyaltyProgram::query()->where('tenant_id', $tenantB->id)->where('code', 'DUPLICATE-CODE')->count());
     }
 
     public function test_account_unique_is_tenant_user_program(): void
     {
         [$tenant, $currency, $program] = $this->loyaltyFixture();
-        $user = \Modules\User\App\Models\User::factory()->create(['tenant_id' => $tenant->id]);
+        $user = User::factory()->create(['tenant_id' => $tenant->id]);
 
-        \Modules\Loyalty\App\Models\LoyaltyAccount::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        LoyaltyAccount::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'user_id' => $user->id, 'loyalty_program_id' => $program->id,
             'status' => 1, 'points_balance' => 0,
         ]);
 
         // A second program for the same user/tenant must be allowed.
-        $program2 = \Modules\Loyalty\App\Models\LoyaltyProgram::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        $program2 = LoyaltyProgram::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'code' => 'SECOND', 'status' => 1, 'currency_id' => $currency->id,
         ]);
-        \Modules\Loyalty\App\Models\LoyaltyAccount::query()->create([
-            'tenant_id' => $tenant->id, 'public_id' => (string) \Illuminate\Support\Str::uuid(),
+        LoyaltyAccount::query()->create([
+            'tenant_id' => $tenant->id, 'public_id' => (string) Str::uuid(),
             'user_id' => $user->id, 'loyalty_program_id' => $program2->id,
             'status' => 1, 'points_balance' => 0,
         ]);
 
-        $this->assertSame(2, \Modules\Loyalty\App\Models\LoyaltyAccount::query()->where('tenant_id', $tenant->id)->where('user_id', $user->id)->count());
+        $this->assertSame(2, LoyaltyAccount::query()->where('tenant_id', $tenant->id)->where('user_id', $user->id)->count());
     }
 
     public function test_every_program_has_a_version_after_fixture(): void

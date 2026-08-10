@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -110,6 +111,6 @@ final class WalletAccountController extends Controller
 
     private function tenantId(Request $request): int
     {
-        return (int) $request->user()->tenant_id;
+        return (int) app(TenantContextInterface::class)->id();
     }
 }

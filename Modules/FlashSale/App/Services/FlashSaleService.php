@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -80,13 +81,7 @@ class FlashSaleService extends BaseService implements FlashSaleServiceInterface
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 
     /** @throws Exception */

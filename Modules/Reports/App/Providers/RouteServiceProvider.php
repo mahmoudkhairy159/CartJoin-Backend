@@ -79,7 +79,7 @@ class RouteServiceProvider extends ServiceProvider
     protected function mapVendorApiRoutes(): void
     {
         Route::prefix('api/vendor')
-            ->middleware('api')
+            ->middleware(['api', 'vendorWorkspace'])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
 

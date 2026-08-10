@@ -39,7 +39,7 @@ interface LoyaltyCheckoutInterface
      * Consume an order's active reservation exactly once on confirmation.
      */
     /**
-     * @param array<int, array{order_item_id: int, vendor_id: ?int, line_total: string, quantity?: int}> $items
+     * @param  array<int, array{order_item_id: int, vendor_id: ?int, line_total: string, quantity?: int}>  $items
      */
     public function consume(int $tenantId, int $orderId, string $idempotencyKey, array $items = []): OrderLoyaltyRedemptionResult;
 

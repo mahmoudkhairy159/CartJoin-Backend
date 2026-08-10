@@ -446,3 +446,7 @@ All four catalog enums (`ProductStatus`, `ProductType`, `AttributeType`,
 - `ProductImageOwnershipTest` (6 tests)
 - `ProductStorefrontGuestAccessTest` (8 tests)
 - `ProductControllerTest` (12 tests)
+
+## Tenancy Ownership (Feature 077)
+
+Attribute groups, attributes, products, and variants are `T`; values, images, and translations are `P→T` through those roots.

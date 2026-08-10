@@ -149,7 +149,6 @@ return [
             'Faqs',        // -> Tenant
             'Seo',         // -> Tenant
 
-
             // ---- Layer 5: product core ----
             'Product',     // -> Tenant
 
@@ -172,7 +171,6 @@ return [
             'Shipping',    // -> Tenant
             'Tax',         // -> Tenant, User
             'Commission',  // -> Tenant
-           
 
             // ---- Layer 9: cart & wallet ----
             'Cart',              // -> Tenant, User, Currency

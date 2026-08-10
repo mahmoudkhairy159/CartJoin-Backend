@@ -6,7 +6,6 @@ namespace Modules\Faqs\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Admin\App\Models\Admin;
-use Modules\Admin\App\Models\Role;
 use Modules\Faqs\App\Models\Faq;
 use Modules\Faqs\App\Models\FaqCategory;
 use Modules\Faqs\App\Models\FaqCategoryTranslation;
@@ -14,7 +13,6 @@ use Modules\Faqs\App\Models\FaqTranslation;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
-use Modules\User\App\Models\User;
 use Tests\TestCase;
 
 /**

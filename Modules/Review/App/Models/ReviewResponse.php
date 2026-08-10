@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -12,6 +13,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class ReviewResponse extends Model
 {
+    use BelongsToCurrentTenant;
     use HasFactory;
 
     protected $table = 'review_responses';

@@ -274,6 +274,8 @@ class FcmDriver implements NotificationDriverInterface
             $foreignKey = $table ? ($foreignKeyMap[$table] ?? null) : null;
 
             if ($table && $foreignKey) {
+                // Actor-token tables are identity-owned rather than tenant-owned;
+                // invalidation is constrained to the explicit global actor id.
                 $updated = DB::table($table)
                     ->where($foreignKey, $userId)
                     ->whereIn('token', $invalidTokens)

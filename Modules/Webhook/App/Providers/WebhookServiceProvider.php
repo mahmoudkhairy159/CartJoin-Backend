@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Webhook\App\Contracts\WebhookDispatcherServiceInterface;
 use Modules\Webhook\App\Contracts\WebhookServiceInterface;
@@ -42,7 +43,10 @@ final class WebhookServiceProvider extends ModuleServiceProvider
 
     protected function configureSchedules(Schedule $schedule): void
     {
-        $schedule->job(new RetryFailedWebhookDeliveriesJob, (string) config('webhook.maintenance_queue', 'maintenance'))
+        $schedule->job(
+            new FanOutTenantsJob(RetryFailedWebhookDeliveriesJob::class, childQueue: (string) config('webhook.maintenance_queue', 'maintenance')),
+            'maintenance',
+        )
             ->everyFiveMinutes()
             ->name('retry-outbound-webhook-deliveries')
             ->withoutOverlapping();

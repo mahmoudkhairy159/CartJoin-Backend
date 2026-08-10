@@ -304,3 +304,7 @@ The vendor-api inventory routes mount `ResolveVendorTenantMiddleware`, which:
 3. Returns **404** (anti-enumeration) on missing / invalid / non-approved header, and merges `tenant_id` into the request on success.
 
 The balance listing is dual-scoped by `vendorId` + `tenantId`. **Before this audit, Vendor balance listing spanned every tenant the vendor sold on** (Principle I leak — REQ-049-001). The vendor adjustment endpoint's ownership check now returns **404** (not 403) for variants the vendor does not own in the active tenant. Feature tests for the vendor tenant-scoping and the reservation engine were written this session but not executed.
+
+## Tenancy Ownership (Feature 077)
+
+Locations, balances, reservations, movements, and adjustments are `T`; adjustment items and translations are `P→T`.

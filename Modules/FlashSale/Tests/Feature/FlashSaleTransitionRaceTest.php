@@ -171,7 +171,7 @@ class FlashSaleTransitionRaceTest extends TestCase
 
     // ─── activateScheduled() — idempotent ────────────────────────────────
 
-    public function test_activateScheduled_skips_already_active(): void
+    public function test_activate_scheduled_skips_already_active(): void
     {
         $sale = $this->createDraftSale();
         // Manually activate first.
@@ -184,7 +184,7 @@ class FlashSaleTransitionRaceTest extends TestCase
         Event::assertNotDispatched(FlashSaleStarted::class);
     }
 
-    public function test_activateScheduled_activates_due_draft(): void
+    public function test_activate_scheduled_activates_due_draft(): void
     {
         $sale = $this->createDraftSale();
         Event::fake();
@@ -197,7 +197,7 @@ class FlashSaleTransitionRaceTest extends TestCase
 
     // ─── endExpired() — idempotent ──────────────────────────────────────
 
-    public function test_endExpired_skips_non_expired(): void
+    public function test_end_expired_skips_non_expired(): void
     {
         $sale = $this->createDraftSale();
         $this->service->activate($sale);
@@ -210,7 +210,7 @@ class FlashSaleTransitionRaceTest extends TestCase
         $this->assertEquals(FlashSaleStatus::ACTIVE, $sale->fresh()->status);
     }
 
-    public function test_endExpired_ends_past_due_sale(): void
+    public function test_end_expired_ends_past_due_sale(): void
     {
         $sale = $this->createDraftSale();
         $this->service->activate($sale);

@@ -5,12 +5,10 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
-use Modules\Loyalty\App\Models\LoyaltyAccount;
-use Modules\Loyalty\App\Models\LoyaltyPointLot;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * Idempotent tenant-timezone lot expiry. Reserved points are protected from

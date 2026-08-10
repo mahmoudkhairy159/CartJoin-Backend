@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Http\Requests\Tenant\PaymentGateway;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
@@ -34,7 +35,7 @@ class StorePaymentGatewayRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
-            $tenantId = auth('tenant-api')->user()?->tenant_id;
+            $tenantId = app(TenantContextInterface::class)->id();
             $provider = $this->input('provider');
 
             if ($tenantId === null || $provider === null) {

@@ -230,3 +230,7 @@ Manual rates stop scaling when tenants want live carrier pricing, label purchase
 **Marketplace scenarios:** label cost attribution per vendor shipment (charged to vendor settlement or tenant per policy); carrier accounts are tenant-level in MVP (vendor-own accounts Phase 2).
 
 **KPIs / risks / open decisions:** quote latency/success rate, label cost variance, tracking-event lag. Risks: carrier API downtime (fallback path is a hard requirement), address-format mismatches per country (validation layer). Open: first carriers to implement (regional — Aramex/Bosta? global — DHL?); label purchase in MVP or tracking-only first?
+
+## Tenancy Ownership (Feature 077)
+
+Tenant-provider configuration, quotes, and labels are `T`; the provider catalogue is global/parent-linked.

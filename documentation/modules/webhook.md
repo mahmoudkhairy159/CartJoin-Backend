@@ -170,3 +170,7 @@ PHPUnit coverage is written and registered in `phpunit.xml`, but was not run as
 part of the 069 implementation because repository policy requires separate
 owner confirmation. Static syntax, style, route, configuration, and schema
 review are the authorized verification boundary.
+
+## Tenancy Ownership (Feature 077)
+
+Tenant webhooks and deliveries are `T`; delivery attempts are `P→T`. Delivery and retry jobs derive tenant identity from trusted persisted mappings.

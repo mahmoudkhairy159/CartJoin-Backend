@@ -100,6 +100,8 @@ class ShippingZoneService extends BaseService implements ShippingZoneServiceInte
         ])->all();
 
         if (! empty($rows)) {
+            // P→T: $zone was resolved through the tenant-scoped root above;
+            // shipping_zone_regions intentionally has no tenant_id column.
             DB::table('shipping_zone_regions')->insert($rows);
         }
     }

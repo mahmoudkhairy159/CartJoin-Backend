@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -39,16 +40,7 @@ class RecommendationEngineController extends Controller
      */
     protected function resolveTenantId(Request $request): ?int
     {
-        $tenantId = $request->attributes->get('tenant_id')
-            ?? $request->header('X-Tenant-ID');
-
-        if ($tenantId !== null) {
-            return (int) $tenantId;
-        }
-
-        $user = Auth::guard($this->guard)->user();
-
-        return $user->tenant_id ?? null;
+        return app(TenantContextInterface::class)->id();
     }
 
     protected function resolveUserId(): ?int

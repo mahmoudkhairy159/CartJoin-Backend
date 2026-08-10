@@ -4,18 +4,16 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Requests\Tenant\InventoryAdjustment;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Closure;
-use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreInventoryAdjustmentRequest extends BaseFormRequest
 {
-
-
     public function rules(): array
     {
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return [
             'reason' => ['required', 'string', 'max:255'],

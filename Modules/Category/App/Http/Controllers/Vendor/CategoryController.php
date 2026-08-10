@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Category\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,8 @@ class CategoryController extends Controller
     protected string $guard;
 
     public function __construct(
-        protected CategoryServiceInterface $categoryService
+        protected CategoryServiceInterface $categoryService,
+        private readonly TenantContextInterface $tenantContext,
     ) {
         $this->guard = 'vendor-api';
 
@@ -34,9 +36,9 @@ class CategoryController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        $tenantId = $this->tenantContext->id();
 
-        abort_if($tenantId === null, 401);
+        abort_if($tenantId === null, 404);
 
         return (int) $tenantId;
     }

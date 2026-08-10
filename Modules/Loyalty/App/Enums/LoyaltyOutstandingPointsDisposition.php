@@ -10,11 +10,30 @@ enum LoyaltyOutstandingPointsDisposition: int
     case EXPIRE_AT_PUBLISHED_DEADLINE = 2;
     case MIGRATE_TO_REPLACEMENT_PROGRAM = 3;
 
-    public static function getValues(): array { return array_column(self::cases(), 'value'); }
-    public static function getNames(): array { return array_column(self::cases(), 'name'); }
-    public static function toArray(): array { return array_combine(self::getNames(), self::getValues()); }
-    public static function isValidValue(int $value): bool { return self::tryFrom($value) !== null; }
-    public static function isValidName(string $name): bool { return in_array($name, self::getNames(), true); }
+    public static function getValues(): array
+    {
+        return array_column(self::cases(), 'value');
+    }
+
+    public static function getNames(): array
+    {
+        return array_column(self::cases(), 'name');
+    }
+
+    public static function toArray(): array
+    {
+        return array_combine(self::getNames(), self::getValues());
+    }
+
+    public static function isValidValue(int $value): bool
+    {
+        return self::tryFrom($value) !== null;
+    }
+
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
 
     public static function fromKey(int|string $key): self
     {
@@ -25,8 +44,15 @@ enum LoyaltyOutstandingPointsDisposition: int
         return self::fromName(strtoupper(str_replace(['-', ' '], '_', $key)));
     }
 
-    public function key(): string { return strtolower($this->name); }
-    public function label(): string { return str($this->name)->replace('_', ' ')->title()->toString(); }
+    public function key(): string
+    {
+        return strtolower($this->name);
+    }
+
+    public function label(): string
+    {
+        return str($this->name)->replace('_', ' ')->title()->toString();
+    }
 
     private static function fromName(string $name): self
     {

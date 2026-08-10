@@ -5,8 +5,9 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
-use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
+use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
+use Modules\Loyalty\App\Support\Money;
 
 /**
  * Read-only + publishing of order/item/vendor redemption allocations for
@@ -49,7 +50,7 @@ final class LoyaltyRedemptionAllocationService implements LoyaltyAllocationInter
         }
 
         $allocated = [];
-        $totalValueMinor = \Modules\Loyalty\App\Support\Money::toMinor($totalValue);
+        $totalValueMinor = Money::toMinor($totalValue);
         $usedValueMinor = 0;
         $usedPoints = 0;
         $count = count($items);

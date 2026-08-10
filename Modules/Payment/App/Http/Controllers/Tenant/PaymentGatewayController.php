@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -84,7 +85,7 @@ class PaymentGatewayController extends BaseController
 
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**

@@ -165,3 +165,7 @@ Codeless, rule-based discounts (BOGO, spend-X-get-Y, category %-off) that apply 
 **Marketplace scenarios:** tenant-funded promos may span vendors (allocation to vendor lines must be recorded for Commission); vendor-funded (Phase 2) restricted to own lines.
 
 **KPIs / risks / open decisions:** discount cost per rule, uplift; rule-combinatorics performance (compile rules to indexed conditions); silent margin erosion (spend caps per rule). Open: is a generic condition DSL worth it in v1, or 3–4 hardcoded rule types?
+
+## Tenancy Ownership (Feature 077)
+
+Promotions, rules, rewards, and redemptions are `T`.

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Jobs;
 
+use App\Jobs\Middleware\InitializeTenancyForJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -21,6 +22,7 @@ final class DeliverWebhookJob implements ShouldQueue
 
     public function __construct(
         private readonly int $deliveryId,
+        public readonly int $tenantId,
         private readonly int $trigger = WebhookAttemptTrigger::AUTOMATIC->value,
         private readonly ?string $actorType = null,
         private readonly ?int $actorId = null,
@@ -35,6 +37,9 @@ final class DeliverWebhookJob implements ShouldQueue
 
     public function middleware(): array
     {
-        return [(new WithoutOverlapping('outbound-webhook-delivery:'.$this->deliveryId))->dontRelease()->expireAfter(60)];
+        return [
+            new InitializeTenancyForJob($this->tenantId),
+            (new WithoutOverlapping('outbound-webhook-delivery:'.$this->deliveryId))->dontRelease()->expireAfter(60),
+        ];
     }
 }

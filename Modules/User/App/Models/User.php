@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
@@ -20,6 +21,7 @@ use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class User extends Authenticatable implements JWTSubject
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory,

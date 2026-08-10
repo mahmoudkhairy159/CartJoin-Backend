@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Faqs\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Faqs\App\Models\Faq;
 use Modules\Faqs\App\Models\FaqCategory;
 use Modules\Faqs\App\Models\FaqCategoryTranslation;
@@ -104,13 +106,13 @@ class FaqConsolidatedTest extends TestCase
         $faq3 = $this->createFaq($this->tenantA->id, 'Reorder Q3', 'Reorder A3', true, 2);
 
         // Use the Admin surface for reorder (no tenant permission issues)
-        $admin = \Modules\Admin\App\Models\Admin::create([
+        $admin = Admin::create([
             'name' => 'Reorder Admin',
             'username' => 'fcons_reorder_admin',
             'email' => 'fcons.reorder@example.test',
             'phone' => '6200000001',
             'password' => 'Sup3rSecret!1',
-            'role_id' => \Modules\Admin\App\Models\Role::create(['permission_type' => \Modules\Admin\App\Models\Role::PERMISSION_TYPE_ALL])->id,
+            'role_id' => Role::create(['permission_type' => Role::PERMISSION_TYPE_ALL])->id,
             'is_active' => 1,
         ]);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Banner\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use App\Traits\UploadFileTrait;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
@@ -20,6 +21,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class Banner extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory,

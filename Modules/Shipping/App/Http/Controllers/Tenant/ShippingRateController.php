@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,13 +18,12 @@ use Modules\Shipping\App\resources\Tenant\ShippingRate\ShippingRateResource;
 
 class ShippingRateController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ShippingRateServiceInterface $rateService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-rates.show')->only(['index', 'show']);
@@ -50,7 +50,7 @@ class ShippingRateController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $data = $this->rateService->listForTenant(
-            (int) $this->tenantID,
+            (int) $this->resolvedTenantId(),
             $request->only(['shippingMethodId', 'isFree', 'amountRange', 'dateRange']),
         );
 
@@ -60,7 +60,7 @@ class ShippingRateController extends BaseController
     public function listForMethod(int $method): JsonResponse
     {
         try {
-            $data = $this->rateService->listForMethod((int) $this->tenantID, $method);
+            $data = $this->rateService->listForMethod((int) $this->resolvedTenantId(), $method);
 
             return $this->successResponse(ShippingRateResource::collection($data));
         } catch (ModelNotFoundException $e) {
@@ -71,7 +71,7 @@ class ShippingRateController extends BaseController
     public function show(int $rate): JsonResponse
     {
         try {
-            $data = $this->rateService->findOneForTenant((int) $this->tenantID, $rate);
+            $data = $this->rateService->findOneForTenant((int) $this->resolvedTenantId(), $rate);
 
             return $this->successResponse(new ShippingRateResource($data));
         } catch (ModelNotFoundException $e) {
@@ -82,7 +82,7 @@ class ShippingRateController extends BaseController
     public function store(StoreShippingRateRequest $request, int $method): JsonResponse
     {
         try {
-            $this->rateService->createForMethod((int) $this->tenantID, $method, $request->validated());
+            $this->rateService->createForMethod((int) $this->resolvedTenantId(), $method, $request->validated());
 
             return $this->messageResponse(__('shipping::app.tenant.rates.created-successfully'), true, 201);
         } catch (ModelNotFoundException $e) {
@@ -93,7 +93,7 @@ class ShippingRateController extends BaseController
     public function update(UpdateShippingRateRequest $request, int $rate): JsonResponse
     {
         try {
-            $this->rateService->updateForTenant((int) $this->tenantID, $rate, $request->validated());
+            $this->rateService->updateForTenant((int) $this->resolvedTenantId(), $rate, $request->validated());
 
             return $this->messageResponse(__('shipping::app.tenant.rates.updated-successfully'), true, 200);
         } catch (ModelNotFoundException $e) {
@@ -104,7 +104,7 @@ class ShippingRateController extends BaseController
     public function destroy(int $rate): JsonResponse
     {
         try {
-            $this->rateService->deleteForTenant((int) $this->tenantID, $rate);
+            $this->rateService->deleteForTenant((int) $this->resolvedTenantId(), $rate);
 
             return $this->messageResponse(__('shipping::app.tenant.rates.deleted-successfully'), true, 200);
         } catch (ModelNotFoundException $e) {

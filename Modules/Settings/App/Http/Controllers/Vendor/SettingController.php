@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -49,7 +50,7 @@ class SettingController extends Controller
      */
     protected function tenantId(): ?int
     {
-        return (int) request()->input('tenant_id') ?: null;
+        return app(TenantContextInterface::class)->id();
     }
 
     protected function vendorId(): ?int

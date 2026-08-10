@@ -4,16 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Services;
 
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyAdjustmentServiceInterface;
-use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 use Modules\Loyalty\App\Enums\LoyaltyAdjustmentStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
 use Modules\Loyalty\App\Models\LoyaltyAdjustmentRequest;
+use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyOperationsRepository;
 
 /**
  * Maker-checker adjustment flow: below-threshold posts immediately; above-
@@ -181,7 +183,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
     private function postAdjustment(int $tenantId, int $accountId, int $versionId, int $signed, $request, int $actorId, ?string $note = null): void
     {
         $account = $this->accounts->lockById($tenantId, $accountId);
-        $version = \Modules\Loyalty\App\Models\LoyaltyProgramVersion::query()
+        $version = LoyaltyProgramVersion::query()
             ->where('tenant_id', $tenantId)
             ->find($versionId);
         $floor = (int) ($version?->negative_floor ?? 0);
@@ -220,7 +222,7 @@ final class LoyaltyAdjustmentService implements LoyaltyAdjustmentServiceInterfac
      * 1 = follow the program version's expiry window, 2 = the explicit date
      * captured on the request, 3 = never expires.
      */
-    private function creditExpiry($request, $version): ?\Illuminate\Support\Carbon
+    private function creditExpiry($request, $version): ?Carbon
     {
         return match ((int) $request->credit_expiry_policy) {
             2 => $request->credit_expires_at,

@@ -18,6 +18,11 @@
 > password reset, profile, FCM, account self-service) is implemented in the `Auth` module
 > against the `vendor-api` JWT guard. Catalog/inventory/orders live in their own modules
 > and are tracked in the roadmap.
+
+> **Feature 077 route coverage:** every real vendor route group is either
+> workspace-scoped or explicitly global. Category, Tax, Reports, and
+> tenant-specific Notification routes now mount the shared workspace middleware;
+> Area, Currency, and Auth are the named global exceptions.
 >
 > **`030-vendor-audit` (merged `2026-07-28`):** closed the rollout's second Critical
 > dual-scoping gap on `vendor-api` (Principle IV), shipped the missing `tenant_acl.php`

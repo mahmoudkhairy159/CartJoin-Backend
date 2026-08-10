@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Model;
@@ -76,10 +77,17 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
             return;
         }
 
+        $ownedUserIds = DB::table('users')
+            ->where('tenant_id', $group->tenant_id)
+            ->whereIn('id', $userIds)
+            ->pluck('id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
         $rows = array_map(fn ($userId) => [
             'user_group_id' => $group->id,
             'user_id' => $userId,
-        ], $userIds);
+        ], $ownedUserIds);
 
         DB::table('user_group_members')->insertOrIgnore($rows);
     }
@@ -151,12 +159,6 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
 
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 }

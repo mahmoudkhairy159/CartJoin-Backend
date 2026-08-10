@@ -59,6 +59,12 @@ trait ProcessesUserImportRows
             return;
         }
 
+        if (($this->filterRowsByTenantColumn ?? false) && (int) $row->get('tenant_id') !== (int) $this->tenantId) {
+            $this->stats['skipped']++;
+
+            return;
+        }
+
         $data = $this->normalizeRowData($row);
 
         if ($data['username'] === '' && $data['username_provided'] === false) {

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Imports;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
@@ -13,7 +12,7 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithProgressBar;
 use Modules\User\App\Imports\Concerns\ProcessesUserImportRows;
 
-class UsersImport implements ShouldQueue, ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
+class UsersImport implements ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
 {
     use Importable;
     use ProcessesUserImportRows;
@@ -22,6 +21,7 @@ class UsersImport implements ShouldQueue, ToCollection, WithBatchInserts, WithCh
         private readonly int $chunkSize = 500,
         private readonly ?int $tenantId = null,
         private readonly bool $override = true,
+        private readonly bool $filterRowsByTenantColumn = false,
     ) {}
 
     protected function isDryRun(): bool

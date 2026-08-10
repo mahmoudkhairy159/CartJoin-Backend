@@ -2,8 +2,11 @@
 
 namespace Modules\Reports\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Reports\App\Contracts\ReportServiceInterface;
+use Modules\Reports\App\Jobs\CleanOldReportSnapshotsJob;
+use Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob;
 use Modules\Reports\App\Repositories\CommerceReportSnapshotRepository;
 use Modules\Reports\App\Services\Generators\DatabaseReportGenerator;
 use Modules\Reports\App\Services\ReportService;
@@ -47,6 +50,7 @@ class ReportsServiceProvider extends ModuleServiceProvider
             foreach (['revenue', 'orders', 'inventory', 'coupons', 'payments', 'shipping', 'products', 'users'] as $key) {
                 $generators[$key] = new DatabaseReportGenerator($key);
             }
+
             return new ReportService($app->make(CommerceReportSnapshotRepository::class), $generators);
         });
     }
@@ -61,12 +65,10 @@ class ReportsServiceProvider extends ModuleServiceProvider
 
     /**
      * Define module schedules.
-     *
-     * @param  $schedule
      */
     protected function configureSchedules(Schedule $schedule): void
     {
-        $schedule->job(new \Modules\Reports\App\Jobs\GenerateReportsSnapshotsJob())->dailyAt('01:00');
-        $schedule->job(new \Modules\Reports\App\Jobs\CleanOldReportSnapshotsJob())->weekly();
+        $schedule->job(new FanOutTenantsJob(GenerateReportsSnapshotsJob::class))->dailyAt('01:00');
+        $schedule->job(new FanOutTenantsJob(CleanOldReportSnapshotsJob::class))->weekly();
     }
 }

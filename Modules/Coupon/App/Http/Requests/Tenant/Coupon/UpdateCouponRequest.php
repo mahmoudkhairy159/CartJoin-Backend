@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Http\Requests\Tenant\Coupon;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
@@ -53,7 +53,7 @@ class UpdateCouponRequest extends BaseFormRequest
      */
     protected function tenantScopedExists(string $table): Exists
     {
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return Rule::exists($table, 'id')->where(
             fn ($query) => $query->where('tenant_id', $tenantId)
@@ -63,7 +63,7 @@ class UpdateCouponRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
-            $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+            $tenantId = app(TenantContextInterface::class)->id();
             $code = $this->input('code');
 
             if ($tenantId !== null && $code !== null && $code !== '') {

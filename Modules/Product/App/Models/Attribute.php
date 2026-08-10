@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
@@ -18,6 +19,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class Attribute extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory,
         TracksUserActionsTrait,

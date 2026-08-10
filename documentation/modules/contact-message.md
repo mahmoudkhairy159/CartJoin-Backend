@@ -142,3 +142,7 @@ Indexes: `INDEX(contact_message_id)`
 ## Dependencies
 
 `BaseModule`, `Tenant`, `User`, `Admin`
+
+## Tenancy Ownership (Feature 077)
+
+Contact messages are `T`; replies are `P→T` through their message.

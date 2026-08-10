@@ -6,12 +6,12 @@ namespace Modules\Loyalty\App\Listeners;
 
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Queue\InteractsWithQueue;
-use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
 use Modules\Loyalty\App\Contracts\LoyaltyAllocationInterface;
+use Modules\Loyalty\App\Contracts\LoyaltyEarningInterface;
 use Modules\Loyalty\App\DTOs\DeliveredOrderData;
 use Modules\Loyalty\App\DTOs\DeliveredOrderItemData;
-use Modules\Order\App\Events\OrderDelivered;
 use Modules\Loyalty\App\Support\Money;
+use Modules\Order\App\Events\OrderDelivered;
 
 /**
  * Consume OrderDelivered after commit, deriving eligible delivered order items

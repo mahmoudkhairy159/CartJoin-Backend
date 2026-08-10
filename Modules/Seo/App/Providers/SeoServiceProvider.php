@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Seo\App\Contracts\SeoServiceInterface;
 use Modules\Seo\App\Contracts\SeoStructuredDataServiceInterface;
@@ -77,7 +78,7 @@ class SeoServiceProvider extends ModuleServiceProvider
     {
         $this->app->booted(function (): void {
             $schedule = $this->app->make(Schedule::class);
-            $schedule->job(GenerateSitemapJob::class, 'maintenance')->dailyAt('02:30');
+            $schedule->job(new FanOutTenantsJob(GenerateSitemapJob::class))->dailyAt('02:30');
         });
     }
 

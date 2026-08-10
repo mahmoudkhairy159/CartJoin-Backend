@@ -5,18 +5,19 @@ declare(strict_types=1);
 namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyRefundInterface;
-use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\DTOs\RefundLoyaltyResult;
 use Modules\Loyalty\App\DTOs\SuccessfulRefundData;
 use Modules\Loyalty\App\Enums\LoyaltyOrderRedemptionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Models\LoyaltyReservationAllocation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyReservationRepository;
 use Modules\Loyalty\App\Support\Money;
 
 /**
@@ -40,8 +41,8 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
         $result = DB::transaction(function () use ($data, &$evaluateAccountId): RefundLoyaltyResult {
             $sourceKey = $data->sourceEventKey ?? 'refund:'.$data->refundId;
             $alreadyProcessed = $this->ledger->transactionQueryForTenant($data->tenantId)
-                    ->where('source_event_key', 'like', $sourceKey.':redemption:lot:%')
-                    ->exists()
+                ->where('source_event_key', 'like', $sourceKey.':redemption:lot:%')
+                ->exists()
                 || $this->ledger->transactionQueryForTenant($data->tenantId)
                     ->where('source_event_key', 'like', $sourceKey.':earn:item:%')
                     ->exists();
@@ -186,7 +187,7 @@ final class LoyaltyRefundService implements LoyaltyRefundInterface
             return;
         }
 
-        $lotAllocations = \Modules\Loyalty\App\Models\LoyaltyReservationAllocation::query()
+        $lotAllocations = LoyaltyReservationAllocation::query()
             ->where('tenant_id', $data->tenantId)
             ->where('reservation_id', $redemption->reservation_id)
             ->with('pointLot')

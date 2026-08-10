@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,8 +23,9 @@ final class ReconcileWalletAccountsJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
     use SerializesModels;
+    use TenantAwareJob;
 
-    public function __construct(public readonly ?int $tenantId = null)
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue((string) config('wallet.queues.reconciliation', 'maintenance'));
     }
@@ -34,7 +36,7 @@ final class ReconcileWalletAccountsJob implements ShouldQueue
 
         WalletAccount::query()
             ->select('tenant_id')->distinct()->orderBy('tenant_id')
-            ->when($this->tenantId, fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
+            ->where('tenant_id', $this->tenantId)
             ->chunk($batch, function ($rows) use ($service): void {
                 foreach ($rows as $row) {
                     $service->reconcileTenant((int) $row->tenant_id);

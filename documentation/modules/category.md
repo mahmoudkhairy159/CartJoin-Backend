@@ -292,3 +292,7 @@ Unique: `(category_id, locale)`. Indexes: `INDEX(category_id)`.
 - `config/acl.php` — admin permissions, merged into global `acl` key
 - `config/tenant_acl.php` — tenant permissions, merged into global `tenant-acl` key
 - `lang/en/app.php`, `lang/ar/app.php` — CRUD messages, permission labels, export messages
+
+## Tenancy Ownership (Feature 077)
+
+Categories are `T`; category translations are `P→T` and are protected through the category parent.

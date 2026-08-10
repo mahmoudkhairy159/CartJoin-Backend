@@ -60,11 +60,17 @@ class CouponRepository extends CustomBaseRepository
      *
      * @param  int[]  $productIds
      */
-    public function syncProducts(int $couponId, array $productIds): void
+    public function syncProducts(int $tenantId, int $couponId, array $productIds): void
     {
+        $this->assertTenantCoupon($tenantId, $couponId);
         DB::table('coupon_products')->where('coupon_id', $couponId)->delete();
 
-        $rows = collect($productIds)
+        $ownedProductIds = DB::table('products')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $productIds)
+            ->pluck('id');
+
+        $rows = $ownedProductIds
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->map(fn (int $id) => ['coupon_id' => $couponId, 'product_id' => $id])
@@ -80,11 +86,17 @@ class CouponRepository extends CustomBaseRepository
      *
      * @param  int[]  $categoryIds
      */
-    public function syncCategories(int $couponId, array $categoryIds): void
+    public function syncCategories(int $tenantId, int $couponId, array $categoryIds): void
     {
+        $this->assertTenantCoupon($tenantId, $couponId);
         DB::table('coupon_categories')->where('coupon_id', $couponId)->delete();
 
-        $rows = collect($categoryIds)
+        $ownedCategoryIds = DB::table('categories')
+            ->where('tenant_id', $tenantId)
+            ->whereIn('id', $categoryIds)
+            ->pluck('id');
+
+        $rows = $ownedCategoryIds
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->map(fn (int $id) => ['coupon_id' => $couponId, 'category_id' => $id])
@@ -103,10 +115,11 @@ class CouponRepository extends CustomBaseRepository
      * modules/coupon.md's "no over-redemption under concurrency" acceptance
      * criterion. Returns false when the cap was already exhausted.
      */
-    public function claimUsageSlot(int $couponId): bool
+    public function claimUsageSlot(int $tenantId, int $couponId): bool
     {
         $affected = DB::table('coupons')
             ->where('id', $couponId)
+            ->where('tenant_id', $tenantId)
             ->where(function ($q) {
                 $q->whereNull('usage_limit_global')
                     ->orWhereColumn('used_count', '<', 'usage_limit_global');
@@ -120,11 +133,21 @@ class CouponRepository extends CustomBaseRepository
      * Give back a usage slot when a redemption is released. Floored at zero
      * so a double-release can never drive the counter negative.
      */
-    public function releaseUsageSlot(int $couponId): void
+    public function releaseUsageSlot(int $tenantId, int $couponId): void
     {
         DB::table('coupons')
             ->where('id', $couponId)
+            ->where('tenant_id', $tenantId)
             ->where('used_count', '>', 0)
             ->update(['used_count' => DB::raw('used_count - 1')]);
+    }
+
+    private function assertTenantCoupon(int $tenantId, int $couponId): void
+    {
+        abort_unless(
+            DB::table('coupons')->where('tenant_id', $tenantId)->where('id', $couponId)->exists(),
+            404,
+            __('basemodule::app.not-found'),
+        );
     }
 }

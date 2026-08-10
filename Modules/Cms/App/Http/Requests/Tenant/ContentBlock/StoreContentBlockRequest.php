@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Http\Requests\Tenant\ContentBlock;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Cms\App\Enums\ContentBlockType;
@@ -40,6 +40,6 @@ class StoreContentBlockRequest extends BaseFormRequest
 
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 }

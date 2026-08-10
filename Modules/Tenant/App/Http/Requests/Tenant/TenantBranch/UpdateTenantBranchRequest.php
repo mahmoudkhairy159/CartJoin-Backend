@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\TenantBranch;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Tenant\App\Models\TenantBranch;
@@ -23,14 +24,14 @@ class UpdateTenantBranchRequest extends BaseFormRequest
         // segment, causing findOrFail() to throw an unhandled exception on
         // every branch update. Mirrors Admin/Tenant/UpdateTenantRequest.
         //
-        // Scoped to the acting tenant (merged onto the request by the
-        // controller constructor): an unscoped findOrFail() here would fetch
+        // Scoped to the acting tenant from canonical request context: an
+        // unscoped findOrFail() here would fetch
         // a foreign-tenant branch and run the uniqueness check against that
         // tenant's data, so a validation failure (422) could leak that a
         // cross-tenant branch exists before the controller's own 404 check
         // ever runs — a tenant-isolation enumeration gap.
         $branchId = $this->route('id');
-        $tenantId = (int) request('tenant_id');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $tenantBranch = TenantBranch::where('tenant_id', $tenantId)->findOrFail($branchId);
 
         foreach ($supportedLocales as $locale) {
@@ -54,7 +55,6 @@ class UpdateTenantBranchRequest extends BaseFormRequest
             ];
         }
 
-        $rules['tenant_id'] = ['required', 'exists:tenants,id'];
         $rules['address'] = ['required', 'array'];
         $rules['address.address'] = ['required', 'string', 'max:5000'];
         $rules['address.latitude'] = ['required', 'numeric', 'between:-90,90'];

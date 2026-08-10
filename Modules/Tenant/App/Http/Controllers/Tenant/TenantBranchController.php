@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -20,25 +21,14 @@ class TenantBranchController extends BaseController
 
     protected $guard;
 
-    /**
-     * The acting tenant's own tenant_id, resolved from guard context only.
-     * Never read from the request body (tenant isolation rule).
-     */
-    protected $tenantId;
-
     public function __construct(
         protected TenantBranchServiceInterface $branchService,
+        private readonly TenantContextInterface $tenantContext,
     ) {
 
         $this->guard = 'tenant-api';
-        $this->tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-
-        // Make the tenant context available to downstream validation/services.
-        // The Form Request uniqueness check reads request('tenant_id').
-        request()->merge(['tenant_id' => $this->tenantId]);
 
         // permissions
         $this->middleware('auth:'.$this->guard);
@@ -101,7 +91,7 @@ class TenantBranchController extends BaseController
     protected function indexFilters(Request $request): array
     {
         return array_merge($request->only(['search', 'createdBetween', 'createdBy', 'updatedBy']), [
-            'tenant_id' => $this->tenantId,
+            'tenant_id' => $this->tenantId(),
         ]);
     }
 
@@ -139,7 +129,7 @@ class TenantBranchController extends BaseController
     public function show($id): JsonResponse
     {
         try {
-            $data = $this->branchService->findOneByTenantId($this->tenantId, (int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
+            $data = $this->branchService->findOneByTenantId($this->tenantId(), (int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -159,7 +149,7 @@ class TenantBranchController extends BaseController
         try {
             // Scope the existence check to the acting tenant: a foreign-tenant
             // branch resolves to null and is reported as 404 (never 403).
-            if (! $this->branchService->findOneByTenantId($this->tenantId, (int) $id)) {
+            if (! $this->branchService->findOneByTenantId($this->tenantId(), (int) $id)) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -185,7 +175,7 @@ class TenantBranchController extends BaseController
     public function destroy($id): JsonResponse
     {
         try {
-            if (! $this->branchService->findOneByTenantId($this->tenantId, (int) $id)) {
+            if (! $this->branchService->findOneByTenantId($this->tenantId(), (int) $id)) {
                 return $this->errorResponse(
                     [],
                     __('basemodule::app.not-found'),
@@ -211,5 +201,10 @@ class TenantBranchController extends BaseController
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
+    }
+
+    private function tenantId(): int
+    {
+        return (int) $this->tenantContext->id();
     }
 }

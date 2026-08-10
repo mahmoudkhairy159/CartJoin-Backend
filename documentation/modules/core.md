@@ -252,3 +252,7 @@ target models are declared in `ModelRegistry`; each must expose the
 ## Dependencies
 
 None — Core is the base infrastructure module.
+
+## Tenancy Ownership (Feature 077)
+
+Import/export job records are `T`; `upload_sessions`, colors, tags, core config, and polymorphic working-hour records remain deliberately hybrid `T?` and do not use the tenancy trait.

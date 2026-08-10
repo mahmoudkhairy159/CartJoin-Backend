@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Brand\App\Http\Requests\Tenant\Brand;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Helpers\MySlugHelper;
-use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 use Modules\Brand\App\Models\Brand;
 
@@ -44,7 +44,7 @@ class StoreBrandRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
-            $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+            $tenantId = app(TenantContextInterface::class)->id();
 
             if ($tenantId === null) {
                 return;

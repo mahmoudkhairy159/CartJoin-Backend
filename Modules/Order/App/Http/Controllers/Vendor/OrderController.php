@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
@@ -123,7 +124,7 @@ class OrderController
      */
     protected function resolveTenantId(Request $request): int
     {
-        return (int) ($request->input('tenant_id') ?: $request->header('X-Tenant-ID'));
+        return (int) app(TenantContextInterface::class)->id();
     }
 
     /**

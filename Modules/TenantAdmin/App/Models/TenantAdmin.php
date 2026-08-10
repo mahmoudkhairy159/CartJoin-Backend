@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -22,6 +23,7 @@ use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class TenantAdmin extends Authenticatable implements JWTSubject
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory,
         Notifiable,

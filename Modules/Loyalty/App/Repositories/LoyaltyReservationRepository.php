@@ -6,11 +6,11 @@ namespace Modules\Loyalty\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
+use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
 use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemption;
 use Modules\Loyalty\App\Models\OrderLoyaltyRedemptionAllocation;
-use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
 final class LoyaltyReservationRepository extends CustomBaseRepository
 {

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -13,14 +15,17 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Modules\Currency\App\Models\Currency;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Models\Payment;
+use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Filters\RefundFilter;
 use Modules\Tenant\App\Models\Tenant;
 
 class Refund extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable;
     use HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $fillable = [
         'tenant_id',
@@ -43,7 +48,7 @@ class Refund extends Model
     protected $casts = [
         'amount' => 'decimal:2',
         'status' => RefundStatus::class,
-        'destination' => \Modules\Refund\App\Enums\RefundDestination::class,
+        'destination' => RefundDestination::class,
         'settled_at' => 'datetime',
     ];
 

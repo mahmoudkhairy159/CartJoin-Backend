@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
@@ -27,6 +28,7 @@ use Modules\Tenant\App\Models\Tenant;
  */
 class CmsPage extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory,
         Translatable;

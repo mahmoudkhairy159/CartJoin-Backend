@@ -816,3 +816,7 @@ exhaust `ProcessPaymentWebhookJob`'s 3 retries and are never swept because
    reservation immediately or allow a re-upload window first.
 2. When to wire `RetryFailedPaymentWebhooksJob` onto the scheduler (intended
    cadence: every 5 minutes, `maintenance` queue).
+
+## Tenancy Ownership (Feature 077)
+
+Gateways, intents, and payments are immutable `T-FIN`; nullable orphan payment events remain quarantined `T?` until mapped from a trusted payment.

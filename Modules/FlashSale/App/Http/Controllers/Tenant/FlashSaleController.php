@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -102,7 +103,7 @@ class FlashSaleController extends BaseController
      */
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 
     public function index(Request $request): JsonResponse

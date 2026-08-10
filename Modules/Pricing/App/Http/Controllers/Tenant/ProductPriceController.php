@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -54,7 +55,7 @@ class ProductPriceController extends BaseController
     {
         return array_merge(
             $request->only(['variantId', 'type', 'minQty', 'active', 'priceRange', 'dateRange']),
-            ['tenantId' => request()->user()?->tenant_id, 'vendorId' => null],
+            ['tenantId' => app(TenantContextInterface::class)->id(), 'vendorId' => null],
         );
     }
 

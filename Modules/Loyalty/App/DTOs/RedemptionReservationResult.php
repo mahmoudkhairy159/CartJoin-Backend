@@ -7,7 +7,7 @@ namespace Modules\Loyalty\App\DTOs;
 final readonly class RedemptionReservationResult
 {
     /**
-     * @param array<int, ReservationAllocationSummary> $allocations
+     * @param  array<int, ReservationAllocationSummary>  $allocations
      */
     public function __construct(
         public string $reservationPublicId,

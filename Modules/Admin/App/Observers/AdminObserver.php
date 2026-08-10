@@ -42,12 +42,11 @@ class AdminObserver
 
         // Keep generating until we find a unique username
         do {
-            $suffix = '_' . $counter;
+            $suffix = '_'.$counter;
             $maxLength = 256 - strlen($suffix);
-            $username = substr($baseUsername, 0, $maxLength) . $suffix;
+            $username = substr($baseUsername, 0, $maxLength).$suffix;
             $counter++;
         } while (Admin::where('username', $username)->exists());
-
 
         return $username;
     }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Tenant\TenantBranch;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -17,7 +18,7 @@ class StoreTenantBranchRequest extends BaseFormRequest
         $supportedLocales = core()->getSupportedLanguagesKeys();
         $rules = [];
 
-        $tenantId = request('tenant_id');
+        $tenantId = app(TenantContextInterface::class)->id();
 
         foreach ($supportedLocales as $locale) {
             $rules[$locale.'.name'] = [
@@ -39,7 +40,6 @@ class StoreTenantBranchRequest extends BaseFormRequest
             ];
         }
 
-        $rules['tenant_id'] = ['required', 'exists:tenants,id'];
         $rules['address'] = ['required', 'array'];
         $rules['address.address'] = ['required', 'string', 'max:5000'];
         $rules['address.latitude'] = ['required', 'numeric', 'between:-90,90'];

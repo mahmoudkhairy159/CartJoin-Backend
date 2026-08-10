@@ -182,9 +182,11 @@ class CouponPriceResolver implements CouponPriceResolverInterface
      */
     private function passesRestrictions(Coupon $coupon, CouponCartContext $context): bool
     {
-        $restrictedProductIds = DB::table('coupon_products')
-            ->where('coupon_id', $coupon->id)
-            ->pluck('product_id')
+        $restrictedProductIds = DB::table('coupon_products as cp')
+            ->join('coupons as c', 'c.id', '=', 'cp.coupon_id')
+            ->where('c.tenant_id', $context->tenantId)
+            ->where('cp.coupon_id', $coupon->id)
+            ->pluck('cp.product_id')
             ->map(fn ($id) => (int) $id)
             ->all();
 
@@ -193,9 +195,11 @@ class CouponPriceResolver implements CouponPriceResolverInterface
             return false;
         }
 
-        $restrictedCategoryIds = DB::table('coupon_categories')
-            ->where('coupon_id', $coupon->id)
-            ->pluck('category_id')
+        $restrictedCategoryIds = DB::table('coupon_categories as cc')
+            ->join('coupons as c', 'c.id', '=', 'cc.coupon_id')
+            ->where('c.tenant_id', $context->tenantId)
+            ->where('cc.coupon_id', $coupon->id)
+            ->pluck('cc.category_id')
             ->map(fn ($id) => (int) $id)
             ->all();
 

@@ -202,3 +202,7 @@ Price snapshot staleness between last mutation and placement (re-resolve at plac
 
 1. ~~Cart TTL/expiry policy (days) and cleanup job cadence?~~ **Resolved** — `config('cart.expiry_days', 7)` (env `CART_EXPIRY_DAYS`), `ExpireCartsJob` scheduled every 15 minutes, plus lazy expiry-reset on read.
 2. Reserve stock at add-to-cart (no) vs. at checkout initiation (recommended) — confirm with Inventory design. **Still open** (Inventory owns this decision).
+
+## Tenancy Ownership (Feature 077)
+
+Carts and cart items are `T`; expiry runs as platform fan-out plus tenant-scoped children.

@@ -314,3 +314,7 @@ Float contamination anywhere in the pipeline (bcmath only, lint rule); coupon+fl
 
 1. Can tenants set floor/ceiling policies on vendor prices (MAP enforcement)?
 2. Tax-inclusive vs. tax-exclusive display per tenant (`tax_mode`) — resolved in Pricing or in Tax module presentation layer?
+
+## Tenancy Ownership (Feature 077)
+
+Product prices are `T` and resolve exclusively through the current tenant context.

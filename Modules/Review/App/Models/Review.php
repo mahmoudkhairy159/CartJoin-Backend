@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Review\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -18,6 +19,7 @@ use Modules\User\App\Models\User;
 
 class Review extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
 

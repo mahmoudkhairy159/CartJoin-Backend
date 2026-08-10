@@ -4,13 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Loyalty\App\Contracts;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyPointsJob;
 use Modules\Loyalty\App\Jobs\ExpireLoyaltyReservationsJob;
 use Modules\Loyalty\App\Jobs\NotifyExpiringPointsJob;
-use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Jobs\RecalculateLoyaltyTiersJob;
+use Modules\Loyalty\App\Jobs\ReconcileLoyaltyBalancesJob;
 use Modules\Loyalty\App\Repositories;
 use Modules\Loyalty\App\Services;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -92,15 +93,15 @@ class LoyaltyServiceProvider extends ModuleServiceProvider
         $tiersQueue = (string) config('loyalty.queues.tiers', 'default');
         $reconQueue = (string) config('loyalty.queues.reconciliation', 'maintenance');
 
-        $schedule->job((new ExpireLoyaltyReservationsJob()), $expiryQueue)
+        $schedule->job(new FanOutTenantsJob(ExpireLoyaltyReservationsJob::class, childQueue: $expiryQueue), 'maintenance')
             ->everyFiveMinutes()->withoutOverlapping();
-        $schedule->job((new ExpireLoyaltyPointsJob()), $expiryQueue)
+        $schedule->job(new FanOutTenantsJob(ExpireLoyaltyPointsJob::class, childQueue: $expiryQueue), 'maintenance')
             ->hourly()->withoutOverlapping();
-        $schedule->job((new NotifyExpiringPointsJob()), $reminderQueue)
+        $schedule->job(new FanOutTenantsJob(NotifyExpiringPointsJob::class, childQueue: $reminderQueue), 'maintenance')
             ->dailyAt('06:00')->withoutOverlapping();
-        $schedule->job((new RecalculateLoyaltyTiersJob()), $tiersQueue)
+        $schedule->job(new FanOutTenantsJob(RecalculateLoyaltyTiersJob::class, childQueue: $tiersQueue), 'maintenance')
             ->dailyAt('01:00')->withoutOverlapping();
-        $schedule->job((new ReconcileLoyaltyBalancesJob()), $reconQueue)
+        $schedule->job(new FanOutTenantsJob(ReconcileLoyaltyBalancesJob::class, childQueue: $reconQueue), 'maintenance')
             ->dailyAt('02:30')->withoutOverlapping();
     }
 }

@@ -134,3 +134,7 @@ Platform: `gift-cards.show`, `gift-cards.reconcile`, `gift-cards.security-monito
 ## Delivery reference
 
 The authoritative requirements, design, contracts, migration map, and atomic task order live in `specs/059-gift-card/`. The old assumption that existing migrations are sufficient is rejected: secure codes, reservations, idempotency, and reconcilable liability require schema evolution.
+
+## Tenancy Ownership (Feature 077)
+
+Cards, policies, reservations, transactions, applications, and redemptions are immutable `T-FIN`; redemption ownership is backfilled from the order before NOT NULL enforcement.

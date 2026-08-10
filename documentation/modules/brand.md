@@ -186,3 +186,7 @@ A shared `Modules\Brand\App\resources\BaseBrandResource` defines `baseFields()` 
 ## Dependencies
 
 `BaseModule`, `Core`, `Tenant`
+
+## Tenancy Ownership (Feature 077)
+
+Brands are `T`; brand translations are `P→T` through their parent.

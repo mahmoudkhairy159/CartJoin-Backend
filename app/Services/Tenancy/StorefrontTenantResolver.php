@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Services\Tenancy;
+
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Contracts\Tenancy\TenantStatusPolicyInterface;
+use App\Enums\Tenancy\Surface;
+use App\Exceptions\Tenancy\TenantNotResolvable;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
+use Modules\Tenant\App\Models\Tenant;
+
+final readonly class StorefrontTenantResolver
+{
+    public function __construct(
+        private TenantContextInterface $context,
+        private TenantStatusPolicyInterface $statusPolicy,
+    ) {}
+
+    public function resolve(Request $request): ?int
+    {
+        try {
+            return (int) $this->resolveTenant($request)->getKey();
+        } catch (TenantNotResolvable) {
+            return null;
+        }
+    }
+
+    public function resolveTenant(Request $request): Tenant
+    {
+        if (Auth::guard('user-api')->check()) {
+            return $this->context->resolve(
+                (int) Auth::guard('user-api')->user()->tenant_id,
+                Surface::CUSTOMER,
+                $request->route()?->getName(),
+            );
+        }
+
+        $routeName = $request->route()?->getName();
+        $headerTenantId = $this->strictHeaderTenantId($request);
+        $subdomain = $this->subdomain($request);
+
+        if ($headerTenantId !== null) {
+            $tenant = $this->context->resolve($headerTenantId, Surface::STOREFRONT_PUBLIC, $routeName);
+
+            if ($subdomain !== null && mb_strtolower((string) $tenant->code) !== $subdomain) {
+                throw new TenantNotResolvable;
+            }
+
+            return $tenant;
+        }
+
+        if ($subdomain === null) {
+            throw new TenantNotResolvable;
+        }
+
+        $tenant = Tenant::withoutActiveScope()
+            ->whereRaw('LOWER(code) = ?', [$subdomain])
+            ->first();
+
+        if (! $tenant instanceof Tenant || ! $this->statusPolicy->allows($tenant, Surface::STOREFRONT_PUBLIC, $routeName)) {
+            throw new TenantNotResolvable;
+        }
+
+        return $tenant;
+    }
+
+    private function strictHeaderTenantId(Request $request): ?int
+    {
+        $raw = $request->header('X-Tenant-ID');
+
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+
+        if (! is_string($raw) || ! ctype_digit($raw) || $raw !== trim($raw)) {
+            throw new TenantNotResolvable;
+        }
+
+        $tenantId = (int) $raw;
+
+        if ($tenantId < 1) {
+            throw new TenantNotResolvable;
+        }
+
+        return $tenantId;
+    }
+
+    private function subdomain(Request $request): ?string
+    {
+        $labels = explode('.', mb_strtolower($request->getHost()));
+
+        if (count($labels) < 3 || $labels[0] === '' || $labels[0] === 'www') {
+            return null;
+        }
+
+        return $labels[0];
+    }
+}

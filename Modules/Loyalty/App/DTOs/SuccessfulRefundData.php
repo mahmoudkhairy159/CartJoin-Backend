@@ -7,7 +7,7 @@ namespace Modules\Loyalty\App\DTOs;
 final readonly class SuccessfulRefundData
 {
     /**
-     * @param array<int, RefundItemData> $items
+     * @param  array<int, RefundItemData>  $items
      */
     public function __construct(
         public int $tenantId,

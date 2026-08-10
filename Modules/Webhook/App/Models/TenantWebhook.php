@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Webhook\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,6 +15,7 @@ use Modules\Webhook\App\Filters\TenantWebhookFilter;
 
 class TenantWebhook extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable, HasFactory;
 
     protected $table = 'tenant_webhooks';

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -16,7 +17,7 @@ use Modules\Product\App\Imports\ProductImportSheet;
 
 class ImportProductsJob implements ShouldQueue
 {
-    use Dispatchable, Importable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, Importable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
     /**
      * Process in chunks of 500 rows per spec assumption to prevent timeouts.

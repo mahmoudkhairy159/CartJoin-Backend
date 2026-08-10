@@ -22,6 +22,7 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
     Route::controller(TenantController::class)->name('tenants.')->prefix('/me')->group(function () {
         Route::put('/', 'update')->name('update');
         Route::get('/', 'show')->name('show');
+        Route::get('/suspension-state', 'suspensionState')->name('suspension-state');
         Route::post('/update-working-hours', 'updateWorkingHours')->name('updateWorkingHours');
         Route::post('/update-owners', 'updateOwners')->name('updateOwners');
     });

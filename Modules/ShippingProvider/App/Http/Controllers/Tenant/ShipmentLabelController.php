@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ShippingProvider\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
@@ -14,13 +15,12 @@ use Modules\ShippingProvider\App\resources\Tenant\ShipmentLabel\ShipmentLabelRes
 
 class ShipmentLabelController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ShipmentLabelServiceInterface $labelService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-labels.show')->only(['index']);
@@ -45,7 +45,7 @@ class ShipmentLabelController extends BaseController
 
     public function index(int $shipmentId): JsonResponse
     {
-        $labels = $this->labelService->listForShipment((int) $this->tenantID, $shipmentId);
+        $labels = $this->labelService->listForShipment((int) $this->resolvedTenantId(), $shipmentId);
 
         return $this->successResponse(new ShipmentLabelCollection($labels));
     }
@@ -54,7 +54,7 @@ class ShipmentLabelController extends BaseController
     {
         try {
             $label = $this->labelService->createForShipment(
-                (int) $this->tenantID,
+                (int) $this->resolvedTenantId(),
                 $shipmentId,
                 $request->validated(),
             );
@@ -74,7 +74,7 @@ class ShipmentLabelController extends BaseController
         try {
             // findOneForTenant already enforced tenant scope; delete the
             // resolved instance directly to avoid a second unscoped lookup.
-            $label = $this->labelService->findOneForTenant((int) $this->tenantID, $id);
+            $label = $this->labelService->findOneForTenant((int) $this->resolvedTenantId(), $id);
             $label->delete();
 
             return $this->messageResponse(

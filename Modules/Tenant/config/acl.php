@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 return [
     'tenants' => [
         'name' => 'tenant::app.admin.tenants.tenants',
@@ -28,6 +30,14 @@ return [
             [
                 'key' => 'tenants.import',
                 'name' => 'tenant::app.admin.tenants.import',
+            ],
+            [
+                'key' => 'tenants.act-as',
+                'name' => 'tenant::app.admin.tenants.act-as',
+            ],
+            [
+                'key' => 'tenants.cross-tenant',
+                'name' => 'tenant::app.admin.tenants.cross-tenant',
             ],
         ],
     ],

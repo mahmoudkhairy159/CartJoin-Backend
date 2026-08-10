@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Cms\App\Traits;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
-use Illuminate\Support\Facades\Auth;
 
 /**
  * Shared tenant-stamping behaviour for the Cms services.
@@ -51,12 +51,6 @@ trait StampsTenantContext
      */
     protected function resolvedTenantId(): ?int
     {
-        if (! Auth::guard('tenant-api')->check()) {
-            return null;
-        }
-
-        $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
-
-        return $tenantId === null ? null : (int) $tenantId;
+        return app(TenantContextInterface::class)->id();
     }
 }

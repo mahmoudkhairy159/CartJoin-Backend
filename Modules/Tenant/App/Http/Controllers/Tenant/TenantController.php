@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
@@ -21,34 +22,25 @@ class TenantController extends BaseController
     protected $guard;
 
     /**
-     * The acting tenant's own tenant_id, resolved from guard context only.
-     */
-    protected $tenantId;
-
-    /**
      * Constructor for TenantController
      *
      * @param  TenantServiceInterface  $tenantService  Service for handling tenant operations
      */
-    public function __construct(protected TenantServiceInterface $tenantService)
-    {
+    public function __construct(
+        protected TenantServiceInterface $tenantService,
+        private readonly TenantContextInterface $tenantContext,
+    ) {
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         // permissions
         $this->middleware('auth:'.$this->guard);
-        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['show']);
+        $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['show', 'suspensionState']);
         $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update']);
         $this->middleware(['tenantPermission:my-tenant-management.update-working-hours'])->only(['updateWorkingHours']);
         $this->middleware(['tenantPermission:my-tenant-management.update-owners'])->only(['updateOwners']);
 
-        $this->tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-
-        // Make the tenant context available to downstream validation. The
-        // UpdateTenantRequest uniqueness-ignore reads $this->id from the request.
-        // Resolved from guard context only — never trusted from the body.
-        request()->merge(['id' => $this->tenantId]);
     }
 
     protected function getService(): TenantServiceInterface
@@ -110,7 +102,7 @@ class TenantController extends BaseController
     {
         try {
             $data = $this->tenantService->findOneById(
-                (int) $this->tenantId,
+                $this->tenantId(),
                 $this->showWith(),
                 $this->showSelected(),
                 withCount: $this->showWithCount(),
@@ -143,7 +135,7 @@ class TenantController extends BaseController
     public function update(UpdateTenantRequest $request): JsonResponse
     {
         try {
-            $this->tenantService->updateOne($request->validated(), (int) $this->tenantId);
+            $this->tenantService->updateOne($request->validated(), $this->tenantId());
 
             return $this->messageResponse(
                 __('tenant::app.tenant.tenants.updated-successfully'),
@@ -161,7 +153,7 @@ class TenantController extends BaseController
     public function updateWorkingHours(UpdateWorkingHoursRequest $request): JsonResponse
     {
         try {
-            $updated = $this->tenantService->updateWorkingHours($this->tenantId, $request->validated());
+            $updated = $this->tenantService->updateWorkingHours($this->tenantId(), $request->validated());
             if (! $updated) {
                 return $this->errorResponse([], __('basemodule::app.not-found'), 404);
             }
@@ -182,7 +174,7 @@ class TenantController extends BaseController
     public function updateOwners(UpdateTenantOwnerRequest $request): JsonResponse
     {
         try {
-            $this->tenantService->updateOwners($this->tenantId, $request->validated());
+            $this->tenantService->updateOwners($this->tenantId(), $request->validated());
 
             return $this->messageResponse(
                 __('tenant::app.tenant.tenants.updated-successfully'),
@@ -192,5 +184,29 @@ class TenantController extends BaseController
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    public function suspensionState(): JsonResponse
+    {
+        $tenant = $this->tenantContext->tenant();
+
+        if ($tenant === null) {
+            return $this->errorResponse([], __('basemodule::app.not-found'), 404);
+        }
+
+        return $this->successResponse([
+            'status' => (int) $tenant->is_active === 1 ? 'active' : 'suspended',
+            'reason' => (int) $tenant->is_active === 1
+                ? null
+                : 'The tenant account is inactive or suspended by platform administration.',
+            'remediation' => (int) $tenant->is_active === 1
+                ? null
+                : 'Review billing and subscription status, then use the reactivation workflow.',
+        ]);
+    }
+
+    private function tenantId(): int
+    {
+        return (int) $this->tenantContext->id();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Http\Middleware;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -30,9 +31,9 @@ use Symfony\Component\HttpFoundation\Response;
  *   4. On miss/invalid/non-approved the request is rejected with **404, not
  *      403** (anti-enumeration: "no relationship", "pending", and "rejected"
  *      are indistinguishable from the caller's perspective).
- *   5. On success the resolved `tenant_id` is merged into the request once,
- *      so controllers/repos read `request()->input('tenant_id')` instead of
- *      re-querying per call (resolve-once-and-cache, per the `030`
+ *   5. On success the resolved `tenant_id` is stored as a request attribute;
+ *      canonical `TenantContext` is initialized immediately afterwards
+ *      (resolve-once-and-cache, per the `030`
  *      Clarifications — the relationship cannot change mid-request).
  */
 class ResolveVendorTenantMiddleware
@@ -60,7 +61,7 @@ class ResolveVendorTenantMiddleware
         // Missing/invalid header → 404 (anti-enumeration, same shape as a
         // non-approved relationship).
         if ($tenantId === null) {
-            return $this->notFound();
+            throw new TenantNotResolvable;
         }
 
         // Already resolved earlier in this request (defense-in-depth for any
@@ -70,12 +71,10 @@ class ResolveVendorTenantMiddleware
         }
 
         if (! $this->hasApprovedRelationship($vendorId, $tenantId)) {
-            return $this->notFound();
+            throw new TenantNotResolvable;
         }
 
-        // Resolve-once-and-cache: merge into the request so every downstream
-        // controller/repository reads the same validated workspace value.
-        $request->merge(['tenant_id' => $tenantId]);
+        // Resolve-once-and-cache without mutating request input.
         $request->attributes->set('vendor.tenant_id', $tenantId);
 
         return $next($request);
@@ -89,11 +88,7 @@ class ResolveVendorTenantMiddleware
     {
         $raw = $request->header(self::TENANT_HEADER);
 
-        if ($raw === null || $raw === '') {
-            return null;
-        }
-
-        if (! ctype_digit($raw)) {
+        if (! is_string($raw) || $raw === '' || $raw !== trim($raw) || ! ctype_digit($raw)) {
             return null;
         }
 
@@ -115,19 +110,5 @@ class ResolveVendorTenantMiddleware
             ->where('tenant_id', $tenantId)
             ->where('status', TenantVendorStatus::APPROVED->value)
             ->exists();
-    }
-
-    /**
-     * Anti-enumeration 404 — identical shape for "no relationship",
-     * "pending/suspended/rejected relationship", "missing header", and
-     * "invalid header value", so the caller cannot probe which applies.
-     */
-    protected function notFound(): Response
-    {
-        return response()->json([
-            'success' => false,
-            'message' => __('basemodule::app.route-not-found'),
-            'statusCode' => 404,
-        ], 404);
     }
 }

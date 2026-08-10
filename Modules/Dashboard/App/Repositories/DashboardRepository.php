@@ -52,6 +52,8 @@ class DashboardRepository extends CustomBaseRepository
 
     public function platformMetrics(string $period): array
     {
+        // Intentionally platform-wide: this method is reachable only from the
+        // admin dashboard surface and aggregates all tenants by definition.
         $from = $this->periodStart($period);
 
         return [

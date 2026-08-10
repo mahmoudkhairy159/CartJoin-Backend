@@ -221,3 +221,7 @@ is correct (producer owns the contract). `Cart` and `Order` consume Tax
 transitively through Pricing's quote. A future tax-class feature would add a
 direct `Product` dependency (rates keyed by `products.tax_class_id`, which is
 a dormant column today).
+
+## Tenancy Ownership (Feature 077)
+
+Taxes are `T` with per-tenant codes; tax translations are `P→T`.

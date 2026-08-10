@@ -7,7 +7,7 @@ namespace Modules\Loyalty\App\DTOs;
 final readonly class AwardResult
 {
     /**
-     * @param array<int, AwardedItemResult> $items
+     * @param  array<int, AwardedItemResult>  $items
      */
     public function __construct(
         public int $pointsAwarded,

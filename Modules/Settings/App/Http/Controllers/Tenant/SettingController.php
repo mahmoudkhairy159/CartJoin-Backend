@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Settings\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -48,7 +49,7 @@ class SettingController extends Controller
 
     protected function tenantId(): ?int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         return $tenantId === null ? null : (int) $tenantId;
     }

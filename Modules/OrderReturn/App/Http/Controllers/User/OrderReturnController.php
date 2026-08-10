@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\OrderReturn\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -47,7 +49,13 @@ class OrderReturnController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        return (int) Auth::guard('user-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
+
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
+
+        return $tenantId;
     }
 
     protected function resolvedUserId(): int

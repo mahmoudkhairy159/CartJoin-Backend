@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Collection;
@@ -217,6 +218,7 @@ class ShipmentService extends BaseService implements ShipmentServiceInterface
         $owns = DB::table('orders')
             ->where('id', $orderId)
             ->where('user_id', $userId)
+            ->where('tenant_id', app(TenantContextInterface::class)->id())
             ->exists();
 
         if (! $owns) {

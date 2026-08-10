@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -22,9 +23,9 @@ use Modules\SettlementPayout\App\Enums\SettlementCadence;
  */
 class DiscoverDueSettlementPeriodsJob implements ShouldQueue
 {
-    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels, TenantAwareJob;
 
-    public function __construct()
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue('maintenance');
     }
@@ -33,6 +34,7 @@ class DiscoverDueSettlementPeriodsJob implements ShouldQueue
     {
         // Scheduled cadences only (manual relationships are generated on demand).
         $relationships = DB::table('tenant_vendor_settlement_settings')
+            ->where('tenant_id', $this->tenantId)
             ->whereIn('cadence', SettlementCadence::scheduled())
             ->where('is_enabled', 1)
             ->get(['tenant_id', 'vendor_id', 'currency_id']);

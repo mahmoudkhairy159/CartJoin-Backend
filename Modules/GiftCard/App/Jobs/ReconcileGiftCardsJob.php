@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -14,7 +15,7 @@ use Modules\GiftCard\App\Services\GiftCardReconciliationService;
 
 final class ReconcileGiftCardsJob implements ShouldQueue
 {
-    use Dispatchable,InteractsWithQueue,Queueable,SerializesModels;
+    use Dispatchable,InteractsWithQueue,Queueable,SerializesModels,TenantAwareJob;
 
     public function __construct(public readonly int $tenantId)
     {

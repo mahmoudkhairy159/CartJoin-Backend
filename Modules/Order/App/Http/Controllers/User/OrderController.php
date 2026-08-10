@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class OrderController
     public function checkout(CheckoutRequest $request): JsonResponse
     {
         $userId = (int) auth('user-api')->id();
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $idempotencyKey = $request->header('Idempotency-Key', '');
 
         if (empty($idempotencyKey)) {
@@ -83,7 +84,7 @@ class OrderController
     public function index(Request $request): JsonResponse
     {
         $userId = (int) auth('user-api')->id();
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $filters = $request->query();
         $paginator = $this->orderService->listForUser($userId, $tenantId, $filters);
 
@@ -99,7 +100,7 @@ class OrderController
     public function show(Request $request, int $id): JsonResponse
     {
         $userId = (int) auth('user-api')->id();
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
 
         return $this->successResponse(
@@ -114,7 +115,7 @@ class OrderController
     public function cancel(Request $request, int $id): JsonResponse
     {
         $userId = (int) auth('user-api')->id();
-        $tenantId = (int) $request->header('X-Tenant-ID');
+        $tenantId = (int) app(TenantContextInterface::class)->id();
         $order = $this->orderService->findOneForUser($userId, $tenantId, $id);
 
         $actor = auth('user-api')->user();

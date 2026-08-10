@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use App\Traits\HasActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,9 +18,11 @@ use Modules\Tenant\App\Models\Tenant;
 
 class PaymentGateway extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'payment_gateways';
 
@@ -37,7 +41,7 @@ class PaymentGateway extends Model
     ];
 
     /**
-     * Encrypted config — the raw value is never surfaced through an accessor.
+     * Encrypted config ? the raw value is never surfaced through an accessor.
      * Write-only: setConfigAttribute encrypts on the way in.
      * Decryption only through decryptConfig() for driver use.
      */
@@ -71,7 +75,7 @@ class PaymentGateway extends Model
 
     /**
      * Decrypt the stored config payload. Reserved for gateway driver
-     * use only — never invoked by a resource layer.
+     * use only ? never invoked by a resource layer.
      */
     public function decryptConfig(): ?array
     {

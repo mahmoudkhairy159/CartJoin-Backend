@@ -324,3 +324,7 @@ test commands without explicit human confirmation.
 implementation. Implementation and convergence refactoring were authorized on
 2026-08-06. Unchecked tasks remain the source of truth for the validation and
 integration work that is not yet complete.
+
+## Tenancy Ownership (Feature 077)
+
+All wallet and order-wallet financial records are immutable `T-FIN`; scheduled maintenance is tenant fan-out.

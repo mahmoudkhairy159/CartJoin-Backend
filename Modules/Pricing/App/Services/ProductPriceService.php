@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Pricing\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\CacheTrait;
 use App\Traits\ResolvesTenantContext;
 use Exception;
@@ -158,7 +159,7 @@ class ProductPriceService extends BaseService implements ProductPriceServiceInte
     protected function resolvedScopeTenantId(): ?int
     {
         if ($this->currentGuardIsVendor()) {
-            return (int) request()->input('tenant_id') ?: null;
+            return app(TenantContextInterface::class)->id();
         }
 
         return $this->resolvedTenantId();

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Order\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,8 +17,10 @@ use Modules\Tenant\App\Models\Tenant;
 
 class OrderItem extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'order_items';
 
@@ -65,11 +69,11 @@ class OrderItem extends Model
     }
 
     /**
-     * Soft reference to the purchased product (no FK constraint — the snapshot
+     * Soft reference to the purchased product (no FK constraint ? the snapshot
      * must survive product deletion).
      *
      * This is the canonical hop for vendor-ownership derivation
-     * (`order_items.product_id → products.vendor_id`, per the module doc §4).
+     * (`order_items.product_id ? products.vendor_id`, per the module doc ?4).
      * Prefer it over `variant.product`: `variant_id` is nullable, so an item
      * whose variant row was removed would silently drop out of a
      * variant-based ownership check while still belonging to the vendor.

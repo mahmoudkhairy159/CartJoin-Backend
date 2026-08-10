@@ -4,15 +4,20 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Tenant\App\Models\Tenant;
 
 class LoyaltyPointLot extends Model
 {
+    use BelongsToCurrentTenant;
     use HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'loyalty_point_lots';
 
@@ -47,7 +52,7 @@ class LoyaltyPointLot extends Model
         return $this->belongsTo(LoyaltyTransaction::class, 'source_transaction_id');
     }
 
-    public function allocations(): \Illuminate\Database\Eloquent\Relations\HasMany
+    public function allocations(): HasMany
     {
         return $this->hasMany(LoyaltyReservationAllocation::class, 'point_lot_id');
     }

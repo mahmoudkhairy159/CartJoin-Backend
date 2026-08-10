@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -115,13 +117,10 @@ final class WalletController extends Controller
      */
     private function resolvedTenantId(Request $request): int
     {
-        $tenantId = $request->user()->tenant_id
-            ?? $request->header('X-Tenant-ID');
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        $tenantId = filter_var($tenantId, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
-
-        if ($tenantId === false) {
-            abort(404);
+        if ($tenantId === null) {
+            throw new TenantContextMissing(self::class);
         }
 
         return $tenantId;

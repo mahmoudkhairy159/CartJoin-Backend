@@ -19,12 +19,12 @@ interface FaqServiceInterface extends BaseServiceInterface
      * Toggle the is_active status of a FAQ.
      * When $tenantId is provided, the lookup is tenant-scoped.
      */
-    public function toggleIsActive(int $id, ?int $tenantId = null): bool;
+    public function toggleIsActive(int $id, int $tenantId): bool;
 
     /**
      * Reorder FAQs by updating sort_order according to the given ordered IDs.
      *
      * @param  array<int, int>  $orderedIds
      */
-    public function reorder(array $orderedIds): void;
+    public function reorder(array $orderedIds, int $tenantId): void;
 }

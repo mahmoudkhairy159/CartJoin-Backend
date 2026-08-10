@@ -8,9 +8,8 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
-use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Illuminate\Support\Facades\Log;
-use Modules\Cart\App\Exceptions\FeatureUnavailableException;
+use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
 use Modules\Order\App\Enums\PaymentStatus as OrderPaymentStatus;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -19,7 +18,9 @@ use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Refund\App\Contracts\RefundServiceInterface;
+use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
+use Modules\Refund\App\Events\RefundSucceeded;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Exceptions\RefundAmountExceededException;
 use Modules\Refund\App\Models\Refund;
@@ -311,8 +312,8 @@ class RefundService implements RefundServiceInterface
                     'reason' => $reason,
                     'status' => $initialStatus,
                     'destination' => $isWalletDestination
-                        ? \Modules\Refund\App\Enums\RefundDestination::WALLET->value
-                        : \Modules\Refund\App\Enums\RefundDestination::ORIGINAL_PAYMENT->value,
+                        ? RefundDestination::WALLET->value
+                        : RefundDestination::ORIGINAL_PAYMENT->value,
                     'initiated_by_type' => $actor?->getMorphClass(),
                     'initiated_by_id' => $actor?->getKey(),
                 ]);
@@ -756,7 +757,7 @@ class RefundService implements RefundServiceInterface
 
             $this->syncCaches($settled->order);
             $this->attemptCommissionClawback($settled);
-            \Modules\Refund\App\Events\RefundSucceeded::dispatch($settled);
+            RefundSucceeded::dispatch($settled);
 
             return $settled;
         });
@@ -790,13 +791,13 @@ class RefundService implements RefundServiceInterface
 
             $this->syncCaches($succeeded->order);
             $this->attemptCommissionClawback($succeeded);
-            app(GiftCardServiceInterface::class)->restoreRefund((int)$succeeded->tenant_id,(int)$succeeded->order_id,(int)$succeeded->id,(string)$succeeded->amount);
+            app(GiftCardServiceInterface::class)->restoreRefund((int) $succeeded->tenant_id, (int) $succeeded->order_id, (int) $succeeded->id, (string) $succeeded->amount);
 
             // Publish a producer-owned integration event after this financial
             // commit. Loyalty (and future modules) consume it via queued
             // listeners to restore redemption value + reverse earned points.
             // dispatch() defers queued listeners until the surrounding commit.
-            \Modules\Refund\App\Events\RefundSucceeded::dispatch($succeeded);
+            RefundSucceeded::dispatch($succeeded);
 
             return $succeeded;
         });
@@ -837,7 +838,7 @@ class RefundService implements RefundServiceInterface
             $this->syncCaches($succeeded->order);
 
             // dispatch() defers queued listeners until the surrounding commit.
-            \Modules\Refund\App\Events\RefundSucceeded::dispatch($succeeded);
+            RefundSucceeded::dispatch($succeeded);
 
             return $succeeded;
         });

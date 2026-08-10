@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\MorphTo;
@@ -12,6 +14,9 @@ use Modules\Tenant\App\Models\Tenant;
 
 class RefundStatusHistory extends Model
 {
+    use BelongsToCurrentTenant;
+    use ImmutableTenantAssignment;
+
     public $timestamps = false;
 
     protected $table = 'refund_status_history';

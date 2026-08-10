@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -23,8 +24,9 @@ final class ExpireWalletHoldsJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
     use SerializesModels;
+    use TenantAwareJob;
 
-    public function __construct(public readonly ?int $tenantId = null)
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue((string) config('wallet.queues.expiry', 'maintenance'));
     }
@@ -36,7 +38,7 @@ final class ExpireWalletHoldsJob implements ShouldQueue
         $query = WalletHold::query()
             ->where('status', 1) // ACTIVE
             ->where('expires_at', '<=', now())
-            ->when($this->tenantId, fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
+            ->where('tenant_id', $this->tenantId)
             ->select(['id', 'tenant_id', 'wallet_account_id'])
             ->chunkById($batch, function ($holds) use ($checkout): void {
                 foreach ($holds as $hold) {

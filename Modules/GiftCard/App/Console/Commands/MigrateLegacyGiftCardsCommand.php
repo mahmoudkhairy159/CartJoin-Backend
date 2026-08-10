@@ -15,12 +15,19 @@ use RuntimeException;
 
 final class MigrateLegacyGiftCardsCommand extends Command
 {
-    protected $signature = 'gift-card:migrate-legacy {--dry-run : Report aggregate outcomes without writing} {--chunk=200 : Rows processed per chunk}';
+    protected $signature = 'gift-card:migrate-legacy {--tenant= : Required tenant id} {--dry-run : Report aggregate outcomes without writing} {--chunk=200 : Rows processed per chunk}';
 
     protected $description = 'Securely project or quarantine legacy GiftCard scaffold rows without exposing raw codes.';
 
     public function handle(): int
     {
+        $tenantId = (int) $this->option('tenant');
+        if ($tenantId < 1) {
+            $this->components->error('The --tenant option is required and must be a positive integer.');
+
+            return self::FAILURE;
+        }
+
         if (! Schema::hasColumns('gift_cards', ['public_id', 'code_digest', 'legacy_quarantined_at'])) {
             $this->components->error('Run the GiftCard secure-schema migrations first.');
 
@@ -31,17 +38,18 @@ final class MigrateLegacyGiftCardsCommand extends Command
         $counts = ['eligible' => 0, 'migrated' => 0, 'quarantined' => 0, 'skipped' => 0];
 
         DB::table('gift_cards')
+            ->where('tenant_id', $tenantId)
             ->whereNull('code_digest')
             ->whereNull('legacy_quarantined_at')
             ->orderBy('id')
-            ->chunkById($chunkSize, function ($cards) use (&$counts): void {
+            ->chunkById($chunkSize, function ($cards) use (&$counts, $tenantId): void {
                 foreach ($cards as $card) {
                     $reason = $this->quarantineReason($card);
 
                     if ($reason !== null) {
                         $counts['quarantined']++;
                         if (! $this->option('dry-run')) {
-                            DB::table('gift_cards')->where('id', $card->id)->update([
+                            DB::table('gift_cards')->where('tenant_id', $tenantId)->where('id', $card->id)->update([
                                 'legacy_quarantined_at' => now(),
                                 'legacy_quarantine_reason' => $reason,
                                 'lifecycle_status' => GiftCardStatus::SUSPENDED->value,
@@ -57,8 +65,8 @@ final class MigrateLegacyGiftCardsCommand extends Command
                         continue;
                     }
 
-                    DB::transaction(function () use ($card, &$counts): void {
-                        $locked = DB::table('gift_cards')->where('id', $card->id)->lockForUpdate()->first();
+                    DB::transaction(function () use ($card, &$counts, $tenantId): void {
+                        $locked = DB::table('gift_cards')->where('tenant_id', $tenantId)->where('id', $card->id)->lockForUpdate()->first();
                         if ($locked === null || $locked->code_digest !== null || $locked->legacy_quarantined_at !== null) {
                             $counts['skipped']++;
 
@@ -66,7 +74,7 @@ final class MigrateLegacyGiftCardsCommand extends Command
                         }
 
                         $normalized = $this->normalize((string) $locked->code);
-                        DB::table('gift_cards')->where('id', $locked->id)->update([
+                        DB::table('gift_cards')->where('tenant_id', $tenantId)->where('id', $locked->id)->update([
                             'public_id' => (string) Str::uuid(),
                             'card_type' => GiftCardType::PURCHASED->value,
                             'code_digest' => $this->digest((int) $locked->tenant_id, $normalized),

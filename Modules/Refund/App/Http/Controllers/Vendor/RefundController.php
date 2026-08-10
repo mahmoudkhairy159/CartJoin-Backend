@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Refund\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -84,6 +85,6 @@ class RefundController
      */
     protected function resolveTenantId(Request $request): int
     {
-        return (int) ($request->input('tenant_id') ?: $request->header('X-Tenant-ID'));
+        return (int) app(TenantContextInterface::class)->id();
     }
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\PriceList\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -16,6 +17,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class PriceList extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory;

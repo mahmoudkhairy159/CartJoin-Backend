@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\RecommendationEngine\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -39,10 +41,13 @@ class RecommendationController extends Controller
 
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-        abort_if($tenantId === null, 401);
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        return (int) $tenantId;
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
+
+        return $tenantId;
     }
 
     public function listExclusions(Request $request): JsonResponse

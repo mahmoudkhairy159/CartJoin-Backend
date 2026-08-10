@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -15,6 +16,7 @@ use Modules\Tenant\App\Models\Tenant;
 
 class InventoryReservation extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
 

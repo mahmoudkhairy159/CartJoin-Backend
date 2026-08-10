@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Auth;
 use Modules\Inventory\App\Models\InventoryBalance;
 use Modules\Inventory\App\resources\Tenant\InventoryBalance\InventoryBalanceCollection;
 use Modules\Inventory\App\resources\Tenant\InventoryBalance\InventoryBalanceResource;
@@ -25,7 +25,7 @@ class InventoryBalanceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
         $filters = array_merge(
             $request->only(['variantId', 'locationId', 'lowStock']),
             ['tenantId' => $tenantId]
@@ -39,7 +39,7 @@ class InventoryBalanceController extends Controller
 
     public function show(int $variantId): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         $balance = InventoryBalance::where('tenant_id', $tenantId)
             ->where('variant_id', $variantId)

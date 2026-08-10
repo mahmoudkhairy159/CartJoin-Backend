@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,14 +18,16 @@ use Modules\Wallet\App\Enums\WalletAccountStatus;
 use Modules\Wallet\App\Filters\WalletAccountFilter;
 
 /**
- * WalletAccount — posted/held projections for one tenant/user/currency (T026).
+ * WalletAccount ? posted/held projections for one tenant/user/currency (T026).
  *
  * Derived value: available_balance = balance - held_balance (not persisted).
  */
 class WalletAccount extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable;
     use HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'wallet_accounts';
 

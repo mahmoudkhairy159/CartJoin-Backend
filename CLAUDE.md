@@ -111,7 +111,11 @@ Note: directory casing is inconsistent across older modules (`Resources/` vs `re
 - `tenant_id` MUST come from resolved context (authenticated claim, domain/subdomain, or validated `X-Tenant-ID` header) — **never** from the request body.
 - A cross-tenant resource request returns **404, not 403** (prevents tenant-existence enumeration).
 - Slugs, SKUs, coupon codes, etc. are unique **per tenant**, not globally.
-- There is **no global tenant scope yet** — no `BelongsToTenant` trait/`stancl/tenancy` integration. Every tenant-owned query must be manually filtered by `tenant_id` today. Write new modules so they can adopt a global scope later without a rewrite (i.e. don't scatter ad hoc tenant filtering logic — centralize it in the Repository).
+- Classified tenant-owned models use `BelongsToCurrentTenant`; repositories
+  retain an explicit `tenant_id` predicate as defence in depth. Package
+  database/domain/filesystem/cache bootstrappers and routes stay disabled.
+  Resolve identity through `TenantContextInterface`; do not import
+  `Stancl\Tenancy\*` outside tenancy infrastructure or the module-owned Tenant.
 
 ### Conventions used everywhere
 

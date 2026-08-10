@@ -4,6 +4,17 @@
 
 ## Tenant Provisioning (Platform Admin)
 
+## Suspension and remediation contract
+
+Suspension is evaluated by the canonical `TenantStatusPolicy`, independently of
+the authenticated guard's legacy active scope. A suspended tenant receives the
+same 404 envelope on storefront, customer, vendor, background, console, and all
+non-allowlisted tenant-admin operations. Only explicitly named authentication,
+own-profile/suspension-state, billing/subscription, and reactivation routes are
+reachable. `GET /api/tenant/v1/tenants/suspension-state` returns the status and
+remediation signal without exposing another tenant. Newly added routes are
+denied until deliberately added to `SuspendedTenantAllowlist`.
+
 ```mermaid
 flowchart TD
   A[Platform admin creates tenant] --> B[code auto-generated, set email, type, is_active]

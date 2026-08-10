@@ -110,7 +110,7 @@ class ProductVariantService extends BaseService implements ProductVariantService
     /**
      * Delegate to the repository so controllers never touch the repo directly.
      *
-     * @return \Illuminate\Support\Collection<int, \Illuminate\Database\Eloquent\Model>
+     * @return Collection<int, Model>
      */
     public function getForProduct(int $productId): Collection
     {

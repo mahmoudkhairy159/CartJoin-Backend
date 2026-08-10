@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Services;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Exception;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
@@ -73,14 +74,14 @@ class FaqService extends BaseService implements FaqServiceInterface
         return $this->faqRepository->findOneByIdForTenant($id, $tenantId, $with);
     }
 
-    public function toggleIsActive(int $id, ?int $tenantId = null): bool
+    public function toggleIsActive(int $id, int $tenantId): bool
     {
         return $this->faqRepository->toggleIsActive($id, $tenantId);
     }
 
-    public function reorder(array $orderedIds): void
+    public function reorder(array $orderedIds, int $tenantId): void
     {
-        $this->faqRepository->reorder($orderedIds);
+        $this->faqRepository->reorder($orderedIds, $tenantId);
     }
 
     public function export(array $filters = [], int $chunkSize = 1000): BinaryFileResponse|array
@@ -128,12 +129,6 @@ class FaqService extends BaseService implements FaqServiceInterface
      */
     protected function resolvedTenantId(): ?int
     {
-        foreach (['tenant-api', 'user-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
-            }
-        }
-
-        return null;
+        return app(TenantContextInterface::class)->id();
     }
 }

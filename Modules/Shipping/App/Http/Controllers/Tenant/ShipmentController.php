@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -19,13 +20,12 @@ use Modules\Shipping\App\resources\Tenant\ShipmentEvent\ShipmentEventResource;
 
 class ShipmentController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ShipmentServiceInterface $shipmentService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipments.show')->only(['index', 'show']);
@@ -52,7 +52,7 @@ class ShipmentController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $data = $this->shipmentService->listForTenant(
-            (int) $this->tenantID,
+            (int) $this->resolvedTenantId(),
             $request->only(['search', 'status', 'orderId', 'dateRange']),
         );
 
@@ -62,7 +62,7 @@ class ShipmentController extends BaseController
     public function show(int $shipment): JsonResponse
     {
         try {
-            $data = $this->shipmentService->findOneForTenant((int) $this->tenantID, $shipment);
+            $data = $this->shipmentService->findOneForTenant((int) $this->resolvedTenantId(), $shipment);
 
             return $this->successResponse(new ShipmentResource($data));
         } catch (ModelNotFoundException $e) {
@@ -73,7 +73,7 @@ class ShipmentController extends BaseController
     public function update(UpdateShipmentRequest $request, int $shipment): JsonResponse
     {
         try {
-            $this->shipmentService->updateForTenant((int) $this->tenantID, $shipment, $request->validated());
+            $this->shipmentService->updateForTenant((int) $this->resolvedTenantId(), $shipment, $request->validated());
 
             return $this->messageResponse(__('shipping::app.tenant.shipments.updated-successfully'), true, 200);
         } catch (ModelNotFoundException $e) {
@@ -84,7 +84,7 @@ class ShipmentController extends BaseController
     public function addTracking(AddTrackingRequest $request, int $shipment): JsonResponse
     {
         try {
-            $this->shipmentService->addTracking((int) $this->tenantID, $shipment, $request->validated());
+            $this->shipmentService->addTracking((int) $this->resolvedTenantId(), $shipment, $request->validated());
 
             return $this->messageResponse(__('shipping::app.tenant.shipments.tracking-added'), true, 200);
         } catch (ModelNotFoundException $e) {
@@ -95,7 +95,7 @@ class ShipmentController extends BaseController
     public function addEvent(AddShipmentEventRequest $request, int $shipment): JsonResponse
     {
         try {
-            $event = $this->shipmentService->addEvent((int) $this->tenantID, $shipment, $request->validated());
+            $event = $this->shipmentService->addEvent((int) $this->resolvedTenantId(), $shipment, $request->validated());
 
             return $this->successResponse(new ShipmentEventResource($event), __('shipping::app.tenant.shipments.event-added'), 201);
         } catch (ModelNotFoundException $e) {

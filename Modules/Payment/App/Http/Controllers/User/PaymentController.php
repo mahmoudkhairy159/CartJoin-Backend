@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -39,8 +40,7 @@ class PaymentController extends Controller
      */
     protected function tenantId(Request $request): int
     {
-        return (int) (Auth::guard('user-api')->user()->tenant_id
-            ?: $request->header('X-Tenant-ID'));
+        return (int) app(TenantContextInterface::class)->id();
     }
 
     /**

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Services\LoyaltyExpiryService;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
@@ -21,7 +21,7 @@ final class LoyaltyExpiryTest extends TestCase
     {
         [$tenant, , , , , $account] = $this->loyaltyFixture(accountBalance: 100);
 
-        $lot = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
+        $lot = LoyaltyPointLot::query()
             ->where('loyalty_account_id', $account->id)
             ->firstOrFail();
         $lot->update(['reserved_points' => 40, 'expires_at' => now()->subDay()]);

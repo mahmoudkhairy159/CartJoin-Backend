@@ -29,7 +29,7 @@ final class GiftCardCodeService
             throw new RuntimeException('GiftCard digest key is not configured.');
         }
 
-return hash_hmac('sha256', $tenantId.'|'.$this->normalize($rawCode), $key);
+        return hash_hmac('sha256', $tenantId.'|'.$this->normalize($rawCode), $key);
     }
 
     public function prefix(string $rawCode): string
@@ -52,6 +52,6 @@ return hash_hmac('sha256', $tenantId.'|'.$this->normalize($rawCode), $key);
         $key = 'gift-card-proof:'.$tenantId.':'.hash('sha256', $actorKey);
         if (RateLimiter::tooManyAttempts($key, (int) config('giftcard.proof_attempts_per_minute', 10))) {
             throw ValidationException::withMessages(['code' => __('giftcard::app.proof_throttled')]);
-        } RateLimiter::hit($key,60);
+        } RateLimiter::hit($key, 60);
     }
 }

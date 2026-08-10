@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -53,7 +54,7 @@ class InventoryBalanceController extends Controller
      */
     private function tenantId(): ?int
     {
-        $value = request()->input('tenant_id');
+        $value = app(TenantContextInterface::class)->id();
 
         return $value ? (int) $value : null;
     }

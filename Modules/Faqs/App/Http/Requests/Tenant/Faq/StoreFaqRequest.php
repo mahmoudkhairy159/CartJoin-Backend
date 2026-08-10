@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Http\Requests\Tenant\Faq;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
@@ -49,6 +49,6 @@ class StoreFaqRequest extends BaseFormRequest
      */
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 }

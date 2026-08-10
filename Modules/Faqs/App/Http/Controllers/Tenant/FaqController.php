@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Faqs\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -12,7 +14,6 @@ use Modules\Faqs\App\Contracts\FaqServiceInterface;
 use Modules\Faqs\App\Http\Requests\Tenant\Faq\ReorderFaqsRequest;
 use Modules\Faqs\App\Http\Requests\Tenant\Faq\StoreFaqRequest;
 use Modules\Faqs\App\Http\Requests\Tenant\Faq\UpdateFaqRequest;
-use Modules\Faqs\App\Models\Faq;
 use Modules\Faqs\App\resources\Tenant\Faq\FaqCollection;
 use Modules\Faqs\App\resources\Tenant\Faq\FaqResource;
 
@@ -58,11 +59,13 @@ class FaqController extends BaseController
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        abort_if($tenantId === null, 401);
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
 
-        return (int) $tenantId;
+        return $tenantId;
     }
 
     /**
@@ -181,17 +184,7 @@ class FaqController extends BaseController
             $tenantId = $this->resolvedTenantId();
             $ids = $request->input('ids');
 
-            // Ensure all reordered FAQs belong to the authenticated tenant.
-            $ownedCount = Faq::query()
-                ->where('tenant_id', $tenantId)
-                ->whereIn('id', $ids)
-                ->count();
-
-            if ($ownedCount !== count($ids)) {
-                throw new \Exception(__('basemodule::app.not-found'));
-            }
-
-            $this->faqService->reorder($ids);
+            $this->faqService->reorder($ids, $tenantId);
 
             return $this->messageResponse(
                 __('faqs::app.faqs.reordered-successfully'),

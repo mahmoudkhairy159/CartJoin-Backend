@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\SettlementPayout\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -38,7 +39,7 @@ class SettlementController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        return (int) request()->input('tenant_id');
+        return (int) app(TenantContextInterface::class)->id();
     }
 
     protected function resolvedVendorId(): int

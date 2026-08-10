@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,8 +14,10 @@ use Modules\GiftCard\App\Filters\OrderGiftCardRedemptionFilter;
 
 class OrderGiftCardRedemption extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $table = 'order_gift_card_redemptions';
 

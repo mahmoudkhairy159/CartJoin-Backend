@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Brand\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -34,11 +36,13 @@ class BrandController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        abort_if($tenantId === null, 401);
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
 
-        return (int) $tenantId;
+        return $tenantId;
     }
 
     public function index(Request $request): JsonResponse

@@ -6,6 +6,7 @@ namespace Modules\Loyalty\App\Events;
 
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Carbon;
 
 /**
  * Base loyalty domain event. Each carries tenant id, account reference, source
@@ -20,7 +21,7 @@ abstract class LoyaltyEvent
         public readonly int $tenantId,
         public readonly ?string $accountPublicId,
         public readonly ?string $sourceEventKey,
-        public readonly \Illuminate\Support\Carbon $occurredAt,
+        public readonly Carbon $occurredAt,
         public readonly array $metadata = [],
     ) {}
 }

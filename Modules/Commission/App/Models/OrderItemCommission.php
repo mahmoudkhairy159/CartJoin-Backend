@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -19,8 +21,10 @@ use Modules\Vendor\App\Models\Vendor;
 
 class OrderItemCommission extends Model
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasFactory;
+    use ImmutableTenantAssignment;
 
     public const UPDATED_AT = null;
 
@@ -62,7 +66,7 @@ class OrderItemCommission extends Model
 
     /**
      * Columns settlement itself needs to write even on a settled row.
-     * Everything else — the money/snapshot columns — is frozen once settled.
+     * Everything else ? the money/snapshot columns ? is frozen once settled.
      */
     private const SETTLEMENT_OWNED_COLUMNS = ['status', 'settled_at'];
 

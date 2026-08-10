@@ -270,3 +270,7 @@ Time-boxed price overrides with limited quantities drive urgency — and race co
 **Marketplace scenarios:** vendor enrollment needs tenant approval when campaign is tenant-funded; commission uses the sale price as gross (confirm with Commission).
 
 **KPIs / risks / open decisions:** sell-through rate, cache stampede at start (pre-warm, staggered TTLs), clock skew on countdowns (server time authoritative). Open: who funds the discount when vendors enroll — vendor, tenant, or split?
+
+## Tenancy Ownership (Feature 077)
+
+Flash sales and their product rows are `T`; translations are `P→T`. Activation and expiry are fan-out tenant jobs.

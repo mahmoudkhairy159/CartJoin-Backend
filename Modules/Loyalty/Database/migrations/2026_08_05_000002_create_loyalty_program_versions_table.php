@@ -6,7 +6,6 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Str;
 
 /**
  * Immutable program-version snapshots. Every ledger/lot/reservation references
@@ -129,7 +128,10 @@ return new class extends Migration
         Schema::table('loyalty_programs', function (Blueprint $table): void {
             $collect = collect(DB::connection()->getSchemaBuilder()->getColumnListing('loyalty_programs'));
             if ($collect->contains('current_rule_version_id')) {
-                try { $table->dropForeign(['current_rule_version_id']); } catch (\Throwable) {}
+                try {
+                    $table->dropForeign(['current_rule_version_id']);
+                } catch (Throwable) {
+                }
             }
         });
         Schema::dropIfExists('loyalty_program_versions');

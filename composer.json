@@ -25,9 +25,9 @@
         "prettus/l5-repository": "^2.10",
         "pusher/pusher-php-server": "^7.2",
         "socialiteproviders/apple": "^5.7",
-        "spatie/laravel-backup": "*",
         "spatie/laravel-activitylog": "^4.0",
-        "stancl/tenancy": "*",
+        "spatie/laravel-backup": "*",
+        "stancl/tenancy": "^3.10",
         "stripe/stripe-php": "^17.4",
         "tucker-eric/eloquentfilter": "^3.5"
     },

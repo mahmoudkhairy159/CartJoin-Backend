@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\SupportTicket\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Exceptions\Tenancy\TenantContextMissing;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -53,11 +55,13 @@ class SupportTicketController extends BaseController
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
-        abort_if($tenantId === null, 401);
+        if ($tenantId === null) {
+            throw new TenantContextMissing(static::class);
+        }
 
-        return (int) $tenantId;
+        return $tenantId;
     }
 
     /**

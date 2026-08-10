@@ -7,6 +7,9 @@ namespace Modules\Loyalty\Tests\Feature;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Contracts\LoyaltyCheckoutInterface;
 use Modules\Loyalty\App\Enums\LoyaltyReservationStatus;
+use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Models\LoyaltyRedemptionReservation;
+use Modules\Loyalty\App\Models\LoyaltyTransaction;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
 
@@ -40,7 +43,7 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $this->assertSame(1000, (int) $account->points_balance);
         $this->assertSame(500, $account->availablePoints());
 
-        $reservation = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+        $reservation = LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->first();
         $this->assertNotNull($reservation);
         $this->assertSame(LoyaltyReservationStatus::ACTIVE, $reservation->status);
@@ -58,7 +61,7 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $this->assertSame($first->reservationPublicId, $second->reservationPublicId);
         $this->assertTrue($second->wasReplay);
 
-        $count = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+        $count = LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->count();
         $this->assertSame(1, $count);
     }
@@ -83,9 +86,9 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $this->assertSame(0, (int) $account->points_balance);
         $this->assertSame(0, (int) $account->reserved_points);
 
-        $txCount = \Modules\Loyalty\App\Models\LoyaltyTransaction::query()
+        $txCount = LoyaltyTransaction::query()
             ->where('loyalty_account_id', $account->id)
-            ->where('type', \Modules\Loyalty\App\Enums\LoyaltyTransactionType::REDEMPTION_DEBIT->value)
+            ->where('type', LoyaltyTransactionType::REDEMPTION_DEBIT->value)
             ->count();
         $this->assertSame(1, $txCount);
     }
@@ -104,7 +107,7 @@ final class LoyaltyReservationLifecycleTest extends TestCase
         $this->assertSame(0, (int) $account->reserved_points);
         $this->assertSame(500, (int) $account->points_balance);
 
-        $reservation = \Modules\Loyalty\App\Models\LoyaltyRedemptionReservation::query()
+        $reservation = LoyaltyRedemptionReservation::query()
             ->where('tenant_id', $tenant->id)->first();
         $this->assertSame(LoyaltyReservationStatus::RELEASED, $reservation->status);
     }

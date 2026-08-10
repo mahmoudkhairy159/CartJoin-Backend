@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Cart\App\Contracts\CartContextInterface;
 use Modules\Cart\App\Contracts\CartServiceInterface;
@@ -70,6 +71,6 @@ class CartServiceProvider extends ModuleServiceProvider
      */
     protected function configureSchedules(Schedule $schedule): void
     {
-        $schedule->job(ExpireCartsJob::class)->everyFifteenMinutes();
+        $schedule->job(new FanOutTenantsJob(ExpireCartsJob::class))->everyFifteenMinutes();
     }
 }

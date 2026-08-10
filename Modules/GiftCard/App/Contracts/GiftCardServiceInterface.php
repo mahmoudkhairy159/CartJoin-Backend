@@ -58,5 +58,5 @@ interface GiftCardServiceInterface
 
     public function securityAlerts(): array;
 
-    public function requestExport(int $tenantId,int $actorId): string;
+    public function requestExport(int $tenantId, int $actorId): string;
 }

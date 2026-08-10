@@ -317,3 +317,7 @@ POST             /api/tenant/v1/users/import/validate
 - **`preferable_language`**: Stored as a MySQL `ENUM` column backed by `LocaleEnum` (36 locales). The column enforces valid values at DB level; the model casts it to `LocaleEnum` for type-safe access including `label()`, `nativeLabel()`, and `isRtl()`
 - **Global identity uniqueness (intentional)**: `username`, `email`, `phone`, and `normalized_phone` are globally unique across all tenants — confirmed intentional in `029-user-audit`, matching the documented schema above. A single customer identity spans the platform; this is not a per-tenant scoping bug and was left unchanged by the audit.
 - **Address management is self-service only (`029-user-audit`)**: the `/me/addresses` surface is exposed on `user-api` only — no Admin or Tenant address-management surface exists in this audit, since no business-requirements source calls for tenant-admin address visibility. A separate spec can add support-visibility later if a real need is confirmed (Convention Over Invention).
+
+## Tenancy Ownership (Feature 077)
+
+`users` and `user_addresses` are `T`; authentication providers, OTPs, and FCM tokens are `P→T` through their user parent.

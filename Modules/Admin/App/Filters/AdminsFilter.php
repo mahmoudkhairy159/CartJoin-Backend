@@ -26,8 +26,6 @@ class AdminsFilter extends ModelFilter
         return $this->where('role_id', $roleId);
     }
 
-  
-
     public function isActive($isActive)
     {
         return $this->where('is_active', $isActive);

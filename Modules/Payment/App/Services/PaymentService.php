@@ -230,7 +230,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         // Dispatch the async state transition on the critical queue.
         // The controller acks immediately; the job marks the event processed
         // on success and fires PaymentSucceeded/Failed domain events.
-        ProcessPaymentWebhookJob::dispatch($event->id, $payment->id, $normalized);
+        ProcessPaymentWebhookJob::dispatch($event->id, $payment->id, $normalized, (int) $payment->tenant_id);
 
         return true;
     }

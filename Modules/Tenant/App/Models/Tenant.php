@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Models;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Enums\Tenancy\Origin;
+use App\Enums\Tenancy\Surface;
 use App\Traits\HasActiveScope;
 use App\Traits\UploadFileTrait;
 use Astrotomic\Translatable\Translatable;
@@ -17,15 +20,21 @@ use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Filters\TenantFilter;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Stancl\Tenancy\Contracts\Tenant as TenantContract;
+use Stancl\Tenancy\Database\Concerns\HasScopedValidationRules;
 
-class Tenant extends Model
+class Tenant extends Model implements TenantContract
 {
     use Filterable,
         HasActiveScope,
         HasFactory,
+        HasScopedValidationRules,
         TracksUserActionsTrait,
         Translatable,
         UploadFileTrait;
+
+    /** @var array<string, mixed> */
+    private array $tenancyInternal = [];
 
     public const FILES_DIRECTORY = 'tenants';
 
@@ -60,6 +69,38 @@ class Tenant extends Model
     ];
 
     protected $casts = [];
+
+    public function getTenantKeyName(): string
+    {
+        return $this->getKeyName();
+    }
+
+    public function getTenantKey(): int
+    {
+        return (int) $this->getKey();
+    }
+
+    public function getInternal(string $key): mixed
+    {
+        return $this->tenancyInternal[$key] ?? null;
+    }
+
+    public function setInternal(string $key, mixed $value): static
+    {
+        $this->tenancyInternal[$key] = $value;
+
+        return $this;
+    }
+
+    public function run(callable $callback): mixed
+    {
+        return app(TenantContextInterface::class)->run(
+            $this,
+            Surface::CONSOLE,
+            Origin::UNIT_OF_WORK,
+            $callback,
+        );
+    }
 
     public function modelFilter()
     {

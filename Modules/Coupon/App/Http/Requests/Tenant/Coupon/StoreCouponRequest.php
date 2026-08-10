@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Coupon\App\Http\Requests\Tenant\Coupon;
 
-use Illuminate\Support\Facades\Auth;
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Exists;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
@@ -72,7 +72,7 @@ class StoreCouponRequest extends BaseFormRequest
      */
     protected function resolvedTenantId(): ?int
     {
-        return Auth::guard('tenant-api')->user()?->tenant_id;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**
@@ -83,7 +83,7 @@ class StoreCouponRequest extends BaseFormRequest
     public function withValidator($validator): void
     {
         $validator->after(function ($validator): void {
-            $tenantId = Auth::guard('tenant-api')->user()?->tenant_id;
+            $tenantId = app(TenantContextInterface::class)->id();
             $code = $this->input('code');
 
             if ($tenantId === null || $code === null || $code === '') {

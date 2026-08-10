@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Providers;
 
+use App\Jobs\Tenancy\FanOutTenantsJob;
 use Illuminate\Console\Scheduling\Schedule;
 use Modules\Wallet\App\Contracts;
 use Modules\Wallet\App\Jobs\ExpireWalletHoldsJob;
@@ -69,8 +70,8 @@ class WalletServiceProvider extends ModuleServiceProvider
         $reconQueue = (string) config('wallet.queues.reconciliation', 'maintenance');
         $liabilityQueue = (string) config('wallet.queues.liability', 'maintenance');
 
-        $schedule->job(new ExpireWalletHoldsJob, $expiryQueue)->everyFiveMinutes()->withoutOverlapping();
-        $schedule->job(new ReconcileWalletAccountsJob, $reconQueue)->dailyAt('02:45')->withoutOverlapping();
-        $schedule->job(new GenerateWalletLiabilitySnapshotJob, $liabilityQueue)->dailyAt('03:15')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ExpireWalletHoldsJob::class, childQueue: $expiryQueue), 'maintenance')->everyFiveMinutes()->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(ReconcileWalletAccountsJob::class, childQueue: $reconQueue), 'maintenance')->dailyAt('02:45')->withoutOverlapping();
+        $schedule->job(new FanOutTenantsJob(GenerateWalletLiabilitySnapshotJob::class, childQueue: $liabilityQueue), 'maintenance')->dailyAt('03:15')->withoutOverlapping();
     }
 }

@@ -1,5 +1,18 @@
 # AI Context
 
+## Tenancy implementation guardrails
+
+- Resolve tenant identity only through `TenantContextInterface`; never from
+  request input and never through a second module-specific resolver.
+- Use `BelongsToCurrentTenant` only on classified non-null tenant-owned models;
+  retain the centralized repository predicate as defence in depth.
+- `Stancl\Tenancy\*` imports are restricted to the tenancy infrastructure,
+  `Modules/Tenant/App/Models/Tenant.php`, configuration, and tenancy tests.
+- Tenant jobs carry a non-null integer `tenantId` and use `TenantAwareJob`;
+  central jobs implement `RunsWithoutTenancy`; global schedules fan out.
+- Cross-tenant failure is the uniform 404 envelope. Vendor access additionally
+  requires the approved `vendor_id` + tenant workspace relation.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 Use this file to understand the project before generating code, migrations,

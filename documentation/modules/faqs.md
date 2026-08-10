@@ -16,6 +16,11 @@
 > vendor dual-scoping, added an additive migration for missing morph columns,
 > hardened vendor error handling, and wrote feature/unit tests (not executed).
 
+> **Feature 077 tenancy adoption:** `Faq` and `FaqCategory` are the pilot
+> `BelongsToCurrentTenant` models. Translations remain parent-scoped. Repository
+> predicates now read `TenantContext`, toggle/reorder paths require a non-null
+> tenant, and Admin/Tenant validation rules constrain foreign keys by tenant.
+
 ## Responsibility
 
 Manages tenant-scoped help content: FAQ categories and individual FAQ items
@@ -241,3 +246,7 @@ Feature tests written as part of audit `039-faqs-audit` (not executed per human 
 | `tests/Feature/FaqConsolidatedTest.php` | Reorder sort_order rewrite, User surface (active-only, own-tenant, inactive → 404, other-tenant → 404), Vendor category surface |
 
 Tests registered in `phpunit.xml` under `<testsuite name="Faqs">`.
+
+## Tenancy Ownership (Feature 077)
+
+FAQs and categories are `T`; translations are `P→T`. This module is the first enforced adoption pilot.

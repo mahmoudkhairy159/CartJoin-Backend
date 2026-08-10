@@ -6,6 +6,7 @@ namespace Modules\Loyalty\Tests\Unit;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Services\LoyaltyLedgerService;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
@@ -43,7 +44,7 @@ final class LoyaltyLedgerServiceTest extends TestCase
         $this->assertSame(100, (int) $account->lifetime_points_earned);
 
         // A lot must have been created for the credit.
-        $lot = \Modules\Loyalty\App\Models\LoyaltyPointLot::query()->where('source_transaction_id', $tx->id)->first();
+        $lot = LoyaltyPointLot::query()->where('source_transaction_id', $tx->id)->first();
         $this->assertNotNull($lot);
         $this->assertSame(100, (int) $lot->original_points);
         $this->assertSame(100, (int) $lot->remaining_points);

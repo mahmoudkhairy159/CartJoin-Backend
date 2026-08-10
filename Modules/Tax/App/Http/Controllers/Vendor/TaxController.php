@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Tax\App\Http\Controllers\Vendor;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -20,7 +21,8 @@ class TaxController extends Controller
     protected string $guard;
 
     public function __construct(
-        protected TaxServiceInterface $taxService
+        protected TaxServiceInterface $taxService,
+        private readonly TenantContextInterface $tenantContext,
     ) {
         $this->guard = 'vendor-api';
 
@@ -34,8 +36,8 @@ class TaxController extends Controller
      */
     protected function resolvedTenantId(): int
     {
-        $tenantId = Auth::guard($this->guard)->user()?->tenant_id;
-        abort_if($tenantId === null, 401);
+        $tenantId = $this->tenantContext->id();
+        abort_if($tenantId === null, 404);
 
         return (int) $tenantId;
     }

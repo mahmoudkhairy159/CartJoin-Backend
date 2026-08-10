@@ -1,5 +1,11 @@
 # E-Commerce Roadmap
 
+> **Tenancy foundation (Feature 077):** the canonical shared-database tenant
+> context, automatic model scope, retained repository predicates, vendor
+> workspace coverage, financial immutability, and tenant-aware background-work
+> primitives have been implemented. Production enforcement remains gated by
+> the recorded rollout/Octane verification and human-authorized full test run.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 > **Current status:** Phase 0 and Phase 1 (Auth, Tenant, Vendor, VendorAdmin) are

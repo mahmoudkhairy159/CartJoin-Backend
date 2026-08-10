@@ -2,6 +2,7 @@
 
 namespace Modules\Notification\App\Jobs;
 
+use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Carbon\Carbon;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -20,7 +21,7 @@ use Modules\Notification\App\Services\Drivers\EmailDriver;
 use Modules\Notification\App\Services\Drivers\FcmDriver;
 use Modules\Notification\App\Services\Drivers\SmsDriver;
 
-class SendNotificationJob implements ShouldQueue
+class SendNotificationJob implements RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 

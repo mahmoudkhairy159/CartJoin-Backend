@@ -552,3 +552,7 @@ Additional invariants enforced in code (not yet given a dedicated test):
 - Sibling references: [cart.md](cart.md), [inventory.md](inventory.md),
   [shipping.md](shipping.md) — Order mirrors Cart's degrade/`FeatureUnavailableException`
   pattern and Shipping's `ensureVendorOwnsOrderItems` vendor-scoping pattern.
+
+## Tenancy Ownership (Feature 077)
+
+Orders, items, addresses, status history, and notes are immutable `T-FIN` records.

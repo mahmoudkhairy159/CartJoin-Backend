@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use Illuminate\Support\Facades\Auth;
 use Modules\Inventory\App\Models\InventoryMovement;
 use Modules\Inventory\App\resources\Tenant\InventoryMovement\InventoryMovementCollection;
 
@@ -24,7 +24,7 @@ class InventoryMovementController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
         $filters = array_merge(
             $request->only(['type', 'variantId', 'locationId', 'dateRange', 'search']),
             ['tenantId' => $tenantId]

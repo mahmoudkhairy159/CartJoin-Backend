@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Cart\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
@@ -15,6 +16,8 @@ use Modules\Cart\App\Exceptions\CartItemNotFoundException;
 use Modules\Cart\App\Exceptions\FeatureUnavailableException;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyCouponRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ApplyGiftCardRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\ApplyLoyaltyRedemptionRequest;
+use Modules\Cart\App\Http\Requests\User\Cart\PreviewLoyaltyRedemptionRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\ShippingEstimateRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\StoreCartItemRequest;
 use Modules\Cart\App\Http\Requests\User\Cart\UpdateCartItemRequest;
@@ -42,9 +45,7 @@ class CartController extends Controller
      */
     protected function resolveTenantId(Request $request): ?int
     {
-        $tenantId = $request->header('X-Tenant-Id');
-
-        return $tenantId !== null ? (int) $tenantId : null;
+        return app(TenantContextInterface::class)->id();
     }
 
     /**
@@ -294,37 +295,51 @@ class CartController extends Controller
 
     public function applyGiftCard(ApplyGiftCardRequest $request): JsonResponse
     {
-        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
-        return $this->successResponse($this->cartService->applyGiftCard($this->resolveCart($request),$request->string('code')->toString(),$request->string('requested_amount')->toString()),'',201);
+        $tenantId = $this->requireTenantId($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
+
+        return $this->successResponse($this->cartService->applyGiftCard($this->resolveCart($request), $request->string('code')->toString(), $request->string('requested_amount')->toString()), '', 201);
     }
 
-    public function removeGiftCard(Request $request,int $applicationId): JsonResponse
+    public function removeGiftCard(Request $request, int $applicationId): JsonResponse
     {
-        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
-        $this->cartService->removeGiftCard($this->resolveCart($request),$applicationId);
+        $tenantId = $this->requireTenantId($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
+        $this->cartService->removeGiftCard($this->resolveCart($request), $applicationId);
+
         return $this->messageResponse(__('giftcard::app.removed'));
     }
 
-    public function previewLoyalty(\Modules\Cart\App\Http\Requests\User\Cart\PreviewLoyaltyRedemptionRequest $request): JsonResponse
+    public function previewLoyalty(PreviewLoyaltyRedemptionRequest $request): JsonResponse
     {
-        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        $tenantId = $this->requireTenantId($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
         try {
-            return $this->successResponse($this->cartService->previewLoyalty($this->resolveCart($request),(int)$request->integer('points_requested')));
+            return $this->successResponse($this->cartService->previewLoyalty($this->resolveCart($request), (int) $request->integer('points_requested')));
         } catch (\Throwable $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
     }
 
-    public function applyLoyalty(\Modules\Cart\App\Http\Requests\User\Cart\ApplyLoyaltyRedemptionRequest $request): JsonResponse
+    public function applyLoyalty(ApplyLoyaltyRedemptionRequest $request): JsonResponse
     {
-        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        $tenantId = $this->requireTenantId($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
         try {
             return $this->successResponse($this->cartService->applyLoyalty(
                 $this->resolveCart($request),
                 (int) $request->integer('points_requested'),
                 $request->string('idempotency_key')->toString(),
                 $request->string('policy_checksum')->toString()
-            ),'',201);
+            ), '', 201);
         } catch (\Throwable $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);
         }
@@ -332,9 +347,13 @@ class CartController extends Controller
 
     public function removeLoyalty(Request $request): JsonResponse
     {
-        $tenantId=$this->requireTenantId($request); if($tenantId instanceof JsonResponse)return $tenantId;
+        $tenantId = $this->requireTenantId($request);
+        if ($tenantId instanceof JsonResponse) {
+            return $tenantId;
+        }
         try {
             $this->cartService->removeLoyalty($this->resolveCart($request));
+
             return $this->messageResponse(__('loyalty::app.reservation_not_active'));
         } catch (\Throwable $e) {
             return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 422);

@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\FlashSale\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Modules\FlashSale\App\Enums\FlashSaleStatus;
 use Modules\FlashSale\App\Models\FlashSale;
 use Modules\FlashSale\App\resources\User\FlashSale\FlashSaleCollection;
@@ -60,36 +59,6 @@ class FlashSaleController extends Controller
      */
     protected function resolvedTenantId(): ?int
     {
-        // Prefer authenticated user's tenant_id when a scoped guard is active.
-        foreach (['user-api', 'tenant-api', 'vendor-api'] as $guard) {
-            if (Auth::guard($guard)->check()) {
-                $tenantId = Auth::guard($guard)->user()->tenant_id;
-                if ($tenantId !== null) {
-                    return (int) $tenantId;
-                }
-            }
-        }
-
-        // Fallback: validated public X-Tenant-ID header.
-        $raw = request()->header('X-Tenant-ID');
-
-        if ($raw === null || $raw === '') {
-            return null;
-        }
-
-        if (! ctype_digit($raw)) {
-            return null;
-        }
-
-        $tenantId = (int) $raw;
-
-        if ($tenantId <= 0) {
-            return null;
-        }
-
-        // Confirm the tenant exists and is active.
-        $tenant = DB::table('tenants')->where('id', $tenantId)->where('is_active', 1)->first();
-
-        return $tenant ? $tenantId : null;
+        return app(TenantContextInterface::class)->id();
     }
 }

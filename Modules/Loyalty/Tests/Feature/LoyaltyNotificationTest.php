@@ -6,6 +6,7 @@ namespace Modules\Loyalty\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Loyalty\App\Models\LoyaltyNotificationDelivery;
+use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Services\LoyaltyNotificationService;
 use Modules\Loyalty\Tests\CreatesLoyaltyFixtures;
 use Tests\TestCase;
@@ -21,7 +22,7 @@ final class LoyaltyNotificationTest extends TestCase
     {
         [$tenant, , , , , $account] = $this->loyaltyFixture(accountBalance: 100);
 
-        \Modules\Loyalty\App\Models\LoyaltyPointLot::query()
+        LoyaltyPointLot::query()
             ->where('loyalty_account_id', $account->id)
             ->update(['expires_at' => now()->addDays(3)]);
 

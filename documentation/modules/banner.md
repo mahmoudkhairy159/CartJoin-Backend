@@ -219,3 +219,7 @@ A follow-up review of the merged audit closed five correctness gaps found by rea
 | Tests | Assertions read `json('data')` where the envelope nests the collection under `data.data`; the Admin store test asserted a `data.id` that `messageResponse()` never returns; two Tenant update payloads omitted the required `placement` and would have failed validation (422) before reaching the assertion under test | Assertions corrected against the real envelope and FormRequest rules; added coverage for storefront cache invalidation on create/delete/toggle, Admin 404 on update/toggle of a missing id, and a module-wide check that no `Modules/Banner/App` file references the `vendor-api` guard |
 
 Behavior is unchanged for every request that already succeeded; only error-path status codes and locale robustness improved. Still not executed — tests remain written-only per standing direction.
+
+## Tenancy Ownership (Feature 077)
+
+Banners are `T`; banner translations are `P→T`.

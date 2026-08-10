@@ -498,3 +498,7 @@ controllers/services.
 ## Dependencies
 
 `Core`, `User`, `Notification`
+
+## Tenancy Ownership (Feature 077)
+
+`tenants` is `ROOT`; settings, branches, and branch addresses are `T`; translations and branch-vendor access are `P→T`/pivot. Tenant admins, addresses, and roles are `T`; their translations and actor-child records remain parent-linked or explicitly documented `T?` where no direct tenant column exists.

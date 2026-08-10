@@ -101,6 +101,7 @@ class CartCouponEligibilityService implements CouponEligibilityInterface
 
         $productIds = DB::table('product_variants')
             ->whereIn('id', $variantIds)
+            ->where('tenant_id', $cart->tenant_id)
             ->pluck('product_id')
             ->filter()
             ->map(fn ($id) => (int) $id)
@@ -113,8 +114,10 @@ class CartCouponEligibilityService implements CouponEligibilityInterface
         }
 
         $categoryIds = DB::table('product_category')
+            ->join('products', 'products.id', '=', 'product_category.product_id')
             ->whereIn('product_id', $productIds)
-            ->pluck('category_id')
+            ->where('products.tenant_id', $cart->tenant_id)
+            ->pluck('product_category.category_id')
             ->map(fn ($id) => (int) $id)
             ->unique()
             ->values()

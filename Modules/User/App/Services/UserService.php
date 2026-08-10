@@ -22,6 +22,7 @@ use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Events\UserRegistered;
 use Modules\User\App\Exports\UsersExport;
 use Modules\User\App\Imports\UsersImportPreview;
+use Modules\User\App\Jobs\ImportTenantUsersJob;
 use Modules\User\App\Jobs\ImportUsersJob;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
@@ -204,7 +205,11 @@ class UserService extends BaseService implements UserServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            if ($tenantId === null) {
+                ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            } else {
+                ImportTenantUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+            }
 
             return [
                 'success' => true,

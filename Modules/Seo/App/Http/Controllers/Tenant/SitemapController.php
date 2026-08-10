@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Seo\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controller;
@@ -29,7 +30,7 @@ class SitemapController extends Controller
 
     public function regenerate(): JsonResponse
     {
-        $tenantId = (int) Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = (int) app(TenantContextInterface::class)->id();
 
         GenerateSitemapJob::dispatch($tenantId);
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Shipping\App\Http\Controllers\Tenant;
 
+use App\Traits\ResolvesTenantContext;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,13 +18,12 @@ use Modules\Shipping\App\resources\Tenant\ShippingZone\ShippingZoneResource;
 
 class ShippingZoneController extends BaseController
 {
-    protected ?int $tenantID;
+    use ResolvesTenantContext;
 
     public function __construct(
         protected ShippingZoneServiceInterface $zoneService,
     ) {
         Auth::setDefaultDriver('tenant-api');
-        $this->tenantID = Auth::guard('tenant-api')->user()?->tenant_id;
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:shipping-zones.show')->only(['index', 'show']);
@@ -50,7 +50,7 @@ class ShippingZoneController extends BaseController
     public function index(Request $request): JsonResponse
     {
         $data = $this->zoneService->listForTenant(
-            (int) $this->tenantID,
+            (int) $this->resolvedTenantId(),
             $request->only(['search', 'isActive', 'dateRange']),
         );
 
@@ -60,7 +60,7 @@ class ShippingZoneController extends BaseController
     public function show(int $zone): JsonResponse
     {
         try {
-            $data = $this->zoneService->findOneForTenant((int) $this->tenantID, $zone);
+            $data = $this->zoneService->findOneForTenant((int) $this->resolvedTenantId(), $zone);
 
             return $this->successResponse(new ShippingZoneResource($data));
         } catch (ModelNotFoundException $e) {
@@ -70,7 +70,7 @@ class ShippingZoneController extends BaseController
 
     public function store(StoreShippingZoneRequest $request): JsonResponse
     {
-        $this->zoneService->createForTenant((int) $this->tenantID, $request->validated());
+        $this->zoneService->createForTenant((int) $this->resolvedTenantId(), $request->validated());
 
         return $this->messageResponse(__('shipping::app.tenant.zones.created-successfully'), true, 201);
     }
@@ -78,7 +78,7 @@ class ShippingZoneController extends BaseController
     public function update(UpdateShippingZoneRequest $request, int $zone): JsonResponse
     {
         try {
-            $this->zoneService->updateForTenant((int) $this->tenantID, $zone, $request->validated());
+            $this->zoneService->updateForTenant((int) $this->resolvedTenantId(), $zone, $request->validated());
 
             return $this->messageResponse(__('shipping::app.tenant.zones.updated-successfully'), true, 200);
         } catch (ModelNotFoundException $e) {
@@ -89,7 +89,7 @@ class ShippingZoneController extends BaseController
     public function destroy(int $zone): JsonResponse
     {
         try {
-            $this->zoneService->deleteForTenant((int) $this->tenantID, $zone);
+            $this->zoneService->deleteForTenant((int) $this->resolvedTenantId(), $zone);
 
             return $this->messageResponse(__('shipping::app.tenant.zones.deleted-successfully'), true, 200);
         } catch (ModelNotFoundException $e) {

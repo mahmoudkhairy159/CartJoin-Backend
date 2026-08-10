@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Webhook\Tests\Unit;
 
 use Modules\Webhook\App\Exceptions\UnsafeWebhookUrlException;
-use Modules\Webhook\App\Services\SubscriberUrlValidator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 

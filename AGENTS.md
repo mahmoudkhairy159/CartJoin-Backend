@@ -79,11 +79,13 @@ too.
 - **Tenant isolation is absolute.** `tenant_id` comes from resolved context,
   never the request body. Wrong-tenant requests return **404, not 403**.
   Uniques (slug, SKU, coupon) are per-tenant, not global.
-- **There is NO global tenant scope yet.** Scoping is manual today. Feature 001
-  exists to install `stancl/tenancy` + `BelongsToTenant`. Until then, every
-  tenant query must be explicitly `where('tenant_id', ...)`. Write new modules so
-  they can adopt a global scope later without a rewrite — don't scatter ad hoc
-  tenant filtering, centralize it in the Repository.
+- **Canonical tenancy is shared-database only.** `stancl/tenancy` supplies the
+  request/job context and Eloquent scope; package database/domain/filesystem/
+  cache bootstrappers and package routes stay disabled. Classified tenant models
+  use `BelongsToCurrentTenant`, while repositories retain explicit tenant
+  predicates as defence in depth. Resolve identity through
+  `TenantContextInterface`; do not import `Stancl\Tenancy\*` outside tenancy
+  infrastructure or the module-owned `Tenant` model.
 - **Follow existing module conventions.** New code goes in `Modules/<Name>/` with
   `Controller → ServiceInterface → Service → Repository → Model` layering. Use
   `ApiResponseTrait`, Form Requests, API Resources, eloquentfilter.
@@ -200,11 +202,9 @@ assuming a path; new modules use the capitalized forms.
 - A cross-tenant resource request returns **404, not 403** (prevents
   tenant-existence enumeration).
 - Slugs, SKUs, coupon codes, etc. are unique **per tenant**, not globally.
-- There is **no global tenant scope yet** — no `BelongsToTenant`
-  trait/`stancl/tenancy` integration. Every tenant-owned query must be manually
-  filtered by `tenant_id` today. Write new modules so they can adopt a global
-  scope later without a rewrite (i.e. don't scatter ad hoc tenant filtering logic
-  — centralize it in the Repository).
+- Classified tenant-owned models use `BelongsToCurrentTenant`; retain a
+  centralized explicit `tenant_id` repository predicate as an independent
+  defence. Hybrid nullable-tenant tables are never automatically scoped.
 
 ### Conventions used everywhere
 

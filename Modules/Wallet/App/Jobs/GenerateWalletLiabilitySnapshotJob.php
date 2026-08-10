@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Wallet\App\Jobs;
 
+use App\Jobs\Concerns\TenantAwareJob;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -12,7 +13,6 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\Wallet\App\Enums\WalletExportStatus;
-use Modules\Wallet\App\Models\WalletAccount;
 use Modules\Wallet\App\Models\WalletExport;
 
 /**
@@ -27,8 +27,9 @@ final class GenerateWalletLiabilitySnapshotJob implements ShouldQueue
     use InteractsWithQueue;
     use Queueable;
     use SerializesModels;
+    use TenantAwareJob;
 
-    public function __construct(public readonly ?int $tenantId = null)
+    public function __construct(public readonly int $tenantId)
     {
         $this->onQueue((string) config('wallet.queues.liability', 'maintenance'));
     }
@@ -37,14 +38,7 @@ final class GenerateWalletLiabilitySnapshotJob implements ShouldQueue
     {
         $batch = (int) config('wallet.liability_batch_size', 500);
 
-        WalletAccount::query()
-            ->select('tenant_id')->distinct()->orderBy('tenant_id')
-            ->when($this->tenantId, fn ($q, $tenantId) => $q->where('tenant_id', $tenantId))
-            ->chunk($batch, function ($rows): void {
-                foreach ($rows as $row) {
-                    $this->snapshotTenant((int) $row->tenant_id);
-                }
-            });
+        $this->snapshotTenant($this->tenantId);
     }
 
     private function snapshotTenant(int $tenantId): void

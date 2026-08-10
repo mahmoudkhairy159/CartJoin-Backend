@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Inventory\App\Http\Controllers\Tenant;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -31,7 +32,7 @@ class InventoryAdjustmentController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
         $filters = array_merge(
             $request->only(['search', 'status', 'locationId', 'dateRange']),
             ['tenantId' => $tenantId]
@@ -46,7 +47,7 @@ class InventoryAdjustmentController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
 
         // Wrong-tenant reads 404, not 403 (constitution).
         $adjustment = InventoryAdjustment::where('tenant_id', $tenantId)
@@ -58,7 +59,7 @@ class InventoryAdjustmentController extends Controller
 
     public function store(StoreInventoryAdjustmentRequest $request): JsonResponse
     {
-        $tenantId = Auth::guard('tenant-api')->user()->tenant_id;
+        $tenantId = app(TenantContextInterface::class)->id();
         $user = Auth::guard('tenant-api')->user();
         $location = $this->inventoryService->getDefaultLocation($tenantId);
 

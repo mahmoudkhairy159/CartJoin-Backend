@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Product\App\Http\Requests\Vendor\Product;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
@@ -49,12 +50,12 @@ class UpdateProductRequest extends BaseFormRequest
     protected function resolvedTenantId(): ?int
     {
         if (Auth::guard('vendor-api')->check()) {
-            return (int) request()->input('tenant_id') ?: null;
+            return app(TenantContextInterface::class)->id();
         }
 
         foreach (['tenant-api', 'user-api'] as $guard) {
             if (Auth::guard($guard)->check()) {
-                return (int) Auth::guard($guard)->user()->tenant_id;
+                return (int) app(TenantContextInterface::class)->id();
             }
         }
 

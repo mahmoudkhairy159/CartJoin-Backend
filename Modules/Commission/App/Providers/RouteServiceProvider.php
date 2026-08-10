@@ -79,7 +79,7 @@ class RouteServiceProvider extends ServiceProvider
      *
      * ResolveVendorTenantMiddleware is mounted on the group so the active
      * tenant workspace (X-Tenant-ID) is resolved once and cached on the
-     * request; vendor controllers read it via request()->input('tenant_id').
+     * request; vendor controllers read canonical TenantContext.
      */
     protected function mapVendorApiRoutes(): void
     {
@@ -87,5 +87,4 @@ class RouteServiceProvider extends ServiceProvider
             ->middleware(['api', ResolveVendorTenantMiddleware::class])
             ->group(module_path($this->name, '/routes/vendor-api.php'));
     }
-
 }

@@ -271,3 +271,7 @@ Notify vendor on new review; buyer on reply/moderation outcome. Audit: moderatio
 
 1. Default moderation mode (pre vs post) per tenant?
 2. Are anonymous display names allowed (store full identity internally)?
+
+## Tenancy Ownership (Feature 077)
+
+Reviews, responses, questions, and rating summaries are `T`; images, votes, and answers are `P→T`.

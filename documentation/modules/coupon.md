@@ -258,3 +258,7 @@ Stacking with flash sales/promotions (explicit stacking matrix per tenant); refu
 
 1. Discount allocation formula across vendor sub-orders (needed by Commission/Refund). **Still open** — Coupon computes a single cart-level discount; per-vendor allocation is Commission's (057) concern.
 2. Free-shipping coupons: implemented in Coupon or as a Shipping-rate adjustment? **Resolved — implemented in Coupon.** `CouponDiscountResult` carries `shippingDiscountAmount` separately from `discountAmount`, so a free-shipping coupon zeroes the shipping line without touching the goods subtotal, and no Shipping-side rule is needed.
+
+## Tenancy Ownership (Feature 077)
+
+Coupons and redemptions are `T`; product/category links and translations are `P→T`/pivot.

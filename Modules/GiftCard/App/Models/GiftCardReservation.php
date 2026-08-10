@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\GiftCard\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -11,7 +13,9 @@ use Modules\GiftCard\App\Enums\GiftCardReservationStatus;
 
 final class GiftCardReservation extends Model
 {
+    use BelongsToCurrentTenant;
     use HasFactory;
+    use ImmutableTenantAssignment;
 
     protected $fillable = ['tenant_id', 'gift_card_id', 'currency_id', 'cart_id', 'order_id', 'amount', 'status', 'idempotency_key', 'consumption_transaction_id', 'expires_at', 'consumed_at', 'released_at'];
 

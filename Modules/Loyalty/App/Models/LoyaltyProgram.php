@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Loyalty\App\Models;
 
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Models\Concerns\ImmutableTenantAssignment;
 use App\Traits\HasActiveScope;
 use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
 use Astrotomic\Translatable\Translatable;
@@ -18,10 +20,12 @@ use Modules\Tenant\App\Models\Tenant;
 
 class LoyaltyProgram extends Model implements TranslatableContract
 {
+    use BelongsToCurrentTenant;
     use Filterable,
         HasActiveScope,
         HasFactory,
         Translatable;
+    use ImmutableTenantAssignment;
 
     protected $table = 'loyalty_programs';
 

@@ -6,15 +6,18 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 use Modules\Loyalty\App\Contracts\LoyaltyProgramServiceInterface;
-use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Enums\LoyaltyOutstandingPointsDisposition;
+use Modules\Loyalty\App\Enums\LoyaltyProgramStatus;
 use Modules\Loyalty\App\Enums\LoyaltyProgramVersionStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTierStatus;
 use Modules\Loyalty\App\Exceptions\LoyaltyIneligibleException;
 use Modules\Loyalty\App\Exceptions\LoyaltyStateConflictException;
+use Modules\Loyalty\App\Models\LoyaltyAccount;
+use Modules\Loyalty\App\Models\LoyaltyProgram;
 use Modules\Loyalty\App\Models\LoyaltyProgramVersion;
+use Modules\Loyalty\App\Models\LoyaltyTier;
+use Modules\Loyalty\App\Repositories\LoyaltyProgramRepository;
 
 /**
  * Program/version lifecycle, tier governance, monotonic threshold enforcement.
@@ -61,7 +64,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             if ($program === null) {
                 $payload['public_id'] = (string) Str::uuid();
                 $payload['is_default'] = 1;
-                $program = \Modules\Loyalty\App\Models\LoyaltyProgram::query()->create($payload);
+                $program = LoyaltyProgram::query()->create($payload);
             } else {
                 $before = $program->only(['code', 'status', 'currency_id', 'timezone']);
                 $program->update($payload);
@@ -148,7 +151,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 'approved_by_type' => 'tenant_admin',
                 'approved_by_id' => $actorId,
             ]);
-            \Modules\Loyalty\App\Models\LoyaltyProgram::query()
+            LoyaltyProgram::query()
                 ->where('tenant_id', $tenantId)
                 ->whereKey($version->loyalty_program_id)
                 ->update(['current_rule_version_id' => $version->id]);
@@ -201,7 +204,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
                 && empty($program->metadata['migration_completed_at'])) {
                 throw LoyaltyStateConflictException::for('invalid_state_transition');
             }
-            $hasOutstandingPoints = \Modules\Loyalty\App\Models\LoyaltyAccount::query()
+            $hasOutstandingPoints = LoyaltyAccount::query()
                 ->where('tenant_id', $tenantId)
                 ->where('loyalty_program_id', $program->id)
                 ->where(fn ($query) => $query->where('points_balance', '!=', 0)->orWhere('reserved_points', '!=', 0))
@@ -317,7 +320,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
             $program = $this->programs->findActiveForTenant($tenantId)
                 ?? $this->programs->findDefaultForTenant($tenantId)
                 ?? throw LoyaltyIneligibleException::for('feature_unavailable');
-            $tier = \Modules\Loyalty\App\Models\LoyaltyTier::query()->create([
+            $tier = LoyaltyTier::query()->create([
                 'tenant_id' => $tenantId,
                 'public_id' => (string) Str::uuid(),
                 'loyalty_program_id' => $program->id,
@@ -419,8 +422,7 @@ final class LoyaltyProgramService implements LoyaltyProgramServiceInterface
         int $actorId,
         LoyaltyProgramStatus $expected,
         LoyaltyProgramStatus $to,
-    ): array
-    {
+    ): array {
         return DB::transaction(function () use ($tenantId, $actorId, $expected, $to): array {
             $program = $this->programs->queryForTenant($tenantId)
                 ->where('is_default', 1)

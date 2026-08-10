@@ -4,19 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Jobs;
 
-use Exception;
+use App\Contracts\Tenancy\RunsWithoutTenancy;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
-use Maatwebsite\Excel\Facades\Excel;
-use Maatwebsite\Excel\Validators\ValidationException;
-use Modules\TenantAdmin\App\Imports\TenantAdminsImport;
+use Illuminate\Support\Str;
+use Modules\Tenant\App\Models\Tenant;
+use RuntimeException;
 
-class ImportTenantAdminsJob implements ShouldQueue
+final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -24,118 +23,44 @@ class ImportTenantAdminsJob implements ShouldQueue
 
     public int $tries = 2;
 
-    public int $maxExceptions = 3;
-
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
-        private readonly ?int $tenantId = null,
         private readonly bool $override = true,
     ) {}
 
     public function handle(): void
     {
-        $this->logJobStart();
-
-        try {
-            $this->validateFile();
-            $stats = $this->processImport();
-            $this->logJobSuccess($stats);
-            $this->cleanupFile();
-        } catch (ValidationException $e) {
-            $this->handleValidationException($e);
-            throw $e;
-        } catch (Exception $e) {
-            $this->logJobError($e);
-            throw $e;
+        $disk = Storage::disk('local');
+        if (! $disk->exists($this->filePath)) {
+            throw new RuntimeException("Import file not found: {$this->filePath}");
         }
-    }
 
-    private function validateFile(): void
-    {
-        if (! Storage::disk('local')->exists($this->filePath)) {
-            throw new Exception("Import file not found: {$this->filePath}");
-        }
-    }
+        $jobId = $this->jobId ?? Str::uuid()->toString();
+        $extension = pathinfo($this->filePath, PATHINFO_EXTENSION);
 
-    private function processImport(): array
-    {
-        $import = new TenantAdminsImport($this->chunkSize, $this->tenantId, $this->override);
-        Excel::import($import, $this->filePath, 'local');
+        Tenant::withoutActiveScope()
+            ->where('is_active', 1)
+            ->select('id')
+            ->orderBy('id')
+            ->eachById(function (Tenant $tenant) use ($disk, $extension, $jobId): void {
+                $copy = 'imports/tenant-admins/'.$jobId.'/tenant-'.$tenant->id.($extension === '' ? '' : '.'.$extension);
+                $disk->makeDirectory(dirname($copy));
+                if (! $disk->copy($this->filePath, $copy)) {
+                    throw new RuntimeException("Unable to create tenant-admin import copy for tenant {$tenant->id}.");
+                }
 
-        return $import->getStats();
-    }
+                ImportTenantScopedAdminsJob::dispatch(
+                    $copy,
+                    $this->chunkSize,
+                    $jobId,
+                    (int) $tenant->id,
+                    $this->override,
+                    true,
+                );
+            });
 
-    private function logJobStart(): void
-    {
-        Log::info('Starting tenant admins import job', [
-            'job_id' => $this->jobId,
-            'file_path' => $this->filePath,
-            'chunk_size' => $this->chunkSize,
-        ]);
-    }
-
-    private function logJobSuccess(array $stats): void
-    {
-        Log::info('Tenant admins import completed successfully', [
-            'job_id' => $this->jobId,
-            'file_path' => $this->filePath,
-            'stats' => $stats,
-        ]);
-        if ($stats['failed'] > 0) {
-            Log::warning('Some tenant admins failed to import', [
-                'job_id' => $this->jobId,
-                'failed_count' => $stats['failed'],
-                'error_details' => array_slice($stats['errors'], 0, 10),
-            ]);
-        }
-    }
-
-    private function handleValidationException(ValidationException $e): void
-    {
-        Log::error('Excel validation errors during tenant admins import', [
-            'job_id' => $this->jobId,
-            'errors' => $e->errors(),
-            'file_path' => $this->filePath,
-        ]);
-    }
-
-    private function logJobError(Exception $e): void
-    {
-        Log::error('Tenant admins import job failed', [
-            'job_id' => $this->jobId,
-            'error' => $e->getMessage(),
-            'file_path' => $this->filePath,
-            'attempt' => $this->attempts(),
-        ]);
-    }
-
-    private function cleanupFile(): void
-    {
-        if (Storage::disk('local')->exists($this->filePath)) {
-            Storage::disk('local')->delete($this->filePath);
-        }
-    }
-
-    public function failed(Exception $exception): void
-    {
-        Log::error('Tenant admins import job failed permanently', [
-            'job_id' => $this->jobId,
-            'error' => $exception->getMessage(),
-            'file_path' => $this->filePath,
-            'final_attempt' => $this->attempts(),
-        ]);
-        $this->cleanupFile();
-    }
-
-    public function retryUntil(): \DateTime
-    {
-        return now()->addMinutes(30)->toDateTime();
-    }
-
-    public function backoff(): array
-    {
-        return [30, 60, 120];
+        $disk->delete($this->filePath);
     }
 }

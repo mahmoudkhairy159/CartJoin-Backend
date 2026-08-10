@@ -1,5 +1,14 @@
 ﻿# Database
 
+## Shared-database tenancy enforcement
+
+`tenants.id` remains the integer tenant key; no package-owned tenant or domain
+tables exist. Classified `T` records have non-null `tenant_id` foreign keys and
+automatic Eloquent scoping plus retained repository predicates. `T-FIN` records
+also reject tenant reassignment. Per-tenant identifiers use composite unique
+indexes. Deliberately hybrid rows with nullable `tenant_id` are documented in
+`documentation/multitenancy.md` and are never automatically scoped.
+
 > **Project Context Note:** This project is a Laravel Modular Monolith Multitenancy E-commerce Marketplace using a Single Shared Database. Vendor admins have their own guard and can manage only their assigned vendor and tenant data. Vendors and vendor admins can belong to multiple tenants. All architecture, workflows, permissions, and module planning must respect these relationships and enforce strict tenant isolation.
 
 ## Strategy

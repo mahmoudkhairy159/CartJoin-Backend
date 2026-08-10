@@ -6,16 +6,16 @@ namespace Modules\Loyalty\App\Services;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
-use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
-use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 use Modules\Loyalty\App\Enums\LoyaltyLotStatus;
 use Modules\Loyalty\App\Enums\LoyaltyTransactionType;
+use Modules\Loyalty\App\Events\PointsEarned;
+use Modules\Loyalty\App\Events\PointsRedeemed;
 use Modules\Loyalty\App\Exceptions\IdempotencyConflictException;
 use Modules\Loyalty\App\Models\LoyaltyAccount;
 use Modules\Loyalty\App\Models\LoyaltyPointLot;
 use Modules\Loyalty\App\Models\LoyaltyTransaction;
-use Modules\Loyalty\App\Events\PointsEarned;
-use Modules\Loyalty\App\Events\PointsRedeemed;
+use Modules\Loyalty\App\Repositories\LoyaltyAccountRepository;
+use Modules\Loyalty\App\Repositories\LoyaltyLedgerRepository;
 
 /**
  * The sole transactional writer of posted balances, ledger entries, and lots.

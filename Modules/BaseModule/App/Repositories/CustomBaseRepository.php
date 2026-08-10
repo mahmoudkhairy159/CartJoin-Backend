@@ -4,8 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\BaseModule\App\Repositories;
 
+use App\Contracts\Tenancy\TenantContextInterface;
+use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Scopes\ActiveScope;
+use App\Services\Tenancy\CentralTenantService;
 use App\Traits\UploadFileTrait;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Prettus\Repository\Eloquent\BaseRepository;
 
@@ -41,7 +46,7 @@ abstract class CustomBaseRepository extends BaseRepository
         string $sortDirection = 'desc',
         array $withCount = []
     ): Builder {
-        $query = $this->model->filter($filters);
+        $query = $this->applyTenantPredicate($this->model->filter($filters));
         $this->applyQueryOptions($query, $with, $selected, $withCount);
         $this->applySorting($query, $sortBy, $sortDirection);
 
@@ -53,7 +58,7 @@ abstract class CustomBaseRepository extends BaseRepository
      */
     public function getOneById(int $id, array $with = [], array $selected = [], array $withCount = [])
     {
-        $query = $this->model->where('id', $id);
+        $query = $this->applyTenantPredicate($this->model->newQuery())->where('id', $id);
         $this->applyQueryOptions($query, $with, $selected, $withCount);
 
         return $query->first();
@@ -99,7 +104,7 @@ abstract class CustomBaseRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $model = $this->model->findOrFail($id);
+            $model = $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
             foreach ($this->fileFields() as $inputKey => $attributeKey) {
                 if (request()->hasFile($inputKey)) {
                     if ($model->{$attributeKey}) {
@@ -133,7 +138,7 @@ abstract class CustomBaseRepository extends BaseRepository
     {
         try {
             DB::beginTransaction();
-            $model = $this->model->findOrFail($id);
+            $model = $this->applyTenantPredicate($this->model->newQuery())->findOrFail($id);
             foreach (array_values($this->fileFields()) as $attributeKey) {
                 if ($model->{$attributeKey}) {
                     $this->deleteFile($model->{$attributeKey});
@@ -173,10 +178,10 @@ abstract class CustomBaseRepository extends BaseRepository
     public function countForExport(array $filters = []): int
     {
         if (! empty($filters)) {
-            return $this->model->filter($filters)->count();
+            return $this->applyTenantPredicate($this->model->filter($filters))->count();
         }
 
-        return $this->model->newQuery()->count();
+        return $this->applyTenantPredicate($this->model->newQuery())->count();
     }
 
     /**
@@ -209,5 +214,42 @@ abstract class CustomBaseRepository extends BaseRepository
         }
 
         $query->orderBy('created_at', $sortDirection);
+    }
+
+    /**
+     * Permanent defence-in-depth layer for tenant-owned models.
+     *
+     * Stancl's global scope deliberately does nothing when tenancy is not
+     * initialized. Repository reads therefore retain an explicit predicate,
+     * sourced from the same canonical context, whenever a context is known.
+     */
+    protected function applyTenantPredicate(Builder $query): Builder
+    {
+        $uses = class_uses_recursive($this->model::class);
+        $tenantId = app(TenantContextInterface::class)->id();
+
+        if (! isset($uses[BelongsToCurrentTenant::class])) {
+            return $query;
+        }
+
+        if ($tenantId !== null) {
+            $query->where($this->model->qualifyColumn('tenant_id'), $tenantId);
+
+            return $query;
+        }
+
+        if (Auth::guard('admin-api')->check()) {
+            return app(CentralTenantService::class)->withoutTenancy(
+                static fn (): Builder => $query
+                    ->withoutTenancy()
+                    ->withoutGlobalScope(ActiveScope::class),
+                'Repository cross-tenant query: '.$this->model::class,
+            );
+        }
+
+        // Stancl's scope is deliberately inert without initialized tenancy.
+        // A missing context must therefore fail closed instead of widening to
+        // every tenant when a console path or missed middleware reaches here.
+        return $query->whereRaw('1 = 0');
     }
 }
