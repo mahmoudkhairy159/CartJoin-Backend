@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 
 return new class extends Migration
 {
@@ -13,13 +14,20 @@ return new class extends Migration
     {
         Schema::create('tenant_roles', function (Blueprint $table) {
             $table->id();
-            $table->string('permission_type')->nullable();
+            $table->unsignedBigInteger('tenant_id')->nullable(false)->change();
+            $table->foreign('tenant_id')
+                ->references('id')
+                ->on('tenants')
+                ->cascadeOnDelete();
+            $table->tinyInteger('permission_type')->default(TenantRolePermissionType::ALL->value);
             $table->json('permissions')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
             $table->unsignedBigInteger('updated_by')->nullable();
             $table->timestamps();
 
             $table->index(['permission_type']);
+            $table->index(['tenant_id']);
+            
         });
     }
 

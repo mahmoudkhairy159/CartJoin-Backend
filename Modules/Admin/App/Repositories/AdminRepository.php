@@ -71,16 +71,33 @@ class AdminRepository extends CustomBaseRepository
     }
 
     /**
-     * Toggle the admin's is_active flag (1 ⇄ 0).
-     * Required by AdminService::toggleIsActive() — was missing, which let the
-     * call fall through to Prettus's __call() magic and fail at runtime.
+     * Deactivate an admin: set is_active = 0 explicitly (never toggles).
+     * Idempotent — calling this on an already-inactive admin is a no-op that
+     * still succeeds. Throws ModelNotFoundException (→ 404) if the id is gone.
+     * The returned model's `wasChanged()` tells callers whether the row moved.
      */
-    public function toggleIsActive(int $adminId): bool
+    public function deactivateAdmin(int $adminId): Admin
     {
         $admin = $this->model->findOrFail($adminId);
-        $admin->is_active = $admin->is_active === 1 ? 0 : 1;
+        $admin->is_active = 0;
+        $admin->save();
 
-        return (bool) $admin->save();
+        return $admin;
+    }
+
+    /**
+     * Reactivate an admin: set is_active = 1 explicitly (never toggles).
+     * Idempotent — calling this on an already-active admin is a no-op that
+     * still succeeds. Throws ModelNotFoundException (→ 404) if the id is gone.
+     * The returned model's `wasChanged()` tells callers whether the row moved.
+     */
+    public function reactivateAdmin(int $adminId): Admin
+    {
+        $admin = $this->model->findOrFail($adminId);
+        $admin->is_active = 1;
+        $admin->save();
+
+        return $admin;
     }
 
     /**
@@ -126,11 +143,6 @@ class AdminRepository extends CustomBaseRepository
     public function deleteOne($id)
     {
         return parent::deleteOne($id);
-    }
-
-    public function deactivateAdmin(int $adminId): bool
-    {
-        return $this->update(['is_active' => 0], $adminId) !== false;
     }
 
     public function setFcmToken(array $data)

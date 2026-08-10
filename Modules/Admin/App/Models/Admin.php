@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
+use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Filters\AdminsFilter;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Notification\App\Models\AdminFcmToken;
@@ -129,13 +130,13 @@ class Admin extends Authenticatable implements JWTSubject
         if (! $this->role) {
             return false;
         }
-        if ($this->role->permission_type == Role::PERMISSION_TYPE_ALL) {
+        if ($this->role->permission_type === RolePermissionType::ALL) {
             return true;
         }
-        if ($this->role->permission_type == Role::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+        if ($this->role->permission_type === RolePermissionType::CUSTOM && ! $this->role->permissions) {
             return false;
         }
-        if (in_array($permission, $this->role->permissions)) {
+        if (in_array($permission, $this->role->permissions ?? [])) {
             return true;
         }
 

@@ -13,5 +13,17 @@ interface AdminServiceInterface extends BaseServiceInterface
 
     public function block(int $adminId): bool;
 
-    public function toggleIsActive(int $adminId): bool;
+    /**
+     * Idempotent deactivation: always targets is_active = 0.
+     *
+     * @return array{changed: bool, admin: Admin}
+     */
+    public function deactivateAdmin(int $adminId): array;
+
+    /**
+     * Idempotent reactivation: always targets is_active = 1.
+     *
+     * @return array{changed: bool, admin: Admin}
+     */
+    public function reactivateAdmin(int $adminId): array;
 }

@@ -13,4 +13,25 @@ class PermissionRepository
     {
         return core()->getACL();
     }
+
+    /**
+     * Get all valid permission keys from the ACL catalog
+     */
+    public function getValidPermissionKeys(): array
+    {
+        $acl = core()->getACL();
+        $keys = [];
+
+        foreach ($acl as $group) {
+            if (isset($group['permissions']) && is_array($group['permissions'])) {
+                foreach ($group['permissions'] as $permission) {
+                    if (isset($permission['key'])) {
+                        $keys[] = $permission['key'];
+                    }
+                }
+            }
+        }
+
+        return $keys;
+    }
 }

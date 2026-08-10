@@ -80,7 +80,7 @@ class CheckPermissionTest extends TestCase
 
         $role = TenantRole::create([
             'tenant_id' => $tenant->id,
-            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => $granted ? ['tenant-admins.show'] : [],
         ]);
         $role->translateOrNew('en')->name = $granted ? 'Granted' : 'Denied';

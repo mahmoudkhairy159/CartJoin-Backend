@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\App\Http\Requests\Admin\VendorRole;
 
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\VendorAdmin\App\Models\VendorRole;
+use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 
 class StoreVendorRoleRequest extends BaseFormRequest
 {
@@ -22,8 +22,8 @@ class StoreVendorRoleRequest extends BaseFormRequest
     {
         return [
             'vendor_id' => ['required', 'integer', 'exists:vendors,id'],
-            'permission_type' => ['required', 'in:'.VendorRole::PERMISSION_TYPE_ALL.','.VendorRole::PERMISSION_TYPE_CUSTOM],
-            'permissions' => ['array', 'required_if:permission_type,'.VendorRole::PERMISSION_TYPE_CUSTOM],
+            'permission_type' => ['required', 'in:all,custom'],
+            'permissions' => ['array', 'required_if:permission_type,custom'],
             'permissions.*' => ['string'],
         ];
     }

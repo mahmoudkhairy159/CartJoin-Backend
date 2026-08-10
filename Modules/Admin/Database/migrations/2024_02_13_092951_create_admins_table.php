@@ -25,7 +25,7 @@ return new class extends Migration
             $table->unsignedInteger('login_attempts')->default(0);
             $table->timestamp('last_failed_login_at')->nullable();
             $table->timestamp('last_login_at')->nullable();
-            $table->unsignedBigInteger('role_id');
+            $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
             $table->nullableMorphs('created_by');
             $table->nullableMorphs('updated_by');
             $table->timestamps();

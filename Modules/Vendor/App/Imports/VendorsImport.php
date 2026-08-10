@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Imports;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
@@ -13,7 +12,10 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithProgressBar;
 use Modules\Vendor\App\Imports\Concerns\ProcessesVendorImportRows;
 
-class VendorsImport implements ShouldQueue, ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
+// BUG-001: NOT implements ShouldQueue — see Modules/Admin/App/Imports/AdminsImport
+// for the full rationale. Synchronous chunks keep ImportVendorsJob's stats and
+// cleanup bound to the actual chunk chain instead of a detached queue.
+class VendorsImport implements ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
 {
     use Importable;
     use ProcessesVendorImportRows;

@@ -6,7 +6,7 @@ namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 
 class UpdateTenantRoleRequest extends BaseFormRequest
 {
@@ -35,8 +35,8 @@ class UpdateTenantRoleRequest extends BaseFormRequest
             ];
         }
 
-        $rules['permission_type'] = ['required', 'in:'.TenantRole::PERMISSION_TYPE_ALL.','.TenantRole::PERMISSION_TYPE_CUSTOM];
-        $rules['permissions'] = ['array', 'required_if:permission_type,'.TenantRole::PERMISSION_TYPE_CUSTOM];
+        $rules['permission_type'] = ['required', 'in:all,custom'];
+        $rules['permissions'] = ['array', 'required_if:permission_type,custom'];
 
         return $rules;
     }

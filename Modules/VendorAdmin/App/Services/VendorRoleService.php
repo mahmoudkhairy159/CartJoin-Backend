@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Repositories\VendorRoleRepository;
 
@@ -108,7 +109,7 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
      */
     private function normalizePermissions(array $data): array
     {
-        if (($data['permission_type'] ?? null) === VendorRole::PERMISSION_TYPE_ALL) {
+        if (($data['permission_type'] ?? null) === 'all') {
             $data['permissions'] = null;
         }
 

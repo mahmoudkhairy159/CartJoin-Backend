@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
 
@@ -94,7 +95,7 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
 
     private function normalizePermissions(array $data): array
     {
-        if (($data['permission_type'] ?? null) === TenantRole::PERMISSION_TYPE_ALL) {
+        if (($data['permission_type'] ?? null) === 'all') {
             $data['permissions'] = null;
         }
 

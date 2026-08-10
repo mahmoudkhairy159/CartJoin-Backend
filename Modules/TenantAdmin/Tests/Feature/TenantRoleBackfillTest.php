@@ -67,7 +67,7 @@ class TenantRoleBackfillTest extends TestCase
 
         // A shared role (mirrors the pre-migration global catalog row).
         $sharedRole = TenantRole::forceCreate([
-            'permission_type' => TenantRole::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => ['tenant-admins.show', 'tenant-admins.create'],
         ]);
         $sharedRole->translateOrNew('en')->name = 'Shared Manager';
@@ -176,7 +176,7 @@ class TenantRoleBackfillTest extends TestCase
         // Inserting a role without a tenant_id should fail at the DB layer.
         $this->expectException(QueryException::class);
         DB::table('tenant_roles')->insert([
-            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
             // tenant_id intentionally omitted — NOT NULL constraint must reject.
         ]);

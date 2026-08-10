@@ -6,7 +6,7 @@ namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\TenantAdmin\App\Models\TenantRole;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 
 class StoreTenantRoleRequest extends BaseFormRequest
 {
@@ -34,8 +34,8 @@ class StoreTenantRoleRequest extends BaseFormRequest
             ];
         }
 
-        $rules['permission_type'] = ['required', 'in:'.TenantRole::PERMISSION_TYPE_ALL.','.TenantRole::PERMISSION_TYPE_CUSTOM];
-        $rules['permissions'] = ['array', 'required_if:permission_type,'.TenantRole::PERMISSION_TYPE_CUSTOM];
+        $rules['permission_type'] = ['required', 'in:all,custom'];
+        $rules['permissions'] = ['array', 'required_if:permission_type,custom'];
         // REQ-028-001: roles are now tenant-scoped. Platform Admin assigns the
         // owning tenant explicitly (cross-tenant surface by design) — the field
         // is required so no role can ever be left without an owner again.

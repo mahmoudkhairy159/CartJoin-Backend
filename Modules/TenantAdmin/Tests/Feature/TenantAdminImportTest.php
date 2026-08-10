@@ -149,7 +149,7 @@ class TenantAdminImportTest extends TestCase
     {
         $role = TenantRole::create([
             'tenant_id' => $tenant->id,
-            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
         ]);
         $role->translateOrNew('en')->name = 'Role for '.$tenant->code;

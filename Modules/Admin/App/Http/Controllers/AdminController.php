@@ -34,6 +34,8 @@ class AdminController extends BaseController
         $this->middleware(['permission:admins.create'])->only(['store']);
         $this->middleware(['permission:admins.update'])->only(['update']);
         $this->middleware(['permission:admins.destroy'])->only(['destroy']);
+        $this->middleware(['permission:admins.deactivate'])->only(['deactivateAdmin']);
+        $this->middleware(['permission:admins.reactivate'])->only(['reactivateAdmin']);
         $this->middleware(['permission:admins.export'])->only(['exportAdmins']);
         $this->middleware(['permission:admins.import'])->only(['importAdmins', 'validateImportAdmins']);
     }
@@ -148,25 +150,48 @@ class AdminController extends BaseController
     }
 
     /**
-     * deactivate the specified admin from storage.
+     * Deactivate the specified admin (idempotent): always targets is_active = 0.
+     *
+     * BUG-002: this previously called toggleIsActive(), which flipped 1⇄0 and
+     * could reactivate an account on retry/double-click. It now sets an explicit
+     * state, so repeated requests leave the target inactive. The `changed` flag
+     * distinguishes a real deactivation from an already-inactive no-op so clients
+     * can retry safely.
      */
     public function deactivateAdmin(int $id)
     {
         try {
-            $isActive = $this->adminService->toggleIsActive($id);
-
-            if ($isActive) {
-                return $this->messageResponse(
-                    __('admin::app.admins.is-active-updated-successfully'),
-                    true,
-                    200
-                );
-            }
+            $result = $this->adminService->deactivateAdmin($id);
 
             return $this->messageResponse(
-                __('admin::app.admins.deactivated-failed'),
-                false,
-                400
+                $result['changed']
+                    ? __('admin::app.admins.deactivated-successfully')
+                    : __('admin::app.admins.already-deactivated'),
+                true,
+                200
+            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    /**
+     * Reactivate the specified admin (idempotent): always targets is_active = 1.
+     *
+     * The distinct, separately-authorized counterpart to deactivate() (BUG-002):
+     * reactivation can never occur through the deactivate route.
+     */
+    public function reactivateAdmin(int $id)
+    {
+        try {
+            $result = $this->adminService->reactivateAdmin($id);
+
+            return $this->messageResponse(
+                $result['changed']
+                    ? __('admin::app.admins.reactivated-successfully')
+                    : __('admin::app.admins.already-active'),
+                true,
+                200
             );
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);

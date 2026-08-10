@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Http\Requests\Role;
 
 use Illuminate\Validation\Rule;
-use Modules\Admin\App\Models\Role;
+use Modules\Admin\App\Enums\RolePermissionType;
+use Modules\Admin\App\Rules\ValidPermissionKeysRule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreRoleRequest extends BaseFormRequest
@@ -34,8 +35,13 @@ class StoreRoleRequest extends BaseFormRequest
             ];
         }
 
-        $rules['permission_type'] = ['required', 'in:'.Role::PERMISSION_TYPE_ALL.','.Role::PERMISSION_TYPE_CUSTOM];
-        $rules['permissions'] = ['array', 'required_if:permission_type,'.Role::PERMISSION_TYPE_CUSTOM];
+        $rules['permission_type'] = ['required', 'in:all,custom'];
+        $rules['permissions'] = [
+            'array',
+            'required_if:permission_type,custom',
+            new ValidPermissionKeysRule(),
+        ];
+        $rules['permissions.*'] = ['string', 'distinct'];
 
         return $rules;
     }

@@ -18,6 +18,7 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Filters\TenantAdminFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -177,15 +178,15 @@ class TenantAdmin extends Authenticatable implements JWTSubject
             return false;
         }
 
-        if ($this->role->permission_type === TenantRole::PERMISSION_TYPE_ALL) {
+        if ($this->role->permission_type === TenantRolePermissionType::ALL) {
             return true;
         }
 
-        if ($this->role->permission_type === TenantRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+        if ($this->role->permission_type === TenantRolePermissionType::CUSTOM && ! $this->role->permissions) {
             return false;
         }
 
-        return in_array($permission, $this->role->permissions, true);
+        return in_array($permission, $this->role->permissions ?? [], true);
     }
 
     // ── Notifications ──────────────────────────────────────────────────────────

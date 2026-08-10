@@ -44,6 +44,14 @@ return [
                 'name' => 'admin::app.admins.destroy',
             ],
             [
+                'key' => 'admins.deactivate',
+                'name' => 'admin::app.admins.deactivate',
+            ],
+            [
+                'key' => 'admins.reactivate',
+                'name' => 'admin::app.admins.reactivate',
+            ],
+            [
                 'key' => 'admins.export',
                 'name' => 'admin::app.admins.export',
             ],

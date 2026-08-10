@@ -82,7 +82,7 @@ class CheckPermissionTest extends TestCase
     private function adminWithPermission(bool $granted): Admin
     {
         $role = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => $granted ? ['admins.show'] : [],
         ]);
 

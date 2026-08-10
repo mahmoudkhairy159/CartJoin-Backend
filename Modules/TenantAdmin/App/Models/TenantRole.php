@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\TenantAdmin\App\Casts\TenantRolePermissionTypeCast;
 use Modules\TenantAdmin\App\Filters\TenantRoleFilter;
 
 class TenantRole extends Model
@@ -19,10 +20,6 @@ class TenantRole extends Model
     use Filterable,
         HasFactory,
         Translatable;
-
-    const PERMISSION_TYPE_ALL = 'all';
-
-    const PERMISSION_TYPE_CUSTOM = 'custom';
 
     protected $table = 'tenant_roles';
 
@@ -54,7 +51,7 @@ class TenantRole extends Model
 
     protected $casts = [
         'permissions' => 'array',
-
+        'permission_type' => TenantRolePermissionTypeCast::class,
     ];
 
     /**

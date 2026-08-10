@@ -42,7 +42,7 @@ class RoleControllerTest extends TestCase
         // actually being the protected super-admin role.
         $this->allPermissionRole = Role::forceCreate([
             'id' => Role::SUPER_ADMIN_ID,
-            'permission_type' => Role::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
         ]);
 
@@ -102,14 +102,14 @@ class RoleControllerTest extends TestCase
             ->postJson('/api/admin/v1/roles', [
                 'en' => ['name' => 'Manager', 'description' => 'Storefront manager role'],
                 'ar' => ['name' => 'مدير', 'description' => 'دور مدير المتجر'],
-                'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+                'permission_type' => 'custom',
                 'permissions' => ['admins.show'],
             ]);
 
         $response->assertStatus(201);
         $response->assertJsonPath('success', true);
         $response->assertJsonPath('statusCode', 201);
-        $this->assertDatabaseHas('roles', ['permission_type' => Role::PERMISSION_TYPE_CUSTOM]);
+        $this->assertDatabaseHas('roles', ['permission_type' => 'custom']);
     }
 
     /**
@@ -122,7 +122,7 @@ class RoleControllerTest extends TestCase
         $list->assertJsonPath('success', true);
 
         $target = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => ['admins.show'],
         ]);
         // Seed a translation row for the en locale (astrotomic translatable).
@@ -134,7 +134,7 @@ class RoleControllerTest extends TestCase
             ->putJson('/api/admin/v1/roles/'.$target->id, [
                 'en' => ['name' => 'Senior Editor', 'description' => 'Senior content editor role'],
                 'ar' => ['name' => 'محرر أول', 'description' => 'محرر محتوى أول'],
-                'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+                'permission_type' => 'custom',
                 'permissions' => ['admins.show', 'admins.create'],
             ]);
 
@@ -181,7 +181,7 @@ class RoleControllerTest extends TestCase
     public function test_deleting_non_super_admin_role_succeeds(): void
     {
         $deletable = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => ['admins.show'],
         ]);
 
@@ -193,10 +193,51 @@ class RoleControllerTest extends TestCase
         $this->assertNull(Role::find($deletable->id));
     }
 
+    /**
+     * DATA-001 — deleting a role that still has administrators assigned is
+     * rejected with a 400 carrying the assignment count, and neither the role
+     * row nor any admin row is changed. Before the fix, the role row was
+     * hard-deleted while assigned admins kept a dangling `role_id`, silently
+     * losing every permission (`Admin::hasPermission()` returns false when the
+     * `role` relation resolves to null).
+     */
+    public function test_deleting_an_assigned_role_is_rejected(): void
+    {
+        $inUse = Role::create([
+            'permission_type' => 'custom',
+            'permissions' => ['admins.show'],
+        ]);
+
+        $assignedAdmin = Admin::create([
+            'name' => 'Assigned Admin',
+            'username' => 'assigned_admin',
+            'email' => 'assigned@example.test',
+            'phone' => '+2020000210',
+            'password' => 'Sup3rSecret!3',
+            'role_id' => $inUse->id,
+            'is_active' => 1,
+        ]);
+
+        $response = $this->actingAs($this->actor, 'admin-api')
+            ->deleteJson('/api/admin/v1/roles/'.$inUse->id);
+
+        $response->assertStatus(400);
+        $response->assertJsonPath('success', false);
+        $response->assertJsonPath('statusCode', 400);
+        $response->assertJsonPath('message', __('admin::app.roles.cannot-delete-in-use', ['count' => 1]));
+        // The role row is untouched.
+        $this->assertNotNull(Role::find($inUse->id));
+        // The admin still references the same role (no orphan, no silent change).
+        $this->assertDatabaseHas('admins', [
+            'id' => $assignedAdmin->id,
+            'role_id' => $inUse->id,
+        ]);
+    }
+
     private function deniedAdmin(): Admin
     {
         $restricted = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => [],
         ]);
 

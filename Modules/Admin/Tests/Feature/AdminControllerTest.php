@@ -38,7 +38,7 @@ class AdminControllerTest extends TestCase
         // can exercise the success paths; a separate restricted role is built
         // per-test for the 403 case.
         $this->role = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
         ]);
 
@@ -167,7 +167,7 @@ class AdminControllerTest extends TestCase
     private function deniedAdmin(): Admin
     {
         $restricted = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => [],
         ]);
 
@@ -189,7 +189,7 @@ class AdminControllerTest extends TestCase
     private function adminWithPermissions(array $permissions, string $tag): Admin
     {
         $role = Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => $permissions,
         ]);
 
@@ -267,5 +267,198 @@ class AdminControllerTest extends TestCase
 
         $detail->assertForbidden();
         $detail->assertJsonPath('statusCode', 403);
+    }
+
+    // ──────────────────────────────────────────────────────────────────
+    //  BUG-002 — deactivate must be idempotent (always is_active = 0),
+    //  never toggle/reactivate. Reactivation is a distinct route+permission.
+    // ──────────────────────────────────────────────────────────────────
+
+    /**
+     * BUG-002 reproduction — deactivating an already-inactive admin must NOT
+     * reactivate it. Before the fix, toggleIsActive() flipped 0 back to 1.
+     */
+    public function test_deactivate_is_idempotent_for_inactive_admin(): void
+    {
+        $target = Admin::create([
+            'name' => 'Already Inactive',
+            'username' => 'already_inactive',
+            'email' => 'alreadyinactive@example.test',
+            'phone' => '+2010000010',
+            'password' => 'Sup3rSecret!10',
+            'role_id' => $this->role->id,
+            'is_active' => 0,
+        ]);
+
+        $r1 = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate');
+        $r1->assertOk();
+        $r1->assertJsonPath('success', true);
+
+        $r2 = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate');
+        $r2->assertOk();
+        $r2->assertJsonPath('success', true);
+
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * BUG-002 reproduction — a second deactivate request after a successful
+     * one must leave the target inactive (not flip it back to active).
+     */
+    public function test_deactivate_then_retry_keeps_admin_inactive(): void
+    {
+        $target = Admin::create([
+            'name' => 'Retry Target',
+            'username' => 'retry_target',
+            'email' => 'retrytarget@example.test',
+            'phone' => '+2010000011',
+            'password' => 'Sup3rSecret!11',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $first = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate');
+        $first->assertOk();
+        $first->assertJsonPath('success', true);
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+
+        // Retried request (e.g. after a client timeout / double-click).
+        $retry = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate');
+        $retry->assertOk();
+        $retry->assertJsonPath('success', true);
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * BUG-002 — the deactivate route must never result in is_active = 1,
+     * regardless of starting state or request count.
+     */
+    public function test_deactivate_never_reactivates(): void
+    {
+        $target = Admin::create([
+            'name' => 'Never Reactivate',
+            'username' => 'never_reactivate',
+            'email' => 'neverreactivate@example.test',
+            'phone' => '+2010000012',
+            'password' => 'Sup3rSecret!12',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        // Three identical deactivate requests; none may leave it active.
+        for ($i = 0; $i < 3; $i++) {
+            $this->actingAs($this->superAdmin, 'admin-api')
+                ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate')
+                ->assertOk();
+            $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+        }
+    }
+
+    /**
+     * BUG-002 — reactivation is a distinct route that sets is_active = 1.
+     */
+    public function test_reactivate_sets_inactive_admin_active(): void
+    {
+        $target = Admin::create([
+            'name' => 'Reactivate Target',
+            'username' => 'reactivate_target',
+            'email' => 'reactivatesets@example.test',
+            'phone' => '+2010000013',
+            'password' => 'Sup3rSecret!13',
+            'role_id' => $this->role->id,
+            'is_active' => 0,
+        ]);
+
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/reactivate');
+        $r->assertOk();
+        $r->assertJsonPath('success', true);
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * BUG-002 — reactivate is idempotent for an already-active admin.
+     */
+    public function test_reactivate_is_idempotent_for_active_admin(): void
+    {
+        $target = Admin::create([
+            'name' => 'Already Active',
+            'username' => 'already_active',
+            'email' => 'alreadyactive@example.test',
+            'phone' => '+2010000014',
+            'password' => 'Sup3rSecret!14',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/reactivate');
+        $r->assertOk();
+        $r->assertJsonPath('success', true);
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * SEC-003 — an authenticated admin lacking `admins.deactivate` must be
+     * denied (403) and the target row must be left unchanged.
+     */
+    public function test_deactivate_requires_permission(): void
+    {
+        $caller = $this->adminWithPermissions(['admins.show'], 'NoDeactivate');
+        $target = Admin::create([
+            'name' => 'Protected Target',
+            'username' => 'protected_target',
+            'email' => 'protectedtarget@example.test',
+            'phone' => '+2010000015',
+            'password' => 'Sup3rSecret!15',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $r = $this->actingAs($caller, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/deactivate');
+        $r->assertForbidden();
+        $r->assertJsonPath('statusCode', 403);
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * SEC-003 — an authenticated admin lacking `admins.reactivate` must be
+     * denied (403) and the target row must be left unchanged.
+     */
+    public function test_reactivate_requires_permission(): void
+    {
+        $caller = $this->adminWithPermissions(['admins.show'], 'NoReactivate');
+        $target = Admin::create([
+            'name' => 'Inactive Protected',
+            'username' => 'inactive_protected',
+            'email' => 'inactiveprotected@example.test',
+            'phone' => '+2010000016',
+            'password' => 'Sup3rSecret!16',
+            'role_id' => $this->role->id,
+            'is_active' => 0,
+        ]);
+
+        $r = $this->actingAs($caller, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/reactivate');
+        $r->assertForbidden();
+        $r->assertJsonPath('statusCode', 403);
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * BUG-002 — operating on a nonexistent admin id returns the 404 envelope,
+     * not a 500.
+     */
+    public function test_deactivate_on_missing_id_returns_404(): void
+    {
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/999999/deactivate');
+        $r->assertNotFound();
+        $r->assertJsonPath('statusCode', 404);
     }
 }

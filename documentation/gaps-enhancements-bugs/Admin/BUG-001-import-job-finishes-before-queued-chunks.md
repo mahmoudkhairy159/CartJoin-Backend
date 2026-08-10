@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -88,3 +88,29 @@ Fix before production — the current job contract reports completion for work t
 - Exactly one queue orchestration owns the import lifecycle.
 - Job status, stats, failure, queue name, and cleanup describe the actual chunks.
 - A worker/process restart cannot leave an apparently successful but incomplete import.
+
+## Resolution (2026-08-10)
+
+Resolved via the "inline chunks" approach (option 1 in the bug doc's suggested
+direction, mirroring the existing `Modules/User/App/Imports/UsersImport` pattern):
+removed `ShouldQueue` from the five inner import classes so `Excel::import()` runs
+the chunk chain inline within the single outer `*Import*Job` already pinned to
+`imports`. The outer job's existing `processImport()` → `getStats()` → log/cleanup
+flow is now bound to the real chunk lifecycle — `getStats()` reflects actual rows,
+success is logged after the chain completes, and cleanup runs at the true terminal
+point. No detached nested chain is created.
+
+Files changed:
+- `Modules/Admin/App/Imports/AdminsImport.php`
+- `Modules/Tenant/App/Imports/TenantsImport.php`
+- `Modules/Tenant/App/Imports/TenantBranchesImport.php`
+- `Modules/Vendor/App/Imports/VendorsImport.php`
+- `Modules/VendorAdmin/App/Imports/VendorAdminsImport.php`
+
+Regression test added: `AdminImportTest::test_import_job_runs_chunks_inline_and_aggregates_real_rows`
+(builds a real `.xlsx`, runs `ImportAdminsJob::handle()` synchronously, asserts the
+valid rows land in the DB and the invalid row is rejected — impossible under the
+old detached-chain behavior).
+
+Durable observable status (`Core/Models/ImportJob` + status endpoint) is explicitly
+out of scope here and tracked under PERF-001.

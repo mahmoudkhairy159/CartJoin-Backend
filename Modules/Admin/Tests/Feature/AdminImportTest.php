@@ -11,6 +11,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
+use Maatwebsite\Excel\Concerns\FromCollection;
+use Maatwebsite\Excel\Excel as ExcelManager;
+use Maatwebsite\Excel\Facades\Excel;
 use Modules\Admin\App\Imports\AdminsImport;
 use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
@@ -42,7 +45,7 @@ class AdminImportTest extends TestCase
 
         // The import's row validation requires a role to exist (role_id FK).
         Role::create([
-            'permission_type' => Role::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
         ]);
     }
@@ -131,6 +134,110 @@ class AdminImportTest extends TestCase
         $this->assertFalse(
             Hash::check('Password1!', $betaHash),
             'Imported admin must no longer verify against the old hardcoded fallback.'
+        );
+    }
+
+    /**
+     * BUG-001 regression: the inner AdminsImport must NOT be a queued chunk
+     * chain. When ImportAdminsJob::handle() runs Excel::import(), the chunk
+     * chain must execute inline within that single worker job so getStats(),
+     * the success log, and file cleanup all describe the actual rows — instead
+     * of returning default zero stats while real work continues in a detached
+     * queue (the previous behavior, which left operators with a false
+     * completion signal and an untracked chain not pinned to `imports`).
+     *
+     * Acceptance: "Completion is not recorded until every chunk finishes" and
+     * "Final counts aggregate all chunks and failures" (BUG-001).
+     *
+     * We build a real .xlsx, run the job's handle() directly (synchronous, no
+     * worker), and assert the rows actually landed in the DB. Under the old
+     * ShouldQueue+WithChunkReading inner import, Excel::import() returned a
+     * PendingDispatch and zero rows would exist here.
+     */
+    public function test_import_job_runs_chunks_inline_and_aggregates_real_rows(): void
+    {
+        $roleId = Role::first()->id;
+
+        // Two valid rows + one row with an invalid phone (fails validation),
+        // so we can prove both success and failure aggregation happen inline.
+        $rows = collect([
+            [
+                'name' => 'Inline Admin One',
+                'username' => 'inline_admin_one',
+                'email' => 'inline1@example.test',
+                'phone' => '+2000000201',
+                'role_id' => (string) $roleId,
+                'is_active' => '1',
+                'blocked' => '0',
+                'password' => 'Sup3rSecret!',
+            ],
+            [
+                'name' => 'Inline Admin Two',
+                'username' => 'inline_admin_two',
+                'email' => 'inline2@example.test',
+                'phone' => '+2000000202',
+                'role_id' => (string) $roleId,
+                'is_active' => '1',
+                'blocked' => '0',
+                'password' => 'Sup3rSecret!',
+            ],
+            [
+                'name' => 'Bad Phone Admin',
+                'username' => 'bad_phone_admin',
+                'email' => 'badphone@example.test',
+                'phone' => 'not-a-phone', // violates /^\+\d{10,15}$/
+                'role_id' => (string) $roleId,
+                'is_active' => '1',
+                'blocked' => '0',
+                'password' => 'Sup3rSecret!',
+            ],
+        ]);
+
+        // Write a real .xlsx the job can read back through Excel::import().
+        $export = new class($rows) implements FromCollection
+        {
+            public function __construct(private readonly Collection $rows) {}
+
+            public function collection(): Collection
+            {
+                return $this->rows;
+            }
+        };
+
+        $filePath = 'admin_imports/bug001_regression_'.now()->format('Ymd_His').'.xlsx';
+        Excel::store($export, $filePath, 'local', ExcelManager::XLSX);
+
+        $job = new ImportAdminsJob(
+            filePath: $filePath,
+            chunkSize: 500,
+            jobId: 'bug-001-regression',
+            override: true,
+        );
+
+        // Run the job synchronously — this is where the bug used to manifest:
+        // handle() would have logged success with zero stats and deleted the
+        // file before any chunk ran. With the fix, the whole chain runs here.
+        $job->handle();
+
+        // The two valid rows must have actually been persisted. Under the old
+        // detached-chain behavior this count would be 0.
+        $this->assertSame(
+            2,
+            Admin::whereIn('email', ['inline1@example.test', 'inline2@example.test'])->count(),
+            'ImportAdminsJob must process rows inline — valid rows should exist immediately after handle() returns.'
+        );
+
+        // The invalid row must NOT have been persisted.
+        $this->assertNull(
+            Admin::where('email', 'badphone@example.test')->first(),
+            'Row failing validation must not be persisted.'
+        );
+
+        // Cleanup must have run at the true terminal point (after the chain),
+        // proving the job's lifecycle is bound to the actual work.
+        $this->assertFalse(
+            Storage::disk('local')->exists($filePath),
+            'Import file must be cleaned up after the inline chunk chain completes.'
         );
     }
 }

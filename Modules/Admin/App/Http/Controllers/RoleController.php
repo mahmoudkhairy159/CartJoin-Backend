@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
+use Modules\Admin\App\Exceptions\RoleInUseException;
 use Modules\Admin\App\Http\Requests\Role\StoreRoleRequest;
 use Modules\Admin\App\Http\Requests\Role\UpdateRoleRequest;
 use Modules\Admin\App\resources\Role\BaseRoleResource;
@@ -198,8 +199,12 @@ class RoleController extends BaseController
      * CannotDeleteSuperAdminRoleException. We catch that specific type here
      * — not a numeric exception code — and map it to the same message/status
      * envelope the inline Controller check produced before, so the
-     * consumer-visible response is unchanged. Anything else falls through to
-     * the same not-found handling BaseController::handleDestroy() would use.
+     * consumer-visible response is unchanged.
+     *
+     * DATA-001: RoleService also throws RoleInUseException when the role still
+     * has administrators assigned, mapping to a 400 that carries the
+     * assignment count. Anything else falls through to the same not-found
+     * handling BaseController::handleDestroy() would use.
      */
     public function destroy(int $id): JsonResponse
     {
@@ -208,6 +213,8 @@ class RoleController extends BaseController
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (CannotDeleteSuperAdminRoleException $e) {
+            return $this->messageResponse($e->getMessage(), false, 400);
+        } catch (RoleInUseException $e) {
             return $this->messageResponse($e->getMessage(), false, 400);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);

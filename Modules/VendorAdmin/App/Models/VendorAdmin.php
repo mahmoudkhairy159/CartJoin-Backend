@@ -13,6 +13,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Filters\VendorAdminFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -120,13 +121,13 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         if (! $this->role) {
             return false;
         }
-        if ($this->role->permission_type == VendorRole::PERMISSION_TYPE_ALL) {
+        if ($this->role->permission_type === VendorRolePermissionType::ALL) {
             return true;
         }
-        if ($this->role->permission_type == VendorRole::PERMISSION_TYPE_CUSTOM && ! $this->role->permissions) {
+        if ($this->role->permission_type === VendorRolePermissionType::CUSTOM && ! $this->role->permissions) {
             return false;
         }
-        if (in_array($permission, $this->role->permissions)) {
+        if (in_array($permission, $this->role->permissions ?? [])) {
             return true;
         }
 

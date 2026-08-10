@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Imports;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
@@ -13,7 +12,10 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithProgressBar;
 use Modules\Tenant\App\Imports\Concerns\ProcessesTenantBranchImportRows;
 
-class TenantBranchesImport implements ShouldQueue, ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
+// BUG-001: NOT implements ShouldQueue — see Modules/Admin/App/Imports/AdminsImport
+// for the full rationale. Synchronous chunks keep ImportTenantBranchesJob's stats
+// and cleanup bound to the actual chunk chain.
+class TenantBranchesImport implements ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
 {
     use Importable;
     use ProcessesTenantBranchImportRows;

@@ -9,6 +9,7 @@ use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Modules\Admin\App\Casts\RolePermissionTypeCast;
 use Modules\Admin\App\Filters\RolesFilter;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 
@@ -28,10 +29,6 @@ class Role extends Model implements TranslatableContract
         'name',
         'description',
     ];
-
-    const PERMISSION_TYPE_ALL = 'all';
-
-    const PERMISSION_TYPE_CUSTOM = 'custom';
 
     /**
      * The super-admin role id (the seeded platform-wide super role).
@@ -61,11 +58,9 @@ class Role extends Model implements TranslatableContract
         'updated_by_type',
     ];
 
-    protected $attributes = [
-    ];
-
     protected $casts = [
         'permissions' => 'array',
+        'permission_type' => RolePermissionTypeCast::class,
     ];
 
     /**

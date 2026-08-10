@@ -7,7 +7,9 @@ namespace Modules\Admin\App\Services;
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
+use Modules\Admin\App\Exceptions\RoleInUseException;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Repositories\RoleRepository;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -28,7 +30,7 @@ class RoleService extends BaseService implements RoleServiceInterface
 
     private function normalizePermissions(array $data): array
     {
-        if (($data['permission_type'] ?? null) === Role::PERMISSION_TYPE_ALL) {
+        if (($data['permission_type'] ?? null) === 'all') {
             $data['permissions'] = null;
         }
 
@@ -95,7 +97,24 @@ class RoleService extends BaseService implements RoleServiceInterface
             throw new CannotDeleteSuperAdminRoleException(__('admin::app.roles.cannot-delete-super-admin'));
         }
 
-        $this->findOneById($id);
+        // DATA-001: service-level defence against orphaning administrators.
+        // Deleting an in-use role used to leave dangling `role_id` values on
+        // assigned admins, who then silently lost every permission (because
+        // `Admin::hasPermission()` returns false when the `role` relation
+        // resolves to null). The role is loaded via the not-found-aware
+        // `findOneById()` (which throws the 404-mapped Exception for a missing
+        // id) before counting its assignments, so the ordering is:
+        // (1) super-admin id 1 → 400; (2) not found → 404; (3) in-use → 400
+        // with count; (4) delete succeeds. The `admins.role_id` FK's
+        // restrictOnDelete() is an independent schema-level barrier behind
+        // this check.
+        $role = $this->findOneById($id);
+
+        $assignedCount = $role->admins()->count();
+
+        if ($assignedCount > 0) {
+            throw new RoleInUseException(__('admin::app.roles.cannot-delete-in-use', ['count' => $assignedCount]));
+        }
 
         $deleted = $this->roleRepository->deleteOne($id);
 

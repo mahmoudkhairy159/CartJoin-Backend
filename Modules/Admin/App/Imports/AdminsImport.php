@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Imports;
 
-use Illuminate\Contracts\Queue\ShouldQueue;
 use Maatwebsite\Excel\Concerns\Importable;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithBatchInserts;
@@ -13,7 +12,12 @@ use Maatwebsite\Excel\Concerns\WithHeadingRow;
 use Maatwebsite\Excel\Concerns\WithProgressBar;
 use Modules\Admin\App\Imports\Concerns\ProcessesAdminImportRows;
 
-class AdminsImport implements ShouldQueue, ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
+// BUG-001: deliberately NOT implements ShouldQueue. WithChunkReading + ShouldQueue
+// makes Excel::import() return a detached queued chunk chain, so ImportAdminsJob
+// reads default (zero) stats and reports success before any row runs. Keeping this
+// import synchronous means the outer job (already pinned to `imports`) runs the
+// whole chunk chain inline within one worker job, mirroring Modules/User/App/Imports/UsersImport.
+class AdminsImport implements ToCollection, WithBatchInserts, WithChunkReading, WithHeadingRow, WithProgressBar
 {
     use Importable;
     use ProcessesAdminImportRows;

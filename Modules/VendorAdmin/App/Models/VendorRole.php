@@ -10,16 +10,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\VendorAdmin\App\Casts\VendorRolePermissionTypeCast;
 use Modules\VendorAdmin\App\Filters\VendorRoleFilter;
 
 class VendorRole extends Model
 {
     use Filterable,
         HasFactory;
-
-    public const PERMISSION_TYPE_ALL = 'all';
-
-    public const PERMISSION_TYPE_CUSTOM = 'custom';
 
     protected $table = 'vendor_roles';
 
@@ -33,6 +30,7 @@ class VendorRole extends Model
 
     protected $casts = [
         'permissions' => 'array',
+        'permission_type' => VendorRolePermissionTypeCast::class,
     ];
 
     public function modelFilter(): string

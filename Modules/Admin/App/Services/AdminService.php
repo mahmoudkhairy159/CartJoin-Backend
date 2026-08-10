@@ -9,6 +9,7 @@ use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -35,9 +36,46 @@ class AdminService extends BaseService implements AdminServiceInterface
         return $this->adminRepository;
     }
 
-    public function toggleIsActive(int $adminId): bool
+    /**
+     * Deactivate an admin (idempotent): always targets is_active = 0.
+     *
+     * Returns `changed: false` when the admin was already inactive, so the
+     * controller can distinguish a no-op retry from a real state change. This
+     * makes the deactivate route safe to retry/double-click without risking an
+     * accidental reactivation (BUG-002).
+     *
+     * @return array{changed: bool, admin: Admin}
+     */
+    public function deactivateAdmin(int $adminId): array
     {
-        return $this->adminRepository->toggleIsActive($adminId);
+        return DB::transaction(function () use ($adminId): array {
+            $admin = $this->adminRepository->deactivateAdmin($adminId);
+
+            return [
+                'changed' => $admin->wasChanged('is_active'),
+                'admin' => $admin,
+            ];
+        });
+    }
+
+    /**
+     * Reactivate an admin (idempotent): always targets is_active = 1.
+     *
+     * The symmetric counterpart to deactivateAdmin(). Distinct route + permission
+     * so reactivation can never occur through the deactivate route (BUG-002).
+     *
+     * @return array{changed: bool, admin: Admin}
+     */
+    public function reactivateAdmin(int $adminId): array
+    {
+        return DB::transaction(function () use ($adminId): array {
+            $admin = $this->adminRepository->reactivateAdmin($adminId);
+
+            return [
+                'changed' => $admin->wasChanged('is_active'),
+                'admin' => $admin,
+            ];
+        });
     }
 
     public function findByEmail(string $email): ?Admin
