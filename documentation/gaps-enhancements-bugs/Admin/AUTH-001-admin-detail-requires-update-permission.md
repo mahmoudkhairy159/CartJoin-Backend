@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
