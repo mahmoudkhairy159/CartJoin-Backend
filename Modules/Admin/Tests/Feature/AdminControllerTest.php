@@ -181,4 +181,91 @@ class AdminControllerTest extends TestCase
             'is_active' => 1,
         ]);
     }
+
+    /**
+     * Build a custom-role admin holding exactly the given permission keys.
+     * Used by the least-privilege regression tests below.
+     */
+    private function adminWithPermissions(array $permissions, string $tag): Admin
+    {
+        $role = Role::create([
+            'permission_type' => Role::PERMISSION_TYPE_CUSTOM,
+            'permissions' => $permissions,
+        ]);
+
+        return Admin::create([
+            'name' => $tag.' Admin',
+            'username' => mb_strtolower(str_replace(' ', '_', $tag)).'_admin',
+            'email' => mb_strtolower(str_replace(' ', '', $tag)).'@example.test',
+            'phone' => '+2020000'.random_int(1000, 9999),
+            'password' => 'Sup3rSecret!9',
+            'role_id' => $role->id,
+            'is_active' => 1,
+        ]);
+    }
+
+    /**
+     * AUTH-001 regression — `admins.show` alone must permit both index and
+     * detail. Before the fix, `show` was accidentally listed in the update
+     * middleware, so a read-only role received 403 on GET /admins/{id} despite
+     * holding the catalog's show capability.
+     */
+    public function test_show_only_role_can_list_and_show(): void
+    {
+        $reader = $this->adminWithPermissions(['admins.show'], 'Reader');
+        $target = $this->superAdmin;
+
+        $list = $this->actingAs($reader, 'admin-api')->getJson('/api/admin/v1/admins');
+        $list->assertOk();
+
+        $detail = $this->actingAs($reader, 'admin-api')->getJson('/api/admin/v1/admins/'.$target->id);
+        $detail->assertOk();
+    }
+
+    /**
+     * AUTH-001 regression — a read-only (`admins.show`) role must NOT be able
+     * to update; update still requires `admins.update` independently.
+     */
+    public function test_show_only_role_cannot_update(): void
+    {
+        $reader = $this->adminWithPermissions(['admins.show'], 'Reader');
+        $target = Admin::create([
+            'name' => 'Update Target',
+            'username' => 'update_target',
+            'email' => 'updatetarget@example.test',
+            'phone' => '+2010000004',
+            'password' => 'Sup3rSecret!4',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $response = $this->actingAs($reader, 'admin-api')
+            ->putJson('/api/admin/v1/admins/'.$target->id, [
+                'name' => 'Renamed Target',
+                'email' => 'updatetarget@example.test',
+                'phone' => '+2010000005',
+                'role_id' => $this->role->id,
+                'is_active' => 1,
+                'blocked' => 0,
+            ]);
+
+        $response->assertForbidden();
+        $response->assertJsonPath('statusCode', 403);
+    }
+
+    /**
+     * AUTH-001 regression — `admins.update` alone (without `admins.show`) must
+     * NOT grant read access to detail. The two capabilities are independent;
+     * show must not be silently required alongside update, nor vice versa.
+     */
+    public function test_update_only_role_cannot_read_detail(): void
+    {
+        $editor = $this->adminWithPermissions(['admins.update'], 'Editor');
+        $target = $this->superAdmin;
+
+        $detail = $this->actingAs($editor, 'admin-api')->getJson('/api/admin/v1/admins/'.$target->id);
+
+        $detail->assertForbidden();
+        $detail->assertJsonPath('statusCode', 403);
+    }
 }
