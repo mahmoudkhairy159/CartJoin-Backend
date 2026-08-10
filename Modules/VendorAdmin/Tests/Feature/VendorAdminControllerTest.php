@@ -59,11 +59,11 @@ class VendorAdminControllerTest extends TestCase
 
         $this->roleA = VendorRole::create([
             'vendor_id' => $this->vendorA->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
         ]);
         VendorRole::create([
             'vendor_id' => $this->vendorB->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
         ]);
 
         $this->staffA = VendorAdmin::create([
@@ -279,7 +279,7 @@ class VendorAdminControllerTest extends TestCase
 
         if (! $adminModel) {
             $role = Role::create([
-                'permission_type' => Role::PERMISSION_TYPE_ALL,
+                'permission_type' => 'all',
                 'permissions' => null,
             ]);
 

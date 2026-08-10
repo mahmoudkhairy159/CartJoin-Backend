@@ -26,4 +26,11 @@ interface AdminServiceInterface extends BaseServiceInterface
      * @return array{changed: bool, admin: Admin}
      */
     public function reactivateAdmin(int $adminId): array;
+
+    /**
+     * Non-idempotent toggle (1 ⇄ 0). Distinct from deactivate/reactivate.
+     *
+     * @return array{is_active: int, admin: Admin}
+     */
+    public function toggleIsActive(int $adminId): array;
 }

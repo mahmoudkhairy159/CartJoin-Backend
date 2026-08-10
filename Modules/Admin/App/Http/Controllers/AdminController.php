@@ -32,7 +32,7 @@ class AdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:admins.show'])->only(['index', 'show']);
         $this->middleware(['permission:admins.create'])->only(['store']);
-        $this->middleware(['permission:admins.update'])->only(['update']);
+        $this->middleware(['permission:admins.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['permission:admins.destroy'])->only(['destroy']);
         $this->middleware(['permission:admins.deactivate'])->only(['deactivateAdmin']);
         $this->middleware(['permission:admins.reactivate'])->only(['reactivateAdmin']);
@@ -190,6 +190,30 @@ class AdminController extends BaseController
                 $result['changed']
                     ? __('admin::app.admins.reactivated-successfully')
                     : __('admin::app.admins.already-active'),
+                true,
+                200
+            );
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    /**
+     * Toggle the specified admin's active status (1 ⇄ 0). NOT idempotent.
+     *
+     * This is an explicit, honestly named toggle endpoint, distinct from the
+     * idempotent deactivate/reactivate routes (BUG-002). Gated under the
+     * `admins.update` permission, matching every sibling module's convention.
+     */
+    public function toggleIsActive(int $id)
+    {
+        try {
+            $result = $this->adminService->toggleIsActive($id);
+
+            return $this->messageResponse(
+                $result['is_active'] === 1
+                    ? __('admin::app.admins.activated-successfully')
+                    : __('admin::app.admins.deactivated-successfully'),
                 true,
                 200
             );

@@ -6,6 +6,7 @@ namespace Modules\Admin\App\Repositories;
 
 use App\Traits\UploadFileTrait;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Modules\Admin\App\Models\Admin;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 
@@ -78,11 +79,13 @@ class AdminRepository extends CustomBaseRepository
      */
     public function deactivateAdmin(int $adminId): Admin
     {
-        $admin = $this->model->findOrFail($adminId);
-        $admin->is_active = 0;
-        $admin->save();
+        return DB::transaction(function () use ($adminId): Admin {
+            $admin = $this->model->findOrFail($adminId);
+            $admin->is_active = 0;
+            $admin->save();
 
-        return $admin;
+            return $admin;
+        });
     }
 
     /**
@@ -93,11 +96,32 @@ class AdminRepository extends CustomBaseRepository
      */
     public function reactivateAdmin(int $adminId): Admin
     {
-        $admin = $this->model->findOrFail($adminId);
-        $admin->is_active = 1;
-        $admin->save();
+        return DB::transaction(function () use ($adminId): Admin {
+            $admin = $this->model->findOrFail($adminId);
+            $admin->is_active = 1;
+            $admin->save();
 
-        return $admin;
+            return $admin;
+        });
+    }
+
+    /**
+     * Toggle an admin's is_active flag (1 ⇄ 0). NOT idempotent — two calls
+     * return the admin to its original state. This is an explicit, honestly
+     * named toggle endpoint (POST /{id}/toggle-status), distinct from the
+     * idempotent deactivate/reactivate routes (BUG-002). Gated under the
+     * admins.update permission, matching every sibling module's convention.
+     * Throws ModelNotFoundException (→ 404) if the id is gone.
+     */
+    public function toggleIsActive(int $adminId): Admin
+    {
+        return DB::transaction(function () use ($adminId): Admin {
+            $admin = $this->model->findOrFail($adminId);
+            $admin->is_active = $admin->is_active === 1 ? 0 : 1;
+            $admin->save();
+
+            return $admin;
+        });
     }
 
     /**

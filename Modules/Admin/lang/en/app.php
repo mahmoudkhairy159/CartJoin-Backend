@@ -18,6 +18,7 @@ return [
         'deleted-successfully' => 'Admin deleted successfully',
         'deactivated-successfully' => 'Admin deactivated successfully',
         'deactivated-failed' => 'Admin deactivated failed',
+        'activated-successfully' => 'Admin activated successfully',
         'already-deactivated' => 'Admin was already inactive — no change made',
         'reactivated-successfully' => 'Admin reactivated successfully',
         'reactivated-failed' => 'Admin reactivated failed',

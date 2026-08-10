@@ -47,6 +47,7 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::delete('/{id}', 'destroy')->name('destroy');
         Route::post('/{id}/deactivate', 'deactivateAdmin')->name('deactivate');
         Route::post('/{id}/reactivate', 'reactivateAdmin')->name('reactivate');
+        Route::post('/{id}/toggle-status', 'toggleIsActive')->name('toggleIsActive');
         Route::post('/export', 'exportAdmins')->name('export');
         Route::post('/import', 'importAdmins')->name('import');
         Route::post('/import/validate', 'validateImportAdmins')->name('import.validate');

@@ -18,6 +18,7 @@ return [
         'deleted-successfully' => 'تم حذف المسؤول بنجاح',
         'deactivated-successfully' => 'تم تعطيل المسؤول بنجاح',
         'deactivated-failed' => 'فشل تعطيل المسؤول',
+        'activated-successfully' => 'تم تفعيل المسؤول بنجاح',
         'already-deactivated' => 'المسؤول كان معطلاً بالفعل — لم يتم إجراء أي تغيير',
         'reactivated-successfully' => 'تمت إعادة تفعيل المسؤول بنجاح',
         'reactivated-failed' => 'فشل إعادة تفعيل المسؤول',

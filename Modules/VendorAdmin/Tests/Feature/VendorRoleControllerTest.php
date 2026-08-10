@@ -75,11 +75,11 @@ class VendorRoleControllerTest extends TestCase
         // Each vendor has its own role (post-REQ-031-002 partitioning).
         $this->roleA = VendorRole::create([
             'vendor_id' => $this->vendorA->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
         ]);
         $this->roleB = VendorRole::create([
             'vendor_id' => $this->vendorB->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
         ]);
 
         $this->adminA = VendorAdmin::create([
@@ -194,7 +194,7 @@ class VendorRoleControllerTest extends TestCase
 
         // A shared role (mirrors the pre-migration global catalog row).
         $sharedRole = VendorRole::forceCreate([
-            'permission_type' => VendorRole::PERMISSION_TYPE_CUSTOM,
+            'permission_type' => 'custom',
             'permissions' => ['vendor-staff.show', 'vendor-staff.create'],
         ]);
 
@@ -317,7 +317,7 @@ class VendorRoleControllerTest extends TestCase
         // Inserting a role without a vendor_id should fail at the DB layer.
         $this->expectException(QueryException::class);
         DB::table('vendor_roles')->insert([
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
             'permissions' => null,
             // vendor_id intentionally omitted — NOT NULL constraint must reject.
         ]);

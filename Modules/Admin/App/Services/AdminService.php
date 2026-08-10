@@ -9,7 +9,6 @@ use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -48,14 +47,12 @@ class AdminService extends BaseService implements AdminServiceInterface
      */
     public function deactivateAdmin(int $adminId): array
     {
-        return DB::transaction(function () use ($adminId): array {
-            $admin = $this->adminRepository->deactivateAdmin($adminId);
+        $admin = $this->adminRepository->deactivateAdmin($adminId);
 
-            return [
-                'changed' => $admin->wasChanged('is_active'),
-                'admin' => $admin,
-            ];
-        });
+        return [
+            'changed' => $admin->wasChanged('is_active'),
+            'admin' => $admin,
+        ];
     }
 
     /**
@@ -68,14 +65,30 @@ class AdminService extends BaseService implements AdminServiceInterface
      */
     public function reactivateAdmin(int $adminId): array
     {
-        return DB::transaction(function () use ($adminId): array {
-            $admin = $this->adminRepository->reactivateAdmin($adminId);
+        $admin = $this->adminRepository->reactivateAdmin($adminId);
 
-            return [
-                'changed' => $admin->wasChanged('is_active'),
-                'admin' => $admin,
-            ];
-        });
+        return [
+            'changed' => $admin->wasChanged('is_active'),
+            'admin' => $admin,
+        ];
+    }
+
+    /**
+     * Toggle an admin's is_active flag (1 ⇄ 0). NOT idempotent.
+     *
+     * Distinct, honestly named endpoint (POST /{id}/toggle-status) — this is
+     * not the deactivate route, so it does not undermine BUG-002's idempotency
+     * contract. Returns the resulting is_active value so the controller can
+     * report which state the admin landed in.
+     */
+    public function toggleIsActive(int $adminId): array
+    {
+        $admin = $this->adminRepository->toggleIsActive($adminId);
+
+        return [
+            'is_active' => (int) $admin->is_active,
+            'admin' => $admin,
+        ];
     }
 
     public function findByEmail(string $email): ?Admin

@@ -461,4 +461,118 @@ class AdminControllerTest extends TestCase
         $r->assertNotFound();
         $r->assertJsonPath('statusCode', 404);
     }
+
+    // ──────────────────────────────────────────────────────────────────
+    //  POST /admins/{id}/toggle-status — explicit, honestly named toggle
+    //  endpoint. Distinct from the idempotent deactivate/reactivate routes;
+    //  intentionally NON-idempotent (two calls return to the original state).
+    // ──────────────────────────────────────────────────────────────────
+
+    /**
+     * toggle-status flips an active admin to inactive.
+     */
+    public function test_toggle_status_deactivates_active_admin(): void
+    {
+        $target = Admin::create([
+            'name' => 'Toggle Active',
+            'username' => 'toggle_active',
+            'email' => 'toggleactive@example.test',
+            'phone' => '+2010000017',
+            'password' => 'Sup3rSecret!17',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/toggle-status');
+        $r->assertOk();
+        $r->assertJsonPath('success', true);
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * toggle-status flips an inactive admin to active.
+     */
+    public function test_toggle_status_reactivates_inactive_admin(): void
+    {
+        $target = Admin::create([
+            'name' => 'Toggle Inactive',
+            'username' => 'toggle_inactive',
+            'email' => 'toggleinactive@example.test',
+            'phone' => '+2010000018',
+            'password' => 'Sup3rSecret!18',
+            'role_id' => $this->role->id,
+            'is_active' => 0,
+        ]);
+
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/toggle-status');
+        $r->assertOk();
+        $r->assertJsonPath('success', true);
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * toggle-status is intentionally non-idempotent: two calls return the
+     * admin to its original state. This is the expected behavior of an
+     * explicit toggle endpoint and does not contradict BUG-002 (which only
+     * requires deactivate/reactivate to be idempotent).
+     */
+    public function test_toggle_status_round_trip_restores_original_state(): void
+    {
+        $target = Admin::create([
+            'name' => 'Round Trip',
+            'username' => 'round_trip',
+            'email' => 'roundtrip@example.test',
+            'phone' => '+2010000019',
+            'password' => 'Sup3rSecret!19',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $first = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/toggle-status');
+        $first->assertOk();
+        $this->assertSame(0, (int) Admin::find($target->id)->is_active);
+
+        $second = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/toggle-status');
+        $second->assertOk();
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * toggle-status is gated under admins.update (matching every sibling
+     * module's convention); a read-only admin is denied.
+     */
+    public function test_toggle_status_requires_admins_update_permission(): void
+    {
+        $caller = $this->adminWithPermissions(['admins.show'], 'NoToggle');
+        $target = Admin::create([
+            'name' => 'Toggle Protected',
+            'username' => 'toggle_protected',
+            'email' => 'toggleprotected@example.test',
+            'phone' => '+2010000020',
+            'password' => 'Sup3rSecret!20',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ]);
+
+        $r = $this->actingAs($caller, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$target->id.'/toggle-status');
+        $r->assertForbidden();
+        $r->assertJsonPath('statusCode', 403);
+        $this->assertSame(1, (int) Admin::find($target->id)->is_active);
+    }
+
+    /**
+     * toggle-status on a missing id returns 404, not 500.
+     */
+    public function test_toggle_status_on_missing_id_returns_404(): void
+    {
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/999999/toggle-status');
+        $r->assertNotFound();
+        $r->assertJsonPath('statusCode', 404);
+    }
 }

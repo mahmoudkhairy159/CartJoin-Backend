@@ -42,10 +42,10 @@ class VendorAdminRoleSeeder extends Seeder
         foreach ($vendorIds as $vendorId) {
             VendorRole::withoutGlobalScopes()->firstOrCreate([
                 'vendor_id' => $vendorId,
-                'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+                'permission_type' => 'all',
             ], [
                 'vendor_id' => $vendorId,
-                'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+                'permission_type' => 'all',
                 'permissions' => null,
             ]);
             $seeded++;

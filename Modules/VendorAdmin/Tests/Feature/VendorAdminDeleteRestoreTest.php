@@ -54,7 +54,7 @@ class VendorAdminDeleteRestoreTest extends TestCase
 
         $this->role = VendorRole::create([
             'vendor_id' => $this->vendor->id,
-            'permission_type' => VendorRole::PERMISSION_TYPE_ALL,
+            'permission_type' => 'all',
         ]);
 
         $this->staff = VendorAdmin::create([
@@ -163,7 +163,7 @@ class VendorAdminDeleteRestoreTest extends TestCase
         if (! $adminModel) {
             // Fall back to creating a minimal admin if none seeded.
             $role = Role::create([
-                'permission_type' => Role::PERMISSION_TYPE_ALL,
+                'permission_type' => 'all',
                 'permissions' => null,
             ]);
 
