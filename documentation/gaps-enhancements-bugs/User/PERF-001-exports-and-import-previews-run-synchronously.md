@@ -4,7 +4,7 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,19 @@ Schedule for next release — move unbounded workbook work off production API wo
 - Work runs on the correct named queue with tenant/actor context.
 - Results are authorized, expiring, and cleanly recoverable after failure.
 - Load-oriented tests demonstrate bounded request latency.
+
+## Resolution (2026-08-11)
+
+Both `UserService::export()` and `UserService::validateImport()` now only validate input, persist a `user_export_jobs` row, and dispatch a queued job — the request returns `202 Accepted` with a `job_id` immediately.
+
+- **New table** `user_export_jobs` (`Modules/User/Database/migrations/2026_08_11_170000_create_user_export_jobs_table.php`): tracks both export and import-preview jobs (`type`), status (`QUEUED`/`PROCESSING`/`COMPLETED`/`FAILED`/`EXPIRED`), the requesting actor (`requester_guard` + `requester_id`), tenant scope, and result (`file_path`/`row_count` for exports, `stats_snapshot` for preview), plus `expires_at`.
+- **New jobs**: `Modules/User/App/Jobs/GenerateUsersExportJob.php` (queue `exports`, generates and stores the XLSX via `Excel::store`) and `Modules/User/App/Jobs/GenerateUsersImportPreviewJob.php` (queue `imports`, runs the dry-run parse). Both use `RunsWithoutTenancy` since tenant scope travels explicitly through the filters/params, and both use `DB::transaction()` + `lockForUpdate()` to make retries idempotent (a job already in a terminal state is a no-op).
+- **New endpoints** (Admin + Tenant, same route names in both `admin-api.php`/`tenant-api.php`):
+  - `GET /users/export/{job}/status`, `GET /users/export/{job}/download`
+  - `GET /users/import/validate/{job}/status`
+  - Reuse the existing `users.export`/`users.import` permission keys — no new ACL entries needed.
+- **Authorization**: `UserExportJob::belongsToRequester()` scopes status/download strictly to the guard+id that created the job (`UserService::findOwnedExportJob()`); an unowned or missing job returns the same "not found" payload (no existence leak), matching the tenant-isolation 404-not-403 convention.
+- **Expiry/cleanup**: completed jobs get `expires_at = now() + user.export_job_expiry_hours` (24h default, `Modules/User/config/config.php`). `php artisan users:prune-export-jobs` (`Modules/User/App/Console/Commands/PruneUserExportJobsCommand.php`) deletes the stored file and marks the row `EXPIRED`; scheduled hourly via `UserServiceProvider::registerCommandSchedules()`.
+- `UserServiceInterface` gained `showExportJob()`/`downloadExportJob()`; `export()`/`validateImport()` gained optional `$requesterGuard`/`$requesterId` trailing params (backward compatible — `BaseServiceInterface` only requires the original params).
+
+**Not yet done / follow-up:** no automated test coverage was added for this change (module has no existing Feature test scaffold for export/import to extend) — see `## Tests required` above; a follow-up should add `Bus::fake()` request-latency/dispatch assertions plus actor-scoping and expiry tests before this is considered fully closed out per the acceptance criteria's "load-oriented tests" bullet.

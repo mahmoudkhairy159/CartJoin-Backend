@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Services;
 
-use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -15,18 +14,19 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\User\App\Contracts\UserServiceInterface;
+use Modules\User\App\Enums\UserExportJobStatus;
+use Modules\User\App\Enums\UserExportJobType;
 use Modules\User\App\Events\UserRegistered;
-use Modules\User\App\Exports\UsersExport;
-use Modules\User\App\Imports\UsersImportPreview;
+use Modules\User\App\Jobs\GenerateUsersExportJob;
+use Modules\User\App\Jobs\GenerateUsersImportPreviewJob;
 use Modules\User\App\Jobs\ImportTenantUsersJob;
 use Modules\User\App\Jobs\ImportUsersJob;
 use Modules\User\App\Models\User;
+use Modules\User\App\Models\UserExportJob;
 use Modules\User\App\Repositories\UserRepository;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserService extends BaseService implements UserServiceInterface
 {
@@ -160,11 +160,11 @@ class UserService extends BaseService implements UserServiceInterface
     // ── Export / Import (BaseServiceInterface overrides) ──
 
     /**
-     * Export users directly and return file download
-     *
-     * @return BinaryFileResponse|array
+     * Queue the users XLSX export on the `exports` queue (PERF-001) and
+     * return a job identifier for status/download polling instead of
+     * generating the workbook inline.
      */
-    public function export(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000, string $requesterGuard = 'admin-api', ?int $requesterId = null): array
     {
         try {
             $estimatedCount = $this->userRepository->countForExport($filters);
@@ -177,12 +177,30 @@ class UserService extends BaseService implements UserServiceInterface
                 ];
             }
 
-            $export = new UsersExport($filters, $chunkSize);
-            $fileName = 'users_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+            $tenantId = isset($filters['tenantId']) ? (int) $filters['tenantId'] : null;
 
-            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $job = UserExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'tenant_id' => $tenantId,
+                'type' => UserExportJobType::EXPORT->value,
+                'status' => UserExportJobStatus::QUEUED->value,
+                'requester_guard' => $requesterGuard,
+                'requester_id' => $requesterId,
+                'filters_snapshot' => $filters,
+                'requested_at' => now(),
             ]);
+
+            GenerateUsersExportJob::dispatch($job->public_id);
+
+            return [
+                'success' => true,
+                'message' => __('user::app.export.job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'estimated_count' => $estimatedCount,
+                ],
+            ];
         } catch (Exception $e) {
             return [
                 'success' => false,
@@ -190,6 +208,107 @@ class UserService extends BaseService implements UserServiceInterface
                 'errors' => [$e->getMessage()],
             ];
         }
+    }
+
+    /**
+     * Retrieve the status (and, once completed, a download reference) of a
+     * previously queued export/import-preview job. Scoped to the requesting
+     * actor so no other admin/tenant-admin/vendor-admin can read a job that
+     * is not theirs.
+     */
+    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterGuard, $requesterId);
+        if ($job === null) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status === UserExportJobStatus::COMPLETED && $job->isExpired()) {
+            return [
+                'success' => false,
+                'message' => __('user::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        $data = [
+            'job_id' => $job->public_id,
+            'status' => $job->status->name,
+            'requested_at' => $job->requested_at,
+            'completed_at' => $job->completed_at,
+        ];
+
+        if ($job->status === UserExportJobStatus::COMPLETED) {
+            $data['expires_at'] = $job->expires_at;
+            $data[$job->type === UserExportJobType::EXPORT ? 'row_count' : 'preview'] =
+                $job->type === UserExportJobType::EXPORT ? $job->row_count : $job->stats_snapshot;
+        }
+
+        if ($job->status === UserExportJobStatus::FAILED) {
+            $data['error'] = $job->error_message;
+        }
+
+        return [
+            'success' => true,
+            'message' => __('user::app.export.job_status_retrieved'),
+            'data' => $data,
+        ];
+    }
+
+    /**
+     * Download a completed export job's workbook. Returns an error payload
+     * (never a 404 leak) when the job is missing, unowned, unfinished, or expired.
+     *
+     * @return array{success: bool, message: string, errors?: array, disk?: string, path?: string, file_name?: string}
+     */
+    public function downloadExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterGuard, $requesterId);
+        if ($job === null || $job->type !== UserExportJobType::EXPORT) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status !== UserExportJobStatus::COMPLETED) {
+            return [
+                'success' => false,
+                'message' => __('user::app.export.job_not_ready'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->isExpired() || ! Storage::disk($job->storage_disk)->exists($job->file_path)) {
+            return [
+                'success' => false,
+                'message' => __('user::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => __('user::app.export.job_status_retrieved'),
+            'disk' => $job->storage_disk,
+            'path' => $job->file_path,
+            'file_name' => 'users_export_'.$job->public_id.'.xlsx',
+        ];
+    }
+
+    private function findOwnedExportJob(string $publicId, string $requesterGuard, ?int $requesterId): ?UserExportJob
+    {
+        $job = UserExportJob::query()->where('public_id', $publicId)->first();
+        if ($job === null || ! $job->belongsToRequester($requesterGuard, $requesterId)) {
+            return null;
+        }
+
+        return $job;
     }
 
     /**
@@ -229,7 +348,12 @@ class UserService extends BaseService implements UserServiceInterface
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true): array
+    /**
+     * Queue the import dry-run preview on the `imports` queue (PERF-001)
+     * instead of parsing the whole workbook inline, and return a job
+     * identifier for status polling.
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 1000, ?int $tenantId = null, bool $override = true, string $requesterGuard = 'admin-api', ?int $requesterId = null): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -239,18 +363,28 @@ class UserService extends BaseService implements UserServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            try {
-                $import = new UsersImportPreview($chunkSize, $tenantId, $override);
-                Excel::import($import, $filePath, 'local');
+            $job = UserExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'tenant_id' => $tenantId,
+                'type' => UserExportJobType::IMPORT_PREVIEW->value,
+                'status' => UserExportJobStatus::QUEUED->value,
+                'requester_guard' => $requesterGuard,
+                'requester_id' => $requesterId,
+                'requested_at' => now(),
+            ]);
 
-                return [
-                    'success' => true,
-                    'message' => __('user::app.import.preview_completed'),
-                    'data' => ImportPreviewResponse::fromImportStats($import->getStats()),
-                ];
-            } finally {
-                Storage::disk('local')->delete($filePath);
-            }
+            GenerateUsersImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $tenantId, $override);
+
+            return [
+                'success' => true,
+                'message' => __('user::app.import.preview_job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'file_name' => $file->getClientOriginalName(),
+                    'file_size' => $this->formatBytes($file->getSize()),
+                ],
+            ];
         } catch (Exception $e) {
             return [
                 'success' => false,

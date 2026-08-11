@@ -29,4 +29,9 @@ interface UserServiceInterface extends BaseServiceInterface
     // NOTE: setFcmToken() is owned by the Auth module, not User (029 audit).
 
     public function updateUserLastLoginAt($user);
+
+    // Export / import-preview job polling (PERF-001)
+    public function showExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array;
+
+    public function downloadExportJob(string $publicId, string $requesterGuard, ?int $requesterId): array;
 }

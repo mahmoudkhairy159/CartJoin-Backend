@@ -18,10 +18,13 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
 
     // users routes
     Route::controller(UserController::class)->name('users.')->prefix('/users')->group(function () {
-        // Export/Import routes
+        // Export/Import routes (PERF-001: queued jobs, poll for status/download)
         Route::post('/export', 'exportUsers')->name('export');
+        Route::get('/export/{job}/status', 'exportUsersStatus')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExportedUsers')->name('export.download');
         Route::post('/import', 'importUsers')->name('import');
         Route::post('/import/validate', 'validateImportUsers')->name('import.validate');
+        Route::get('/import/validate/{job}/status', 'importPreviewStatus')->name('import.validate.status');
     });
     Route::controller(UserController::class)->name('users.')->prefix('/users')->group(function () {
         Route::get('/', 'index')->name('index');

@@ -10,6 +10,7 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Tenant\User\ImportUsersRequest;
@@ -19,7 +20,6 @@ use Modules\User\App\resources\Tenant\User\UserCollection;
 use Modules\User\App\resources\Tenant\User\UserDropdownCollection;
 use Modules\User\App\resources\Tenant\User\UserDropdownResource;
 use Modules\User\App\resources\Tenant\User\UserResource;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserController extends BaseController
 {
@@ -47,10 +47,10 @@ class UserController extends BaseController
         $this->middleware('auth:'.$this->guard);
 
         $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
-        $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers']);
+        $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers', 'importPreviewStatus']);
         $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['tenantPermission:users.destroy'])->only(['destroy']);
-        $this->middleware(['tenantPermission:users.export'])->only(['exportUsers']);
+        $this->middleware(['tenantPermission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
     }
 
     protected function getService(): UserServiceInterface
@@ -261,11 +261,42 @@ class UserController extends BaseController
     }
 
     /**
-     * Export users to Excel file and download directly.
+     * Queue a users Excel export (PERF-001), scoped to the authenticated
+     * tenant. Returns a job id for polling /users/export/{job}/status and
+     * downloading /users/export/{job}/download once complete.
      */
-    public function exportUsers(): JsonResponse|BinaryFileResponse
+    public function exportUsers(): JsonResponse
     {
-        return $this->handleExport(1000);
+        try {
+            $result = $this->userService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->guard,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportUsersStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->userService->showExportJob($job, $this->guard, $this->authId())
+        );
+    }
+
+    public function downloadExportedUsers(string $job)
+    {
+        $result = $this->userService->downloadExportJob($job, $this->guard, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
     }
 
     /**
@@ -296,7 +327,9 @@ class UserController extends BaseController
     }
 
     /**
-     * Validate user import without persisting (dry-run).
+     * Queue an import dry-run preview (PERF-001), scoped to the
+     * authenticated tenant. Returns a job id for polling
+     * /users/import/validate/{job}/status.
      */
     public function validateImportUsers(ImportUsersRequest $request): JsonResponse
     {
@@ -305,12 +338,40 @@ class UserController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 $this->resolvedTenantId(),
-                $request->getOverride()
+                $request->getOverride(),
+                $this->guard,
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    public function importPreviewStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->userService->showExportJob($job, $this->guard, $this->authId())
+        );
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 }

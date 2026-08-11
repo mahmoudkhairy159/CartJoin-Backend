@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\Admin\User\ImportUsersRequest;
@@ -19,7 +20,6 @@ use Modules\User\App\resources\Admin\User\UserCollection;
 use Modules\User\App\resources\Admin\User\UserDropdownCollection;
 use Modules\User\App\resources\Admin\User\UserDropdownResource;
 use Modules\User\App\resources\Admin\User\UserResource;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class UserController extends BaseController
 {
@@ -41,8 +41,8 @@ class UserController extends BaseController
         $this->middleware(['permission:users.create'])->only(['store']);
         $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleIsActive', 'restoreUserAccount']);
         $this->middleware(['permission:users.destroy'])->only(['destroy']);
-        $this->middleware(['permission:users.export'])->only(['exportUsers']);
-        $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers']);
+        $this->middleware(['permission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
+        $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);
     }
 
     protected function getService(): UserServiceInterface
@@ -231,11 +231,42 @@ class UserController extends BaseController
     }
 
     /**
-     * Export users to Excel file and download directly.
+     * Queue a users Excel export (PERF-001). Returns a job id for polling
+     * /users/export/{job}/status and downloading /users/export/{job}/download
+     * once complete — the workbook is never generated inside this request.
      */
-    public function exportUsers(): JsonResponse|BinaryFileResponse
+    public function exportUsers(): JsonResponse
     {
-        return $this->handleExport(1000);
+        try {
+            $result = $this->userService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->guard,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportUsersStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->userService->showExportJob($job, $this->guard, $this->authId())
+        );
+    }
+
+    public function downloadExportedUsers(string $job)
+    {
+        $result = $this->userService->downloadExportJob($job, $this->guard, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
     }
 
     /**
@@ -258,7 +289,9 @@ class UserController extends BaseController
     }
 
     /**
-     * Validate user import without persisting (dry-run).
+     * Queue an import dry-run preview (PERF-001). Returns a job id for
+     * polling /users/import/validate/{job}/status — the workbook is never
+     * parsed inside this request.
      */
     public function validateImportUsers(ImportUsersRequest $request): JsonResponse
     {
@@ -267,13 +300,41 @@ class UserController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->guard,
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    public function importPreviewStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->userService->showExportJob($job, $this->guard, $this->authId())
+        );
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 
     /**

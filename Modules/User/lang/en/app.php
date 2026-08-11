@@ -36,12 +36,17 @@ return [
     'export' => [
         'no_users_found' => 'No users found to export.',
         'failed_to_start' => 'Failed to start export process.',
+        'job_dispatched' => 'Export job has been queued successfully. Processing will begin shortly.',
+        'job_status_retrieved' => 'Export job status retrieved.',
+        'job_not_ready' => 'Export job has not finished processing yet.',
+        'job_expired' => 'Export job result is no longer available.',
     ],
 
     'import' => [
         'failed_to_upload' => 'Failed to upload the import file.',
         'failed_to_start' => 'Failed to start import process.',
         'job_dispatched' => 'Import job has been dispatched successfully. Processing will begin shortly.',
+        'preview_job_dispatched' => 'Import preview job has been queued successfully. Processing will begin shortly.',
         'preview_completed' => 'Import preview completed. No data was saved.',
         'file' => 'Import File',
         'chunk_size' => 'Chunk Size',

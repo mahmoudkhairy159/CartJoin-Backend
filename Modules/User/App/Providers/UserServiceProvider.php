@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Modules\User\App\Contracts\UserAddressServiceInterface;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Models\User;
+use Modules\User\App\Console\Commands\PruneUserExportJobsCommand;
 use Modules\User\App\Observers\UserObserver;
 use Modules\User\App\Services\UserAddressService;
 use Modules\User\App\Services\UserService;
@@ -68,7 +69,9 @@ class UserServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            PruneUserExportJobsCommand::class,
+        ]);
     }
 
     /**
@@ -76,10 +79,13 @@ class UserServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function () {
+            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+            $schedule->command(PruneUserExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+        });
     }
 
     /**
