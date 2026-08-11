@@ -14,11 +14,7 @@ return new class extends Migration
     {
         Schema::create('tenant_roles', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('tenant_id')->nullable(false)->change();
-            $table->foreign('tenant_id')
-                ->references('id')
-                ->on('tenants')
-                ->cascadeOnDelete();
+            $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->tinyInteger('permission_type')->default(TenantRolePermissionType::ALL->value);
             $table->json('permissions')->nullable();
             $table->unsignedBigInteger('created_by')->nullable();
@@ -27,7 +23,6 @@ return new class extends Migration
 
             $table->index(['permission_type']);
             $table->index(['tenant_id']);
-            
         });
     }
 
