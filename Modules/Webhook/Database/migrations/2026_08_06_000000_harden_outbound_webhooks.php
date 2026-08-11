@@ -121,10 +121,14 @@ return new class extends Migration
         Schema::create('tenant_webhook_delivery_attempts', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
-            $table->foreignId('tenant_webhook_delivery_id')->constrained('tenant_webhook_deliveries')->cascadeOnDelete();
+            $table->foreignId('tenant_webhook_delivery_id');
+            $table->foreign('tenant_webhook_delivery_id', 'twda_delivery_id_foreign')
+                ->references('id')
+                ->on('tenant_webhook_deliveries')
+                ->cascadeOnDelete();
             $table->unsignedInteger('attempt_number');
             $table->unsignedTinyInteger('trigger');
-            $table->nullableMorphs('requested_by');
+            $table->nullableMorphs('requested_by', 'twda_requested_by_index');
             $table->unsignedSmallInteger('http_status_code')->nullable();
             $table->text('response_body')->nullable();
             $table->string('error', 1000)->nullable();
