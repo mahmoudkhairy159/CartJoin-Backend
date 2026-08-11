@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,39 @@ Fix immediately — this is a deterministic takeover credential for platform-wid
 - No fixed privileged password or complete production credential exists in source.
 - The default root seed is safe in every environment.
 - Initial privileged-account provisioning is explicit, auditable, expiring, and forces password setup.
+
+## Resolution (2026-08-11)
+
+- `database/seeders/DatabaseSeeder.php`: the entire dev seed set (`RoleSeeder`,
+  `AdminSeeder`, `TenantAdminSeeder`, etc.) is now gated behind
+  `app()->environment(['local', 'testing'])`. Running `php artisan migrate --seed`
+  in any other environment (staging/production) is a no-op — it logs an error via
+  `$this->command` and returns instead of creating any privileged identity.
+- `Modules/Admin/Database/Seeders/AdminSeeder.php`: removed the fixed literal
+  `12345678` password. Each of the two seeded admins now gets its own one-time
+  password — an env override (`ADMIN_SEED_SUPER_ADMIN_PASSWORD` /
+  `ADMIN_SEED_SUPERVISOR_PASSWORD`) if set, otherwise a random 16-character
+  `Str::password()` value generated per run. The password is never written to
+  source or logs — it is only printed once to the seeder console output at
+  creation time via `$this->command->warn()`, with an explicit "rotate
+  immediately after first login" notice. `firstOrCreate`'s fixed-password branch
+  was replaced with an existence check + explicit `Admin::create()` so a random
+  password is never silently overwritten/reused across runs.
+
+### Residual gap / not done in this pass
+
+- No forced password-rotation flag exists on the `Admin` model/migration (no
+  `must_change_password`-style column), so login isn't technically blocked until
+  the printed one-time password is changed — it is a strong convention, not an
+  enforced one. A full one-use bootstrap/activation-ceremony command (per the
+  original "Suggested direction") was out of scope for this pass; the
+  environment gate plus per-run random credentials close the P0 deterministic-
+  takeover risk described in this finding.
+- `Modules/TenantAdmin/database/seeders/TenantAdminSeeder.php` still hardcodes
+  `password = '12345678'` for its predefined/random tenant admins. It is not
+  listed in this finding's "Location(s)" (only Admin's `AdminSeeder`/
+  `RoleSeeder` and root `DatabaseSeeder` were in scope), but it is reachable
+  from the same now-gated `DatabaseSeeder::run()`, so the immediate exposure is
+  closed by the environment guard above. It should get the same random-password
+  treatment in a follow-up if TenantAdmin seeding is ever exercised outside
+  local/testing.

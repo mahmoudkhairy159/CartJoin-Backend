@@ -48,9 +48,13 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::post('/{id}/deactivate', 'deactivateAdmin')->name('deactivate');
         Route::post('/{id}/reactivate', 'reactivateAdmin')->name('reactivate');
         Route::post('/{id}/toggle-status', 'toggleIsActive')->name('toggleIsActive');
+        // Export/Import routes (PERF-001: queued jobs, poll for status/download)
         Route::post('/export', 'exportAdmins')->name('export');
+        Route::get('/export/{job}/status', 'exportAdminsStatus')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExportedAdmins')->name('export.download');
         Route::post('/import', 'importAdmins')->name('import');
         Route::post('/import/validate', 'validateImportAdmins')->name('import.validate');
+        Route::get('/import/validate/{job}/status', 'importPreviewStatus')->name('import.validate.status');
     });
     // Admins routes
 

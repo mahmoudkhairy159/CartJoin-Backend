@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Contracts\PermissionServiceInterface;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Console\Commands\PruneAdminExportJobsCommand;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Observers\AdminObserver;
 use Modules\Admin\App\Services\AdminService;
@@ -83,8 +84,8 @@ class AdminServiceProvider extends ServiceProvider
     protected function registerCommands(): void
     {
         $this->commands([
+            PruneAdminExportJobsCommand::class,
         ]);
-        // $this->commands([]);
     }
 
     /**
@@ -93,8 +94,11 @@ class AdminServiceProvider extends ServiceProvider
     protected function registerCommandSchedules(): void
     {
         $this->app->booted(function () {
-            // $schedule = $this->app->make(Schedule::class);
-            // $schedule->command('offers:notify-admins-expiring')->daily()->runInBackground();
+            $schedule = $this->app->make(\Illuminate\Console\Scheduling\Schedule::class);
+            $schedule->command(PruneAdminExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
         });
     }
 

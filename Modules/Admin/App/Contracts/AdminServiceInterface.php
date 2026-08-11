@@ -33,4 +33,9 @@ interface AdminServiceInterface extends BaseServiceInterface
      * @return array{is_active: int, admin: Admin}
      */
     public function toggleIsActive(int $adminId): array;
+
+    // Export / import-preview job polling (PERF-001)
+    public function showExportJob(string $publicId, ?int $requesterId): array;
+
+    public function downloadExportJob(string $publicId, ?int $requesterId): array;
 }

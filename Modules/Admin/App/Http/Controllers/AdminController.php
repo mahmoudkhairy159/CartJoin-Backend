@@ -8,6 +8,7 @@ use App\Support\AdminDropdown;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\StoreAdminRequest;
@@ -16,7 +17,6 @@ use Modules\Admin\App\resources\Admin\AdminCollection;
 use Modules\Admin\App\resources\Admin\AdminDropdownCollection;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class AdminController extends BaseController
 {
@@ -36,8 +36,8 @@ class AdminController extends BaseController
         $this->middleware(['permission:admins.destroy'])->only(['destroy']);
         $this->middleware(['permission:admins.deactivate'])->only(['deactivateAdmin']);
         $this->middleware(['permission:admins.reactivate'])->only(['reactivateAdmin']);
-        $this->middleware(['permission:admins.export'])->only(['exportAdmins']);
-        $this->middleware(['permission:admins.import'])->only(['importAdmins', 'validateImportAdmins']);
+        $this->middleware(['permission:admins.export'])->only(['exportAdmins', 'exportAdminsStatus', 'downloadExportedAdmins']);
+        $this->middleware(['permission:admins.import'])->only(['importAdmins', 'validateImportAdmins', 'importPreviewStatus']);
     }
 
     protected string $guard;
@@ -242,7 +242,9 @@ class AdminController extends BaseController
     }
 
     /**
-     * Validate admin import without persisting (dry-run).
+     * Queue an import dry-run preview (PERF-001). Returns a job id for
+     * polling /admins/import/validate/{job}/status — the workbook is never
+     * parsed inside this request.
      */
     public function validateImportAdmins(ImportAdminsRequest $request): JsonResponse
     {
@@ -251,7 +253,8 @@ class AdminController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
@@ -260,11 +263,67 @@ class AdminController extends BaseController
         }
     }
 
-    /**
-     * Export admins to Excel file and download directly.
-     */
-    public function exportAdmins(): JsonResponse|BinaryFileResponse
+    public function importPreviewStatus(string $job): JsonResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleImportResult(
+            $this->adminService->showExportJob($job, $this->authId())
+        );
+    }
+
+    /**
+     * Queue a admins Excel export (PERF-001). Returns a job id for polling
+     * /admins/export/{job}/status and downloading /admins/export/{job}/download
+     * once complete — the workbook is never generated inside this request.
+     */
+    public function exportAdmins(): JsonResponse
+    {
+        try {
+            $result = $this->adminService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportAdminsStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->adminService->showExportJob($job, $this->authId())
+        );
+    }
+
+    public function downloadExportedAdmins(string $job)
+    {
+        $result = $this->adminService->downloadExportJob($job, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 }
