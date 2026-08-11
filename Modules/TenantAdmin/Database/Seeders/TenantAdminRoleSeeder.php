@@ -5,6 +5,7 @@ namespace Modules\TenantAdmin\Database\Seeders;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Models\TenantRole;
 
 class TenantAdminRoleSeeder extends Seeder
@@ -39,7 +40,7 @@ class TenantAdminRoleSeeder extends Seeder
                 'name_ar' => 'مشرف',
                 'description_en' => 'Supervisor with team leadership and task oversight',
                 'description_ar' => 'مشرف مع صلاحيات قيادة الفريق والإشراف على تنفيذ المهام',
-                'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+                'permission_type' => TenantRolePermissionType::ALL,
                 'permissions' => null,
             ],
         ];

@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Casts\TenantRolePermissionTypeCast;
+use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 use Modules\TenantAdmin\App\Filters\TenantRoleFilter;
 
 class TenantRole extends Model
@@ -94,7 +95,7 @@ class TenantRole extends Model
         $result = [];
 
         // If permission_type is 'all', mark all permissions as active
-        if ($this->permission_type === self::PERMISSION_TYPE_ALL) {
+        if ($this->permission_type === TenantRolePermissionType::ALL) {
             foreach ($allPermissions as $moduleKey => $module) {
                 $result[$moduleKey] = [
                     'name' => $module['name'],
