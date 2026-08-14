@@ -35,11 +35,11 @@ Identity, marketplace-foundation, and initial-catalog modules are built and ship
 > consumed by them rather than exposing its own CRUD surface; see
 > [modules/notification.md](modules/notification.md).
 
-## Commerce Modules (Scaffolded / Planned)
+## Commerce Modules
 
-Most of these already have `Modules/<Name>/` folders with stub routes (and many
-have migrations/models) — they are **Scaffolded**, not merely planned. See the
-Module Status Matrix below for the per-module status.
+All of these have `Modules/<Name>/` folders, and as of the 2026-08-15 route census **most ship
+live routes** rather than stubs — only `Pricing` and `Promotion` remain genuinely thin. See the
+Module Status Matrix below for per-module status and route counts.
 
 | Module | Priority |
 |---|---|
@@ -88,9 +88,18 @@ should always agree with it.
 | Status | Meaning |
 |---|---|
 | **Active** | Full business logic implemented — routes, controllers, services, migrations live |
+| **Routed** | Live (non-stub) routes exist per the 2026-08-15 census; domain depth not re-verified. Treat as "callable, completeness unknown" |
 | **Scaffolded** | `Modules/<Name>/` folder exists; routes/controllers are stubs (many already ship migrations/models) |
 | **Planned** | Spec exists in docs; no module folder yet |
 | **Deferred** | Intentionally postponed (P3 / post-scale) |
+
+> **Census note (2026-08-15).** A count of `Route::` declarations across every
+> `Modules/*/routes/*-api.php` found that many rows below marked **Scaffolded** actually ship live
+> routes; those rows are now **Routed** with their per-surface counts (`admin/tenant/vendor/user`).
+> "Routed" is a deliberately weaker claim than "Active" — it says the endpoints exist and are
+> callable, not that the module's business rules are complete. Verify against the module's own doc
+> and route file before relying on any of them. See
+> [api-reference.md → Planned API surface](api-reference.md#planned-api-surface-not-yet-implemented).
 
 ### Marketplace Foundation
 
@@ -118,10 +127,10 @@ should always agree with it.
 | Currency | **Active** | [modules/currency.md](modules/currency.md) |
 | Tax | **Active** | [modules/tax.md](modules/tax.md) |
 | Product | **Active** (audited `035`) | [modules/product.md](modules/product.md) |
-| Pricing | Scaffolded — P1 | [modules/pricing.md](modules/pricing.md) |
-| Price List | Scaffolded — P2 | [modules/price-list.md](modules/price-list.md) |
+| Pricing | Scaffolded — P1 (thin: 0/1/1/1 routes, no admin surface) | [modules/pricing.md](modules/pricing.md) |
+| Price List | **Routed** — P2 (4/16/0/0) | [modules/price-list.md](modules/price-list.md) |
 | Search | **Implemented** (Phase-1 MVP, `037-search`) | [modules/search.md](modules/search.md) |
-| Recommendation Engine | Deferred — P3 | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
+| Recommendation Engine | Deferred — P3, but **routed** (0/6/0/7) | [modules/recommendation-engine.md](modules/recommendation-engine.md) |
 
 ### Shopping, Orders, and Fulfillment
 
@@ -129,8 +138,8 @@ should always agree with it.
 |---|---|---|
 | Wishlist | Implemented (User guard) — P1 | [modules/wishlist.md](modules/wishlist.md) |
 | Cart | Implemented (User guard) — P1 | [modules/cart.md](modules/cart.md) |
-| Coupon | Scaffolded — P1 | [modules/coupon.md](modules/coupon.md) |
-| Promotion | Scaffolded — P2 | [modules/promotion.md](modules/promotion.md) |
+| Coupon | **Routed** — P1 (7/7/0/1) | [modules/coupon.md](modules/coupon.md) |
+| Promotion | Scaffolded — P2 (thin: 0/2/0/0) | [modules/promotion.md](modules/promotion.md) |
 | Order | Implemented (Admin/Tenant/Vendor/User guards) — P1 | [modules/order.md](modules/order.md) |
 | Inventory | Implemented — P1 | [modules/inventory.md](modules/inventory.md) |
 | Payment | **Implemented** — P1 (admin/tenant/user/webhook surfaces; Paymob + manual gateways; webhook retry job exists but is not yet scheduled) | [modules/payment.md](modules/payment.md) |
@@ -145,28 +154,28 @@ should always agree with it.
 | FAQ | **Active** | [modules/faqs.md](modules/faqs.md) |
 | ContactMessage | **Active** | [modules/contact-message.md](modules/contact-message.md) |
 | Support Ticket | **Active** | [modules/support-ticket.md](modules/support-ticket.md) |
-| CMS | Scaffolded — P1 | [modules/cms.md](modules/cms.md) |
+| CMS | **Routed** — P1 (9/20/0/5) | [modules/cms.md](modules/cms.md) |
 | Banner | **Implemented** (audited `038-banner-audit`) | [modules/banner.md](modules/banner.md) |
 | FlashSale | **Implemented** (audited `040-flash-sale-audit`) | [modules/flash-sale.md](modules/flash-sale.md) |
-| Review & Rating | Scaffolded — P1 (post-launch) | [modules/review.md](modules/review.md) |
-| Returns & RMA | Scaffolded — P1 (post-launch; folder is `Modules/OrderReturn`) | [modules/return.md](modules/return.md) |
+| Review & Rating | **Routed** — P1 (3/10/4/9) | [modules/review.md](modules/review.md) |
+| Returns & RMA | **Routed** — P1 (2/9/3/6; folder is `Modules/OrderReturn`) | [modules/return.md](modules/return.md) |
 
 ### Finance, Operations, and Platform Services
 
 | Module | Status | Link |
 |---|---|---|
 | Commission | Implemented (specs/057) — full engine: resolution, capture, reversal, settlement, 3 API surfaces | [modules/commission.md](modules/commission.md) |
-| Settlement/Payout | Scaffolded — P2 | [modules/settlement-payout.md](modules/settlement-payout.md) |
+| Settlement/Payout | **Routed** — P2 (4/20/5/0) | [modules/settlement-payout.md](modules/settlement-payout.md) |
 | Invoice (invoices, credit notes) | Planned — P2 (no module folder yet; spec `076-invoice`, Tier 8) | [modules/invoice.md](modules/invoice.md) |
-| GiftCard | Scaffolded — P2 | [modules/gift-card.md](modules/gift-card.md) |
-| Loyalty | Scaffolded — P2 | [modules/loyalty.md](modules/loyalty.md) |
-| Wallet (store credit) | Scaffolded — P2; implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |
-| Dashboard | Scaffolded — P1 | [modules/dashboard.md](modules/dashboard.md) |
-| Reports | Scaffolded — P2 | [modules/reports.md](modules/reports.md) |
+| GiftCard | **Routed** — P2 (3/10/0/4) | [modules/gift-card.md](modules/gift-card.md) |
+| Loyalty | **Routed** — P2 (3/30/0/3) | [modules/loyalty.md](modules/loyalty.md) |
+| Wallet (store credit) | **Routed** — P2 (5/18/0/6); implementation replanned 2026-08-06 | [modules/wallet.md](modules/wallet.md) |
+| Dashboard | **Routed** — P1 (1/1/1/0) | [modules/dashboard.md](modules/dashboard.md) |
+| Reports | **Routed** — P2 (3/3/3/0) | [modules/reports.md](modules/reports.md) |
 | AuditLog | Implemented — P2 | [modules/audit-log.md](modules/audit-log.md) |
 | Webhook | **Implemented** — P2 (tenant outbound subscriptions, signed versioned delivery, retries/replay, SSRF containment, admin monitoring/blocking) | [modules/webhook.md](modules/webhook.md) |
-| SEO | Scaffolded — P1 | [modules/seo.md](modules/seo.md) |
-| Storefront | Scaffolded — P1 | [modules/storefront.md](modules/storefront.md) |
+| SEO | **Routed** — P1 (3/9/0/0) | [modules/seo.md](modules/seo.md) |
+| Storefront | **Routed** — P1 (1/4/0/4) | [modules/storefront.md](modules/storefront.md) |
 | Subscription (tenant SaaS billing) | Planned — P2 (no module folder yet) | [modules/subscription.md](modules/subscription.md) |
 
 ---

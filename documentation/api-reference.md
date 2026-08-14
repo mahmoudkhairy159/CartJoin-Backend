@@ -14,16 +14,22 @@ route inventory. The Postman collections in [`postman/`](postman/) are the
 authoritative, importable copy of every implemented endpoint — this file is the
 human-readable companion.
 
-> **Implementation status (as of August 2026):** Identity (admin/tenant/user/vendor
-> auth + RBAC), geo, core, notification, user-management, and vendor-portal
-> modules are implemented, along with Brand and Category (catalog). Several
-> commerce modules are now implemented too — **Cart, Inventory, Shipping, and
-> Order** ship a full Admin/Tenant/Vendor/User surface with real business logic
-> (see each module's doc and `Modules/<Name>/routes/` for the live routes). The
-> remaining e-commerce CRUD modules (Product, etc.) are scaffolded: their
-> admin/tenant/vendor route files are empty, and their `user-api.php` registers
-> only a default stub `apiResource` with no business logic. The "Planned API
-> surface" section at the bottom lists what those modules will expose once built.
+> **Implementation status (recensused 2026-08-15).** Identity (admin/tenant/user/vendor auth +
+> RBAC), geo, core, notification, user-management, and vendor-portal modules are implemented,
+> along with the full catalog (Brand, Category, Product, Tax, Search) and the commerce spine
+> (Cart, Inventory, Shipping, ShippingProvider, Order, Payment, Refund).
+>
+> **The previous version of this note was stale.** It claimed the remaining e-commerce modules had
+> empty route files and stub `apiResource` registrations. A census of every
+> `Modules/*/routes/*-api.php` file found that only **three** `user-api.php` stubs remain
+> (`Payment`, `Seo`, `Settings`), and that most modules previously described as scaffolded ship
+> live routes — Cms, Coupon, Loyalty, Wallet, GiftCard, SettlementPayout, Commission, PriceList,
+> Seo, Storefront, Review, OrderReturn, Reports, Dashboard, AuditLog, Webhook, and
+> RecommendationEngine among them. See the corrected "Planned API surface" section at the bottom
+> for the per-module route counts.
+>
+> Treat `Modules/<Name>/routes/*.php` and `php artisan route:list` as authoritative; this document
+> and the Module Status Matrix both lag them.
 
 ## How to read endpoints
 
@@ -71,11 +77,91 @@ All responses use `ApiResponseTrait`:
 // Success
 { "success": true, "statusCode": 200, "data": {...}, "message": "optional" }
 
-// Paginated list
-{ "success": true, "statusCode": 200, "data": { "items": [...], "pagination": { "total": 100, "per_page": 15, "current_page": 1, "last_page": 7 } } }
+// Paginated list  (the collection's own array key is "data" — see note below)
+{ "success": true, "statusCode": 200, "data": { "data": [...], "pagination": { "total": 100, "per_page": 15, "current_page": 1, "last_page": 7, "from": 1, "to": 15 } } }
 
 // Error
 { "success": false, "statusCode": 422, "message": "Validation failed", "errors": { "field": ["message"] } }
+```
+
+> **Pagination key (corrected 2026-08-15).** `ResourceCollection::toArray()` nests the rows under
+> **`data`**, not `items` — verified across all 204 `*Collection.php` classes: **197 use `data`**,
+> and only **two** use `items`:
+> `Modules/Notification/App/resources/Shared/Notification/NotificationCollection.php` and
+> `Modules/Loyalty/App/Http/Resources/User/LoyaltyTransactionCollection.php`. So the full path to
+> a row array is `response.data.data[]` for almost every list endpoint, and
+> `response.data.items[]` for those two. The `pagination` block also carries **`from`** and
+> **`to`** (nullable when the page is empty), which this document previously omitted.
+>
+> API clients should normalize both shapes (`data.data ?? data.items`) rather than branching per
+> endpoint. The two outliers are inconsistencies in the collections, not in the trait — unifying
+> them on `data` would be a breaking change for existing consumers and is deliberately not done
+> here.
+
+---
+
+## Exports and Imports
+
+There are **two different export contracts** in the codebase. Check the module's route file before
+integrating — the shape is not uniform.
+
+### A. Asynchronous job (`POST`)
+
+Used by **Admins, Users, Tenants, Tenant Branches, Tenant Admins, Vendors** — the resources with a
+queued Excel export (PERF-001).
+
+```
+POST   /{resource}/export                     → 202 Accepted  { job_id, ... }
+GET    /{resource}/export/{job}/status
+GET    /{resource}/export/{job}/download      → streams the workbook
+POST   /{resource}/import                     (multipart)
+POST   /{resource}/import/validate            → 202 Accepted  { job_id, ... }   (queued dry run)
+GET    /{resource}/import/validate/{job}/status
+```
+
+Dispatch returns **202**, not 200 — the workbook is never generated inside the request. Status
+payload (`AdminService::showExportJob()`):
+
+```json
+{
+  "job_id": "<public_id>",
+  "status": "QUEUED|PROCESSING|COMPLETED|FAILED|EXPIRED",
+  "requested_at": "...",
+  "completed_at": "...",
+  "expires_at": "...",
+  "row_count": 1234,
+  "preview": { },
+  "error": "..."
+}
+```
+
+- `status` is the **enum name string**, not the int backing value
+  (`AdminExportJobStatus`: 1 QUEUED, 2 PROCESSING, 3 COMPLETED, 4 FAILED, 5 EXPIRED).
+- `expires_at` and `row_count` (export jobs) / `preview` (import-validate jobs) appear only when
+  `COMPLETED`. `error` appears only when `FAILED`.
+- **Completed jobs expire.** Requesting the status of an expired job returns an error envelope, not
+  a download — clients must offer a re-run rather than a dead download link.
+- Jobs are owner-scoped: another requester's job id resolves to a 404-style not-found envelope.
+
+### B. Synchronous download (`GET`)
+
+Used by **Area (countries/states/cities), AuditLog, Brand, Category, ContactMessage, Coupon, Faqs,
+SupportTicket, Tax, Settings**.
+
+```
+GET    /{resource}/export                     → streams the file directly
+```
+
+No job, no polling. Several are rate-limited — `contact-messages` is `throttle:5,1` and `coupons`
+is `throttle:10,1`, so clients should surface **429** as a cooldown rather than a failure.
+
+### C. Reports
+
+A third variant with its own path shape:
+
+```
+POST   /reports/{type}/export                 → job
+GET    /reports/exports/{jobId}
 ```
 
 ---
@@ -109,10 +195,20 @@ GET    /roles                              ?search=
 GET    /roles/list-dropdown
 GET    /roles/list                         (no pagination)
 GET    /roles/{id}
-POST   /roles                              { {locale}.name, {locale}.description?, permission_type=all|custom, permissions?[] }
+POST   /roles                              { {locale}.name, {locale}.description?, permission_type=all|custom|1|2, permissions?[] }
 PUT    /roles/{id}                         { {locale}.name, permission_type, permissions?[] }
 DELETE /roles/{id}
 ```
+> **`permission_type` is asymmetric (documented 2026-08-15).** On **write** the
+> `RolePermissionTypeCast` accepts either the string (`all` / `custom`) or the int. On **read** the
+> cast always returns the `RolePermissionType` enum, which serializes to its **int** backing value:
+> **`1 = ALL`, `2 = CUSTOM`**. So `POST` may send `"all"`, but the role in the response — including
+> the `role` embedded in every login/`get-info` payload — carries `"permission_type": 1`. Clients
+> must compare against the int, not the string.
+>
+> `permissions` is an `array` cast: a flat list of permission-key strings, or `null`. When
+> `permission_type` is `ALL`, `Admin::hasPermission()` returns true for every key regardless of the
+> array's contents.
 
 ### Admins (platform staff)
 ```
@@ -785,25 +881,43 @@ Local, Dev, Staging, and Production.
 
 ## Planned API surface (not yet implemented)
 
-The following module groups are scaffolded (`Modules/<Name>/`) but expose **no
-usable API surface**. They will be implemented per the roadmap in
-`ecommerce-roadmap.md`. Listed here so consumers know the intended contract.
+> **⚠️ This section was substantially wrong and was corrected on 2026-08-15.** A route-file census
+> (`grep -cE "Route::(get|post|put|patch|delete|apiResource)" Modules/*/routes/*-api.php` across all
+> 49 modules) found that **most modules previously listed here ship live, non-stub routes**. The
+> list below now reflects the census. Route files remain the authoritative source — this document
+> lags them.
 
-Two scaffold shapes appear: some modules ship genuinely empty route files for
-all four guards, while others register a single placeholder `apiResource` on
-`user-api.php` pointing at a stub controller. Neither is callable — treat every
-module in this section as having no live endpoints, and check the module's own
-doc before assuming any route exists.
+Modules **previously listed as planned that are in fact live** (admin/tenant/vendor/user route
+counts from the census):
 
-- **Catalog & discovery:** Pricing, PriceList, Seo, Storefront,
-  RecommendationEngine *(deferred — P3)*
-- **Shopping & merchandising:** Coupon, Promotion
-- **Transaction & fulfillment:** OrderReturn, Payment, Refund
-- **Finance & marketplace:** Commission, SettlementPayout, Wallet,
-  Loyalty, GiftCard, Invoice *(planned module, spec `076-invoice`)*
-- **Content, trust & support:** Cms, Review
-- **Operations & platform services:** Dashboard, Reports, AuditLog,
-  media, Webhook
+| Module | admin | tenant | vendor | user |
+|---|---:|---:|---:|---:|
+| Cms | 9 | 20 | 0 | 5 |
+| Coupon | 7 | 7 | 0 | 1 |
+| Loyalty | 3 | 30 | 0 | 3 |
+| Wallet | 5 | 18 | 0 | 6 |
+| GiftCard | 3 | 10 | 0 | 4 |
+| SettlementPayout | 4 | 20 | 5 | — |
+| Commission | 5 | 10 | 3 | — |
+| PriceList | 4 | 16 | 0 | 0 |
+| Seo | 3 | 9 | 0 | 0 |
+| Storefront | 1 | 4 | 0 | 4 |
+| Review | 3 | 10 | 4 | 9 |
+| OrderReturn | 2 | 9 | 3 | 6 |
+| Refund | 2 | 6 | 2 | 2 |
+| Payment | 2 | 6 | 0 | 5 |
+| Reports | 3 | 3 | 3 | 0 |
+| Dashboard | 1 | 1 | 1 | 0 |
+| AuditLog | 3 | 3 | 0 | 0 |
+| Webhook | 5 | 10 | 0 | 0 |
+| RecommendationEngine | 0 | 6 | 0 | 7 |
+
+Genuinely **thin or absent** surfaces as of the census:
+
+- **Pricing** — 1 tenant / 1 vendor / 1 user route only; no admin surface.
+- **Promotion** — 2 tenant routes only; no admin, vendor, or user surface.
+- **Invoice** — planned module, spec `076-invoice`; **no `Modules/Invoice/` folder exists**.
+- **Subscription** — planned; no module folder.
 
 Deliberately **not** in this section:
 
