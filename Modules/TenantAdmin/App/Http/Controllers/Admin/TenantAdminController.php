@@ -16,7 +16,6 @@ use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantAdminReq
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminDropdownCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminResource;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class TenantAdminController extends BaseController
 {
@@ -35,7 +34,7 @@ class TenantAdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenant-admins.show'])->only(['index', 'show', 'listDropdown', 'indexTenantAdmins']);
         $this->middleware(['permission:tenant-admins.create'])->only(['store']);
-        $this->middleware(['permission:tenant-admins.update'])->only(['update', 'show', 'restoreTenantAdminAccount']);
+        $this->middleware(['permission:tenant-admins.update'])->only(['update', 'restoreTenantAdminAccount']);
         $this->middleware(['permission:tenant-admins.destroy'])->only(['destroy', 'deactivateAdmin']);
         $this->middleware(['permission:tenant-admins.export'])->only(['exportTenantAdmins']);
         $this->middleware(['permission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins']);
@@ -230,8 +229,10 @@ class TenantAdminController extends BaseController
         }
     }
 
-    public function exportTenantAdmins(): JsonResponse|BinaryFileResponse
+    public function exportTenantAdmins(): JsonResponse
     {
+        // PERF-001: handleExport() always returns an array now (queued
+        // acceptance handle), so this is always a JSON response.
         return $this->handleExport(1000);
     }
 }

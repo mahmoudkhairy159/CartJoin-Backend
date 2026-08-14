@@ -6,7 +6,6 @@ namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
 
 class UpdateTenantRoleRequest extends BaseFormRequest
 {

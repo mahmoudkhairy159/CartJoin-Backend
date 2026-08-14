@@ -39,6 +39,7 @@ class TenantRolePermissionTypeCast implements CastsAttributes
 
         if (is_string($value)) {
             $enum = TenantRolePermissionType::fromLabel($value);
+
             return $enum?->value;
         }
 

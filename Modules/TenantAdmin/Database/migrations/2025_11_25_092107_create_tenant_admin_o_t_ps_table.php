@@ -13,9 +13,11 @@ return new class extends Migration
     {
         Schema::create('tenant_admin_o_t_ps', function (Blueprint $table) {
             $table->id();
-            $table->string('otp');
             $table->unsignedBigInteger('admin_id');
+            $table->string('otp');
             $table->timestamp('expires_at');
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->unsignedSmallInteger('max_attempts')->default(5);
             $table->foreign('admin_id')->references('id')->on('tenant_admins')->onDelete('cascade');
             $table->timestamps();
         });

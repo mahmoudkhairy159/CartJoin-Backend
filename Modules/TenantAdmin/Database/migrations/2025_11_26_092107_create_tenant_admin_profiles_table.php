@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\TenantAdmin\App\Enums\Gender;
 
 return new class extends Migration
 {
@@ -19,7 +20,7 @@ return new class extends Migration
             $table->json('preferences')->nullable(); // UI preferences, notifications, etc.
             $table->json('additional_information')->nullable(); // Additional contact methods
             $table->date('date_of_birth')->nullable();
-            $table->enum('gender', ['male', 'female'])->nullable();
+            $table->tinyInteger('gender')->default(Gender::MALE->value);
             $table->string('nationality')->nullable();
             $table->string('national_id')->nullable();
 

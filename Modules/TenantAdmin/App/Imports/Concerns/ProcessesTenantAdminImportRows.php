@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Imports\Concerns;
 
+use App\Support\ImportPreviewResponse;
 use Exception;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -254,10 +255,15 @@ trait ProcessesTenantAdminImportRows
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'password' => [
-                'nullable',
+                // SEC-001: passwordless rows are only tolerated when updating an
+                // existing admin (the current hash is preserved untouched). A
+                // brand-new row MUST supply a strong password — no deterministic
+                // fallback credential is ever substituted at persistence time.
+                $existing ? 'nullable' : 'required',
                 'string',
                 'min:8',
                 'max:256',
+                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
             ],
         ];
 
@@ -289,7 +295,10 @@ trait ProcessesTenantAdminImportRows
             $this->stats['errors'][] = [
                 'row' => $index + 2,
                 'errors' => $validator->errors()->toArray(),
-                'data' => $data,
+                // SEC-002: redact plaintext password material at the earliest
+                // point it is captured for error accumulation, before it can
+                // reach stats persistence or any logger.
+                'data' => ImportPreviewResponse::redactSensitiveImportRow($data),
             ];
 
             return false;
@@ -344,7 +353,10 @@ trait ProcessesTenantAdminImportRows
 
     private function createTenantAdmin(array $data): void
     {
-        $data['password'] = ! empty($data['password']) ? $data['password'] : 'Password1!';
+        // SEC-001: password is now `required` in validateRow() for new rows, so
+        // by the time we reach persistence a strong, user-supplied password is
+        // guaranteed to be present. No deterministic fallback credential is
+        // ever substituted here.
         $data['birth_date'] = ! empty($data['birth_date']) ? $data['birth_date'] : null;
         if (empty($data['username'])) {
             $data['username'] = $this->generateUsername($data['name']);
@@ -393,17 +405,22 @@ trait ProcessesTenantAdminImportRows
 
     private function logRowError(int $index, string $message, array $data): void
     {
+        // SEC-002: redact plaintext password material before it is stored in
+        // stats.errors or passed to any Log:: call — this is the earliest
+        // boundary at which raw (possibly un-normalized) row data is captured.
+        $redactedData = ImportPreviewResponse::redactSensitiveImportRow($data);
+
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
             'errors' => ['general' => [$message]],
-            'data' => $data,
+            'data' => $redactedData,
         ];
         if (! $this->isDryRun()) {
             Log::warning('Tenant admin import row failed', [
                 'row' => $index + 2,
                 'error' => $message,
-                'data' => $data,
+                'data' => $redactedData,
             ]);
         }
     }

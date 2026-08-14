@@ -13,6 +13,20 @@ return [
                 'key' => 'tenant-roles.show',
                 'name' => 'tenantadmin::app.tenant.tenant-roles.show',
             ],
+            // GAP-001: Tenant Owner/Admin can create and manage their own
+            // tenant-scoped roles — previously only Platform Admin held these.
+            [
+                'key' => 'tenant-roles.create',
+                'name' => 'tenantadmin::app.tenant.tenant-roles.create',
+            ],
+            [
+                'key' => 'tenant-roles.update',
+                'name' => 'tenantadmin::app.tenant.tenant-roles.update',
+            ],
+            [
+                'key' => 'tenant-roles.destroy',
+                'name' => 'tenantadmin::app.tenant.tenant-roles.destroy',
+            ],
         ],
     ],
 

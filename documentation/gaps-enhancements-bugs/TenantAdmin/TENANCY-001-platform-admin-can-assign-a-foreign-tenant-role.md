@@ -4,7 +4,7 @@
 **Category:** tenancy
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -93,4 +93,8 @@ Fix before release because the Platform Admin path can recreate the cross-tenant
 - Admin store and update return 422 for a foreign-tenant role.
 - Tenant reassignment is either rejected or performed by one explicit atomic workflow.
 - Direct service-level persistence retains the same invariant.
+
+## Review status update
+
+Fixed on 2026-08-14. Both `StoreTenantAdminRequest` and `UpdateTenantAdminRequest` (Admin surface) now validate `role_id` with `Rule::exists('tenant_roles', 'id')->where('tenant_id', $tenantId)`, correlated to the submitted `tenant_id`, so a foreign-tenant role now returns 422 instead of persisting. `TenantAdminService::updateOne()` also now calls `$tenantAdmin->refresh()` before the address upsert, so a tenant reassignment writes the address with the tenant_id actually persisted in that request rather than the pre-update value — closing the stale-address-ownership half of the finding. An explicit dedicated transfer workflow (as one alternative in "Suggested direction") was not built; the chosen resolution instead makes the existing update path internally consistent.
 

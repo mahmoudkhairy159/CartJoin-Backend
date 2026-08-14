@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class StoreTenantAdminRequest extends BaseFormRequest
@@ -13,16 +14,27 @@ class StoreTenantAdminRequest extends BaseFormRequest
      */
     public function rules(): array
     {
+        // TENANCY-001 / DATA-001: Platform Admin is cross-tenant by design, so
+        // tenant_id is trusted from the body here (unlike the tenant-facing
+        // requests), but every other rule must be correlated to it.
+        $tenantId = $this->input('tenant_id');
+
         return [
             'tenant_id' => ['required', 'exists:tenants,id'],
-            'role_id' => ['required', 'exists:tenant_roles,id'],
+            // TENANCY-001: role_id must belong to the same tenant_id being
+            // persisted — an independent global exists check previously let a
+            // tenant-A staff row reference tenant-B's role.
+            'role_id' => ['required', Rule::exists('tenant_roles', 'id')->where('tenant_id', $tenantId)],
             'name' => ['required', 'string', 'min:3', 'max:256'],
-            'username' => ['nullable', 'string', 'min:3', 'max:256', 'unique:tenant_admins,username'],
-            'email' => ['required', 'email', 'max:255', 'unique:tenant_admins,email'],
+            // DATA-001: uniqueness matches the DB composite unique constraints
+            // (tenant_id, username/email/phone), scoped to the submitted tenant,
+            // not global — two different tenants may share an identifier.
+            'username' => ['nullable', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->where('tenant_id', $tenantId)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                'unique:tenant_admins,phone',
+                Rule::unique('tenant_admins', 'phone')->where('tenant_id', $tenantId),
             ],
             'password' => [
                 'required',

@@ -47,8 +47,22 @@ return [
             'roles' => 'Tenant Employees Roles',
             'show' => 'View Roles',
         ],
+        // GAP-001: Tenant Owner/Admin can create and manage their own roles.
         'tenant-roles' => [
             'show' => 'View Roles',
+            'create' => 'Create Role',
+            'update' => 'Update Role',
+            'destroy' => 'Delete Role',
+            'created-successfully' => 'Role created successfully',
+            'updated-successfully' => 'Role updated successfully',
+            'deleted-successfully' => 'Role deleted successfully',
+            'cannot-delete-in-use' => 'This role is still assigned to :count employee(s) and cannot be deleted.',
+            'cannot-grant-all-permission-type' => 'You cannot grant the "all permissions" type — it exceeds your own permission ceiling.',
+            'cannot-grant-permissions-beyond-grant' => 'You cannot grant permissions you do not hold yourself.',
+            'privilege-actor-required' => 'An authenticated tenant admin is required to create or update a role.',
+            'invalid-permissions-with-unknown' => 'The following permissions are not recognized: :keys',
+            'invalid-permissions-with-non-string' => 'The following permission values are invalid: :values',
+            'invalid-permissions-detailed' => 'Invalid permission values: :non_string. Unrecognized permission keys: :unknown',
         ],
 
         'tenant_admins' => [
@@ -88,6 +102,7 @@ return [
     'export' => [
         'no_tenant_admins_found' => 'No tenant admins found matching the specified criteria.',
         'failed_to_start' => 'Failed to start export process.',
+        'job_dispatched' => 'Export job has been dispatched successfully.',
     ],
 
 ];

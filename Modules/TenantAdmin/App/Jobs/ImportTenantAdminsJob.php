@@ -23,12 +23,18 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     public int $tries = 2;
 
+    // ARCH-001: route long-running Excel workbook processing to the dedicated
+    // `imports` queue instead of silently falling back to `default`.
+    public string $queue = 'imports';
+
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
-    ) {}
+    ) {
+        $this->onQueue('imports');
+    }
 
     public function handle(): void
     {
@@ -51,6 +57,8 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
                     throw new RuntimeException("Unable to create tenant-admin import copy for tenant {$tenant->id}.");
                 }
 
+                // ARCH-001: explicit onQueue on the fan-out dispatch too, so no
+                // tenant-scoped child job can silently land on `default`.
                 ImportTenantScopedAdminsJob::dispatch(
                     $copy,
                     $this->chunkSize,
@@ -58,7 +66,7 @@ final class ImportTenantAdminsJob implements RunsWithoutTenancy, ShouldQueue
                     (int) $tenant->id,
                     $this->override,
                     true,
-                );
+                )->onQueue('imports');
             });
 
         $disk->delete($this->filePath);

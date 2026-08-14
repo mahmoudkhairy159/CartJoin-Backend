@@ -12,6 +12,11 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
+use Modules\TenantAdmin\App\Exceptions\TenantRoleInUseException;
+use Modules\TenantAdmin\App\Exceptions\TenantRolePrivilegeDeniedException;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantRole\StoreTenantRoleRequest;
+use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantRole\UpdateTenantRoleRequest;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\BaseTenantRoleDropdownCollection;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleCollection;
 use Modules\TenantAdmin\App\resources\Tenant\TenantRole\TenantRoleResource;
@@ -33,6 +38,10 @@ class TenantRoleController extends Controller
         $this->_config = request('_config') ?? [];
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:tenant-roles.show'])->only(['index', 'listDropdown', 'getAllWithoutPagination', 'show']);
+        // GAP-001: Tenant Owner/Admin can create and manage their own roles.
+        $this->middleware(['tenantPermission:tenant-roles.create'])->only(['store']);
+        $this->middleware(['tenantPermission:tenant-roles.update'])->only(['update']);
+        $this->middleware(['tenantPermission:tenant-roles.destroy'])->only(['destroy']);
     }
 
     public function index(): JsonResponse
@@ -123,8 +132,87 @@ class TenantRoleController extends Controller
         }
     }
 
+    /**
+     * GAP-001: create a role scoped to the authenticated tenant.
+     * `tenant_id` is never accepted from the body (Constitution Principle I)
+     * — TenantRole::creating() (BelongsToCurrentTenant) stamps it from the
+     * resolved tenant context. $actor() enforces the grant-ceiling policy
+     * (a tenant admin cannot grant a permission it does not hold).
+     */
+    public function store(StoreTenantRoleRequest $request): JsonResponse
+    {
+        try {
+            $this->tenantRoleService->createOne($request->validated(), $this->actor());
+
+            return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.created-successfully'), true, 201);
+        } catch (TenantRolePrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (Exception $e) {
+            return $this->errorResponse(
+                [$e->getMessage()],
+                __('basemodule::app.something-went-wrong'),
+                500
+            );
+        }
+    }
+
+    /**
+     * GAP-001: $tenantId enforces ownership (a cross-tenant id 404s, never
+     * 403 — Constitution Principle I) and $actor() enforces the grant-ceiling
+     * policy, both at the Service layer.
+     */
+    public function update(UpdateTenantRoleRequest $request, int $id): JsonResponse
+    {
+        try {
+            $this->tenantRoleService->updateOne($request->validated(), $id, $this->tenantId(), $this->actor());
+
+            return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.updated-successfully'), true, 200);
+        } catch (TenantRolePrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (Exception $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
+            );
+        }
+    }
+
+    /**
+     * GAP-001: $tenantId enforces ownership at the Service layer. A role
+     * still assigned to tenant admins cannot be deleted (TenantRoleInUseException).
+     */
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            $this->tenantRoleService->deleteOne($id, $this->tenantId());
+
+            return $this->messageResponse(__('tenantadmin::app.tenant.tenant-roles.deleted-successfully'), true, 200);
+        } catch (TenantRoleInUseException $e) {
+            return $this->messageResponse($e->getMessage(), false, 400);
+        } catch (Exception $e) {
+            return $this->errorResponse(
+                [],
+                __('basemodule::app.not-found'),
+                404
+            );
+        }
+    }
+
     private function tenantId(): int
     {
         return (int) app(TenantContextInterface::class)->id();
+    }
+
+    /**
+     * The authenticated tenant admin, used by TenantRolePrivilegePolicy to
+     * enforce the grant-ceiling (GAP-001). Never null on this authenticated
+     * surface, but typed nullable to satisfy the shared Service signature.
+     */
+    private function actor(): ?TenantAdmin
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user instanceof TenantAdmin ? $user : null;
     }
 }

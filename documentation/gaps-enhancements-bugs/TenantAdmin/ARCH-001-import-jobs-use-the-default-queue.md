@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -84,4 +84,8 @@ Correct queue routing before enabling bulk imports at scale.
 - No child fan-out silently falls back to `default`.
 - Worker configuration and monitoring cover the named queue.
 - Queue-routing regression tests are present.
+
+## Review status update
+
+Fixed on 2026-08-14. `ImportTenantAdminsJob` and `ImportTenantScopedAdminsJob` both now declare `public string $queue = 'imports'` and call `$this->onQueue('imports')` in their constructors (belt-and-suspenders), and every dispatch site — `TenantAdminService::import()` and the parent job's per-tenant fan-out — chains an explicit `->onQueue('imports')` too, so no dispatch path can silently fall back to `default`.
 

@@ -12,6 +12,10 @@ Route::prefix('v1')->name('tenant-api.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('/all', 'getAllWithoutPagination')->name('getAllWithoutPagination');
+        // GAP-001: Tenant Owner/Admin can create and manage their own roles.
+        Route::post('/', 'store')->name('store');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
         Route::get('/{id}', 'show')->name('show');
     });
 

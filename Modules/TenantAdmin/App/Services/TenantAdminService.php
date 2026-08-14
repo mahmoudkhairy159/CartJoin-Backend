@@ -18,8 +18,8 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
-use Modules\TenantAdmin\App\Exports\TenantAdminsExport;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
+use Modules\TenantAdmin\App\Jobs\ExportTenantAdminsJob;
 use Modules\TenantAdmin\App\Jobs\ImportTenantAdminsJob;
 use Modules\TenantAdmin\App\Jobs\ImportTenantScopedAdminsJob;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -147,6 +147,11 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             if ($addressData !== []) {
+                // TENANCY-001: reload after the update so the address is written
+                // with the tenant_id that was actually persisted in this same
+                // request, never the pre-update value — otherwise a Platform
+                // Admin tenant reassignment leaves the address on the old tenant.
+                $tenantAdmin->refresh();
                 $tenantAdmin->address()->updateOrCreate(
                     ['admin_id' => $tenantAdmin->id],
                     array_merge(['tenant_id' => $tenantAdmin->tenant_id], $addressData)
@@ -244,7 +249,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    public function export(array $filters = [], int $chunkSize = 1000): mixed
+    /**
+     * PERF-001: queued export — generates the workbook on the `exports` queue
+     * instead of blocking the API worker with a synchronous Excel::download().
+     * Returns an array (accepted/queued handle) in every case, which
+     * BaseController::handleExportResult()/handleImportResult() already
+     * render as a 200 JSON envelope with the job id.
+     */
+    public function export(array $filters = [], int $chunkSize = 1000): array
     {
         try {
             $estimatedCount = $this->tenantAdminRepository->getTenantAdminsCountForExport($filters);
@@ -257,12 +269,18 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ];
             }
 
-            $export = new TenantAdminsExport($filters, $chunkSize);
-            $fileName = 'tenant_admins_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
+            $jobId = Str::uuid()->toString();
 
-            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            ]);
+            ExportTenantAdminsJob::dispatch($filters, $chunkSize, $jobId)->onQueue('exports');
+
+            return [
+                'success' => true,
+                'message' => __('tenantadmin::app.export.job_dispatched'),
+                'data' => [
+                    'job_id' => $jobId,
+                    'estimated_count' => $estimatedCount,
+                ],
+            ];
         } catch (Exception $e) {
             return [
                 'success' => false,
@@ -282,10 +300,13 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
+            // ARCH-001: explicit onQueue('imports') at every dispatch site, in
+            // addition to the job classes' own $queue property, so nothing here
+            // can silently fall back to `default`.
             if ($tenantId === null) {
-                ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+                ImportTenantAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
             } else {
-                ImportTenantScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+                ImportTenantScopedAdminsJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override)->onQueue('imports');
             }
 
             return [

@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,4 +83,8 @@ Fix before release so every API surface matches the declared tenant data model.
 - Cross-tenant duplicates succeed; same-tenant duplicates fail.
 - Update behavior is explicit for all three identifiers.
 - Tests cover Admin Store and Update, not only tenant-facing CRUD.
+
+## Review status update
+
+Fixed on 2026-08-14. `StoreTenantAdminRequest` and `UpdateTenantAdminRequest` (Admin surface) now scope `username`/`email`/`phone` uniqueness with `Rule::unique('tenant_admins', ...)->where('tenant_id', $tenantId)` (update also `->ignore($id)`), matching the DB's composite `(tenant_id, column)` constraints and the tenant-facing/import behavior. The previously commented-out `username` rule on Update was restored.
 

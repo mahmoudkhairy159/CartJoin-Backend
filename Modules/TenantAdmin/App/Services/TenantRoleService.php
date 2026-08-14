@@ -9,14 +9,16 @@ use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
-use Modules\TenantAdmin\App\Enums\TenantRolePermissionType;
+use Modules\TenantAdmin\App\Exceptions\TenantRoleInUseException;
+use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\TenantAdmin\App\Repositories\TenantRoleRepository;
 
 class TenantRoleService extends BaseService implements TenantRoleServiceInterface
 {
     public function __construct(
-        private readonly TenantRoleRepository $tenantRoleRepository
+        private readonly TenantRoleRepository $tenantRoleRepository,
+        private readonly TenantRolePrivilegePolicy $privilegePolicy,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
@@ -37,9 +39,22 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
             ->get();
     }
 
-    /** @throws Exception */
-    public function createOne(array $data): TenantRole
+    /**
+     * GAP-001: an optional acting tenant admin enforces the grant-ceiling
+     * policy — Platform Admin (null actor) remains exempt by design.
+     *
+     * @throws Exception
+     */
+    public function createOne(array $data, ?TenantAdmin $actingAdmin = null): TenantRole
     {
+        if ($actingAdmin !== null) {
+            $this->privilegePolicy->assertCanGrantRolePayload(
+                $actingAdmin,
+                (string) ($data['permission_type'] ?? 'custom'),
+                $data['permissions'] ?? null,
+            );
+        }
+
         $data = $this->normalizePermissions($data);
 
         $record = $this->tenantRoleRepository->createOne($data);
@@ -63,10 +78,24 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
         return $role;
     }
 
-    /** @throws Exception */
-    public function updateOne(array $data, int $id): bool
+    /**
+     * GAP-001: an optional $tenantId enforces tenant ownership (defense in
+     * depth) and an optional $actingAdmin enforces the grant-ceiling policy.
+     * Both are null on the cross-tenant Platform Admin surface, by design.
+     *
+     * @throws Exception
+     */
+    public function updateOne(array $data, int $id, ?int $tenantId = null, ?TenantAdmin $actingAdmin = null): bool
     {
-        $this->findOneById($id);
+        $this->requireTenantOwnership($id, $tenantId);
+
+        if ($actingAdmin !== null) {
+            $this->privilegePolicy->assertCanGrantRolePayload(
+                $actingAdmin,
+                (string) ($data['permission_type'] ?? 'custom'),
+                $data['permissions'] ?? null,
+            );
+        }
 
         $data = $this->normalizePermissions($data);
 
@@ -79,10 +108,25 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
         return (bool) $updated;
     }
 
-    /** @throws Exception */
-    public function deleteOne(int $id): bool
+    /**
+     * GAP-001: an optional $tenantId enforces tenant ownership (defense in
+     * depth). A role still assigned to tenant admins cannot be deleted —
+     * mirrors the Admin module's `RoleInUseException` guard, applied here to
+     * both the Admin and Tenant surfaces since they share this Service.
+     *
+     * @throws Exception
+     */
+    public function deleteOne(int $id, ?int $tenantId = null): bool
     {
-        $this->findOneById($id);
+        $this->requireTenantOwnership($id, $tenantId);
+
+        $role = $this->findOneById($id);
+
+        $assignedCount = $role->tenantAdmins()->count();
+
+        if ($assignedCount > 0) {
+            throw new TenantRoleInUseException(__('tenantadmin::app.tenant.tenant-roles.cannot-delete-in-use', ['count' => $assignedCount]));
+        }
 
         $deleted = $this->tenantRoleRepository->deleteOne($id);
 
@@ -100,5 +144,28 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
         }
 
         return $data;
+    }
+
+    /**
+     * GAP-001 (mirroring REQ-028-007 on TenantAdminService): verify the role
+     * belongs to the acting tenant. Throws a "not found" message (mapped to
+     * 404 by the controller) when the id is absent or belongs to another
+     * tenant — cross-tenant existence is never enumerable (Constitution
+     * Principle I). A null $tenantId skips the check (Platform Admin is
+     * cross-tenant by design).
+     *
+     * @throws Exception
+     */
+    private function requireTenantOwnership(int $id, ?int $tenantId): void
+    {
+        if ($tenantId === null) {
+            return;
+        }
+
+        $role = $this->tenantRoleRepository->getOneById($id);
+
+        if (! $role || (int) $role->tenant_id !== (int) $tenantId) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
     }
 }

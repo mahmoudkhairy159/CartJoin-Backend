@@ -5,21 +5,22 @@
 ## Summary
 
 - Critical: 1 · High: 3 · Medium: 6 · Low: 0 · **Total: 10**
+- **Status (2026-08-14 review-and-refactor pass):** 8 fixed · 1 partially fixed · 1 deferred to spec-kit pipeline
 
 ## Findings
 
 | ID | Finding | Category | Severity | Priority | Status |
 |---|---|---|---|---|---|
-| [SEC-001](SEC-001-import-creates-accounts-with-a-universal-password.md) | Import creates active staff accounts with a universal password | sec | critical | P0 | open |
-| [TENANCY-001](TENANCY-001-platform-admin-can-assign-a-foreign-tenant-role.md) | Platform Admin can assign another tenant's role to a staff account | tenancy | high | P1 | open |
-| [SEC-002](SEC-002-import-logs-plaintext-passwords.md) | Tenant-admin import logs plaintext row passwords | sec | high | P1 | open |
-| [GAP-001](GAP-001-tenant-owners-cannot-manage-roles.md) | Tenant owners cannot create or manage their own roles | gap | high | P1 | open |
-| [AUTH-001](AUTH-001-show-actions-require-update-permission.md) | TenantAdmin show actions require update permission | auth | medium | P1 | open |
-| [DATA-001](DATA-001-platform-validation-conflicts-with-tenant-uniqueness.md) | Platform validation conflicts with per-tenant uniqueness | data | medium | P1 | open |
-| [GAP-002](GAP-002-branch-limited-admin-scope-is-not-implemented.md) | Branch-limited tenant-admin scope is not implemented | gap | medium | P2 | open |
-| [PERF-001](PERF-001-exports-and-import-previews-run-synchronously.md) | Exports and import previews run synchronously | perf | medium | P2 | open |
-| [ARCH-001](ARCH-001-import-jobs-use-the-default-queue.md) | Import jobs use the default queue instead of imports | arch | medium | P2 | open |
-| [DATA-002](DATA-002-profile-gender-uses-a-database-enum.md) | Tenant-admin profile gender uses a database-native enum | data | medium | P2 | open |
+| [SEC-001](SEC-001-import-creates-accounts-with-a-universal-password.md) | Import creates active staff accounts with a universal password | sec | critical | P0 | fixed (resolved differently than proposed) |
+| [TENANCY-001](TENANCY-001-platform-admin-can-assign-a-foreign-tenant-role.md) | Platform Admin can assign another tenant's role to a staff account | tenancy | high | P1 | fixed |
+| [SEC-002](SEC-002-import-logs-plaintext-passwords.md) | Tenant-admin import logs plaintext row passwords | sec | high | P1 | fixed |
+| [GAP-001](GAP-001-tenant-owners-cannot-manage-roles.md) | Tenant owners cannot create or manage their own roles | gap | high | P1 | fixed |
+| [AUTH-001](AUTH-001-show-actions-require-update-permission.md) | TenantAdmin show actions require update permission | auth | medium | P1 | fixed |
+| [DATA-001](DATA-001-platform-validation-conflicts-with-tenant-uniqueness.md) | Platform validation conflicts with per-tenant uniqueness | data | medium | P1 | fixed |
+| [GAP-002](GAP-002-branch-limited-admin-scope-is-not-implemented.md) | Branch-limited tenant-admin scope is not implemented | gap | medium | P2 | open — deferred to spec-kit pipeline |
+| [PERF-001](PERF-001-exports-and-import-previews-run-synchronously.md) | Exports and import previews run synchronously | perf | medium | P2 | partially-fixed (export queued; preview still synchronous) |
+| [ARCH-001](ARCH-001-import-jobs-use-the-default-queue.md) | Import jobs use the default queue instead of imports | arch | medium | P2 | fixed |
+| [DATA-002](DATA-002-profile-gender-uses-a-database-enum.md) | Tenant-admin profile gender uses a database-native enum | data | medium | P2 | fixed |
 
 ## Coverage notes
 

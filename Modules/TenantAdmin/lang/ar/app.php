@@ -47,8 +47,22 @@ return [
             'roles' => 'أدوار موظفي المستأجر',
             'show' => 'عرض الأدوار',
         ],
+        // GAP-001: يمكن لمالك/مدير المستأجر إنشاء وإدارة أدواره الخاصة.
         'tenant-roles' => [
             'show' => 'عرض الأدوار',
+            'create' => 'إنشاء دور',
+            'update' => 'تحديث دور',
+            'destroy' => 'حذف دور',
+            'created-successfully' => 'تم إنشاء الدور بنجاح',
+            'updated-successfully' => 'تم تحديث الدور بنجاح',
+            'deleted-successfully' => 'تم حذف الدور بنجاح',
+            'cannot-delete-in-use' => 'لا يزال هذا الدور مسندًا إلى :count موظف ولا يمكن حذفه.',
+            'cannot-grant-all-permission-type' => 'لا يمكنك منح نوع "جميع الصلاحيات" — فهو يتجاوز سقف صلاحياتك الخاصة.',
+            'cannot-grant-permissions-beyond-grant' => 'لا يمكنك منح صلاحيات لا تملكها أنت نفسك.',
+            'privilege-actor-required' => 'يلزم وجود مدير مستأجر مصادق عليه لإنشاء أو تحديث دور.',
+            'invalid-permissions-with-unknown' => 'الصلاحيات التالية غير معروفة: :keys',
+            'invalid-permissions-with-non-string' => 'القيم التالية للصلاحيات غير صالحة: :values',
+            'invalid-permissions-detailed' => 'قيم صلاحيات غير صالحة: :non_string. مفاتيح صلاحيات غير معروفة: :unknown',
         ],
 
         'tenant_admins' => [
@@ -88,6 +102,7 @@ return [
     'export' => [
         'no_tenant_admins_found' => 'لم يتم العثور على أي مدراء مستأجرين يطابقون المعايير المحددة.',
         'failed_to_start' => 'فشل في بدء عملية التصدير.',
+        'job_dispatched' => 'تم إرسال مهمة التصدير بنجاح.',
     ],
 
 ];

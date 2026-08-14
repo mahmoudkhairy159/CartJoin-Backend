@@ -15,16 +15,27 @@ class UpdateTenantAdminRequest extends BaseFormRequest
      */
     public function rules(): array
     {
+        $id = $this->route('id');
+        // TENANCY-001 / DATA-001: Platform Admin is cross-tenant by design, so
+        // tenant_id is trusted from the body here, but role_id and uniqueness
+        // must be correlated to it.
+        $tenantId = $this->input('tenant_id');
+
         $rules = [
             'tenant_id' => ['required', 'exists:tenants,id'],
-            'role_id' => ['required', 'exists:tenant_roles,id'],
+            // TENANCY-001: role_id must belong to the same tenant_id being
+            // persisted — prevents assigning a foreign tenant's role.
+            'role_id' => ['required', Rule::exists('tenant_roles', 'id')->where('tenant_id', $tenantId)],
             'name' => ['required', 'string', 'min:3', 'max:256'],
-            // 'username' => ['required', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->ignore($this->route('id'))],
-            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->ignore($this->route('id'))],
+            // DATA-001: username validation restored and, like email/phone,
+            // scoped to the composite (tenant_id, column) uniqueness the DB
+            // actually enforces, ignoring the current row on update.
+            'username' => ['nullable', 'string', 'min:3', 'max:256', Rule::unique('tenant_admins', 'username')->where('tenant_id', $tenantId)->ignore($id)],
+            'email' => ['required', 'email', 'max:255', Rule::unique('tenant_admins', 'email')->where('tenant_id', $tenantId)->ignore($id)],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                Rule::unique('tenant_admins', 'phone')->ignore($this->route('id')),
+                Rule::unique('tenant_admins', 'phone')->where('tenant_id', $tenantId)->ignore($id),
             ],
             'password' => [
                 'nullable',

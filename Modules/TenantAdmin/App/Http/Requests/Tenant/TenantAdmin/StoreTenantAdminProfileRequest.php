@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\TenantAdmin\App\Enums\Gender;
 
 class StoreTenantAdminProfileRequest extends BaseFormRequest
 {
@@ -20,7 +22,7 @@ class StoreTenantAdminProfileRequest extends BaseFormRequest
             'preferences' => ['nullable', 'array'],
             'additional_information' => ['nullable', 'array'],
             'date_of_birth' => ['nullable', 'date', 'before:today'],
-            'gender' => ['nullable', 'string', 'in:male,female,other'],
+            'gender' => ['nullable', 'integer', Rule::enum(Gender::class)],
             'nationality' => ['nullable', 'string', 'max:100'],
             'national_id' => ['nullable', 'string', 'max:50'],
         ];
@@ -42,7 +44,7 @@ class StoreTenantAdminProfileRequest extends BaseFormRequest
             'additional_information.array' => 'Additional information must be an array',
             'date_of_birth.date' => 'Date of birth must be a valid date',
             'date_of_birth.before' => 'Date of birth must be before today',
-            'gender.in' => 'Gender must be male, female, or other',
+            'gender.integer' => 'Gender must be a valid integer value',
             'nationality.string' => 'Nationality must be a string',
             'nationality.max' => 'Nationality cannot exceed 100 characters',
             'national_id.string' => 'National ID must be a string',

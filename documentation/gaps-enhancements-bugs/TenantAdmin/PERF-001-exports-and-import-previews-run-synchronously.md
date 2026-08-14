@@ -4,7 +4,7 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** partially-fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -85,4 +85,14 @@ Move these workloads off request workers before production-scale imports/exports
 - Export and preview endpoints return asynchronous handles.
 - Queue/artifact/result ownership is tenant-safe and observable.
 - Completion and failure are communicated without polling unbounded logs.
+
+## Review status update
+
+Partially fixed on 2026-08-14. `TenantAdminService::export()` no longer calls `Excel::download()` synchronously — it dispatches the new `Jobs/ExportTenantAdminsJob` (`queue = 'exports'`) and returns a `job_id` handle immediately (both controllers' `exportTenantAdmins()` now always return the JSON 200 envelope from `handleExport()`, never a `BinaryFileResponse`).
+
+Not yet done, and still tracked open here:
+- `TenantAdminService::validateImport()` (the `/import/validate` preview) is unchanged and still runs `Excel::import()` synchronously on the request worker — the acceptance criterion "No full Excel export or preview executes in an API request" is only half satisfied.
+- `ExportTenantAdminsJob` writes its workbook to `tenant_admin_exports/{job_id}/...` on the `local` disk but there is no retrieval endpoint, no expiry/cleanup, and no completion notification — so "Export and preview endpoints return asynchronous handles" only covers acceptance, not delivery, and "Completion and failure are communicated without polling" is not met.
+
+Queuing the preview and building artifact retrieval/expiry/notification delivery are being left for a dedicated spec-kit pass (per this repo's mandatory pipeline for new-surface work) rather than an ad hoc addition here, since they require design decisions (result storage, expiry policy, notification channel) beyond a contained refactor.
 

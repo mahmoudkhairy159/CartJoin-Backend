@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a new admin-to-branch assignment data model, a shared cross-module branch-scope contract, and downstream enforcement in Inventory/Order/Shipping/Reports — not a contained refactor)
 **Confidence:** high
 
 **Location(s):**

@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,17 @@ Implement before tenant self-service release because staff delegation is a core 
 - All writes derive tenant ownership from canonical context.
 - Permission grants are constrained by documented platform and actor ceilings.
 - Assigned-role deletion behavior is explicit and tested.
+
+## Review status update
+
+Fixed on 2026-08-14. Added tenant-scoped role CRUD end to end:
+- `Modules/TenantAdmin/routes/tenant-api.php` now exposes `POST/PUT/DELETE /tenant-roles`, alongside the existing read endpoints.
+- `Modules/TenantAdmin/config/tenant_acl.php` adds separate `tenant-roles.create`/`.update`/`.destroy` keys, gated by `tenantPermission` middleware in `Http/Controllers/Tenant/TenantRoleController.php`.
+- New `Http/Requests/Tenant/TenantRole/{Store,Update}TenantRoleRequest` never accept `tenant_id` from the body — `TenantRole::creating()` (`BelongsToCurrentTenant`) stamps it from the resolved context — and validate `permissions` against the tenant ACL catalog via the new `Rules/ValidTenantPermissionKeysRule` (backed by `TenantPermissionRepository::getValidPermissionKeys()`).
+- `TenantRoleService::updateOne()`/`deleteOne()` take an optional `$tenantId` and call `requireTenantOwnership()` (404, not 403, on a foreign-tenant id — mirrors `TenantAdminService`'s REQ-028-007 pattern); the Admin surface keeps passing `null` (cross-tenant by design).
+- `TenantRoleService::createOne()`/`updateOne()` take an optional `$actingAdmin`; when present, the new `TenantRolePrivilegePolicy` enforces the grant-ceiling rule (a tenant admin cannot grant `permission_type = all` or any permission key it does not itself hold), throwing `Exceptions\TenantRolePrivilegeDeniedException` (mapped to 403).
+- `TenantRoleService::deleteOne()` now blocks deletion of a role still assigned to tenant admins via the new `Exceptions\TenantRoleInUseException` (mapped to 400), mirroring the Admin module's `RoleInUseException` guard.
+- Added the corresponding `tenant.tenant-roles.*` ACL labels and CRUD/error message strings to `lang/en/app.php` and `lang/ar/app.php`.
+
+The Admin (Platform) surface is unaffected — `TenantRoleService`'s new parameters all default to `null`/skip, preserving cross-tenant Platform Admin behavior.
 

@@ -6,6 +6,7 @@ namespace Modules\TenantAdmin\App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\TenantAdmin\App\Enums\Gender;
 
 class TenantAdminProfile extends Model
 {
@@ -38,6 +39,7 @@ class TenantAdminProfile extends Model
         'preferences' => 'array',
         'additional_information' => 'array',
         'date_of_birth' => 'date',
+        'gender' => Gender::class,
     ];
 
     /**

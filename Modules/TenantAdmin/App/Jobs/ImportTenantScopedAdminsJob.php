@@ -24,6 +24,10 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
 
     public int $tries = 2;
 
+    // ARCH-001: route long-running Excel workbook processing to the dedicated
+    // `imports` queue instead of silently falling back to `default`.
+    public string $queue = 'imports';
+
     public function __construct(
         private readonly string $filePath,
         private readonly int $chunkSize,
@@ -31,7 +35,9 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
         public readonly int $tenantId,
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
-    ) {}
+    ) {
+        $this->onQueue('imports');
+    }
 
     public function handle(): void
     {
@@ -47,6 +53,9 @@ final class ImportTenantScopedAdminsJob implements ShouldQueue
                 $this->filterRowsByTenantColumn,
             );
             Excel::import($import, $this->filePath, 'local');
+            // SEC-002: getStats() is already redacted at the point row errors
+            // are captured (ProcessesTenantAdminImportRows::logRowError()/
+            // validateRow()), so no plaintext password reaches this log call.
             Log::info('Tenant-admin import completed.', [
                 'job_id' => $this->jobId,
                 'tenant_id' => $this->tenantId,

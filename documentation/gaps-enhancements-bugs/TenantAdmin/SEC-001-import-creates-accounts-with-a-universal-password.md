@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,8 @@ Treat as a production blocker for tenant-admin imports because it enables direct
 - Passwordless imported accounts are inactive until a secure one-time activation completes.
 - Activation forces a compliant user-chosen password and invalidates its token.
 - Regression tests prove the old universal credential cannot authenticate an imported account.
+
+## Review status update
+
+Fixed on 2026-08-14, resolved differently than proposed. `Modules/TenantAdmin/App/Imports/Concerns/ProcessesTenantAdminImportRows.php` no longer substitutes `Password1!`: `validateRow()` now makes `password` `required` (with a complexity `regex`) whenever the row is not updating an existing admin, and `createTenantAdmin()` relies on that guarantee instead of falling back to a deterministic credential. The full invitation/single-use-activation-link workflow suggested in "Suggested direction" was not built — every new imported row must instead carry its own strong, unique password up front. This closes the takeover vector (no more repository-known credential) without adding an activation subsystem.
 

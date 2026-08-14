@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -84,4 +84,8 @@ Fix before production import use and rotate credentials for any rows whose histo
 - Redaction occurs before stats are retained or passed to any logger.
 - Tests inspect all three current logging paths.
 - Operational guidance covers cleanup of already-retained sensitive logs.
+
+## Review status update
+
+Fixed on 2026-08-14. `ProcessesTenantAdminImportRows::validateRow()` and `logRowError()` both now call `App\Support\ImportPreviewResponse::redactSensitiveImportRow()` at the earliest point a row is captured into `stats.errors`, before any `Log::` call. Because `logChunkStats()` and `ImportTenantScopedAdminsJob`'s completion log both read from `$this->stats`/`getStats()` — which only ever holds the already-redacted rows — all three logging paths named in the finding are covered by the same fix. Operational cleanup of any already-retained plaintext-password log entries from before this fix is a manual follow-up outside the scope of a code change.
 
