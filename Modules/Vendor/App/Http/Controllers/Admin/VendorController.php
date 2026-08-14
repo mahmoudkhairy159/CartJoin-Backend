@@ -207,8 +207,10 @@ class VendorController extends BaseController
 
     public function importPreviewStatus(string $job): JsonResponse
     {
-        return $this->handleImportResult(
-            $this->vendorService->showExportJob($job, $this->authId())
+        return $this->handleExportJobResult(
+            $this->vendorService->showExportJob($job, $this->authId()),
+            errorStatus: 404,
+            successStatus: 200,
         );
     }
 
@@ -234,8 +236,10 @@ class VendorController extends BaseController
 
     public function exportVendorsStatus(string $job): JsonResponse
     {
-        return $this->handleImportResult(
-            $this->vendorService->showExportJob($job, $this->authId())
+        return $this->handleExportJobResult(
+            $this->vendorService->showExportJob($job, $this->authId()),
+            errorStatus: 404,
+            successStatus: 200,
         );
     }
 
@@ -256,15 +260,20 @@ class VendorController extends BaseController
     }
 
     /**
-     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     * Normalize a queued export/import-preview job result.
+     * Dispatch defaults: 400 on failure, 202 on accept. Status polling should
+     * pass errorStatus: 404 (missing/expired job) and successStatus: 200.
      */
-    protected function handleExportJobResult(array $result): JsonResponse
-    {
+    protected function handleExportJobResult(
+        array $result,
+        int $errorStatus = 400,
+        int $successStatus = 202,
+    ): JsonResponse {
         if (! $result['success']) {
-            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], $errorStatus);
         }
 
-        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', $successStatus);
     }
 
     private function authId(): ?int
