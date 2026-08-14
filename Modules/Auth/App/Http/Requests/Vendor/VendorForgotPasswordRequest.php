@@ -11,7 +11,10 @@ class VendorForgotPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:vendor_admins,email'],
+            // SEC-005 — no `exists:` rule: identity existence must never be
+            // disclosed via validation status before the enumeration-safe
+            // service runs.
+            'email' => ['required', 'email'],
         ];
     }
 }

@@ -43,10 +43,4 @@ interface PasswordResetServiceInterface
      * Return true when an active (non-expired) OTP exists for the given vendor admin.
      */
     public function checkOtpCodeExpiration(int $vendorAdminId): bool;
-
-    /**
-     * Return true when an active (non-expired) OTP exists for the vendor admin
-     * identified by email.
-     */
-    public function hasActiveOtpByEmail(string $email): bool;
 }

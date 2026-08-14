@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -67,3 +67,7 @@ Fix before relying on commission status for payout eligibility.
 
 - Status is derived from signed authoritative values.
 - Full and cumulative reversal tests assert both ledger amount and status.
+
+## Review status update
+
+Fixed on 2026-08-14. Reversal status is now derived from the signed eligible reversal total after the adjustment is stored, and the full-refund feature test asserts the `REVERSED` status.

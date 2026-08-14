@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -74,3 +74,7 @@ Do not release payouts from Commission until eligibility is explicit.
 - Settlement queries select only `AVAILABLE` rows.
 - A tested process owns `PENDING → AVAILABLE`.
 - Availability policy is snapshotted/auditable.
+
+## Review status update
+
+Partially fixed on 2026-08-14. `CommissionSettlementQuery` now selects and marks only `AVAILABLE` commission rows, and pending-row exclusion has feature coverage. The separate audited `PENDING -> AVAILABLE` maturity policy/process is still not implemented.

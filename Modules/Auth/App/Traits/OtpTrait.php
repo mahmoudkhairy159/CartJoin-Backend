@@ -9,7 +9,7 @@ use Modules\Auth\App\Notifications\User\SendUserResetPasswordOtpNotification;
 
 trait OtpTrait
 {
-    public function sendPurposeOtp($user, string $purpose, ?string $targetPhone = null): bool
+    public function sendPurposeOtp($user, int $purpose, ?string $targetPhone = null): bool
     {
         $otp = app(OtpServiceInterface::class)->issueOtp($user->id, $purpose, $targetPhone);
         if (! $otp) {
@@ -25,7 +25,7 @@ trait OtpTrait
         return true;
     }
 
-    public function resendPurposeOtp($user, string $purpose, ?string $targetPhone = null): bool
+    public function resendPurposeOtp($user, int $purpose, ?string $targetPhone = null): bool
     {
         $otp = app(OtpServiceInterface::class)->resendOtp($user->id, $purpose, $targetPhone);
         if (! $otp) {
@@ -41,7 +41,7 @@ trait OtpTrait
         return true;
     }
 
-    public function verifyPurposeOtp($user, string $otpCode, string $purpose, ?string $targetPhone = null): bool
+    public function verifyPurposeOtp($user, string $otpCode, int $purpose, ?string $targetPhone = null): bool
     {
         return app(OtpServiceInterface::class)->verifyOtp($user->id, $otpCode, $purpose, $targetPhone);
     }

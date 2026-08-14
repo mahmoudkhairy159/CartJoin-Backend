@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Commission\App\Events;
 
+use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
@@ -11,7 +12,7 @@ use Illuminate\Queue\SerializesModels;
  * Dispatched after the capture transaction commits. Scalar ids only — no
  * serialized Eloquent model, so a queue consumer re-resolves from the DB.
  */
-class OrderItemCommissionCreated
+class OrderItemCommissionCreated implements ShouldDispatchAfterCommit
 {
     use Dispatchable, SerializesModels;
 

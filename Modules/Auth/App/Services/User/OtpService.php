@@ -13,7 +13,7 @@ class OtpService implements OtpServiceInterface
         protected OtpRepository $otpRepository
     ) {}
 
-    public function issueOtp(int $userId, string $purpose, ?string $targetPhone = null): ?OTP
+    public function issueOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP
     {
         $existingOtp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
@@ -39,7 +39,7 @@ class OtpService implements OtpServiceInterface
         );
     }
 
-    public function resendOtp(int $userId, string $purpose, ?string $targetPhone = null): ?OTP
+    public function resendOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP
     {
         $latestOtp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getLatestActiveOtpAnyTargetPhone($userId, $purpose)
@@ -65,7 +65,7 @@ class OtpService implements OtpServiceInterface
         );
     }
 
-    public function checkOtp(int $userId, string $otpCode, string $purpose, ?string $targetPhone = null): bool
+    public function checkOtp(int $userId, string $otpCode, int $purpose, ?string $targetPhone = null): bool
     {
         $otp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getOtpForVerificationAnyTargetPhone($userId, $otpCode, $purpose)
@@ -86,7 +86,7 @@ class OtpService implements OtpServiceInterface
         return true;
     }
 
-    public function verifyOtp(int $userId, string $otpCode, string $purpose, ?string $targetPhone = null): bool
+    public function verifyOtp(int $userId, string $otpCode, int $purpose, ?string $targetPhone = null): bool
     {
         $otp = $purpose === OtpPurpose::PasswordReset->value
             ? $this->otpRepository->getOtpForVerificationAnyTargetPhone($userId, $otpCode, $purpose)
@@ -109,7 +109,7 @@ class OtpService implements OtpServiceInterface
         return true;
     }
 
-    public function getLatestActiveOtp(int $userId, string $purpose, ?string $targetPhone = null): ?OTP
+    public function getLatestActiveOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP
     {
         return $this->otpRepository->getLatestActiveOtp($userId, $purpose, $targetPhone);
     }
@@ -119,7 +119,7 @@ class OtpService implements OtpServiceInterface
         $this->otpRepository->deleteAllByUserId($userId);
     }
 
-    public function deleteByPurpose(int $userId, string $purpose): void
+    public function deleteByPurpose(int $userId, int $purpose): void
     {
         $this->otpRepository->deleteByPurpose($userId, $purpose);
     }

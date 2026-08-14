@@ -83,7 +83,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
         return DB::transaction(function () use ($data, $addressData) {
             if (empty($data['username'])) {
-                $data['username'] = $this->generateUniqueUsername($data['name']);
+                $data['username'] = $this->generateUniqueUsername($data['name'], (int) $data['tenant_id']);
             }
 
             if (request()->hasFile('image')) {
@@ -329,7 +329,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    private function generateUniqueUsername(string $name): string
+    private function generateUniqueUsername(string $name, int $tenantId): string
     {
         $baseUsername = strtolower(preg_replace('/[^a-zA-Z0-9\s]/', '', $name));
         $baseUsername = preg_replace('/\s+/', '_', trim($baseUsername));
@@ -342,7 +342,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         $username = $baseUsername;
         $counter = 1;
 
-        while ($this->tenantAdminRepository->findByIdentity($username)) {
+        while ($this->tenantAdminRepository->findByIdentity($username, $tenantId)) {
             $suffix = '_'.$counter;
             $username = substr($baseUsername, 0, 256 - strlen($suffix)).$suffix;
             $counter++;

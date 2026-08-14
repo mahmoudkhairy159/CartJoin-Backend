@@ -13,14 +13,9 @@ class UpdateVendorAdminRequest extends BaseFormRequest
         return [
             'name' => ['required', 'string', 'min:3', 'max:256'],
             'email' => ['required', 'email', 'max:255', 'unique:vendor_admins,email,'.auth('vendor-api')->id()],
-            'password' => [
-                'nullable',
-                'string',
-                'min:8',
-                'max:256',
-                'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
-            ],
+            // SEC-007 — no password field: credential changes go exclusively
+            // through the dedicated change-password endpoint, which proves
+            // the current password before writing a new one.
         ];
     }
 }

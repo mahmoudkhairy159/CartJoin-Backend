@@ -11,7 +11,8 @@ class TenantAdminResetPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
+            // SEC-005 — no `exists:` rule; see ForgotPasswordRequest.
+            'email' => ['required', 'email', 'max:255'],
             'password' => ['required', 'string', 'min:8', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
             'code' => ['required', 'string', 'alpha_num', 'max:10'],
         ];

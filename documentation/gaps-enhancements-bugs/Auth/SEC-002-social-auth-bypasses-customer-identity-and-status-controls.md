@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,19 @@ Fix immediately — social auth is an alternate token issuer that bypasses core 
 - Social identity resolution is provider-bound, tenant-bound, collision-safe, and status-aware.
 - No ineligible or ambiguous user can receive or link a provider token.
 - One shared policy gates every customer JWT issuance path.
+
+## Resolution
+
+Rebuilt both social entry points (`socialLoginOrRegister()`, `socialCallbackLogin()`)
+around one shared `completeSocialAuth()` in `Modules\Auth\App\Services\User\AuthService`:
+(1) resolves a trusted storefront tenant via `App\Services\Tenancy\StorefrontTenantResolver`
+(header/subdomain, never body input); (2) resolves by an already-linked
+`(provider, provider_id)` identity first, scoped to that tenant
+(`UserRepository::findByProviderIdentity()`); (3) otherwise requires a
+non-empty provider email and matches only an exact, tenant-scoped email
+(`findByEmailAndTenant()`) — a null/empty email is now rejected outright
+(422) rather than ever reaching a lookup; (4) creates a new tenant-owned user
+with all required ownership fields when no match exists; (5) applies
+`assertSocialUserEligible()` — the same blocked/deleted/active policy as
+password login — before a token is ever issued. Resolution + creation +
+provider linkage run inside one `DB::transaction()`.

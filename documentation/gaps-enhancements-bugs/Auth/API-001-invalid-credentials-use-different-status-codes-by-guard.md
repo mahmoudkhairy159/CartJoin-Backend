@@ -4,7 +4,7 @@
 **Category:** api
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -84,3 +84,12 @@ Schedule for next release — normalize the public authentication contract.
 - One documented status/envelope represents invalid credentials across all guards.
 - Enumeration parity remains intact.
 - Controller mappings cannot drift independently.
+
+## Resolution
+
+Admin and User `AuthController::login()` now map the shared 401 service
+exception code to an actual HTTP 401 response (matching Tenant and Vendor)
+instead of translating it to a validation-style 422. The message body is
+unchanged (still the guard's existing generic "invalid credentials" copy), so
+enumeration parity between unknown-identity and wrong-password is preserved —
+only the transport status code changed.

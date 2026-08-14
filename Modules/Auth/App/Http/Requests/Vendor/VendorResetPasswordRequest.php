@@ -11,7 +11,8 @@ class VendorResetPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:vendor_admins,email'],
+            // SEC-005 — no `exists:` rule; see VendorForgotPasswordRequest.
+            'email' => ['required', 'email'],
             'password' => [
                 'required',
                 'confirmed',

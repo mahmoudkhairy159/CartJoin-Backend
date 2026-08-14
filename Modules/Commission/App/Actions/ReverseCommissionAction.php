@@ -57,12 +57,7 @@ final class ReverseCommissionAction
                 continue;
             }
 
-            $plan = $this->planReversal($commission, $refundItem, $refund);
-            if (CommissionMath::cmp($plan->reversalAmount, '0') === 0) {
-                continue;
-            }
-
-            $adjustment = $this->writeAdjustment($commission, $refundItem, $refund, $plan);
+            $adjustment = $this->reverseCommissionItem($commission, $refundItem, $refund);
 
             if ($adjustment !== null) {
                 $adjustments[] = $adjustment;
@@ -72,75 +67,74 @@ final class ReverseCommissionAction
         return $adjustments;
     }
 
-    private function planReversal(OrderItemCommission $commission, $refundItem, Refund $refund): ReversalPlan
+    private function reverseCommissionItem(OrderItemCommission $commission, $refundItem, Refund $refund): ?CommissionAdjustment
     {
-        $refundedLineGross = CommissionMath::add($refundItem->amount, $refundItem->tax_amount);
+        try {
+            return DB::transaction(function () use ($commission, $refundItem, $refund): ?CommissionAdjustment {
+                if ($this->adjustmentRepository->existsForRefundItem((int) $refund->id, (int) $refundItem->order_item_id)) {
+                    return null;
+                }
 
-        // Ratio at scale 4, rounded once at the end.
-        $ratio = '0.0000';
-        if (CommissionMath::cmp($commission->gross_amount, '0') > 0) {
-            $ratio = bcdiv($refundedLineGross, $commission->gross_amount, 4);
-        }
+                // Lock the commission row to serialize concurrent reversals.
+                $locked = $this->commissionRepository->lockForReversal($commission->id);
+                if ($locked === null) {
+                    return null;
+                }
 
-        $rawReversal = bcmul($commission->commission_amount, $ratio, 4);
+                $refundedLineGross = CommissionMath::add($refundItem->amount, $refundItem->tax_amount);
+                $ratio = '0.0000';
+                if (CommissionMath::cmp($locked->gross_amount, '0') > 0) {
+                    $ratio = bcdiv($refundedLineGross, $locked->gross_amount, 4);
+                }
 
-        return DB::transaction(function () use ($commission, $refundedLineGross, $ratio, $rawReversal): ReversalPlan {
-            // Lock the commission row to serialize concurrent reversals.
-            $locked = $this->commissionRepository->lockForReversal($commission->id);
-            if ($locked === null) {
-                return new ReversalPlan($commission->id, $refundedLineGross, $ratio, '0.0000', '0.00', $commission->commission_amount);
-            }
+                $rawReversal = bcmul($locked->commission_amount, $ratio, 4);
+                $alreadyReversed = $this->adjustmentRepository->sumReversedFor((int) $locked->tenant_id, (int) $locked->id);
+                // alreadyReversed is signed and negative; adding it yields the remaining headroom.
+                $cap = bcadd($locked->commission_amount, $alreadyReversed, 2);
 
-            $alreadyReversed = $this->adjustmentRepository->sumReversedFor($commission->id);
-            // alreadyReversed is negative — cap is amount + already (i.e. amount - |reversed|).
-            $cap = bcadd($commission->commission_amount, $alreadyReversed, 2);
+                if (bccomp($cap, '0') <= 0) {
+                    return null;
+                }
 
-            if (bccomp($cap, '0') <= 0) {
-                // Fully reversed already.
-                return new ReversalPlan($commission->id, $refundedLineGross, $ratio, '0.0000', $alreadyReversed, '0.00');
-            }
+                $reversalAmount = CommissionMath::roundHalfUp($rawReversal, 2);
 
-            $reversalAmount = CommissionMath::roundHalfUp($rawReversal, 2);
+                // Cap the reversal at the remaining commission.
+                if (bccomp($reversalAmount, $cap) > 0) {
+                    Log::warning('Commission reversal capped at remaining commission.', [
+                        'commission_id' => $locked->id,
+                        'requested' => $reversalAmount,
+                        'capped_to' => $cap,
+                    ]);
+                    $reversalAmount = $cap;
+                }
 
-            // Cap the reversal at the remaining commission.
-            if (bccomp($reversalAmount, $cap) > 0) {
-                Log::warning('Commission reversal capped at remaining commission.', [
-                    'commission_id' => $commission->id,
-                    'requested' => $reversalAmount,
-                    'capped_to' => $cap,
-                ]);
-                $reversalAmount = $cap;
-            }
+                if (CommissionMath::cmp($reversalAmount, '0') === 0) {
+                    return null;
+                }
 
-            return new ReversalPlan(
-                orderItemCommissionId: $commission->id,
-                refundedGross: $refundedLineGross,
-                ratio: $ratio,
-                reversalAmount: $reversalAmount,
-                alreadyReversed: $alreadyReversed,
-                cap: $cap,
-            );
-        });
-    }
-
-    private function writeAdjustment(OrderItemCommission $commission, $refundItem, Refund $refund, ReversalPlan $plan): ?CommissionAdjustment
-    {
-        return DB::transaction(function () use ($commission, $refundItem, $refund, $plan): ?CommissionAdjustment {
-            try {
                 $type = $this->isReturnRefund($refund)
                     ? CommissionAdjustmentType::RETURN
                     : CommissionAdjustmentType::REFUND;
 
+                $plan = new ReversalPlan(
+                    orderItemCommissionId: (int) $locked->id,
+                    refundedGross: $refundedLineGross,
+                    ratio: $ratio,
+                    reversalAmount: $reversalAmount,
+                    alreadyReversed: $alreadyReversed,
+                    cap: $cap,
+                );
+
                 $adjustment = new CommissionAdjustment;
-                $adjustment->tenant_id = $commission->tenant_id;
-                $adjustment->vendor_id = $commission->vendor_id;
-                $adjustment->order_id = $commission->order_id;
-                $adjustment->order_item_id = $commission->order_item_id;
+                $adjustment->tenant_id = $locked->tenant_id;
+                $adjustment->vendor_id = $locked->vendor_id;
+                $adjustment->order_id = $locked->order_id;
+                $adjustment->order_item_id = $locked->order_item_id;
                 $adjustment->refund_id = $refund->id;
-                $adjustment->order_item_commission_id = $commission->id;
+                $adjustment->order_item_commission_id = $locked->id;
                 $adjustment->type = $type->value;
-                $adjustment->currency_id = $commission->currency_id;
-                $adjustment->amount = CommissionMath::normalizeScale('-'.$plan->reversalAmount); // negative
+                $adjustment->currency_id = $locked->currency_id;
+                $adjustment->amount = CommissionMath::normalizeScale('-'.$reversalAmount);
                 $adjustment->reason = $refund->reason;
                 $adjustment->actor_type = $refund->settled_by_type;
                 $adjustment->actor_id = $refund->settled_by_id;
@@ -148,35 +142,36 @@ final class ReverseCommissionAction
                 $adjustment->save();
 
                 // Flip the commission to reversed when fully clawed back.
-                $newRemaining = bcadd($commission->commission_amount, bcadd($plan->alreadyReversed, $plan->reversalAmount, 2), 2);
+                $signedReversed = $this->adjustmentRepository->sumReversedFor((int) $locked->tenant_id, (int) $locked->id);
+                $newRemaining = bcadd($locked->commission_amount, $signedReversed, 2);
                 if (bccomp($newRemaining, '0') <= 0) {
-                    OrderItemCommission::where('id', $commission->id)
+                    OrderItemCommission::where('id', $locked->id)
                         ->where('status', '!=', CommissionStatus::SETTLED->value)
                         ->update(['status' => CommissionStatus::REVERSED->value]);
                 }
 
                 CommissionReversed::dispatch(
                     $adjustment->id,
-                    (int) $commission->tenant_id,
-                    $commission->id,
+                    (int) $locked->tenant_id,
+                    (int) $locked->id,
                     (int) $refund->id,
-                    $plan->reversalAmount,
+                    $reversalAmount,
                 );
 
                 return $adjustment;
-            } catch (QueryException $e) {
-                // Unique (refund_id, order_item_id) violation → idempotent replay.
-                if ($this->isUniqueViolation($e)) {
-                    Log::info('Commission reversal already applied — idempotent replay.', [
-                        'refund_id' => $refund->id,
-                        'order_item_id' => $refundItem->order_item_id,
-                    ]);
+            });
+        } catch (QueryException $e) {
+            // Unique (refund_id, order_item_id) violation -> idempotent replay.
+            if ($this->isUniqueViolation($e)) {
+                Log::info('Commission reversal already applied — idempotent replay.', [
+                    'refund_id' => $refund->id,
+                    'order_item_id' => $refundItem->order_item_id,
+                ]);
 
-                    return null;
-                }
-                throw $e;
+                return null;
             }
-        });
+            throw $e;
+        }
     }
 
     /**

@@ -4,11 +4,66 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Enums;
 
-enum OtpPurpose: string
+/**
+ * DATA-001 — integer-backed closed set, persisted as a non-null tinyInteger
+ * (see the `o_t_ps` `purpose` column). Previously a string-backed enum with
+ * no helper set, stored in a nullable string column — allowing null/
+ * arbitrary purpose values that broke isolation between reset,
+ * verification, and phone-change secrets.
+ */
+enum OtpPurpose: int
 {
-    case RegisterVerification = 'register_verification';
-    case PhoneVerification = 'phone_verification';
-    case PhoneChange = 'phone_change';
-    case PasswordReset = 'password_reset';
-    case Existing = 'existing';
+    case RegisterVerification = 1;
+    case PhoneVerification = 2;
+    case PhoneChange = 3;
+    case PasswordReset = 4;
+
+    public function label(): string
+    {
+        return match ($this) {
+            self::RegisterVerification => 'register_verification',
+            self::PhoneVerification => 'phone_verification',
+            self::PhoneChange => 'phone_change',
+            self::PasswordReset => 'password_reset',
+        };
+    }
+
+    public static function fromLabel(string $label): ?self
+    {
+        return match ($label) {
+            'register_verification' => self::RegisterVerification,
+            'phone_verification' => self::PhoneVerification,
+            'phone_change' => self::PhoneChange,
+            'password_reset' => self::PasswordReset,
+            default => null,
+        };
+    }
+
+    public static function getValues(): array
+    {
+        return array_map(fn ($case) => $case->value, self::cases());
+    }
+
+    public static function getNames(): array
+    {
+        return array_map(fn ($case) => $case->name, self::cases());
+    }
+
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_map(fn ($case) => $case->name, self::cases()),
+            array_map(fn ($case) => $case->value, self::cases())
+        );
+    }
+
+    public static function isValidValue(int $value): bool
+    {
+        return in_array($value, self::getValues(), true);
+    }
+
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
+    }
 }

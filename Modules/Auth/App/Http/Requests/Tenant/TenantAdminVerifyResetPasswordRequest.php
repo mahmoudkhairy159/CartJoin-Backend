@@ -12,7 +12,8 @@ class TenantAdminVerifyResetPasswordRequest extends BaseFormRequest
     {
         return [
             'code' => ['required', 'string', 'alpha_num', 'max:10'],
-            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
+            // SEC-005 — no `exists:` rule; see ForgotPasswordRequest.
+            'email' => ['required', 'email', 'max:255'],
         ];
     }
 }

@@ -175,6 +175,9 @@ return [
             // REQ-026-005 — callback() now routes through the service; the
             // generic failure message replaces the previous raw JSON body.
             'failed' => 'Social login failed.',
+            // SEC-002 — providers that return no email cannot be matched or
+            // created safely, so the flow is rejected rather than guessed.
+            'email_required' => 'This social account did not provide an email address, which is required to sign in.',
         ],
         'resetPassword' => [
             'not_found' => 'No account found with the provided identity.',

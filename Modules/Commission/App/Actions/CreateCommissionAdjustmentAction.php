@@ -33,14 +33,14 @@ final class CreateCommissionAdjustmentAction
 
     public function execute(CommissionAdjustmentData $data): CommissionAdjustment
     {
-        $this->validate($data);
+        $linkedCommission = $this->validate($data);
 
-        return DB::transaction(function () use ($data): CommissionAdjustment {
+        return DB::transaction(function () use ($data, $linkedCommission): CommissionAdjustment {
             $adjustment = new CommissionAdjustment;
             $adjustment->tenant_id = $data->tenantId;
             $adjustment->vendor_id = $data->vendorId;
-            $adjustment->order_id = $data->orderId;
-            $adjustment->order_item_id = $data->orderItemId;
+            $adjustment->order_id = $linkedCommission?->order_id ?? $data->orderId;
+            $adjustment->order_item_id = $linkedCommission?->order_item_id ?? $data->orderItemId;
             $adjustment->refund_id = $data->refundId;
             $adjustment->order_item_commission_id = $data->orderItemCommissionId;
             $adjustment->type = $data->type->value;
@@ -64,7 +64,7 @@ final class CreateCommissionAdjustmentAction
         });
     }
 
-    private function validate(CommissionAdjustmentData $data): void
+    private function validate(CommissionAdjustmentData $data): ?OrderItemCommission
     {
         // amount != 0
         if (CommissionMath::cmp($data->amount, '0') === 0) {
@@ -93,12 +93,29 @@ final class CreateCommissionAdjustmentAction
             throw InvalidTenantRelationshipException::for('vendor', $data->vendorId);
         }
 
-        // Currency match when linked to a commission.
-        if ($data->orderItemCommissionId !== null) {
-            $commission = OrderItemCommission::find($data->orderItemCommissionId);
-            if ($commission !== null && (int) $commission->currency_id !== $data->currencyId) {
-                throw InvalidTenantRelationshipException::for('currency', $data->currencyId);
-            }
+        if ($data->orderItemCommissionId === null) {
+            return null;
         }
+
+        $commission = OrderItemCommission::query()
+            ->where('id', $data->orderItemCommissionId)
+            ->where('tenant_id', $data->tenantId)
+            ->where('vendor_id', $data->vendorId)
+            ->where('currency_id', $data->currencyId)
+            ->first();
+
+        if ($commission === null) {
+            throw InvalidTenantRelationshipException::for('order_item_commission', $data->orderItemCommissionId);
+        }
+
+        if ($data->orderId !== null && (int) $commission->order_id !== $data->orderId) {
+            throw InvalidTenantRelationshipException::for('order', $data->orderId);
+        }
+
+        if ($data->orderItemId !== null && (int) $commission->order_item_id !== $data->orderItemId) {
+            throw InvalidTenantRelationshipException::for('order_item', $data->orderItemId);
+        }
+
+        return $commission;
     }
 }

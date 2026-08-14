@@ -6,8 +6,11 @@ namespace Modules\Commission\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Modules\Commission\App\Actions\CreateOrderItemCommissionAction;
+use Modules\Commission\App\Actions\CreateCommissionAdjustmentAction;
 use Modules\Commission\App\Actions\ReverseCommissionAction;
+use Modules\Commission\App\DTOs\CommissionAdjustmentData;
 use Modules\Commission\App\Enums\CommissionAdjustmentType;
+use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Models\CommissionAdjustment;
 use Modules\Commission\App\Ports\RefundClawbackHandler;
 use Modules\Order\App\Models\Order;
@@ -116,6 +119,9 @@ class CommissionReversalTest extends TestCase
         $this->assertNotNull($adjustment);
         $this->assertSame('-10.00', (string) $adjustment->amount);
         $this->assertSame(CommissionAdjustmentType::REFUND, $adjustment->type);
+
+        $commission->refresh();
+        $this->assertSame(CommissionStatus::REVERSED, $commission->status);
     }
 
     public function test_partial_refund_reverses_proportionally(): void
@@ -144,6 +150,30 @@ class CommissionReversalTest extends TestCase
         $totalReversed = (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)->sum('amount');
         // |totalReversed| must not exceed 10.00
         $this->assertLessThanOrEqual(10.0, abs((float) $totalReversed));
+    }
+
+    public function test_manual_adjustments_do_not_change_refund_reversal_cap(): void
+    {
+        [$order, $item, $commission] = $this->captureCommission('100.00');
+
+        $this->app->make(CreateCommissionAdjustmentAction::class)->execute(new CommissionAdjustmentData(
+            tenantId: $this->tenant->id,
+            vendorId: $this->vendor->id,
+            currencyId: 1,
+            amount: '5.00',
+            type: CommissionAdjustmentType::MANUAL,
+            reason: 'Authorized commercial correction',
+            orderItemCommissionId: $commission->id,
+        ));
+
+        $refund = $this->makeRefund($order, $item, '100.00');
+        $this->reverseAction->execute($refund);
+
+        $totalReversed = (string) CommissionAdjustment::where('order_item_commission_id', $commission->id)
+            ->whereIn('type', [CommissionAdjustmentType::REFUND->value, CommissionAdjustmentType::RETURN->value])
+            ->sum('amount');
+
+        $this->assertSame('-10.00', $totalReversed);
     }
 
     public function test_duplicate_refund_event_is_idempotent(): void

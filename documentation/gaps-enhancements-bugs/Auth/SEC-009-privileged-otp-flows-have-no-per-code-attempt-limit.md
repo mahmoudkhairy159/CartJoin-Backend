@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,17 @@ Schedule for next release — add defense in depth beyond per-IP throttling.
 - Every OTP has a finite server-enforced attempt budget.
 - Attempt updates are concurrency-safe and actor/purpose bound.
 - Exhaustion invalidates the code without leaking identity state.
+
+## Resolution
+
+Added `attempts`/`max_attempts` (unsignedSmallInteger, default `0`/`5`) to
+`admin_o_t_ps`, `tenant_admin_o_t_ps`, and `vendor_admin_otps`, mirroring the
+User guard's existing columns. `OtpDispatchTrait::isValidDispatchOtpCode()`
+now rejects immediately once `attempts >= max_attempts` and atomically
+increments `attempts` (`Model::increment()`) on every wrong guess via a new
+`incrementOtpAttempts()` adapter implemented per guard. The three
+`checkOtpCodeExpirationBy*Id()` repository methods now also require
+`attempts < max_attempts`, so an exhausted-but-unexpired OTP no longer counts
+as "active" for dispatch/verification purposes either. Responses remain
+identical to the existing wrong-code/expired-code paths, so exhaustion leaks
+no additional identity state.

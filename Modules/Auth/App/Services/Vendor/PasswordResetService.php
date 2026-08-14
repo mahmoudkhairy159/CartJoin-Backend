@@ -54,11 +54,10 @@ class PasswordResetService implements PasswordResetServiceInterface
             return true;
         }
 
-        $resent = $this->resendVendorOtp($vendorAdmin);
-
-        if (! $resent) {
-            throw new Exception(__('auth::app.vendor.otp.cant_resend_otp_code'), 400);
-        }
+        // SEC-005 — a still-active OTP silently no-ops (same observable
+        // result as an unknown identity) instead of throwing a distinct 400
+        // that would let a caller confirm the account exists.
+        $this->resendVendorOtp($vendorAdmin);
 
         return true;
     }
@@ -115,20 +114,5 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function checkOtpCodeExpiration(int $vendorAdminId): bool
     {
         return $this->checkVendorOtpCodeExpirationByVendorAdminId($vendorAdminId);
-    }
-
-    /**
-     * Return true when an active (non-expired) OTP exists for the vendor admin
-     * identified by email. Keeps the controller out of the DB layer.
-     */
-    public function hasActiveOtpByEmail(string $email): bool
-    {
-        $vendorAdmin = $this->vendorAdminRepository->findByEmail($email);
-
-        if (! $vendorAdmin) {
-            return false;
-        }
-
-        return $this->checkVendorOtpCodeExpirationByVendorAdminId($vendorAdmin->id);
     }
 }

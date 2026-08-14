@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -72,3 +72,7 @@ Separate clawback aggregation from general adjustment aggregation.
 
 - Only eligible system reversal types consume headroom.
 - Manual/correction/goodwill entries cannot change cap calculations.
+
+## Review status update
+
+Fixed on 2026-08-14. `sumReversedFor()` now filters by tenant, negative amount, and the system refund/return adjustment types only. A regression test covers a linked manual adjustment that must not increase refund reversal headroom.

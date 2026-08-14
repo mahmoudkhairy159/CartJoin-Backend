@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Support\PhoneNormalizer;
 use Carbon\Carbon;
 use Exception;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
 use Modules\User\App\Models\User;
@@ -30,7 +33,8 @@ class AuthService implements AuthServiceInterface
     private string $guard = 'user-api';
 
     public function __construct(
-        private readonly UserRepository $userRepository
+        private readonly UserRepository $userRepository,
+        private readonly StorefrontTenantResolver $tenantResolver
     ) {}
 
     /**
@@ -107,7 +111,10 @@ class AuthService implements AuthServiceInterface
     }
 
     /**
-     * Authenticate or register a user via an OAuth provider token.
+     * SEC-002 / BUG-002 — Authenticate or register a user via an OAuth
+     * provider token. Delegates identity resolution and eligibility to
+     * {@see completeSocialAuth()} so both social entry points (token and
+     * redirect/callback) share one policy.
      *
      * @throws Exception
      */
@@ -119,41 +126,12 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.social.invalid_token'), 422, $e);
         }
 
-        $user = $this->userRepository->where('email', $socialUser->getEmail())->first();
-
-        if (! $user) {
-            $user = $this->userRepository->createOne([
-                'name' => $socialUser->getName() ?? $socialUser->getNickname(),
-                'email' => $socialUser->getEmail(),
-                'email_verified_at' => now(),
-                'password' => Str::random(16),
-                'avatar' => $socialUser->getAvatar(),
-                'is_active' => 1,
-            ]);
-        }
-
-        $user->authProviders()->updateOrCreate(
-            ['provider' => $provider, 'provider_id' => $socialUser->getId()],
-            [
-                'provider_email' => $socialUser->getEmail(),
-                'provider_token' => $socialUser->token,
-                'provider_avatar' => $socialUser->getAvatar(),
-            ]
-        );
-
-        $jwtToken = JWTAuth::fromUser($user);
-
-        return [
-            'user' => $user,
-            'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
-        ];
+        return $this->completeSocialAuth($provider, $socialUser);
     }
 
     /**
-     * Complete an OAuth redirect flow: resolve the provider user from the
-     * authorization code, find-or-create the local user via the repository,
-     * link the provider identity, and issue a JWT.
+     * SEC-002 / BUG-002 — Complete an OAuth redirect flow. See
+     * {@see completeSocialAuth()} for the shared identity/eligibility policy.
      *
      * REQ-026-005 — every model read/write now goes through `UserRepository`
      * (previously `SocialAuthController::callback()` queried and created the
@@ -169,25 +147,66 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.social.invalid_token'), 422, $e);
         }
 
-        $user = $this->userRepository->where('email', $socialUser->getEmail())->first();
+        return $this->completeSocialAuth($provider, $socialUser);
+    }
 
-        if (! $user) {
-            $user = $this->userRepository->createOne([
-                'name' => $socialUser->getName() ?? $socialUser->getNickname(),
-                'email' => $socialUser->getEmail(),
-                'email_verified_at' => now(),
-                'password' => Str::random(16),
-            ]);
+    /**
+     * SEC-002 — single tenant-aware, status-checked social identity/token
+     * policy shared by both social entry points:
+     *
+     *   1. Resolve a trusted storefront tenant from the request (header or
+     *      subdomain) — never from provider/body input.
+     *   2. Resolve by an already-linked (provider, provider_id) identity
+     *      first, scoped to that tenant.
+     *   3. Otherwise require a non-empty provider email and match an
+     *      existing tenant customer by exact email — never a null/empty
+     *      email, which previously selected an arbitrary row.
+     *   4. Otherwise create a new tenant-owned customer with every required
+     *      ownership field, and link the provider identity, atomically.
+     *   5. Apply the same blocked/deleted/active eligibility policy password
+     *      login enforces, before issuing a token.
+     *
+     * @throws Exception
+     */
+    private function completeSocialAuth(string $provider, SocialiteUser $socialUser): array
+    {
+        $tenant = $this->tenantResolver->resolveTenant(request());
+        $tenantId = (int) $tenant->getKey();
+
+        $email = trim((string) $socialUser->getEmail()) ?: null;
+
+        if ($email === null) {
+            throw new Exception(__('auth::app.user.social.email_required'), 422);
         }
 
-        $user->authProviders()->updateOrCreate(
-            ['provider' => $provider, 'provider_id' => $socialUser->getId()],
-            [
-                'provider_email' => $socialUser->getEmail(),
-                'provider_token' => $socialUser->token,
-                'provider_avatar' => $socialUser->getAvatar(),
-            ]
-        );
+        $user = DB::transaction(function () use ($provider, $socialUser, $tenantId, $email) {
+            $user = $this->userRepository->findByProviderIdentity($provider, (string) $socialUser->getId(), $tenantId)
+                ?? $this->userRepository->findByEmailAndTenant($email, $tenantId);
+
+            if (! $user) {
+                $user = $this->userRepository->createOne([
+                    'tenant_id' => $tenantId,
+                    'name' => $socialUser->getName() ?? $socialUser->getNickname() ?? $email,
+                    'email' => $email,
+                    'verified_at' => now(),
+                    'password' => Str::random(24),
+                    'is_active' => 1,
+                ]);
+            }
+
+            $user->authProviders()->updateOrCreate(
+                ['provider' => $provider, 'provider_id' => (string) $socialUser->getId()],
+                [
+                    'provider_email' => $email,
+                    'provider_token' => $socialUser->token ?? null,
+                    'provider_avatar' => $socialUser->getAvatar(),
+                ]
+            );
+
+            return $user;
+        });
+
+        $this->assertSocialUserEligible($user);
 
         $jwtToken = JWTAuth::fromUser($user);
 
@@ -196,6 +215,30 @@ class AuthService implements AuthServiceInterface
             'token' => $jwtToken,
             'expires_in_minutes' => Auth::factory()->getTTL(),
         ];
+    }
+
+    /**
+     * SEC-002 — same blocked/deleted/active eligibility policy as password
+     * login (`validateUserForLogin()` + the active check in
+     * `validateUserStatus()`), applied before a social token is ever issued.
+     * No guard session exists yet at this point, so there is nothing to log
+     * out — unlike `validateUserStatus()`, this only throws.
+     *
+     * @throws Exception
+     */
+    private function assertSocialUserEligible(User $user): void
+    {
+        if ($user->blocked) {
+            throw new Exception(__('auth::app.user.login.account_blocked'), 400);
+        }
+
+        if ($user->deleted_by_user_at) {
+            throw new Exception(__('auth::app.user.account.deleted-message'), 400);
+        }
+
+        if (! $user->is_active) {
+            throw new Exception(__('auth::app.user.login.account_inactive'), 403);
+        }
     }
 
     public function setFcmToken(array $data): mixed
@@ -273,7 +316,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.account_blocked'), 400);
         }
 
-        if (! $user->is_active && $user->phone_verified_at) {
+        if (! $user->is_active) {
             Auth::guard($this->guard)->logout();
             throw new Exception(__('auth::app.user.login.account_inactive'), 403);
         }

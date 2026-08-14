@@ -40,9 +40,7 @@ class ForgotPasswordController extends Controller
 
             return $this->successResponse([], __('auth::app.tenant.otp.otp_code_resend_successfully'), 201);
         } catch (Exception $e) {
-            return $e->getCode() === 400
-                ? $this->errorResponse([], __('auth::app.tenant.otp.cant_resend_otp_code'), 400)
-                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

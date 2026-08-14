@@ -6,11 +6,13 @@ namespace Modules\Auth\App\Services\Tenant;
 
 use Exception;
 use Modules\Auth\App\Contracts\Tenant\PasswordResetServiceInterface;
+use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\Auth\App\Traits\TenantAdminOtpTrait;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class PasswordResetService implements PasswordResetServiceInterface
 {
+    use ResolvesTenantAuthContext;
     use TenantAdminOtpTrait;
 
     public function __construct(
@@ -28,7 +30,8 @@ class PasswordResetService implements PasswordResetServiceInterface
      */
     public function sendForgotPasswordOtp(string $email): bool
     {
-        $admin = $this->tenantAdminRepository->where('email', $email)->first();
+        // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
+        $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
         if (! $admin) {
             return true;
@@ -48,17 +51,17 @@ class PasswordResetService implements PasswordResetServiceInterface
      */
     public function resendOtpCode(string $email): bool
     {
-        $admin = $this->tenantAdminRepository->where('email', $email)->first();
+        // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
+        $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
         if (! $admin) {
             return true;
         }
 
-        $resent = $this->resendResetOtp($admin);
-
-        if (! $resent) {
-            throw new Exception(__('auth::app.tenant.otp.cant_resend_otp_code'), 400);
-        }
+        // SEC-005 — a still-active OTP silently no-ops (same observable
+        // result as an unknown identity) instead of throwing a distinct 400
+        // that would let a caller confirm the account exists.
+        $this->resendResetOtp($admin);
 
         return true;
     }
@@ -76,7 +79,8 @@ class PasswordResetService implements PasswordResetServiceInterface
      */
     public function resetPassword(string $email, string $password, string $otpCode): bool
     {
-        $admin = $this->tenantAdminRepository->where('email', $email)->first();
+        // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
+        $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
         if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
             throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);
@@ -103,7 +107,8 @@ class PasswordResetService implements PasswordResetServiceInterface
      */
     public function verifyOtpCode(string $email, string $otpCode): bool
     {
-        $admin = $this->tenantAdminRepository->where('email', $email)->first();
+        // TENANCY-001 — scope to the resolved tenant workspace; see AuthService::login().
+        $admin = $this->tenantAdminRepository->findByEmailAndTenant($email, (int) $this->resolveTenantAuthContext()->getKey());
 
         if (! $admin || ! $this->isValidOtpCode($admin, $otpCode)) {
             throw new Exception(__('auth::app.tenant.otp.invalid_otp'), 400);

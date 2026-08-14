@@ -21,21 +21,16 @@ class ForgotPasswordController extends Controller
     ) {}
 
     /**
-     * REQ-026-002 — Account enumeration prevention.
+     * SEC-005 / REQ-026-002 — Account enumeration prevention.
      *
      * The same generic "OTP sent" success response is returned whether or not
-     * the identity exists; the service silently no-ops for an unknown identity.
-     * The already-sent 400 is keyed on OTP state, not identity lookup.
+     * the identity exists, and regardless of whether an OTP was already
+     * active for it: the service silently no-ops in both cases instead of
+     * surfacing a distinguishable "already sent" failure.
      */
     public function forgot(VendorForgotPasswordRequest $request): JsonResponse
     {
-        $email = $request->validated()['email'];
-
-        if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
-            return $this->errorResponse([], __('auth::app.vendor.otp.already_sent_otp_code'), 400);
-        }
-
-        $this->passwordResetService->sendForgotPasswordOtp($email);
+        $this->passwordResetService->sendForgotPasswordOtp($request->validated()['email']);
 
         return $this->successResponse([], __('auth::app.vendor.forgotPassword.otp_code_email_sent_successfully'));
     }
@@ -43,19 +38,11 @@ class ForgotPasswordController extends Controller
     public function resendCode(VendorForgotPasswordResentCodeRequest $request): JsonResponse
     {
         try {
-            $email = $request->validated()['email'];
-
-            if ($this->passwordResetService->hasActiveOtpByEmail($email)) {
-                return $this->errorResponse([], __('auth::app.vendor.otp.already_sent_otp_code'), 400);
-            }
-
-            $this->passwordResetService->resendOtpCode($email);
+            $this->passwordResetService->resendOtpCode($request->validated()['email']);
 
             return $this->successResponse([], __('auth::app.vendor.otp.otp_code_resend_successfully'), 201);
         } catch (Exception $e) {
-            return $e->getCode() === 400
-                ? $this->errorResponse([], __('auth::app.vendor.otp.cant_resend_otp_code'), 400)
-                : $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
+            return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
 }

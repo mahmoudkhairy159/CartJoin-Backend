@@ -6,6 +6,7 @@ namespace Modules\Admin\App\Repositories;
 
 use Carbon\Carbon;
 use Modules\Admin\App\Models\AdminOTP;
+use Modules\Auth\App\Support\OtpHash;
 use Prettus\Repository\Eloquent\BaseRepository;
 
 class AdminOtpRepository extends BaseRepository
@@ -19,13 +20,14 @@ class AdminOtpRepository extends BaseRepository
     }
 
     /**
-     * Store OTP for admin
+     * Store OTP for admin. SEC-006 — only the HMAC of the code is persisted;
+     * the plaintext exists solely at generation/delivery time.
      */
     public function storeOtp(int $adminId, string $otp, Carbon $expiresAt): AdminOTP
     {
         return $this->create([
             'admin_id' => $adminId,
-            'otp' => $otp,
+            'otp' => OtpHash::make($otp),
             'expires_at' => $expiresAt,
         ]);
     }
@@ -41,7 +43,9 @@ class AdminOtpRepository extends BaseRepository
     }
 
     /**
-     * Check if admin has valid OTP
+     * Check if admin has a valid (non-expired, non-exhausted) OTP.
+     * SEC-009 — an OTP whose attempts have reached max_attempts no longer
+     * counts as active, matching the User guard's existing behavior.
      */
     public function checkOtpCodeExpirationByAdminId(int $adminId): bool
     {
@@ -49,7 +53,16 @@ class AdminOtpRepository extends BaseRepository
 
         return $this->model::where('admin_id', $adminId)
             ->where('expires_at', '>', now())
+            ->whereColumn('attempts', '<', 'max_attempts')
             ->exists();
+    }
+
+    /**
+     * SEC-009 — atomically record a failed verification attempt.
+     */
+    public function incrementAttempts(AdminOTP $otp): void
+    {
+        $otp->increment('attempts');
     }
 
     /**
@@ -79,16 +92,4 @@ class AdminOtpRepository extends BaseRepository
             ->first();
     }
 
-    /**
-     * Validate OTP code for admin
-     */
-    public function validateOtpCode(int $adminId, string $otpCode): bool
-    {
-        $this->deleteExpired();
-
-        return $this->model::where('admin_id', $adminId)
-            ->where('otp', $otpCode)
-            ->where('expires_at', '>', now())
-            ->exists();
-    }
 }

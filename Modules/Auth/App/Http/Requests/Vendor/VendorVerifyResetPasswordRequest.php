@@ -12,7 +12,8 @@ class VendorVerifyResetPasswordRequest extends BaseFormRequest
     {
         return [
             'code' => ['required', 'alpha_num'],
-            'email' => ['required', 'email', 'exists:vendor_admins,email'],
+            // SEC-005 — no `exists:` rule; see VendorForgotPasswordRequest.
+            'email' => ['required', 'email'],
         ];
     }
 }

@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,13 @@ Fix immediately — inactive state is currently bypassable by leaving verificati
 - Normal JWT issuance always requires active status.
 - Verification state never weakens the active-status requirement.
 - Pending verification, if supported, uses a distinct least-privilege flow.
+
+## Resolution
+
+`Modules\Auth\App\Services\User\AuthService::validateUserStatus()` now rejects
+every `is_active = 0` account unconditionally — the `&& $user->phone_verified_at`
+condition that let an inactive-and-unverified account through has been
+removed. `phone_verified_at` no longer participates in the active-status
+check at all. Verification/phone-change endpoints remain the pre-existing
+hardcoded 404s (out of scope here); no pending-verification session type was
+introduced since none is currently reachable.

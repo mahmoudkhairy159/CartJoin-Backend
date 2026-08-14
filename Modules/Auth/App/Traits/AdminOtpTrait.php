@@ -50,6 +50,11 @@ trait AdminOtpTrait
         return new SendAdminResetPasswordOtpNotification($code);
     }
 
+    public function incrementOtpAttempts(object $otp): void
+    {
+        $this->adminOtpRepository()->incrementAttempts($otp);
+    }
+
     // ----- Public API kept compatible with existing callers ------------------
 
     public function checkAndSendResetPasswordOtpCode($admin): string

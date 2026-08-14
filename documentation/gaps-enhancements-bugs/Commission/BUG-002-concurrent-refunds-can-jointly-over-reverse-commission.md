@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -76,3 +76,7 @@ Treat this as a release-blocking financial integrity defect.
 - Reversal planning and persistence share one row-lock transaction.
 - Concurrent cumulative reversals never exceed original commission by one cent.
 - Replay remains idempotent.
+
+## Review status update
+
+Fixed on 2026-08-14. `ReverseCommissionAction` now locks, rechecks idempotency, recomputes headroom, inserts the reversal adjustment, and updates lifecycle status inside one transaction.

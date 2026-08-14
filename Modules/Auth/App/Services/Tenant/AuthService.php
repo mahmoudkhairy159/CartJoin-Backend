@@ -10,11 +10,13 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
+use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class AuthService implements AuthServiceInterface
 {
+    use ResolvesTenantAuthContext;
     use UploadFileTrait;
 
     /**
@@ -33,7 +35,11 @@ class AuthService implements AuthServiceInterface
     /** @throws Exception */
     public function login(array $credentials): array
     {
-        $tenantAdmin = $this->tenantAdminRepository->findByIdentity($credentials['identity']);
+        // TENANCY-001 — resolve a trusted tenant workspace before touching
+        // identity at all; every lookup below is scoped to it.
+        $tenant = $this->resolveTenantAuthContext();
+
+        $tenantAdmin = $this->tenantAdminRepository->findByIdentity($credentials['identity'], (int) $tenant->getKey());
 
         if ($tenantAdmin) {
             $this->validateTenantAdminForLogin($tenantAdmin);

@@ -22,14 +22,9 @@ class AuthUpdateAdminRequest extends BaseFormRequest
             ],
             'birth_date' => ['nullable', 'date'],
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,svg', 'max:5000'],
-            'password' => [
-                'nullable',
-                'string',
-                'min:8',
-                'max:256',
-                'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
-            ],
+            // SEC-007 — no password field: credential changes go exclusively
+            // through the dedicated change-password endpoint, which proves
+            // the current password before writing a new one.
         ];
     }
 }

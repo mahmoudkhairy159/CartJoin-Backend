@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,17 @@ Fix before production — database read access currently yields live reset secre
 - Persistent OTP values are one-way protected and actor/purpose bound.
 - Plaintext exists only at generation/delivery boundaries.
 - Existing active rows are invalidated safely during rollout.
+
+## Resolution
+
+Added `Modules\Auth\App\Support\OtpHash` (deterministic `hash_hmac('sha256',
+$code, config('app.key'))`, compared with `hash_equals()`). Every OTP
+repository (`Admin`, `Tenant`, `Vendor`, `User`) now persists `OtpHash::make($code)`
+instead of the raw code; verification hashes the supplied code before the
+lookup/comparison, so the plaintext exists only transiently at
+generation/delivery. `OtpDispatchTrait::isValidDispatchOtpCode()` compares via
+`OtpHash::matches()`. All four OTP models now also declare `otp` in `$hidden`
+as defense in depth. Existing rows created before this change hold plaintext
+in the `otp` column and will simply never match a hashed comparison again —
+they are effectively invalidated on deploy without a separate migration step
+(a live reset in progress at deploy time would need to be retried).

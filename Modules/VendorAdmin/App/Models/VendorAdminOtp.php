@@ -18,8 +18,14 @@ class VendorAdminOtp extends Model
         'vendor_admin_id',
         'otp',
         'type',
+        'attempts',
+        'max_attempts',
         'expires_at',
     ];
+
+    // SEC-006 — otp is now an HMAC, not the plaintext code, but is still
+    // excluded from arrays/JSON as defense in depth.
+    protected $hidden = ['otp'];
 
     protected $casts = [
         'expires_at' => 'datetime',

@@ -37,7 +37,9 @@ class SocialAuthController extends Controller
             ], __('auth::app.user.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                422 => $this->errorResponse([], __('auth::app.user.social.invalid_token'), 422),
+                422 => $this->errorResponse([], $e->getMessage(), 422),
+                400 => $this->errorResponse([], __('auth::app.user.login.account_blocked'), 400),
+                403 => $this->errorResponse([], __('auth::app.user.login.account_inactive'), 403),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }
@@ -70,7 +72,9 @@ class SocialAuthController extends Controller
             ], __('auth::app.user.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                422 => $this->errorResponse([], __('auth::app.user.social.invalid_token'), 422),
+                422 => $this->errorResponse([], $e->getMessage(), 422),
+                400 => $this->errorResponse([], __('auth::app.user.login.account_blocked'), 400),
+                403 => $this->errorResponse([], __('auth::app.user.login.account_inactive'), 403),
                 default => $this->errorResponse([], __('auth::app.user.social.failed'), 401),
             };
         }

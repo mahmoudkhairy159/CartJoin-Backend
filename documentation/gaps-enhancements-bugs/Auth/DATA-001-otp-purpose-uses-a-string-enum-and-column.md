@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,17 @@ Schedule for next release — enforce this security-sensitive discriminator at t
 - Purpose is a non-null integer-backed enum stored as tiny integer.
 - No unsupported purpose can persist.
 - Migration up/down preserves valid existing records.
+
+## Resolution
+
+`OtpPurpose` is now `int`-backed (`RegisterVerification=1`, `PhoneVerification=2`,
+`PhoneChange=3`, `PasswordReset=4`) with the standard helper set
+(`label()`/`fromLabel()`/`getValues()`/`getNames()`/`toArray()`/`isValidValue()`/`isValidName()`).
+A reversible migration adds a non-null `unsignedTinyInteger` `purpose` column,
+backfills every existing row from its string label (case-by-case, losslessly),
+drops the old string column, and renames the new one into place; `down()`
+mirrors the same process back to strings. `OTP::$casts` now casts `purpose`
+to `OtpPurpose::class`. Every `string $purpose` parameter across
+`OtpServiceInterface`, `OtpService`, `OtpRepository`, and `OtpTrait` was
+updated to `int $purpose` to match — callers were already passing
+`OtpPurpose::X->value`, so no call-site logic changed, only the type.

@@ -41,11 +41,9 @@ class AuthController extends Controller
             ], __('auth::app.admin.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                401 => $this->errorResponse(
-                    ['username/email' => [__('auth::app.admin.login.failed')]],
-                    __('auth::app.admin.login.validation_error'),
-                    422
-                ),
+                // API-001 — normalized to 401 across all four guards; Tenant
+                // and Vendor already returned 401 for the same failure code.
+                401 => $this->errorResponse([], __('auth::app.admin.login.failed'), 401),
                 400 => $this->errorResponse([], __('auth::app.admin.login.account_blocked'), 400),
                 403 => $this->errorResponse([], __('auth::app.admin.login.account_inactive'), 403),
                 429 => $this->errorResponse([], __('auth::app.admin.login.temporarily_blocked'), 429),
@@ -69,8 +67,10 @@ class AuthController extends Controller
     public function update(AuthUpdateAdminRequest $request): JsonResponse
     {
         try {
+            // SEC-007 — password intentionally excluded; AuthUpdateAdminRequest
+            // no longer validates it, so it can never reach the service.
             $admin = $this->authService->updateProfile(
-                $request->only('name', 'username', 'phone', 'email', 'birth_date', 'image', 'password')
+                $request->only('name', 'username', 'phone', 'email', 'birth_date', 'image')
             );
 
             return $this->successResponse(

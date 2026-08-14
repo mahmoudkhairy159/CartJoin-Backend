@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -79,3 +79,13 @@ Fix before production — customer password recovery cannot complete.
 - No Auth contract references a missing class.
 - Valid customer reset completes without TypeError.
 - Service input is framework-decoupled and fully validated.
+
+## Resolution
+
+Both `PasswordResetServiceInterface::resetPassword()` and
+`PasswordResetService::resetPassword()` now import and type-hint the real,
+live `Modules\Auth\App\Http\Requests\User\ResetPasswordRequest` — the same
+class the controller already receives and passes through — instead of the
+nonexistent `Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest`.
+The controller→service call now matches on a class that actually exists, so
+the request completes past the method boundary.

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,14 @@ Fix before production — first-time social authentication is nonfunctional and 
 - Social registration satisfies all User schema/invariant requirements.
 - Tenant identity comes from trusted storefront context, never arbitrary body input.
 - Provider linkage and user creation are atomic and collision-safe.
+
+## Resolution
+
+Fixed together with [SEC-002](SEC-002-social-auth-bypasses-customer-identity-and-status-controls.md):
+new-user creation in `completeSocialAuth()` now always includes `tenant_id`
+(from the trusted `StorefrontTenantResolver` resolution, never body input).
+`username` is left unset and generated automatically by the existing
+`UserObserver::creating()` hook, the same mechanism every other User-creation
+path already relies on, so no ownership/identity field required by the
+schema is ever missing. Creation and provider linkage run inside one
+`DB::transaction()`, so a failure at either step rolls back completely.

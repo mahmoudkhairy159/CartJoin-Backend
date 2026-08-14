@@ -10,10 +10,10 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
+use Modules\Auth\App\Http\Requests\Tenant\AuthUpdateTenantAdminRequest;
 use Modules\Auth\App\Http\Requests\Tenant\TenantAdminLoginRequest;
 use Modules\Auth\App\Http\Requests\Tenant\UpdateTenantAdminPasswordRequest;
 use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminFcmTokenRequest;
-use Modules\TenantAdmin\App\Http\Requests\Tenant\TenantAdmin\UpdateTenantAdminRequest;
 use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
 
 class AuthController extends Controller
@@ -61,7 +61,12 @@ class AuthController extends Controller
         }
     }
 
-    public function update(UpdateTenantAdminRequest $request): JsonResponse
+    /**
+     * SEC-003 — self-service profile update. Uses the dedicated Auth request
+     * (non-privileged personal fields only — no role_id/is_active/blocked/
+     * password) instead of TenantAdmin's management request.
+     */
+    public function update(AuthUpdateTenantAdminRequest $request): JsonResponse
     {
         try {
             $updated = $this->authService->updateProfile($request->validated());

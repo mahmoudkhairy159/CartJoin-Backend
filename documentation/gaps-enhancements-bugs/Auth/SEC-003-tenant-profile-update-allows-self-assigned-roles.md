@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,14 @@ Fix immediately — a normal authenticated tenant user can promote itself.
 - Self-profile has an explicit non-security field allowlist.
 - Role/status/security mutations require separate permissions and protected service policies.
 - Existing restricted accounts cannot obtain new permissions through profile input.
+
+## Resolution
+
+`Modules\Auth\App\Http\Controllers\Tenant\AuthController::update()` now type-hints
+the dedicated `Modules\Auth\App\Http\Requests\Tenant\AuthUpdateTenantAdminRequest`
+(name/username/email/phone/image/birth_date only — no `role_id`, `is_active`,
+`blocked`, or `password`) instead of TenantAdmin's management
+`UpdateTenantAdminRequest`. Since the FormRequest's `rules()` array is the
+complete allowlist and `$request->validated()` can never return an
+unvalidated key, no privileged field can reach `updateProfile()` /
+`AuthService::updateProfile()` regardless of what the client submits.

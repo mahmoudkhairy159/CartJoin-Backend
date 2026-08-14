@@ -38,10 +38,4 @@ interface PasswordResetServiceInterface
      * Return true when an active (non-expired) OTP exists for the given admin.
      */
     public function checkOtpCodeExpirationByAdminId(int $adminId): bool;
-
-    /**
-     * Return true when an active (non-expired) OTP exists for the admin
-     * identified by email.
-     */
-    public function hasActiveOtpByEmail(string $email): bool;
 }

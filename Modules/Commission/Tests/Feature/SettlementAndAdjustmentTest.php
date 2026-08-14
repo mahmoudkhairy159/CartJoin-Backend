@@ -12,6 +12,7 @@ use Modules\Commission\App\Enums\CommissionAdjustmentType;
 use Modules\Commission\App\Enums\CommissionStatus;
 use Modules\Commission\App\Exceptions\InvalidTenantRelationshipException;
 use Modules\Commission\App\Exceptions\SettledCommissionMutationException;
+use Modules\Commission\App\Models\OrderItemCommission;
 use Modules\Commission\App\Queries\CommissionSettlementQuery;
 use Modules\Order\App\Models\Order;
 use Modules\Order\App\Models\OrderItem;
@@ -115,6 +116,35 @@ class SettlementAndAdjustmentTest extends TestCase
         ));
     }
 
+    public function test_manual_adjustment_rejects_cross_tenant_commission_link(): void
+    {
+        $otherTenant = Tenant::factory()->create();
+        $otherVendor = Vendor::factory()->create();
+
+        \DB::table('tenant_vendors')->insert([
+            'tenant_id' => $otherTenant->id,
+            'vendor_id' => $otherVendor->id,
+            'status' => 2,
+            'commission_percentage' => '10.00',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $otherCommission = $this->captureCommissionFor($otherTenant, $otherVendor);
+
+        $this->expectException(InvalidTenantRelationshipException::class);
+
+        $this->app->make(CreateCommissionAdjustmentAction::class)->execute(new CommissionAdjustmentData(
+            tenantId: $this->tenant->id,
+            vendorId: $this->vendor->id,
+            currencyId: 1,
+            amount: '-5.00',
+            type: CommissionAdjustmentType::MANUAL,
+            reason: 'invalid link',
+            orderItemCommissionId: $otherCommission->id,
+        ));
+    }
+
     public function test_settlement_totals_aggregate_commissions_and_adjustments(): void
     {
         // Capture two commissions and one adjustment, then aggregate.
@@ -157,6 +187,20 @@ class SettlementAndAdjustmentTest extends TestCase
         $b = $query->totals($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
 
         $this->assertSame($a, $b);
+    }
+
+    public function test_pending_commissions_are_not_settlement_sources(): void
+    {
+        $query = $this->app->make(CommissionSettlementQuery::class);
+        $this->captureTwoCommissions($this->app->make(CreateOrderItemCommissionAction::class), CommissionStatus::PENDING);
+
+        $totals = $query->totals($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $sources = $query->sources($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+        $settled = $query->markSettled($this->tenant->id, $this->vendor->id, 1, '2000-01-01', '2100-01-01');
+
+        $this->assertSame('0.00', $totals['gross_commission']);
+        $this->assertSame([], $sources);
+        $this->assertSame(0, $settled);
     }
 
     public function test_mark_settled_transitions_status_and_is_idempotent(): void
@@ -226,7 +270,7 @@ class SettlementAndAdjustmentTest extends TestCase
         $this->assertTrue(true);
     }
 
-    private function captureTwoCommissions(CreateOrderItemCommissionAction $action): array
+    private function captureTwoCommissions(CreateOrderItemCommissionAction $action, CommissionStatus $status = CommissionStatus::AVAILABLE): array
     {
         $commissions = [];
         foreach (['100.00', '100.00'] as $lineTotal) {
@@ -253,9 +297,42 @@ class SettlementAndAdjustmentTest extends TestCase
                 'tax_amount' => '0.00',
                 'quantity' => 1,
             ]);
-            $commissions[] = $action->execute($item);
+            $commission = $action->execute($item);
+            $commission->update(['status' => $status->value]);
+            $commissions[] = $commission->refresh();
         }
 
         return $commissions;
+    }
+
+    private function captureCommissionFor(Tenant $tenant, Vendor $vendor): OrderItemCommission
+    {
+        $productId = \DB::table('products')->insertGetId([
+            'tenant_id' => $tenant->id,
+            'vendor_id' => $vendor->id,
+            'type' => 1,
+            'status' => 1,
+            'sku' => 'SKU-'.uniqid(),
+            'slug' => 'p-'.uniqid(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $order = Order::factory()->create([
+            'tenant_id' => $tenant->id,
+            'currency_id' => 1,
+            'grand_total' => '100.00',
+        ]);
+
+        $item = OrderItem::factory()->create([
+            'order_id' => $order->id,
+            'tenant_id' => $tenant->id,
+            'product_id' => $productId,
+            'line_total' => '100.00',
+            'tax_amount' => '0.00',
+            'quantity' => 1,
+        ]);
+
+        return $this->app->make(CreateOrderItemCommissionAction::class)->execute($item);
     }
 }

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,14 @@ Fix before production — restore the documented notification registration path.
 - The called contract exists and persists tokens for only the authenticated user.
 - Repeated device registration is idempotent.
 - Feature tests cover the real route through persistence.
+
+## Resolution
+
+Added `UserRepository::setFcmToken()`, which resolves the owner strictly from
+`Auth::guard('user-api')->id()` (never an actor-supplied id) and performs an
+`updateOrCreate(['token' => ...], ['device_id' => ...])` against
+`$user->fcmTokens()` — idempotent on repeated registration of the same token.
+Also discovered and fixed an adjacent bug in the same call chain: the
+controller's `UpdateFcmTokenRequest` (`Modules\User\App\Http\Requests\User\User\UpdateFcmTokenRequest`)
+didn't exist either, so the route was doubly broken. Created it with the same
+`token`/`device_id` validation used by the equivalent Vendor request.

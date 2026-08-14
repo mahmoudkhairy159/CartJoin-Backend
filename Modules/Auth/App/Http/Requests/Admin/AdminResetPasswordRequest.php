@@ -11,7 +11,8 @@ class AdminResetPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'exists:admins,email'],
+            // SEC-005 — no `exists:` rule; see ForgotPasswordRequest.
+            'email' => ['required', 'email'],
             'password' => [
                 'required',
                 'confirmed',

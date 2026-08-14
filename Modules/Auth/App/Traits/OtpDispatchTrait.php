@@ -6,6 +6,7 @@ namespace Modules\Auth\App\Traits;
 
 use Carbon\Carbon;
 use Illuminate\Notifications\Notification;
+use Modules\Auth\App\Support\OtpHash;
 
 /**
  * Generic OTP orchestration for the admin-style guards
@@ -16,7 +17,7 @@ use Illuminate\Notifications\Notification;
  * resend → validate → purge pipeline, differing only in the OTP repository
  * class and the notification class. This trait centralises that pipeline.
  *
- * The using class MUST implement the five adapter methods below so the trait
+ * The using class MUST implement the six adapter methods below so the trait
  * stays agnostic of the concrete repository + notification:
  *
  *   - storeOtpRecord(int $ownerId, string $code, Carbon $expiry): void
@@ -24,6 +25,7 @@ use Illuminate\Notifications\Notification;
  *   - hasValidOtpRecord(int $ownerId): bool
  *   - deleteAllOtpRecords(int $ownerId): void
  *   - otpResetNotification(string $code): Notification
+ *   - incrementOtpAttempts(object $otp): void
  *
  * `$ownerId` is always `$notifiable->id` — every admin-style auth model uses
  * an `id` primary key, so the trait can treat the notifiable generically.
@@ -83,15 +85,30 @@ trait OtpDispatchTrait
         return true;
     }
 
+    /**
+     * SEC-009 — a wrong guess atomically consumes one attempt; once
+     * attempts reach max_attempts the code can never verify again, even if
+     * it is still within its expiry window (defense in depth beyond the
+     * per-IP route throttle).
+     */
     public function isValidDispatchOtpCode(object $notifiable, string $code): bool
     {
         $otp = $this->getLatestOtpRecord($notifiable->id);
 
-        // REQ-026-006 — constant-time comparison so OTP verification leaks no
-        // timing side-channel. `hash_equals` is PHP's built-in function for
-        // secret comparison; both operands are cast to string because the OTP
-        // code may be stored as a numeric string.
-        return $otp && hash_equals((string) $otp->otp, (string) $code);
+        if (! $otp || $otp->attempts >= $otp->max_attempts) {
+            return false;
+        }
+
+        // SEC-006 — stored value is an HMAC, not the plaintext code.
+        // REQ-026-006 — OtpHash::matches() uses hash_equals() internally, so
+        // verification still leaks no timing side-channel.
+        if (OtpHash::matches($code, (string) $otp->otp)) {
+            return true;
+        }
+
+        $this->incrementOtpAttempts($otp);
+
+        return false;
     }
 
     public function hasActiveDispatchOtp(int $ownerId): bool
@@ -115,4 +132,6 @@ trait OtpDispatchTrait
     abstract public function deleteAllOtpRecords(int $ownerId): void;
 
     abstract public function otpResetNotification(string $code): Notification;
+
+    abstract public function incrementOtpAttempts(object $otp): void;
 }

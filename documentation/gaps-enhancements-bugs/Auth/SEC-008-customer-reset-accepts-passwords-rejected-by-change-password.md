@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,12 @@ Fix before production — recovery must not bypass credential policy.
 - All customer password writes share one policy.
 - Reset cannot persist a value rejected by change-password.
 - Policy behavior is covered by a shared test dataset.
+
+## Resolution
+
+Extracted the complexity check into `Modules\Auth\App\Rules\StrongPasswordRule`
+(implements `ValidationRule`) and applied it, plus the same `min:8` floor, to
+both `ChangePasswordRequest` and `ResetPasswordRequest`. Reset previously
+accepted `required|confirmed|min:6` with no complexity check; it now shares
+the exact same rule set as change-password, so no value accepted by reset can
+ever be rejected by change-password.

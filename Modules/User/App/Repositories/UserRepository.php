@@ -7,6 +7,7 @@ namespace Modules\User\App\Repositories;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\User\App\Models\User;
@@ -113,12 +114,56 @@ class UserRepository extends CustomBaseRepository
         return $query;
     }
 
+    /**
+     * Idempotently register/update an FCM device token for the authenticated
+     * customer. The owning user is always the authenticated actor — never an
+     * actor-supplied id — so a device token can never be attached to another
+     * customer's account.
+     */
+    public function setFcmToken(array $data): mixed
+    {
+        $user = $this->model->findOrFail(Auth::guard('user-api')->id());
+
+        return $user->fcmTokens()->updateOrCreate(
+            ['token' => $data['token']],
+            ['device_id' => $data['device_id'] ?? null]
+        );
+    }
+
     public function findByIdentity(string $identity): ?User
     {
         return $this->model->where('email', $identity)
             ->orWhere('username', $identity)
             ->orWhere('phone', $identity)
             ->orWhere('normalized_phone', $identity)
+            ->first();
+    }
+
+    /**
+     * SEC-002 — resolve an already-linked social identity, scoped to the
+     * tenant. Checked before any email-based lookup so a provider identity
+     * always maps to the same account it was originally linked to.
+     */
+    public function findByProviderIdentity(string $provider, string $providerId, int $tenantId): ?User
+    {
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->whereHas('authProviders', function ($query) use ($provider, $providerId) {
+                $query->where('provider', $provider)->where('provider_id', $providerId);
+            })
+            ->first();
+    }
+
+    /**
+     * SEC-002 — exact, tenant-scoped, non-null email match only. Never
+     * matches a null/empty email, which is what allowed social auth to
+     * select an arbitrary null-email row.
+     */
+    public function findByEmailAndTenant(string $email, int $tenantId): ?User
+    {
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->where('email', $email)
             ->first();
     }
 

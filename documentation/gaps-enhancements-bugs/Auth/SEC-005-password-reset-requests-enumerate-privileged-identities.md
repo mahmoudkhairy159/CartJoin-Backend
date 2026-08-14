@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -85,3 +85,17 @@ Fix before production — the historical enumeration requirement is not actually
 - No public Auth request uses an actor-existence validation rule.
 - Reset responses disclose neither identity nor OTP-record existence.
 - Regression tests compare complete status and JSON shape.
+
+## Resolution
+
+Removed the `exists:<table>,email` rule from all six Admin/Tenant/Vendor
+forgot/verify/reset FormRequests — only email syntax is validated now.
+Removed the `hasActiveOtpByEmail()` pre-check (and the interface method
+entirely) from Admin/Vendor `ForgotPasswordController::forgot()`/`resendCode()`,
+which previously returned a distinguishable 400 for a known identity with an
+active OTP while unknown identities still returned generic success. All three
+admin-style `resendOtpCode()` services (Admin/Tenant/Vendor) and the User
+guard's `sendForgotPasswordOtp()`/`resendOtp()` now silently no-op on an
+already-active OTP instead of throwing a distinguishable 400 — the same
+observable result as an unknown identity, closing the resend-oracle for all
+four guards, not just the three named in this finding.

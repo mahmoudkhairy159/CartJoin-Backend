@@ -4,7 +4,7 @@
 **Category:** tenancy
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -84,3 +84,19 @@ Fix before production — the schema permits states the authentication resolver 
 - Every TenantAdmin authentication/reset lookup contains trusted tenant scope.
 - Cross-tenant duplicate identities are deterministic and isolated.
 - No request-body tenant ID is trusted directly.
+
+## Resolution
+
+Added `Modules\Auth\App\Traits\ResolvesTenantAuthContext`, which resolves a
+trusted pre-authentication tenant workspace from the `X-Tenant-ID` header
+(strict digits) or subdomain — mirroring
+`App\Services\Tenancy\StorefrontTenantResolver` — and validates it through
+`TenantContextInterface::resolve()` (throws `TenantNotResolvable` → 404 for a
+missing/invalid workspace, revealing nothing). `Tenant\AuthService::login()`
+and every method in `Tenant\PasswordResetService` now resolve this context
+first and pass the tenant id into `TenantAdminRepository::findByIdentity()`
+(now requires `int $tenantId`) / the new `findByEmailAndTenant()` method,
+both of which apply an explicit `where('tenant_id', $tenantId)` predicate.
+`TenantAdminService::generateUniqueUsername()`'s uniqueness check was updated
+to the same tenant-scoped signature to keep it compiling against the new
+required parameter.

@@ -11,7 +11,10 @@ class ForgotPasswordRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'email' => ['required', 'email', 'max:255', 'exists:tenant_admins,email'],
+            // SEC-005 — no `exists:` rule: identity existence must never be
+            // disclosed via validation status before the enumeration-safe
+            // service runs.
+            'email' => ['required', 'email', 'max:255'],
         ];
     }
 }

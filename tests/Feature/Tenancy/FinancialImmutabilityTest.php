@@ -10,7 +10,6 @@ use DomainException;
 use Illuminate\Database\Eloquent\Model;
 use RecursiveDirectoryIterator;
 use RecursiveIteratorIterator;
-use ReflectionClass;
 use SplFileInfo;
 use Tests\TestCase;
 
@@ -34,10 +33,10 @@ final class FinancialImmutabilityTest extends TestCase
                 }
 
                 $class = "Modules\\{$module}\\App\\Models\\{$file->getBasename('.php')}";
-                $traits = class_uses_recursive(new ReflectionClass($class)->getName());
+                $traits = class_uses_recursive($class);
                 self::assertContains(ImmutableTenantAssignment::class, $traits, $class);
                 self::assertContains(BelongsToCurrentTenant::class, $traits, $class);
-                $this->assertTenantReassignmentFails(new $class, $class);
+                $this->assertTenantReassignmentFails(new $class(), $class);
                 $immutable++;
             }
         }

@@ -50,6 +50,11 @@ trait TenantAdminOtpTrait
         return new SendTenantAdminOtpNotification($code);
     }
 
+    public function incrementOtpAttempts(object $otp): void
+    {
+        $this->tenantOtpRepository()->incrementAttempts($otp);
+    }
+
     // ----- Public API kept compatible with existing callers ------------------
 
     public function checkAndSendOtpCode($tenantAdmin): string

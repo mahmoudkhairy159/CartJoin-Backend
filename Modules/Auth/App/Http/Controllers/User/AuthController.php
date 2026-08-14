@@ -41,11 +41,9 @@ class AuthController extends Controller
             ], __('auth::app.user.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
-                401 => $this->errorResponse(
-                    ['email' => [__('auth::app.user.login.invalid_credentials')]],
-                    __('auth::app.user.login.validation_error'),
-                    422
-                ),
+                // API-001 — normalized to 401 across all four guards; Tenant
+                // and Vendor already returned 401 for the same failure code.
+                401 => $this->errorResponse([], __('auth::app.user.login.invalid_credentials'), 401),
                 400 => $this->errorResponse([], __('auth::app.user.login.account_blocked'), 400),
                 403 => $this->errorResponse([], __('auth::app.user.login.account_inactive'), 403),
                 429 => $this->errorResponse([], __('auth::app.user.login.temporarily_blocked'), 429),

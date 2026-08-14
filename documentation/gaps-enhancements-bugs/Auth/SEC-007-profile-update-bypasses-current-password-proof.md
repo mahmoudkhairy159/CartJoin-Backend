@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,15 @@ Fix before production — bearer-token theft currently enables permanent credent
 - Profile updates have no credential fields.
 - Every password write uses approved proof and one canonical policy.
 - Successful changes revoke other active sessions.
+
+## Resolution
+
+Removed the `password` field entirely from `AuthUpdateAdminRequest` and
+`UpdateVendorAdminRequest` (Tenant already got a clean, password-free request
+as part of the SEC-003 fix). `Admin\AuthController::update()`'s explicit
+`$request->only(...)` allowlist no longer includes `password` either. All
+credential writes now only reach the model through the dedicated
+change-password endpoints, which already require `Hash::check($old_password, ...)`.
+Session revocation on a successful password write is now automatic via
+SEC-001's `token_version` mechanism (`HasTokenVersion` bumps the stamp whenever
+`password` changes, invalidating every other issued token for that actor).

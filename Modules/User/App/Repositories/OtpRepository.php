@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Repositories;
 
 use Carbon\CarbonInterface;
+use Modules\Auth\App\Support\OtpHash;
 use Modules\User\App\Models\OTP;
 use Prettus\Repository\Eloquent\BaseRepository;
 
@@ -15,17 +16,21 @@ class OtpRepository extends BaseRepository
         return OTP::class;
     }
 
+    /**
+     * SEC-006 — only the HMAC of the code is persisted; the plaintext exists
+     * solely at generation/delivery time.
+     */
     public function storeOtp(
         int $userId,
         string $otp,
         CarbonInterface $expiresAt,
-        string $purpose,
+        int $purpose,
         ?string $targetPhone,
         int $maxAttempts
     ): OTP {
         return $this->model::create([
             'user_id' => $userId,
-            'otp' => $otp,
+            'otp' => OtpHash::make($otp),
             'purpose' => $purpose,
             'target_phone' => $targetPhone,
             'attempts' => 0,
@@ -34,7 +39,7 @@ class OtpRepository extends BaseRepository
         ]);
     }
 
-    public function deleteByPurposeAndTargetPhone(int $userId, string $purpose, ?string $targetPhone): void
+    public function deleteByPurposeAndTargetPhone(int $userId, int $purpose, ?string $targetPhone): void
     {
         $this->model::where('user_id', $userId)
             ->where('purpose', $purpose)
@@ -42,14 +47,14 @@ class OtpRepository extends BaseRepository
             ->delete();
     }
 
-    public function deleteByPurposeAnyTargetPhone(int $userId, string $purpose): void
+    public function deleteByPurposeAnyTargetPhone(int $userId, int $purpose): void
     {
         $this->model::where('user_id', $userId)
             ->where('purpose', $purpose)
             ->delete();
     }
 
-    public function getLatestActiveOtp(int $userId, string $purpose, ?string $targetPhone = null): ?OTP
+    public function getLatestActiveOtp(int $userId, int $purpose, ?string $targetPhone = null): ?OTP
     {
         return $this->model->where('user_id', $userId)
             ->where('purpose', $purpose)
@@ -61,7 +66,7 @@ class OtpRepository extends BaseRepository
             ->first();
     }
 
-    public function getLatestActiveOtpAnyTargetPhone(int $userId, string $purpose): ?OTP
+    public function getLatestActiveOtpAnyTargetPhone(int $userId, int $purpose): ?OTP
     {
         return $this->model->where('user_id', $userId)
             ->where('purpose', $purpose)
@@ -72,10 +77,10 @@ class OtpRepository extends BaseRepository
             ->first();
     }
 
-    public function getOtpForVerification(int $userId, string $otpCode, string $purpose, ?string $targetPhone = null): ?OTP
+    public function getOtpForVerification(int $userId, string $otpCode, int $purpose, ?string $targetPhone = null): ?OTP
     {
         return $this->model->where('user_id', $userId)
-            ->where('otp', $otpCode)
+            ->where('otp', OtpHash::make($otpCode))
             ->where('purpose', $purpose)
             ->where('target_phone', $targetPhone)
             ->where('expires_at', '>', now())
@@ -85,10 +90,10 @@ class OtpRepository extends BaseRepository
             ->first();
     }
 
-    public function getOtpForVerificationAnyTargetPhone(int $userId, string $otpCode, string $purpose): ?OTP
+    public function getOtpForVerificationAnyTargetPhone(int $userId, string $otpCode, int $purpose): ?OTP
     {
         return $this->model->where('user_id', $userId)
-            ->where('otp', $otpCode)
+            ->where('otp', OtpHash::make($otpCode))
             ->where('purpose', $purpose)
             ->where('expires_at', '>', now())
             ->whereNull('consumed_at')
@@ -112,7 +117,7 @@ class OtpRepository extends BaseRepository
         $this->model::where('user_id', $userId)->delete();
     }
 
-    public function deleteByPurpose(int $userId, string $purpose): void
+    public function deleteByPurpose(int $userId, int $purpose): void
     {
         $this->model::where('user_id', $userId)->where('purpose', $purpose)->delete();
     }

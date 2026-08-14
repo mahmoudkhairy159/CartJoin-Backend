@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,7 @@ Block manual adjustments until linkage validation and tenant-scoped aggregation 
 - No adjustment can reference a commission outside its exact tenant/vendor/order/item/currency scope.
 - Reversal headroom queries are tenant-scoped independently of write validation.
 - Cross-tenant regression tests prove identical 404 behavior.
+
+## Review status update
+
+Fixed on 2026-08-14. `CreateCommissionAdjustmentAction` now resolves linked commissions inside the supplied tenant/vendor/currency scope, rejects missing or mismatched links, and derives order identifiers from the validated commission. Reversal headroom aggregation is independently tenant-scoped.

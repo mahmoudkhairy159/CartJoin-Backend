@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -69,3 +69,7 @@ Make transaction-boundary semantics executable before adding consumers.
 
 - All Commission financial events dispatch only after successful commit.
 - Rolled-back writes produce no consumer-visible event.
+
+## Review status update
+
+Fixed on 2026-08-14. `OrderItemCommissionCreated`, `CommissionReversed`, and `CommissionAdjustmentCreated` now implement Laravel's `ShouldDispatchAfterCommit` contract while preserving scalar payloads.

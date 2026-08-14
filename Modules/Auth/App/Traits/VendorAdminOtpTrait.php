@@ -50,6 +50,11 @@ trait VendorAdminOtpTrait
         return new SendVendorAdminResetPasswordOtpNotification($code);
     }
 
+    public function incrementOtpAttempts(object $otp): void
+    {
+        $this->vendorOtpRepository()->incrementAttempts($otp);
+    }
+
     // ----- Public API kept compatible with existing callers ------------------
 
     public function checkAndSendVendorResetPasswordOtp($vendorAdmin): string

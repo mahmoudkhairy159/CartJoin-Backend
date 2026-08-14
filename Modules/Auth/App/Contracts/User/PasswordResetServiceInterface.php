@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Contracts\User;
 
-use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
+use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
 use Modules\User\App\Models\User;
 
 interface PasswordResetServiceInterface

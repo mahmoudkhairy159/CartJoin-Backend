@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,20 @@ Fix immediately — database security changes currently do not terminate comprom
 - Actor eligibility and token version are checked on every authenticated request.
 - All security mutations revoke the documented session scope atomically.
 - Revoked tokens return the standard unauthenticated response and cannot refresh.
+
+## Resolution
+
+Added a per-actor `token_version` column (Admin, TenantAdmin, VendorAdmin, User)
+via `App\Traits\HasTokenVersion`, which increments it automatically whenever
+`password`, `blocked`, `is_active`, `deleted_by_user_at`, or (for staff guards)
+`role_id` changes on the model — regardless of which module/controller made the
+change, since it hooks Eloquent's `updating` event. Every JWT carries the
+current `token_version` as a `tkv` custom claim (`getJWTCustomClaims()`). A new
+`jwt-strict` guard driver (`Modules\Auth\App\Guards\VersionedJwtGuard`,
+registered in `Auth\AuthServiceProvider`) replaces the package's `jwt` driver
+for all four guards in `config/auth.php` and rejects any token whose `tkv`
+claim no longer matches the persisted column — enforced on every
+`Auth::guard()->user()` resolution, i.e. every protected route and refresh
+across the whole codebase, not just Auth's own controllers. Refresh is already
+gated behind `auth:<guard>` middleware, so a stale token cannot reach the
+refresh handler at all.

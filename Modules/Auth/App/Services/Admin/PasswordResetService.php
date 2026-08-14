@@ -56,11 +56,10 @@ class PasswordResetService implements PasswordResetServiceInterface
             return true;
         }
 
-        $resent = $this->resendResetOtp($admin);
-
-        if (! $resent) {
-            throw new Exception(__('auth::app.admin.otp.cant_resend_otp_code'), 400);
-        }
+        // SEC-005 — a still-active OTP silently no-ops (same observable
+        // result as an unknown identity) instead of throwing a distinct 400
+        // that would let a caller confirm the account exists.
+        $this->resendResetOtp($admin);
 
         return true;
     }
@@ -114,21 +113,5 @@ class PasswordResetService implements PasswordResetServiceInterface
     public function checkOtpCodeExpirationByAdminId(int $adminId): bool
     {
         return $this->adminOtpRepository->checkOtpCodeExpirationByAdminId($adminId);
-    }
-
-    /**
-     * Return true when an active (non-expired) OTP exists for the admin
-     * identified by email. Resolves the admin through the repository so the
-     * controller never reaches into the DB layer directly.
-     */
-    public function hasActiveOtpByEmail(string $email): bool
-    {
-        $admin = $this->adminRepository->findByEmail($email);
-
-        if (! $admin) {
-            return false;
-        }
-
-        return $this->adminOtpRepository->checkOtpCodeExpirationByAdminId($admin->id);
     }
 }

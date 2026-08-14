@@ -13,8 +13,14 @@ class TenantOTP extends Model
     protected $fillable = [
         'otp',
         'admin_id',
+        'attempts',
+        'max_attempts',
         'expires_at',
     ];
+
+    // SEC-006 — otp is now an HMAC, not the plaintext code, but is still
+    // excluded from arrays/JSON as defense in depth.
+    protected $hidden = ['otp'];
 
     protected $casts = [
         'expires_at' => 'datetime',

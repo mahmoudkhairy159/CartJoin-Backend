@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\User\OtpServiceInterface;
 use Modules\Auth\App\Contracts\User\PasswordResetServiceInterface;
 use Modules\Auth\App\Enums\OtpPurpose;
+use Modules\Auth\App\Http\Requests\User\ResetPasswordRequest;
 use Modules\Auth\App\Traits\OtpTrait;
-use Modules\User\App\Http\Requests\User\Auth\ResetPasswordRequest;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
 
@@ -41,15 +41,14 @@ class PasswordResetService implements PasswordResetServiceInterface
             return true;
         }
 
-        $sent = $this->sendPurposeOtp(
+        // SEC-005 — a still-active OTP silently no-ops (same observable
+        // result as an unknown identity) instead of throwing a distinct 400
+        // that would let a caller confirm the account exists.
+        $this->sendPurposeOtp(
             $user,
             OtpPurpose::PasswordReset->value,
             $isEmail ? null : $normalizedPhone
         );
-
-        if (! $sent) {
-            throw new Exception(__('auth::app.user.otp.cant_send'), 400);
-        }
 
         return true;
     }
@@ -69,15 +68,12 @@ class PasswordResetService implements PasswordResetServiceInterface
             return true;
         }
 
-        $resent = $this->resendPurposeOtp(
+        // SEC-005 — see sendForgotPasswordOtp().
+        $this->resendPurposeOtp(
             $user,
             OtpPurpose::PasswordReset->value,
             $isEmail ? null : $normalizedPhone
         );
-
-        if (! $resent) {
-            throw new Exception(__('auth::app.user.otp.cant_send'), 400);
-        }
 
         return true;
     }

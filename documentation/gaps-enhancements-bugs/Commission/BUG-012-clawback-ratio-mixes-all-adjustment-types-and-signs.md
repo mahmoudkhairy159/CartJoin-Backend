@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -66,3 +66,7 @@ Correct the KPI contract before exposing it to dashboards.
 
 - Non-clawback adjustment types do not affect the ratio.
 - Numerator sign handling is explicit and tested.
+
+## Review status update
+
+Fixed on 2026-08-14. `ClawbackRatioQuery` now uses only negative refund/return adjustments and converts their signed total into an explicit positive clawback numerator.

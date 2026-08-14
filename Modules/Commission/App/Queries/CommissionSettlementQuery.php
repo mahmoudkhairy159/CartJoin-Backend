@@ -31,10 +31,12 @@ final class CommissionSettlementQuery
     {
         $commissionSum = (string) $this->commissionRepository
             ->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
+            ->where('status', CommissionStatus::AVAILABLE->value)
             ->sum('commission_amount');
 
         $commissionCount = $this->commissionRepository
             ->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
+            ->where('status', CommissionStatus::AVAILABLE->value)
             ->count();
 
         $adjustmentSum = (string) $this->adjustmentRepository
@@ -57,7 +59,7 @@ final class CommissionSettlementQuery
     }
 
     /**
-     * Transition all `available` (and `pending`) commissions in the window to
+     * Transition all `available` commissions in the window to
      * `settled`, stamping `settled_at`. Idempotent — a settled row is skipped.
      *
      * @return int Rows transitioned.
@@ -68,7 +70,7 @@ final class CommissionSettlementQuery
             ->where('vendor_id', $vendorId)
             ->where('currency_id', $currencyId)
             ->whereBetween('created_at', [$from, $to])
-            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::AVAILABLE->value])
+            ->where('status', CommissionStatus::AVAILABLE->value)
             ->update([
                 'status' => CommissionStatus::SETTLED->value,
                 'settled_at' => now(),
@@ -86,7 +88,7 @@ final class CommissionSettlementQuery
     {
         $commissions = $this->commissionRepository
             ->forSettlement($tenantId, $vendorId, $currencyId, $from, $to)
-            ->whereIn('status', [CommissionStatus::PENDING->value, CommissionStatus::AVAILABLE->value])
+            ->where('status', CommissionStatus::AVAILABLE->value)
             ->get(['id', 'commission_amount', 'created_at']);
 
         $adjustments = $this->adjustmentRepository

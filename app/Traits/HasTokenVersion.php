@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Traits;
 
+use Illuminate\Database\Eloquent\Model;
+
 /**
  * Shared JWT session-invalidation mechanism for actor models (Admin,
  * TenantAdmin, VendorAdmin, User). Every issued JWT carries the actor's
@@ -15,14 +17,25 @@ namespace App\Traits;
  * triggered the mutation — this is what makes block/deactivate/delete/
  * password-change/role-change effective immediately instead of only at
  * token expiry.
+ *
+ * @mixin Model
+ *
+ * @property int|null $token_version
+ *
+ * @method static void updating(\Closure(Model): void $callback)
+ * @method bool saveQuietly(array $options = [])
  */
 trait HasTokenVersion
 {
     protected static function bootHasTokenVersion(): void
     {
-        static::updating(function ($model) {
+        static::updating(function (Model $model): void {
+            /** @var Model&self $model */
             if ($model->isDirty($model->tokenVersionRevokingAttributes()) && ! $model->isDirty('token_version')) {
-                $model->token_version = ((int) ($model->getOriginal('token_version') ?? 1)) + 1;
+                $model->setAttribute(
+                    'token_version',
+                    ((int) ($model->getOriginal('token_version') ?? 1)) + 1
+                );
             }
         });
     }
@@ -30,15 +43,20 @@ trait HasTokenVersion
     /**
      * Attributes whose change must invalidate all previously issued tokens.
      * Models may override to add guard-specific fields (e.g. role_id).
+     *
+     * @return list<string>
      */
     protected function tokenVersionRevokingAttributes(): array
     {
         return ['password', 'blocked', 'is_active', 'deleted_by_user_at'];
     }
 
+    /**
+     * @return array<string, int>
+     */
     public function getJWTCustomClaims(): array
     {
-        return ['tkv' => (int) ($this->token_version ?? 1)];
+        return ['tkv' => (int) ($this->getAttribute('token_version') ?? 1)];
     }
 
     /**
@@ -48,7 +66,10 @@ trait HasTokenVersion
      */
     public function revokeTokens(): void
     {
-        $this->token_version = ((int) ($this->token_version ?? 1)) + 1;
+        $this->setAttribute(
+            'token_version',
+            ((int) ($this->getAttribute('token_version') ?? 1)) + 1
+        );
         $this->saveQuietly();
     }
 }

@@ -12,7 +12,8 @@ class AdminVerifyResetPasswordRequest extends BaseFormRequest
     {
         return [
             'code' => ['required', 'alpha_num'],
-            'email' => ['required', 'email', 'exists:admins,email'],
+            // SEC-005 — no `exists:` rule; see ForgotPasswordRequest.
+            'email' => ['required', 'email'],
         ];
     }
 }

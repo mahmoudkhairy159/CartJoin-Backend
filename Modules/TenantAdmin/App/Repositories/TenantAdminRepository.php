@@ -78,12 +78,32 @@ class TenantAdminRepository extends CustomBaseRepository
     }
 
     /**
-     * Find admin by identity (email or username)
+     * Find a tenant admin by identity (email or username).
+     *
+     * TENANCY-001 — identity is unique per tenant, not globally, so every
+     * caller must pass the pre-authentication-resolved tenant id (never a
+     * request-body value). Without it this would return whichever duplicate
+     * row the database orders first across tenants.
      */
-    public function findByIdentity(string $identity): ?TenantAdmin
+    public function findByIdentity(string $identity, int $tenantId): ?TenantAdmin
     {
-        return $this->model->where('email', $identity)
-            ->orWhere('username', $identity)
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->where(function ($query) use ($identity) {
+                $query->where('email', $identity)->orWhere('username', $identity);
+            })
+            ->first();
+    }
+
+    /**
+     * Find a tenant admin by email, scoped to the resolved tenant. Used by
+     * the forgot/verify/reset password flows (TENANCY-001).
+     */
+    public function findByEmailAndTenant(string $email, int $tenantId): ?TenantAdmin
+    {
+        return $this->model
+            ->where('tenant_id', $tenantId)
+            ->where('email', $email)
             ->first();
     }
 
