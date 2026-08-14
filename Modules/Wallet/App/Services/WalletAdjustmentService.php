@@ -104,7 +104,15 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
     public function approve(DecideWalletAdjustmentData $data): WalletAdjustmentRequest
     {
-        return DB::transaction(function () use ($data): WalletAdjustmentRequest {
+        // Persisting the EXPIRED terminal transition and signalling rejection
+        // to the caller cannot share one transaction: throwing inside
+        // DB::transaction() rolls back everything committed in that closure,
+        // including the status update that was meant to be durable. Detect
+        // expiry, commit it on its own, then throw once the transition is
+        // safely persisted (BUG-008).
+        $expired = false;
+
+        $adjustment = DB::transaction(function () use ($data, &$expired): WalletAdjustmentRequest {
             $adjustment = $this->adjustments->findByPublicId($data->tenantId, $data->adjustmentPublicId, lock: true);
             if ($adjustment === null) {
                 throw new WalletNotFoundException;
@@ -121,7 +129,9 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
             if ($adjustment->expires_at !== null && $adjustment->expires_at->isPast()) {
                 $adjustment->update(['status' => WalletAdjustmentStatus::EXPIRED->value]);
-                throw WalletStateConflictException::forCode('wallet-adjustment-expired', 'wallet::app.wallet-adjustment-terminal');
+                $expired = true;
+
+                return $adjustment;
             }
 
             $account = $this->accounts->lockById($data->tenantId, (int) $adjustment->wallet_account_id);
@@ -212,6 +222,12 @@ final class WalletAdjustmentService implements WalletAdjustmentServiceInterface
 
             return $adjustment;
         }, 3);
+
+        if ($expired) {
+            throw WalletStateConflictException::forCode('wallet-adjustment-expired', 'wallet::app.wallet-adjustment-terminal');
+        }
+
+        return $adjustment;
     }
 
     public function reject(DecideWalletAdjustmentData $data): WalletAdjustmentRequest

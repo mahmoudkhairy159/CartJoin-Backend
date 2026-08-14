@@ -34,6 +34,7 @@ use Mcamara\LaravelLocalization\Middleware\LocaleSessionRedirect;
 use Modules\Admin\App\Http\Middleware\CheckPermission;
 use Modules\Payment\App\Jobs\RetryFailedPaymentWebhooksJob;
 use Modules\TenantAdmin\App\Http\Middleware\CheckPermission as TenantCheckPermission;
+use Modules\Wallet\App\Exceptions\WalletException;
 use Modules\Vendor\App\Http\Middleware\ResolveVendorTenantMiddleware;
 use Modules\VendorAdmin\App\Http\Middleware\CheckPermission as VendorCheckPermission;
 use PHPOpenSourceSaver\JWTAuth\Providers\LaravelServiceProvider;
@@ -136,6 +137,23 @@ return Application::configure(basePath: dirname(__DIR__))
                 'message' => __('basemodule::app.route-not-found'),
                 'statusCode' => 404,
             ], 404);
+        });
+
+        // Wallet domain exceptions carry their own HTTP status (404/403/409/422)
+        // via getStatusCode() but are plain RuntimeException subclasses with no
+        // renderer, so they previously fell through to a generic 500 (API-001).
+        $exceptions->render(function (WalletException $e, $request) {
+            if ($request->expectsJson() || $request->is('api/*')) {
+                return response()->json([
+                    'data' => null,
+                    'success' => false,
+                    'statusCode' => $e->getStatusCode(),
+                    'message' => __($e->getTranslationKey()),
+                    'errors' => [$e->getErrorCode()],
+                ], $e->getStatusCode());
+            }
+
+            return null;
         });
     })->withProviders(
         [

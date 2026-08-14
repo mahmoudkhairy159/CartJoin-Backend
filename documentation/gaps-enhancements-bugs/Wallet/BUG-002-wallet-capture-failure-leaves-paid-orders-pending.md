@@ -4,8 +4,22 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** partially mitigated (2026-08-14)
 **Confidence:** high
+
+**Resolution:** `WalletCheckoutService::capture()` now opens a durable,
+deduplicated Wallet recovery case for every capture-time conflict —
+`WalletStateConflictException` (any error code, not only the three
+previously selected) and `WalletIdempotencyConflictException` — before
+rethrowing. This closes the "excluding several possible failures" gap and
+means a capture failure that reaches the Payment listener always leaves
+durable evidence, not just a log line. Full resolution is still open: the
+release-blocking defect is that `PaymentSucceeded`'s listener
+(`Modules/Payment/App/Listeners/ConfirmOrderOnPaymentSucceeded.php`)
+processes synchronously and only logs on failure with no retry/atomic
+settlement boundary. That requires a durable paid-order settlement
+orchestration spanning Payment/Order, which is out of Wallet's module
+boundary and is the recommended next step (treat as release-blocking).
 
 **Location(s):**
 - `Modules/Wallet/App/Services/WalletCheckoutService.php:277-398`

@@ -4,8 +4,18 @@
 **Category:** api
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
+
+**Resolution:** Registered one centralized renderer for `WalletException` in
+`bootstrap/app.php` (`$exceptions->render(...)`), covering every subtype
+since all Wallet exceptions extend the same base class. It returns the
+project's standard envelope (`data`, `success`, `statusCode`, `message`,
+`errors`) using `getStatusCode()`/`getTranslationKey()`/`getErrorCode()`,
+which every subclass already implemented but which nothing previously
+consumed. Not-found, self-approval, state-conflict, idempotency-conflict,
+and invalid-amount exceptions now render 404/403/409/409/422 respectively
+instead of 500.
 
 **Location(s):**
 - `Modules/Wallet/App/Exceptions/WalletException.php:9-36`

@@ -4,8 +4,22 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
+
+**Resolution:** `WalletRefundService::applySuccessfulRefund()` now derives
+restoration from a deterministic cumulative target — `allocated_amount ×
+(cumulative_line_refunded / original_line)`, clamped to `allocated_amount`
+— and restores only the delta since the allocation's current
+`restored_amount`, instead of truncating each event's isolated proportional
+share to two decimals. The cumulative refunded total is sourced from
+`order_items.refunded_amount`, the authoritative cache Refund already
+maintains. Because each step targets the same monotonic cumulative value,
+the sum across any partitioning of partial refunds now equals the
+single-refund result, and the final event that completes a line
+automatically absorbs any prior sub-cent residual.
+`Modules/Wallet/App/Listeners/ApplySuccessfulWalletRefund.php` now passes
+`cumulative_line_refunded_amount` through the DTO.
 
 **Location(s):**
 - `Modules/Wallet/App/Services/WalletRefundService.php:54-110`

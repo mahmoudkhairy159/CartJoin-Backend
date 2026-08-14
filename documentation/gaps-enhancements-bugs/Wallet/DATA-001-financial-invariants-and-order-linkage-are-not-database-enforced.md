@@ -4,8 +4,22 @@
 **Category:** data
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** migration authored, not yet run (2026-08-14)
 **Confidence:** high
+
+**Resolution:** Added
+`Modules/Wallet/Database/migrations/2026_08_14_000001_add_wallet_financial_invariants.php`,
+which adds the missing restrict FK from `order_wallet_payments.order_id` to
+`orders.id` (all drivers), and — MySQL only, since SQLite's ALTER TABLE
+cannot add table CHECK constraints post-creation and the test suite runs on
+SQLite — CHECK constraints for positive ledger/hold/allocation amounts,
+nonnegative account balances, allocation and payment capture/restoration
+headroom, and the wallet/external tender equation. Per repository
+instruction this migration was authored but **not executed**; per the
+finding's own acceptance criteria, run the documented preflight audit for
+existing constraint-violating rows in each environment before migrating,
+since a violating row will fail the migration rather than silently corrupt
+further.
 
 **Location(s):**
 - `Modules/Wallet/Database/migrations/2026_08_06_293020_normalize_wallet_ledger_entries_table.php:100-143`

@@ -412,14 +412,13 @@ class OrderService extends BaseService implements OrderServiceInterface
 
         try {
             $order->loadMissing('items.product');
+            // order_items.line_total is already the customer-paid,
+            // tax-inclusive amount (see Refund\App\Services\RefundService)
+            // — do not add tax_amount again here.
             $items = $order->items->sortBy('id')->values()->map(fn ($item): array => [
                 'order_item_id' => (int) $item->id,
                 'vendor_id' => $item->product?->vendor_id !== null ? (int) $item->product->vendor_id : null,
-                'line_amount' => bcadd(
-                    (string) $item->line_total,
-                    bcmul((string) $item->tax_amount, (string) max(1, (int) $item->quantity), 2),
-                    2,
-                ),
+                'line_amount' => (string) $item->line_total,
                 'quantity' => max(1, (int) $item->quantity),
             ])->all();
             $allocationBasis = '0.00';

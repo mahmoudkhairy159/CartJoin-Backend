@@ -4,23 +4,27 @@
 
 ## Summary
 
-- Critical: 2 · High: 7 · Medium: 10 · Low: 1 · **Total: 20**
+- Critical: 2 (1 fixed, 1 partially mitigated) · High: 7 (3 fixed, 1 migration authored not run, 3 open)
+  · Medium: 10 (1 fixed, 9 open) · Low: 1 (open) · **Total: 20**
+- Remediation pass 2026-08-14: fixed BUG-001, BUG-003, BUG-004, BUG-008, API-001; partially
+  mitigated BUG-002; authored (not executed) the DATA-001 migration. Remaining findings are
+  unchanged and still require dedicated follow-up — see each file's own Status line.
 
 ## Findings
 
 | ID | Finding | Category | Severity | Priority | Status |
 |---|---|---|---|---|---|
-| [BUG-001](BUG-001-mixed-tender-wallet-destination-refunds-overcredit-customers.md) | Mixed-tender Wallet-destination refunds overcredit customers | bug | critical | P0 | open |
-| [BUG-002](BUG-002-wallet-capture-failure-leaves-paid-orders-pending.md) | Wallet capture failure leaves paid orders pending | bug | critical | P0 | open |
-| [BUG-003](BUG-003-tax-is-counted-twice-in-wallet-allocation-and-restoration.md) | Tax is counted twice in Wallet allocation and restoration | bug | high | P1 | open |
-| [BUG-004](BUG-004-repeated-partial-refunds-can-permanently-lose-wallet-value.md) | Repeated partial refunds can permanently lose Wallet value | bug | high | P1 | open |
+| [BUG-001](BUG-001-mixed-tender-wallet-destination-refunds-overcredit-customers.md) | Mixed-tender Wallet-destination refunds overcredit customers | bug | critical | P0 | fixed |
+| [BUG-002](BUG-002-wallet-capture-failure-leaves-paid-orders-pending.md) | Wallet capture failure leaves paid orders pending | bug | critical | P0 | partially mitigated |
+| [BUG-003](BUG-003-tax-is-counted-twice-in-wallet-allocation-and-restoration.md) | Tax is counted twice in Wallet allocation and restoration | bug | high | P1 | fixed |
+| [BUG-004](BUG-004-repeated-partial-refunds-can-permanently-lose-wallet-value.md) | Repeated partial refunds can permanently lose Wallet value | bug | high | P1 | fixed |
 | [BUG-005](BUG-005-note-only-case-resolution-can-hide-liability-and-enable-closure.md) | Note-only case resolution can hide liability and enable closure | bug | high | P1 | open |
-| [API-001](API-001-wallet-domain-errors-render-as-http-500.md) | Wallet domain errors render as HTTP 500 | api | high | P1 | open |
+| [API-001](API-001-wallet-domain-errors-render-as-http-500.md) | Wallet domain errors render as HTTP 500 | api | high | P1 | fixed |
 | [BUG-006](BUG-006-reconciliation-can-create-false-cases-during-valid-posting.md) | Reconciliation can create false cases during valid posting | bug | high | P1 | open |
 | [BUG-007](BUG-007-export-retries-cannot-recover-processing-jobs.md) | Export retries cannot recover processing jobs | bug | high | P1 | open |
-| [DATA-001](DATA-001-financial-invariants-and-order-linkage-are-not-database-enforced.md) | Financial invariants and order linkage are not database-enforced | data | high | P1 | open |
+| [DATA-001](DATA-001-financial-invariants-and-order-linkage-are-not-database-enforced.md) | Financial invariants and order linkage are not database-enforced | data | high | P1 | migration authored, not run |
 | [GAP-001](GAP-001-reconciliation-misses-authoritative-links-and-has-no-recovery-workflow.md) | Reconciliation misses authoritative links and has no recovery workflow | gap | medium | P2 | open |
-| [BUG-008](BUG-008-expired-adjustments-remain-pending.md) | Expired adjustments remain pending | bug | medium | P2 | open |
+| [BUG-008](BUG-008-expired-adjustments-remain-pending.md) | Expired adjustments remain pending | bug | medium | P2 | fixed |
 | [BUG-009](BUG-009-exports-ignore-filters-truncate-silently-and-can-corrupt-csv.md) | Exports ignore filters, truncate silently, and can corrupt CSV | bug | medium | P2 | open |
 | [API-002](API-002-completed-exports-are-not-downloadable-or-retired.md) | Completed exports are not downloadable or retired | api | medium | P2 | open |
 | [GAP-002](GAP-002-adjustments-have-no-exposure-limit-or-storage-bounds.md) | Adjustments have no exposure limit or storage bounds | gap | medium | P2 | open |

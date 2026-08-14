@@ -39,21 +39,22 @@ final class ApplySuccessfulWalletRefund implements ShouldQueue
             return;
         }
 
+        // order_items.line_total is already the customer-paid, tax-inclusive
+        // amount (see Refund\App\Services\RefundService) — do not add
+        // tax_amount again when deriving the allocation denominator.
         $items = $refund->items->map(fn ($item) => [
             'refund_item_id' => (int) $item->id,
             'order_item_id' => (int) $item->order_item_id,
             'quantity' => (int) $item->quantity,
             'net_amount' => (string) $item->amount,
             'tax_amount' => (string) ($item->tax_amount ?? '0.00'),
-            'original_line_amount' => bcadd(
-                (string) ($item->orderItem?->line_total ?? '0.00'),
-                bcmul(
-                    (string) ($item->orderItem?->tax_amount ?? '0.00'),
-                    (string) max(1, (int) ($item->orderItem?->quantity ?? 1)),
-                    2,
-                ),
-                2,
-            ),
+            'original_line_amount' => (string) ($item->orderItem?->line_total ?? '0.00'),
+            // Refund-owned authoritative cumulative cache (tax-inclusive,
+            // synced before this after-commit listener runs). Used to
+            // compute a deterministic cumulative restoration target instead
+            // of truncating each partial refund's share independently
+            // (BUG-004).
+            'cumulative_line_refunded_amount' => (string) ($item->orderItem?->refunded_amount ?? '0.00'),
         ])->all();
 
         $destination = RefundDestination::tryFrom((int) ($refund->destination ?? 1)) ?? RefundDestination::ORIGINAL_PAYMENT;

@@ -4,8 +4,18 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
+
+**Resolution:** Both double-counting sites now use `order_items.line_total`
+directly (already tax-inclusive per `Refund\App\Services\RefundService`'s
+documented contract) instead of adding `tax_amount × quantity` on top:
+`OrderService::captureWalletTender()` and
+`ApplySuccessfulWalletRefund::handle()`'s `original_line_amount` mapping.
+`WalletRefundService`'s own `net_amount + tax_amount` sum for the refunded
+line share was left unchanged — `refund_items.amount` is genuinely
+tax-exclusive with `tax_amount` additive, per `RefundService`'s own internal
+convention, so that addition was already correct.
 
 **Location(s):**
 - `Modules/Wallet/App/Listeners/ApplySuccessfulWalletRefund.php:42-57`

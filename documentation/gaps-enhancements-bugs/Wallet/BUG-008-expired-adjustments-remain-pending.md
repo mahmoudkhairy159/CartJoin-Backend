@@ -4,8 +4,17 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
+
+**Resolution:** `WalletAdjustmentService::approve()` no longer throws inside
+the transaction that persists the `EXPIRED` transition. The transaction now
+completes normally (setting `$expired = true` and returning), and the
+`WalletStateConflictException` is thrown only after the transaction commits.
+Every attempt against an already-expired request now durably lands in
+`EXPIRED` on the first approval attempt. A separate bounded scheduled expiry
+sweep (for requests nobody ever attempts to decide) was not added — that
+remains open as a smaller follow-up.
 
 **Location(s):**
 - `Modules/Wallet/App/Services/WalletAdjustmentService.php:105-125`

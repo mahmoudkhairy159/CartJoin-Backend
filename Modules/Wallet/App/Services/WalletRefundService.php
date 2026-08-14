@@ -63,21 +63,34 @@ final class WalletRefundService implements WalletRefundInterface
                         }
 
                         $remaining = Money::sub((string) $allocation->allocated_amount, (string) $allocation->restored_amount);
-                        $lineRefund = Money::add((string) $item['net_amount'], (string) $item['tax_amount']);
                         $originalLine = (string) $item['original_line_amount'];
                         if (! Money::gt($remaining, Money::zero()) || ! Money::gt($originalLine, Money::zero())) {
                             return null;
                         }
 
-                        $proportional = bcmul(
-                            (string) $allocation->allocated_amount,
-                            bcdiv($lineRefund, $originalLine, 10),
-                            2,
+                        // Derive restoration from the cumulative refunded
+                        // total for this line, not this event's isolated
+                        // share. Each partial refund truncating its own
+                        // proportional slice to two decimals can lose
+                        // sub-cent value permanently; computing a
+                        // deterministic cumulative target and restoring only
+                        // the delta since last restored_amount makes the sum
+                        // across any partitioning of partial refunds equal
+                        // the single-refund result, and absorbs all residual
+                        // on whichever event completes the line (BUG-004).
+                        $cumulativeRefunded = Money::min(
+                            $originalLine,
+                            (string) ($item['cumulative_line_refunded_amount'] ?? Money::add((string) $item['net_amount'], (string) $item['tax_amount'])),
                         );
-                        $restoreShare = Money::min($remaining, $proportional);
+                        $target = Money::min(
+                            (string) $allocation->allocated_amount,
+                            bcmul((string) $allocation->allocated_amount, bcdiv($cumulativeRefunded, $originalLine, 10), 2),
+                        );
+                        $restoreShare = Money::sub($target, (string) $allocation->restored_amount);
                         if (! Money::gt($restoreShare, Money::zero())) {
                             return null;
                         }
+                        $restoreShare = Money::min($remaining, $restoreShare);
 
                         $key = SourceEventKeyBuilder::refundWalletRestoration($data->tenantId, $data->refundId, (int) $item['order_item_id']);
                         $entry = $this->ledger->credit(new CreditWalletData(
@@ -129,7 +142,15 @@ final class WalletRefundService implements WalletRefundInterface
         }
 
         // 2. Separately credit a Wallet destination (refund-to-store-credit).
-        if ($data->destination->isWallet() && Money::isValidPositiveAmount($data->successfulTotal)) {
+        //
+        // The original Wallet-funded share of this refund was already
+        // restored in step 1 above. Crediting the full `successfulTotal`
+        // here would pay that same share out a second time. Only the
+        // remainder — value originally paid through a non-Wallet tender —
+        // may be redirected to the Wallet destination, so every effect
+        // sums exactly to the approved refund total (see BUG-001).
+        $nonWalletTenderShare = Money::sub($data->successfulTotal, $restored);
+        if ($data->destination->isWallet() && Money::isValidPositiveAmount($nonWalletTenderShare)) {
             $accountId = $this->accountService->resolveOrCreate($data->tenantId, $data->userId, $data->currencyId);
 
             try {
@@ -137,11 +158,11 @@ final class WalletRefundService implements WalletRefundInterface
                     tenantId: $data->tenantId,
                     walletAccountId: $accountId,
                     currencyId: $data->currencyId,
-                    amount: $data->successfulTotal,
+                    amount: $nonWalletTenderShare,
                     entryType: WalletLedgerEntryType::REFUND_CREDIT,
                     idempotencyKey: SourceEventKeyBuilder::refundDestinationCredit($data->tenantId, $data->refundId),
                     sourceEventKey: SourceEventKeyBuilder::refundDestinationCredit($data->tenantId, $data->refundId),
-                    payloadHash: SourceEventKeyBuilder::payloadHash("dest-credit|{$data->refundId}|{$data->successfulTotal}"),
+                    payloadHash: SourceEventKeyBuilder::payloadHash("dest-credit|{$data->refundId}|{$nonWalletTenderShare}"),
                     sourceType: 'refund',
                     sourceId: $data->refundId,
                     reasonCode: 'refund_destination_credit',
@@ -152,7 +173,7 @@ final class WalletRefundService implements WalletRefundInterface
                 // Report new value only for a genuinely new credit; a replay
                 // returns the original entry and adds nothing (SC-005).
                 $destinationCredit = $entry->wasRecentlyCreated
-                    ? Money::normalize($data->successfulTotal)
+                    ? Money::normalize($nonWalletTenderShare)
                     : Money::zero();
             } catch (WalletStateConflictException $e) {
                 $case = $this->reconciliation->openRecoveryCase(

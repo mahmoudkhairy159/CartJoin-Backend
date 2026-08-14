@@ -4,8 +4,22 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
+
+**Resolution:** `WalletRefundService::applySuccessfulRefund()` now computes the
+Wallet destination credit as `successfulTotal − restored` (the amount
+already restored from the original Wallet-funded share in step 1), instead
+of crediting the full `successfulTotal` a second time. Restoration and
+destination credit are now disjoint and sum exactly to the approved refund
+in the happy path. See `Modules/Wallet/App/Services/WalletRefundService.php`.
+Note: if step-1 restoration for one item fails and opens a recovery case
+(partial-item failure), the destination credit still nets against whatever
+was actually restored — this is a strict improvement over the prior
+unconditional double-credit, but a fully authoritative per-tender refund
+allocation (as the original "Suggested direction" describes) would still
+require Refund to publish disaggregated tender data, which is out of this
+module's boundary.
 
 **Location(s):**
 - `Modules/Wallet/App/Services/WalletRefundService.php:48-166`

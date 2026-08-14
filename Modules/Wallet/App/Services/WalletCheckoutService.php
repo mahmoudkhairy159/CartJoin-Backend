@@ -377,21 +377,26 @@ final class WalletCheckoutService implements WalletCheckoutInterface
                     allocations: $allocations,
                 );
             }, 3);
-        } catch (WalletStateConflictException $exception) {
-            if (in_array($exception->getErrorCode(), [
-                'wallet-tender-mismatch',
-                'wallet-held-projection-mismatch',
-                'wallet-recovery-required',
-            ], true)) {
-                $payment = $this->payments->findForOrder($data->tenantId, $data->orderId);
-                if ($payment !== null) {
-                    $this->reconciliation->openRecoveryCase(
-                        $data->tenantId,
-                        (int) $payment->wallet_account_id,
-                        'capture:'.$data->orderId,
-                        ['order_id' => $data->orderId, 'error_code' => $exception->getErrorCode()],
-                    );
-                }
+        } catch (WalletStateConflictException|WalletIdempotencyConflictException $exception) {
+            // Any capture-time conflict — not only three previously selected
+            // state-conflict codes, and not only WalletStateConflictException
+            // — can strand a paid order with an uncaptured Wallet tender
+            // (BUG-002). Every conflict opens a durable, deduplicated
+            // recovery case so the failure is never reduced to a log line
+            // the caller (the Payment listener) can silently swallow.
+            $payment = $this->payments->findForOrder($data->tenantId, $data->orderId);
+            if ($payment !== null) {
+                $this->reconciliation->openRecoveryCase(
+                    $data->tenantId,
+                    (int) $payment->wallet_account_id,
+                    'capture:'.$data->orderId,
+                    [
+                        'order_id' => $data->orderId,
+                        'error_code' => $exception instanceof WalletStateConflictException
+                            ? $exception->getErrorCode()
+                            : 'wallet-idempotency-conflict',
+                    ],
+                );
             }
 
             throw $exception;
