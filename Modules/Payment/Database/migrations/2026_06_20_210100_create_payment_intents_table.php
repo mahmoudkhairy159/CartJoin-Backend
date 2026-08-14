@@ -24,6 +24,7 @@ return new class extends Migration
             $table->timestamps();
 
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
+            $table->foreign('order_id')->references('id')->on('orders')->onDelete('restrict');
 
             $table->index(['tenant_id', 'order_id']);
             $table->index(['provider', 'provider_intent_id']);

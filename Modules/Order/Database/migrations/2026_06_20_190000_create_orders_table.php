@@ -43,14 +43,26 @@ return new class extends Migration
             $table->decimal('tax_total', 12, 2)->default(0);
             $table->decimal('shipping_total', 12, 2)->default(0);
             $table->decimal('grand_total', 12, 2)->default(0);
+            $table->decimal('refunded_total', 12, 2)->default(0);
+
+            // T022 — tender breakdown: payable_total is the pre-tender payable
+            // amount; gift_card_total + wallet_total + external_payment_due
+            // must always sum to it. grand_total keeps its paid-by-customer meaning.
+            $table->decimal('payable_total', 10, 2);
+            $table->decimal('gift_card_total', 10, 2)->default(0);
+            $table->decimal('wallet_total', 10, 2)->default(0);
+            $table->decimal('external_payment_due', 10, 2)->default(0);
 
             $table->enum('payment_status', [
                 'pending',
+                'awaiting_confirmation',
+                'pending_approval',
                 'paid',
                 'failed',
                 'refunded',
                 'partial_refund',
             ])->default('pending');
+            $table->timestamp('paid_at')->nullable();
 
             $table->enum('shipping_status', [
                 'pending',
@@ -61,11 +73,13 @@ return new class extends Migration
             ])->default('pending');
 
             $table->text('notes')->nullable();
+            $table->string('idempotency_key', 255)->nullable();
             $table->timestamp('placed_at')->nullable();
 
             $table->timestamps();
 
             $table->unique(['tenant_id', 'order_number']);
+            $table->unique(['tenant_id', 'idempotency_key'], 'orders_tenant_idempotency_unique');
             $table->index(['tenant_id', 'status']);
             $table->index(['tenant_id', 'user_id']);
             $table->index(['tenant_id', 'payment_status']);

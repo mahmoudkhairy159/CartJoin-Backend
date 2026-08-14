@@ -13,7 +13,9 @@ return new class extends Migration
     {
         Schema::create('working_hour_slots', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('working_hour_id')->constrained('working_hours')->cascadeOnDelete();
+            $table->foreignId('working_hour_id')
+                ->constrained('working_hours', indexName: 'whs_working_hour_fk')
+                ->cascadeOnDelete();
             $table->time('start_time');
             $table->time('end_time');
             $table->timestamps();

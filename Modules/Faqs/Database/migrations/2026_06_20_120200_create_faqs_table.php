@@ -21,6 +21,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('is_active')->default(1);
 
             $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
             $table->timestamps();
 
             $table->index(['tenant_id', 'faq_category_id', 'is_active']);

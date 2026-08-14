@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -13,6 +15,8 @@ return new class extends Migration
             $table->unsignedBigInteger('price_list_id');
             $table->unsignedBigInteger('variant_id');
             $table->decimal('price', 10, 2);
+            // Minimum cart-line quantity required for this override to apply.
+            $table->unsignedInteger('min_quantity')->nullable()->default(1);
             $table->timestamps();
 
             $table->foreign('price_list_id')->references('id')->on('price_lists')->onDelete('cascade');

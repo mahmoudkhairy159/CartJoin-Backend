@@ -14,6 +14,8 @@ return new class extends Migration
         Schema::create('admin_o_t_ps', function (Blueprint $table) {
             $table->id();
             $table->string('otp');
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->unsignedSmallInteger('max_attempts')->default(5);
             $table->unsignedBigInteger('admin_id');
             $table->timestamp('expires_at');
             $table->foreign('admin_id')->references('id')->on('admins')->onDelete('cascade');

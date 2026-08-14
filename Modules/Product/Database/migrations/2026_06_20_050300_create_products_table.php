@@ -24,6 +24,9 @@ return new class extends Migration
             $table->string('image')->nullable();
             $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_featured')->default(0);
+            // Product-level returnability flag (REQ-053-011). Defaults to true
+            // so every existing product stays returnable.
+            $table->unsignedTinyInteger('is_returnable')->default(1);
             $table->decimal('weight', 10, 3)->nullable();
             $table->decimal('width', 10, 3)->nullable();
             $table->decimal('height', 10, 3)->nullable();

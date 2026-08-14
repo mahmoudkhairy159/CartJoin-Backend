@@ -11,10 +11,10 @@ return new class extends Migration
         Schema::create('payment_gateways', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('tenant_id');
-            $table->enum('provider', ['stripe', 'paypal', 'tap', 'paymob', 'cod', 'bank_transfer'])->default('cod');
+            $table->enum('provider', ['cod', 'bank_transfer', 'paymob'])->default('cod');
             $table->string('label');
             $table->unsignedTinyInteger('is_active')->default(1);
-            $table->json('config')->nullable();
+            $table->text('config')->nullable();
             $table->integer('sort_order')->default(1);
             $table->timestamps();
 

@@ -14,11 +14,20 @@ return new class extends Migration
         Schema::create('fcm_tokens', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('user_id')->nullable();
-            $table->string('token')->nullable();
+            $table->text('token')->nullable();
             $table->string('device_id')->nullable();
+            $table->string('device_type')->nullable();
+            $table->string('device_name')->nullable();
+            $table->string('app_version')->nullable();
+            $table->unsignedTinyInteger('is_active')->default(1);
+            $table->timestamp('last_used_at')->nullable();
+            $table->timestamp('expires_at')->nullable();
             // Foreign key constraint
             $table->foreign('user_id')->references('id')->on('users')->onDelete('cascade');
             $table->timestamps();
+
+            $table->index('device_type');
+            $table->index('is_active');
         });
     }
 

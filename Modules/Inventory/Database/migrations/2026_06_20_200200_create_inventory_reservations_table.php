@@ -24,8 +24,16 @@ return new class extends Migration
             $table->foreign('location_id')->references('id')->on('inventory_locations')->onDelete('cascade');
 
             $table->index(['tenant_id', 'variant_id']);
-            $table->index(['referenceable_type', 'referenceable_id']);
             $table->index(['tenant_id', 'expires_at']);
+
+            /**
+             * Supports InventoryService::reserve()'s idempotency lookup: before creating
+             * a new ACTIVE reservation, the service checks for an existing ACTIVE row
+             * for the same (referenceable_type, referenceable_id, variant_id) so a
+             * retried checkout/webhook does not double-count reserved stock. Also covers
+             * any "find reservations for this referenceable" query.
+             */
+            $table->index(['referenceable_type', 'referenceable_id', 'status', 'variant_id'], 'reservations_referenceable_status_idx');
         });
     }
 

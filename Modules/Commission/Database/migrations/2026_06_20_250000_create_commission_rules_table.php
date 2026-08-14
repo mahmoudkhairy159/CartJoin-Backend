@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -15,6 +17,11 @@ return new class extends Migration
             $table->foreign('tenant_id')->references('id')->on('tenants')->onDelete('cascade');
 
             $table->unsignedBigInteger('vendor_id')->nullable();
+
+            // Soft reference (no FK) — mirrors order_items.product_id, so a
+            // deleted product cannot cascade away a rule's history.
+            $table->unsignedBigInteger('product_id')->nullable();
+
             $table->unsignedBigInteger('category_id')->nullable();
 
             $table->enum('type', ['percentage', 'fixed'])->default('percentage');
@@ -27,6 +34,11 @@ return new class extends Migration
 
             $table->index(['tenant_id', 'vendor_id']);
             $table->index(['tenant_id', 'status']);
+            $table->index(['tenant_id', 'category_id']);
+            $table->index(['tenant_id', 'product_id']);
+            // The resolver's hot path: filter by tenant + active status, then
+            // order by priority desc.
+            $table->index(['tenant_id', 'status', 'priority']);
         });
     }
 

@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('payment_events', function (Blueprint $table) {
             $table->id();
-            $table->unsignedBigInteger('tenant_id');
+            $table->unsignedBigInteger('tenant_id')->nullable();
             $table->string('provider');
             $table->string('event_type');
             $table->string('provider_event_id')->nullable();

@@ -12,6 +12,8 @@ return new class extends Migration
             $table->id();
             $table->unsignedBigInteger('vendor_admin_id');
             $table->string('otp');
+            $table->unsignedSmallInteger('attempts')->default(0);
+            $table->unsignedSmallInteger('max_attempts')->default(5);
             $table->string('type');
             $table->timestamp('expires_at')->nullable();
             $table->timestamps();

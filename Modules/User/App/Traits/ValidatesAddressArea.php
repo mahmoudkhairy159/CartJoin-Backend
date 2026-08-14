@@ -23,6 +23,10 @@ trait ValidatesAddressArea
                 'nullable',
                 'integer',
                 function ($attribute, $value, $fail) {
+                    if ($value === null) {
+                        return;
+                    }
+
                     if (! Country::query()->where('id', $value)->where('is_active', 1)->exists()) {
                         $fail(__('user::app.users.addresses.validation.invalid_country'));
                     }
@@ -32,6 +36,10 @@ trait ValidatesAddressArea
                 'nullable',
                 'integer',
                 function ($attribute, $value, $fail) {
+                    if ($value === null) {
+                        return;
+                    }
+
                     $countryId = $this->input('country_id');
                     $state = State::query()->where('id', $value)->where('is_active', 1)->first();
 
@@ -50,6 +58,10 @@ trait ValidatesAddressArea
                 'nullable',
                 'integer',
                 function ($attribute, $value, $fail) {
+                    if ($value === null) {
+                        return;
+                    }
+
                     $countryId = $this->input('country_id');
                     $stateId = $this->input('state_id');
                     $city = City::query()->where('id', $value)->where('is_active', 1)->first();

@@ -17,10 +17,18 @@ return new class extends Migration
             $table->string('password');
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('is_owner')->default(0);
+            $table->unsignedTinyInteger('blocked')->default(0);
+            $table->unsignedInteger('login_attempts')->default(0);
+            $table->unsignedInteger('token_version')->default(1);
+            $table->timestamp('last_failed_login_at')->nullable();
+            $table->timestamp('last_login_at')->nullable();
+            $table->timestamp('deleted_by_user_at')->nullable();
             $table->timestamps();
 
             $table->index(['vendor_id', 'is_active']);
             $table->index(['role_id']);
+            $table->index('blocked');
+            $table->index('deleted_by_user_at');
 
             $table->foreign('vendor_id')->references('id')->on('vendors')->onDelete('cascade');
         });

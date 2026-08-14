@@ -20,6 +20,14 @@ return new class extends Migration
             $table->text('credentials')->nullable();
             $table->unsignedTinyInteger('is_active')->default(1);
 
+            /**
+             * REQ-048-001: per-tenant, per-provider opt-in gate for the Vendor
+             * label-purchase surface. Defaults to 0 (disabled) — no tenant silently
+             * grants vendors label-spending capability on deploy; a Tenant Admin must
+             * explicitly opt in per provider (Clarifications, 2026-07-10).
+             */
+            $table->unsignedTinyInteger('vendor_label_purchase_enabled')->default(0);
+
             $table->timestamps();
 
             $table->unique(['tenant_id', 'provider_id']);

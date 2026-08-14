@@ -33,8 +33,7 @@ return new class extends Migration
 
             $table->text('feedback')->nullable();
 
-            $table->foreignId('updated_by')->nullable();
-            $table->foreign('updated_by')->references('id')->on('admins')->onDelete('set null');
+            $table->nullableMorphs('updated_by');
 
             $table->timestamps();
 

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -27,6 +29,7 @@ return new class extends Migration
             $table->integer('used_count')->default(0);
 
             $table->unsignedTinyInteger('is_active')->default(1);
+            $table->unsignedTinyInteger('is_stackable')->default(1);
 
             $table->timestamp('starts_at')->nullable();
             $table->timestamp('ends_at')->nullable();
@@ -34,6 +37,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('first_order_only')->default(0);
 
             $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
 
             $table->timestamps();
 

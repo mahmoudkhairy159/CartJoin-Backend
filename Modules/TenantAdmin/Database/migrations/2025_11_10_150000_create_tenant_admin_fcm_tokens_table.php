@@ -14,7 +14,7 @@ return new class extends Migration
         Schema::create('tenant_admin_fcm_tokens', function (Blueprint $table) {
             $table->id();
             $table->unsignedBigInteger('tenant_admin_id')->nullable();
-            $table->string('token')->nullable();
+            $table->text('token')->nullable();
             $table->string('device_id')->nullable();
             $table->string('device_type')->nullable();
             $table->string('device_name')->nullable();

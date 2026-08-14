@@ -3,6 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
+use Modules\Auth\App\Enums\OtpPurpose;
 
 return new class extends Migration
 {
@@ -15,7 +16,7 @@ return new class extends Migration
             $table->id();
             $table->string('otp');
             $table->unsignedBigInteger('user_id');
-            $table->string('purpose', 50)->nullable();
+            $table->unsignedTinyInteger('purpose')->default(OtpPurpose::PasswordReset->value);
             $table->string('target_phone', 32)->nullable();
             $table->unsignedSmallInteger('attempts')->default(0);
             $table->unsignedSmallInteger('max_attempts')->default(5);

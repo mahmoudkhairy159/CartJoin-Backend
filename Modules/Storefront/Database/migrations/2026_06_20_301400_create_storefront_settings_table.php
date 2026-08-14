@@ -31,6 +31,15 @@ return new class extends Migration
             $table->string('logo')->nullable();
             $table->string('og_default_image')->nullable();
 
+            /**
+             * Ordered list of home-page sections (banner placements, featured
+             * categories, featured product rails) that the composition layer
+             * resolves into a single cached home-page response (spec 073-storefront,
+             * REQ-073-002 / research R5). Nullable so tenants without a configured
+             * layout degrade to a default composition.
+             */
+            $table->json('home_config')->nullable();
+
             $table->timestamps();
 
             $table->unique('tenant_id');

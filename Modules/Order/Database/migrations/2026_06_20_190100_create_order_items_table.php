@@ -21,6 +21,11 @@ return new class extends Migration
             $table->unsignedBigInteger('variant_id')->nullable();
             $table->unsignedBigInteger('product_id')->nullable();
 
+            // AUTH-001 — immutable vendor-ownership snapshot captured at order
+            // placement; do not derive ownership from the current, mutable
+            // product row.
+            $table->unsignedBigInteger('vendor_id')->nullable();
+
             // Immutable snapshots captured at order placement
             $table->string('product_name');
             $table->string('variant_name')->nullable();
@@ -31,6 +36,8 @@ return new class extends Migration
 
             $table->integer('quantity')->default(1);
             $table->decimal('line_total', 12, 2)->default(0);
+            $table->decimal('refunded_amount', 12, 2)->default(0);
+            $table->integer('refunded_qty')->default(0);
 
             $table->string('image_url')->nullable();
 
@@ -38,6 +45,7 @@ return new class extends Migration
 
             $table->index('order_id');
             $table->index(['tenant_id', 'variant_id']);
+            $table->index(['tenant_id', 'vendor_id'], 'order_items_tenant_vendor_idx');
         });
     }
 

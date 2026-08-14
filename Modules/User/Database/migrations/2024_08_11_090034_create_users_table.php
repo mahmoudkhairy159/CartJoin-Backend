@@ -14,10 +14,10 @@ return new class extends Migration
 
             // Identity
             $table->string('name')->nullable();
-            $table->string('username')->unique();
-            $table->string('email')->unique()->nullable();
-            $table->string('phone')->unique()->nullable();
-            $table->string('normalized_phone', 14)->unique()->nullable();
+            $table->string('username');
+            $table->string('email')->nullable();
+            $table->string('phone')->nullable();
+            $table->string('normalized_phone', 14)->nullable();
             $table->string('pending_phone')->nullable();
             $table->timestamp('pending_phone_requested_at')->nullable();
             $table->string('password')->nullable();
@@ -40,6 +40,7 @@ return new class extends Migration
 
             // Security / Login tracking
             $table->unsignedInteger('login_attempts')->default(0);
+            $table->unsignedInteger('token_version')->default(1);
             $table->timestamp('last_failed_login_at')->nullable();
             $table->timestamp('last_login_at')->nullable();
 
@@ -78,6 +79,11 @@ return new class extends Migration
             $table->index(['updated_by_id', 'updated_by_type']);
             $table->index('default_shipping_address_id');
             $table->index('default_billing_address_id');
+
+            $table->unique(['tenant_id', 'username'], 'users_tenant_username_unique');
+            $table->unique(['tenant_id', 'email'], 'users_tenant_email_unique');
+            $table->unique(['tenant_id', 'phone'], 'users_tenant_phone_unique');
+            $table->unique(['tenant_id', 'normalized_phone'], 'users_tenant_normalized_phone_unique');
         });
     }
 

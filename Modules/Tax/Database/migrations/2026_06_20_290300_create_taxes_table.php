@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
@@ -18,7 +20,6 @@ return new class extends Migration
              * Tax Identity
              * ========================= */
             $table->string('code', 50)
-                ->unique()
                 ->comment('Tax code (e.g., VAT, GST, SALES_US)');
 
             /* =========================
@@ -46,10 +47,12 @@ return new class extends Migration
             $table->nullableMorphs('updated_by');
 
             $table->index('tenant_id');
-            $table->index(['tenant_id', 'code']);
             $table->index(['tenant_id', 'country_id']);
             $table->index(['tenant_id', 'is_active']);
             $table->index(['tenant_id', 'country_id', 'is_active']);
+
+            // Tax codes (e.g. "VAT") are unique per tenant, not globally.
+            $table->unique(['tenant_id', 'code']);
         });
     }
 

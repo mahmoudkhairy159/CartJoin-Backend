@@ -17,6 +17,9 @@ return new class extends Migration
             $table->integer('sort_order')->default(1);
             $table->unsignedTinyInteger('is_active')->default(1);
 
+            $table->nullableMorphs('created_by');
+            $table->nullableMorphs('updated_by');
+
             $table->timestamps();
 
             $table->index(['tenant_id']);

@@ -23,6 +23,7 @@ return new class extends Migration
             $table->unsignedTinyInteger('is_active')->default(1);
             $table->unsignedTinyInteger('blocked')->default(0);
             $table->unsignedInteger('login_attempts')->default(0);
+            $table->unsignedInteger('token_version')->default(1);
             $table->timestamp('last_failed_login_at')->nullable();
             $table->timestamp('last_login_at')->nullable();
             $table->foreignId('role_id')->constrained('roles')->restrictOnDelete();
