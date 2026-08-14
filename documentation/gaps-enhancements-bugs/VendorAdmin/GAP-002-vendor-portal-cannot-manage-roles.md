@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -89,4 +89,19 @@ Implement role mutation only together with the grant-ceiling and owner protectio
 - Vendor owners can manage only vendor-owned roles under explicit permissions.
 - Grant ceilings, protected roles, assigned-role behavior, and audits are enforced.
 - The workflow remains dual-scoped and cross-vendor safe.
+
+## Resolution
+
+Added `store`/`update`/`destroy` to `Vendor\VendorRoleController`, gated by
+new `vendor-roles.create`/`.update`/`.destroy` ACL keys, with new
+`Vendor\VendorRole\Store/UpdateVendorRoleRequest` FormRequests that
+allowlist `permissions.*` against the flattened `vendor-acl` catalog
+(`VendorAclPermissionKeys::all()`) instead of accepting arbitrary strings.
+`VendorRoleService::createOne/updateOne/deleteOne()` now accept an optional
+`?VendorAdmin $actor`: when supplied, `vendor_id` is forced from the actor
+(never the body), cross-vendor role IDs 404 via `requireVendorOwnership()`,
+the SEC-001 `VendorAdminPrivilegePolicy::assertCanGrantRolePayload()` grant
+ceiling applies to the requested permission set, and a role with staff still
+assigned to it (`vendorAdmins` count > 0) cannot be deleted. Audit logging
+was not added in this pass.
 

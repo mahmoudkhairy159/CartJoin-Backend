@@ -28,6 +28,9 @@ class VendorPayoutAccount extends Model
 
     protected $casts = [
         'is_verified' => 'boolean',
+        // Payout destinations are sensitive (SEC-001): encrypted at rest via
+        // Laravel's encrypted cast, transparently decrypted on read.
+        'external_account_reference' => 'encrypted',
     ];
 
     public function modelFilter(): string

@@ -4,8 +4,16 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** Mirrored the `exports`/`imports` job-polling pattern already established in `Modules/Admin` for the same finding:
+- New `vendor_export_jobs` table + `VendorExportJob` model + `VendorExportJobType`/`VendorExportJobStatus` enums track export/import-preview lifecycle (queued → processing → completed/failed/expired).
+- `VendorService::export()` and `validateImport()` now create a `VendorExportJob` row and dispatch `GenerateVendorsExportJob` / `GenerateVendorsImportPreviewJob` (both `ShouldQueue`, routed to `config('vendor.queues.exports'|'imports')`) instead of calling `Excel::download()`/`Excel::import()` inline; both return a `job_id` immediately.
+- New `VendorService::showExportJob()` / `downloadExportJob()`, scoped to the requesting admin (`belongsToRequester()`), back new `GET /vendors/export/{job}/status`, `GET /vendors/export/{job}/download`, and `GET /vendors/import/validate/{job}/status` routes in `Modules/Vendor/App/Http/Controllers/Admin/VendorController.php`. Dispatch responses use `202 Accepted`.
+- New `PruneVendorExportJobsCommand` (scheduled hourly in `VendorServiceProvider`) deletes expired workbook artifacts and marks jobs `EXPIRED` so stale files are never served.
+
+No full vendor export or import-preview parse now executes on an HTTP request worker. Implemented together with [BUG-002](BUG-002-queued-vendor-import-reports-success-before-chunks-run.md)'s already-corrected single-queue-orchestration import path.
 
 **Location(s):**
 - `Modules/Vendor/App/Services/VendorService.php:141-160`

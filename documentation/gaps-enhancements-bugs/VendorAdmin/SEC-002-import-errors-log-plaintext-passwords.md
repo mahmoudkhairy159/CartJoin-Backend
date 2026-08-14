@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -85,4 +85,15 @@ Remove credential data from import diagnostics before enabling staff imports in 
 - No import diagnostic structure stores raw password values.
 - All log paths use a tested centralized sanitizer or allowlist.
 - A regression search over captured logs finds no submitted secret.
+
+## Resolution
+
+`Modules/VendorAdmin/App/Imports/Concerns/ProcessesVendorAdminImportRows.php`
+now redacts every captured row via the shared
+`App\Support\ImportPreviewResponse::redactSensitiveImportRow()` sanitizer at
+the two points row data enters `stats.errors` (`validateRow()` and
+`logRowError()`) — before it can reach chunk/job logging or the preview
+response. `stats` (already redacted) is what both the outer
+`ImportVendorAdminsJob` and the new vendor-scoped
+`ImportVendorScopedAdminsJob` log on completion.
 

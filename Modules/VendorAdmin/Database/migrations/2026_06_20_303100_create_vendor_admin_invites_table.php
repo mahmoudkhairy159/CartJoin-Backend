@@ -20,6 +20,7 @@ return new class extends Migration
             $table->string('token_hash');
             $table->timestamp('expires_at')->nullable();
             $table->timestamp('accepted_at')->nullable();
+            $table->timestamp('revoked_at')->nullable();
 
             // Polymorphic inviter (vendor_admin, admin)
             $table->nullableMorphs('invited_by');

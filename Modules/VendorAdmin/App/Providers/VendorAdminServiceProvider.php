@@ -4,9 +4,11 @@ namespace Modules\VendorAdmin\App\Providers;
 
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\VendorAdmin\App\Contracts\VendorAdminInviteServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorPermissionServiceInterface;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Services\VendorAdminInviteService;
 use Modules\VendorAdmin\App\Services\VendorAdminService;
 use Modules\VendorAdmin\App\Services\VendorPermissionService;
 use Modules\VendorAdmin\App\Services\VendorRoleService;
@@ -51,6 +53,7 @@ class VendorAdminServiceProvider extends ServiceProvider
         $this->app->bind(VendorAdminServiceInterface::class, VendorAdminService::class);
         $this->app->bind(VendorRoleServiceInterface::class, VendorRoleService::class);
         $this->app->bind(VendorPermissionServiceInterface::class, VendorPermissionService::class);
+        $this->app->bind(VendorAdminInviteServiceInterface::class, VendorAdminInviteService::class);
     }
 
     protected function registerObservers(): void

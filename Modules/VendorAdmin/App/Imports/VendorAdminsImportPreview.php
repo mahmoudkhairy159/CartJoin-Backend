@@ -23,10 +23,16 @@ final class VendorAdminsImportPreview implements ToCollection, WithChunkReading,
     public function __construct(
         protected readonly int $chunkSize = 500,
         protected readonly bool $override = true,
+        protected readonly ?int $vendorId = null,
     ) {}
 
     protected function isDryRun(): bool
     {
         return true;
+    }
+
+    protected function vendorId(): ?int
+    {
+        return $this->vendorId;
     }
 }

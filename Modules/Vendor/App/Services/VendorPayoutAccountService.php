@@ -20,9 +20,7 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
 {
     public function __construct(
         protected VendorPayoutAccountRepository $vendorPayoutAccountRepository
-    ) {
-        $this->model = new VendorPayoutAccount;
-    }
+    ) {}
 
     protected function getRepository(): CustomBaseRepository
     {
@@ -92,6 +90,15 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
                     throw new Exception(__('basemodule::app.not-found'));
                 }
 
+                // BUG-001: verification is an invariant tied to the exact
+                // destination it was granted for. Any change to the provider
+                // or external reference invalidates prior verification in the
+                // same committed write — unless the caller explicitly set
+                // is_verified in this same request.
+                if ($this->destinationChanged($account, $data) && ! array_key_exists('is_verified', $data)) {
+                    $data['is_verified'] = false;
+                }
+
                 $updated = $this->vendorPayoutAccountRepository->updateOne($data, $id);
 
                 if (! $updated) {
@@ -126,7 +133,14 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
         return DB::transaction(function () use ($data, $id, $vendorId, $tenantId) {
             // Ensure the record belongs to the acting vendor AND the active
             // tenant workspace (404 on miss — never 403).
-            $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
+            $account = $this->findOneByVendorAndTenantId($vendorId, $tenantId, $id);
+
+            // BUG-001: a vendor-submitted change to the payout destination
+            // must invalidate any prior admin verification atomically, so a
+            // redirected destination can never be treated as still verified.
+            if ($this->destinationChanged($account, $data)) {
+                $data['is_verified'] = false;
+            }
 
             try {
                 $updated = $this->vendorPayoutAccountRepository->updateOne($data, $id);
@@ -338,6 +352,23 @@ class VendorPayoutAccountService extends BaseService implements VendorPayoutAcco
         $account->update(['is_verified' => $verified]);
 
         return $account->fresh();
+    }
+
+    /**
+     * Whether the submitted data changes the verification-sensitive
+     * destination (provider or external_account_reference) of an existing
+     * payout account. Only keys actually present in $data are compared, so a
+     * partial update that omits a field never falsely reports a change.
+     */
+    protected function destinationChanged(VendorPayoutAccount $account, array $data): bool
+    {
+        foreach (['provider', 'external_account_reference'] as $field) {
+            if (array_key_exists($field, $data) && $data[$field] !== $account->{$field}) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

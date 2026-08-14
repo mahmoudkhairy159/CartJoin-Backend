@@ -92,11 +92,6 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 
-        $user->last_login_at = now();
-        $user->login_attempts = 0;
-        $user->last_failed_login_at = null;
-        $user->save();
-
         $this->validateUserStatus($user);
 
         // SEC-001 — an account still pending password setup (e.g. a bulk
@@ -111,6 +106,15 @@ class AuthService implements AuthServiceInterface
             // message instead of being conflated with account_inactive.
             throw new Exception(__('auth::app.user.login.password_setup_required'), 428);
         }
+
+        // Persist success-side counters only after every post-auth gate
+        // passes — otherwise a 403/428 rejection would wipe failed-attempt
+        // history and stamp last_login_at for a session that was never
+        // granted.
+        $user->last_login_at = now();
+        $user->login_attempts = 0;
+        $user->last_failed_login_at = null;
+        $user->save();
 
         return [
             'user' => $user,

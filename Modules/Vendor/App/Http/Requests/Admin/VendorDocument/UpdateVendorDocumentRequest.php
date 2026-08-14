@@ -19,9 +19,9 @@ class UpdateVendorDocumentRequest extends BaseFormRequest
     {
         return [
             'vendor_id' => ['sometimes', 'exists:vendors,id'],
-            'type' => ['sometimes', 'string', Rule::in(VendorDocumentType::getValues())],
+            'type' => ['sometimes', 'integer', Rule::in(VendorDocumentType::getValues())],
             'path' => ['sometimes', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:15000'],
-            'status' => ['sometimes', 'string', Rule::in(VendorDocumentStatus::getValues())],
+            'status' => ['sometimes', 'integer', Rule::in(VendorDocumentStatus::getValues())],
         ];
     }
 }

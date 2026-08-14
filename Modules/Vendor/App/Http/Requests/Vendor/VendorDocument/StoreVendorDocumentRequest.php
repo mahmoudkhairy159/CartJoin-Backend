@@ -20,7 +20,7 @@ class StoreVendorDocumentRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'type' => ['required', 'string', Rule::in(VendorDocumentType::getValues())],
+            'type' => ['required', 'integer', Rule::in(VendorDocumentType::getValues())],
             'path' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:15000'],
         ];
     }

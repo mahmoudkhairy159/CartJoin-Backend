@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Services;
 
-use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
@@ -13,16 +12,17 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
-use Modules\Vendor\App\Exports\VendorsExport;
-use Modules\Vendor\App\Imports\VendorsImportPreview;
+use Modules\Vendor\App\Enums\VendorExportJobStatus;
+use Modules\Vendor\App\Enums\VendorExportJobType;
+use Modules\Vendor\App\Jobs\GenerateVendorsExportJob;
+use Modules\Vendor\App\Jobs\GenerateVendorsImportPreviewJob;
 use Modules\Vendor\App\Jobs\ImportVendorsJob;
 use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\App\Models\VendorExportJob;
 use Modules\Vendor\App\Repositories\VendorRepository;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class VendorService extends BaseService implements VendorServiceInterface
 {
@@ -44,57 +44,97 @@ class VendorService extends BaseService implements VendorServiceInterface
      * Create a vendor, resolving a unique slug from the translated name and
      * uploading the logo (if provided) inside a single transaction.
      *
+     * DATA-002: the upload happens before the row is created, so a failed
+     * create/commit would otherwise leave the newly uploaded object orphaned
+     * in storage (SQL rollback cannot undo an S3 write). The uploaded key is
+     * tracked and explicitly removed if the transaction throws.
+     *
      * @throws Exception
      */
     public function createOne(array $data): Model
     {
-        return DB::transaction(function () use ($data) {
-            if (request()->hasFile('logo')) {
-                $data['logo'] = $this->uploadFile(request()->file('logo'), Vendor::FILES_DIRECTORY);
+        $uploadedLogo = null;
+
+        try {
+            return DB::transaction(function () use (&$data, &$uploadedLogo) {
+                if (request()->hasFile('logo')) {
+                    $uploadedLogo = $this->uploadFile(request()->file('logo'), Vendor::FILES_DIRECTORY);
+                    $data['logo'] = $uploadedLogo;
+                }
+
+                // Slug lives on the base table; derive it from the default-locale name
+                // when not explicitly provided.
+                $data['slug'] = $data['slug'] ?? $this->generateUniqueSlug($this->resolveName($data));
+
+                $vendor = $this->vendorRepository->createOne($data);
+
+                if (! $vendor) {
+                    throw new Exception(__('basemodule::app.create-failed'));
+                }
+
+                return $vendor;
+            });
+        } catch (Exception $e) {
+            if ($uploadedLogo !== null) {
+                $this->deleteFile($uploadedLogo);
             }
 
-            // Slug lives on the base table; derive it from the default-locale name
-            // when not explicitly provided.
-            $data['slug'] = $data['slug'] ?? $this->generateUniqueSlug($this->resolveName($data));
-
-            $vendor = $this->vendorRepository->createOne($data);
-
-            if (! $vendor) {
-                throw new Exception(__('basemodule::app.create-failed'));
-            }
-
-            return $vendor;
-        });
+            throw $e;
+        }
     }
 
     /**
+     * DATA-002: uploads the replacement logo first (leaving the old object
+     * intact) and only deletes the old object via DB::afterCommit() — after
+     * the row referencing the new path has actually committed. A failed
+     * transaction removes the orphaned new upload instead of leaving it
+     * untracked, and never leaves a committed row pointing at a deleted file.
+     *
      * @throws Exception
      */
     public function updateOne(array $data, int $id): bool
     {
-        return DB::transaction(function () use ($data, $id) {
-            $vendor = $this->vendorRepository->findOrFail($id);
+        $oldLogo = null;
+        $newLogo = null;
 
-            if (request()->hasFile('logo')) {
-                if ($vendor->logo) {
-                    $this->deleteFile($vendor->logo);
+        try {
+            return DB::transaction(function () use (&$data, $id, &$oldLogo, &$newLogo) {
+                $vendor = $this->vendorRepository->findOrFail($id);
+
+                if (request()->hasFile('logo')) {
+                    $oldLogo = $vendor->logo;
+                    $newLogo = $this->uploadFile(request()->file('logo'), Vendor::FILES_DIRECTORY);
+                    $data['logo'] = $newLogo;
                 }
-                $data['logo'] = $this->uploadFile(request()->file('logo'), Vendor::FILES_DIRECTORY);
+
+                $updated = $this->vendorRepository->updateOne($data, $id);
+
+                if (! $updated) {
+                    throw new Exception(__('basemodule::app.update-failed'));
+                }
+
+                if ($oldLogo !== null) {
+                    DB::afterCommit(fn () => $this->deleteFile($oldLogo));
+                }
+
+                return true;
+            });
+        } catch (Exception $e) {
+            if ($newLogo !== null) {
+                $this->deleteFile($newLogo);
             }
 
-            $updated = $this->vendorRepository->updateOne($data, $id);
-
-            if (! $updated) {
-                throw new Exception(__('basemodule::app.update-failed'));
-            }
-
-            return true;
-        });
+            throw $e;
+        }
     }
 
     /**
      * Delete a vendor and clean up its logo (fileFields() is empty, so the
      * base repository cannot remove the logo automatically).
+     *
+     * DATA-002: the object is removed only via DB::afterCommit() — after the
+     * row delete has actually committed — instead of before, so a failed
+     * delete never leaves a still-referenced row pointing at a missing file.
      *
      * @throws Exception
      */
@@ -102,15 +142,16 @@ class VendorService extends BaseService implements VendorServiceInterface
     {
         return DB::transaction(function () use ($id) {
             $vendor = $this->vendorRepository->findOrFail($id);
-
-            if ($vendor->logo) {
-                $this->deleteFile($vendor->logo);
-            }
+            $logo = $vendor->logo;
 
             $deleted = $this->vendorRepository->deleteOne($id);
 
             if (! $deleted) {
                 throw new Exception(__('basemodule::app.delete-failed'));
+            }
+
+            if ($logo) {
+                DB::afterCommit(fn () => $this->deleteFile($logo));
             }
 
             return true;
@@ -133,12 +174,47 @@ class VendorService extends BaseService implements VendorServiceInterface
         return $this->vendorRepository->toggleIsActive($id);
     }
 
+    public function listApprovedForTenant(
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        int $perPage = 15,
+        array $withCount = []
+    ) {
+        return $this->vendorRepository
+            ->listApprovedForTenant($tenantId, $filters, $with, $selected, $withCount)
+            ->paginate($perPage);
+    }
+
+    public function findOneApprovedForTenant(int $id, int $tenantId, array $with = []): Vendor
+    {
+        $vendor = $this->vendorRepository->findApprovedForTenant($id, $tenantId, $with);
+
+        if (! $vendor) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        return $vendor;
+    }
+
+    public function findBySlugApprovedForTenant(string $slug, int $tenantId, array $with = []): Vendor
+    {
+        $vendor = $this->vendorRepository->findApprovedBySlugForTenant($slug, $tenantId, $with);
+
+        if (! $vendor) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        return $vendor;
+    }
+
     /**
-     * Export vendors directly and return a file download.
-     *
-     * @return BinaryFileResponse|array
+     * Queue the vendors XLSX export on the `exports` queue (PERF-001) and
+     * return a job identifier for status/download polling instead of
+     * generating the workbook inline.
      */
-    public function export(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array
     {
         try {
             $estimatedCount = $this->vendorRepository->getVendorsCountForExport($filters);
@@ -151,13 +227,26 @@ class VendorService extends BaseService implements VendorServiceInterface
                 ];
             }
 
-            $export = new VendorsExport($filters, $chunkSize);
-
-            $fileName = 'vendors_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
-
-            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $job = VendorExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'type' => VendorExportJobType::EXPORT->value,
+                'status' => VendorExportJobStatus::QUEUED->value,
+                'requester_id' => $requesterId,
+                'filters_snapshot' => $filters,
+                'requested_at' => now(),
             ]);
+
+            GenerateVendorsExportJob::dispatch($job->public_id);
+
+            return [
+                'success' => true,
+                'message' => __('vendor::app.export.job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'estimated_count' => $estimatedCount,
+                ],
+            ];
         } catch (Exception $e) {
             return [
                 'success' => false,
@@ -168,7 +257,108 @@ class VendorService extends BaseService implements VendorServiceInterface
     }
 
     /**
-     * Dispatch the vendor import job.
+     * Retrieve the status (and, once completed, a download reference) of a
+     * previously queued export/import-preview job. Scoped to the requesting
+     * platform admin so no other admin can read a job that is not theirs.
+     */
+    public function showExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status === VendorExportJobStatus::COMPLETED && $job->isExpired()) {
+            return [
+                'success' => false,
+                'message' => __('vendor::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        $data = [
+            'job_id' => $job->public_id,
+            'status' => $job->status->name,
+            'requested_at' => $job->requested_at,
+            'completed_at' => $job->completed_at,
+        ];
+
+        if ($job->status === VendorExportJobStatus::COMPLETED) {
+            $data['expires_at'] = $job->expires_at;
+            $data[$job->type === VendorExportJobType::EXPORT ? 'row_count' : 'preview'] =
+                $job->type === VendorExportJobType::EXPORT ? $job->row_count : $job->stats_snapshot;
+        }
+
+        if ($job->status === VendorExportJobStatus::FAILED) {
+            $data['error'] = $job->error_message;
+        }
+
+        return [
+            'success' => true,
+            'message' => __('vendor::app.export.job_status_retrieved'),
+            'data' => $data,
+        ];
+    }
+
+    /**
+     * Download a completed export job's workbook. Returns an error payload
+     * (never a 404 leak) when the job is missing, unowned, unfinished, or expired.
+     *
+     * @return array{success: bool, message: string, errors?: array, disk?: string, path?: string, file_name?: string}
+     */
+    public function downloadExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null || $job->type !== VendorExportJobType::EXPORT) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status !== VendorExportJobStatus::COMPLETED) {
+            return [
+                'success' => false,
+                'message' => __('vendor::app.export.job_not_ready'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->isExpired() || ! Storage::disk($job->storage_disk)->exists($job->file_path)) {
+            return [
+                'success' => false,
+                'message' => __('vendor::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => __('vendor::app.export.job_status_retrieved'),
+            'disk' => $job->storage_disk,
+            'path' => $job->file_path,
+            'file_name' => 'vendors_export_'.$job->public_id.'.xlsx',
+        ];
+    }
+
+    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?VendorExportJob
+    {
+        $job = VendorExportJob::query()->where('public_id', $publicId)->first();
+        if ($job === null || ! $job->belongsToRequester($requesterId)) {
+            return null;
+        }
+
+        return $job;
+    }
+
+    /**
+     * Dispatch the vendor import job onto the named `imports` queue
+     * (REQ-030-style convention: bulk imports never run on the default queue).
      */
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
     {
@@ -180,7 +370,8 @@ class VendorService extends BaseService implements VendorServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportVendorsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            ImportVendorsJob::dispatch($filePath, $chunkSize, $jobId, $override)
+                ->onQueue((string) config('vendor.queues.imports', 'imports'));
 
             return [
                 'success' => true,
@@ -200,7 +391,12 @@ class VendorService extends BaseService implements VendorServiceInterface
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    /**
+     * Queue the import dry-run preview on the `imports` queue (PERF-001)
+     * instead of parsing the whole workbook inline, and return a job
+     * identifier for status polling.
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true, ?int $requesterId = null): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -210,18 +406,26 @@ class VendorService extends BaseService implements VendorServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            try {
-                $import = new VendorsImportPreview($chunkSize, $override);
-                Excel::import($import, $filePath, 'local');
+            $job = VendorExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'type' => VendorExportJobType::IMPORT_PREVIEW->value,
+                'status' => VendorExportJobStatus::QUEUED->value,
+                'requester_id' => $requesterId,
+                'requested_at' => now(),
+            ]);
 
-                return [
-                    'success' => true,
-                    'message' => __('vendor::app.import.preview_completed'),
-                    'data' => ImportPreviewResponse::fromImportStats($import->getStats()),
-                ];
-            } finally {
-                Storage::disk('local')->delete($filePath);
-            }
+            GenerateVendorsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
+
+            return [
+                'success' => true,
+                'message' => __('vendor::app.import.preview_job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'file_name' => $file->getClientOriginalName(),
+                    'file_size' => $this->formatBytes($file->getSize()),
+                ],
+            ];
         } catch (Exception $e) {
             return [
                 'success' => false,

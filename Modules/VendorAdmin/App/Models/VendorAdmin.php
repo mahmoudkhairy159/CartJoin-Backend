@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\App\Models;
 
 use App\Traits\HasTokenVersion;
 use EloquentFilter\Filterable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -16,6 +17,7 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Filters\VendorAdminFilter;
+use Modules\VendorAdmin\App\Scopes\NotRemovedScope;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
 class VendorAdmin extends Authenticatable implements JWTSubject
@@ -26,6 +28,28 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     use Notifiable;
 
     protected $table = 'vendor_admins';
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new NotRemovedScope);
+    }
+
+    /**
+     * Bypass the not-removed scope for restore/audit workflows that must
+     * locate an already soft-removed account.
+     */
+    public function scopeWithRemoved(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope(NotRemovedScope::class);
+    }
+
+    /**
+     * Only soft-removed accounts, for an explicit removed-staff listing.
+     */
+    public function scopeOnlyRemoved(Builder $query): Builder
+    {
+        return $query->withoutGlobalScope(NotRemovedScope::class)->whereNotNull('deleted_by_user_at');
+    }
 
     /**
      * The attributes that are mass assignable.

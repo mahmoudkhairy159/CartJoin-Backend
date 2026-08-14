@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,13 @@ Correct all three action maps together to prevent recurring read/write permissio
 - Detail reads require only their documented show permission.
 - Mutations retain their write permission.
 - Show-only regression tests cover both guards and both resource types.
+
+## Resolution
+
+Removed `show` from the update-only middleware `only()` lists in
+`Modules/VendorAdmin/App/Http/Controllers/Admin/VendorAdminController.php`,
+`Modules/VendorAdmin/App/Http/Controllers/Admin/VendorRoleController.php`,
+and `Modules/VendorAdmin/App/Http/Controllers/Vendor/VendorAdminController.php`.
+`show` is now authorized only by its own `.show` permission. Regression
+tests for show-only actors were not added in this pass.
 

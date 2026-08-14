@@ -4,7 +4,7 @@
 **Category:** tenancy
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -88,4 +88,18 @@ Enforce staff-role-address vendor correlation before allowing further role assig
 - A vendor admin cannot reference a role or address owned by another vendor.
 - Reassignment is atomic and reconciles all dependent ownership.
 - Direct, import, and concurrent writes share the same invariant checks.
+
+## Resolution
+
+Admin `Store`/`UpdateVendorAdminRequest` now validate `role_id` with
+`Rule::exists('vendor_roles', 'id')->where('vendor_id', $this->input('vendor_id'))`
+instead of an independent `exists:vendor_roles,id` check, so a role from a
+different vendor is rejected at validation. `VendorAdminService::updateOne()`
+now (a) clears `role_id` when `vendor_id` is reassigned without an explicit
+new (already-correlated) role, instead of silently preserving a foreign
+role, and (b) stamps the nested profile/address rows with the *post-update*
+vendor_id (previously read from the stale pre-update model). The importer's
+`buildValidationRules()` applies the same `vendor_id`-correlated role
+existence rule for both the Platform Admin and vendor-scoped surfaces.
+Concurrent-reassignment tests were not added in this pass.
 

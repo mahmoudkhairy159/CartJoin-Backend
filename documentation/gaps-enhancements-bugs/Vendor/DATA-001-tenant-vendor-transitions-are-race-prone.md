@@ -4,8 +4,10 @@
 **Category:** data
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** `TenantVendorService::transition()` now runs the entire read-validate-write inside `DB::transaction()` and loads the row via a new `TenantVendorRepository::lockForUpdateById()` (`SELECT ... FOR UPDATE`), so a concurrent transition on the same association blocks until the first commits/rolls back, then re-validates against the now-current committed status — exactly one of two racing requests can succeed, and the loser deterministically hits `InvalidTenantVendorTransitionException`. The `TenantVendorStatusChanged` event is now dispatched only after the transaction returns/commits, using the closure-captured pre-transition status, so listeners never observe an event for a transition that could still roll back. Implemented together with [DATA-003](DATA-003-transition-audit-provenance-is-overwritten-and-ambiguous.md) in the same rewritten method.
 
 **Location(s):**
 - `Modules/Vendor/App/Services/TenantVendorService.php:77-115`

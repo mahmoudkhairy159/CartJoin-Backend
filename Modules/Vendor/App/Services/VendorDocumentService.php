@@ -35,26 +35,42 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
      * Create a document (admin surface). Uploads the `path` file into the
      * `vendor-documents` directory inside a single transaction.
      *
+     * DATA-002: the affected files are compliance documents (licenses, tax
+     * certificates, bank statements, IDs) — a failed create must not leave
+     * the uploaded object orphaned in storage. The uploaded key is tracked
+     * and explicitly removed if the transaction throws.
+     *
      * @throws Exception
      */
     public function createOne(array $data): Model
     {
-        return DB::transaction(function () use ($data) {
-            if (request()->hasFile('path')) {
-                $data['path'] = $this->uploadFile(
-                    request()->file('path'),
-                    VendorDocument::FILES_DIRECTORY
-                );
+        $uploadedPath = null;
+
+        try {
+            return DB::transaction(function () use (&$data, &$uploadedPath) {
+                if (request()->hasFile('path')) {
+                    $uploadedPath = $this->uploadFile(
+                        request()->file('path'),
+                        VendorDocument::FILES_DIRECTORY
+                    );
+                    $data['path'] = $uploadedPath;
+                }
+
+                $document = $this->vendorDocumentRepository->createOne($data);
+
+                if (! $document) {
+                    throw new Exception(__('basemodule::app.create-failed'));
+                }
+
+                return $document;
+            });
+        } catch (Exception $e) {
+            if ($uploadedPath !== null) {
+                $this->deleteFile($uploadedPath);
             }
 
-            $document = $this->vendorDocumentRepository->createOne($data);
-
-            if (! $document) {
-                throw new Exception(__('basemodule::app.create-failed'));
-            }
-
-            return $document;
-        });
+            throw $e;
+        }
     }
 
     /**
@@ -74,39 +90,65 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
      * Update a document. Replaces the file when a new one is uploaded and
      * deletes the previous one.
      *
+     * DATA-002: the replacement is uploaded first (the old object stays
+     * available), and the old object is deleted only via DB::afterCommit() —
+     * after the row referencing the new path has actually committed. A
+     * failed transaction removes the orphaned new upload instead of leaving
+     * it untracked, and never leaves a committed row pointing at a deleted
+     * compliance document.
+     *
      * @throws Exception
      */
     public function updateOne(array $data, int $id): bool
     {
-        return DB::transaction(function () use ($data, $id) {
-            $document = $this->vendorDocumentRepository->getOneById($id);
+        $oldPath = null;
+        $newPath = null;
 
-            if (! $document) {
-                throw new Exception(__('basemodule::app.not-found'));
-            }
+        try {
+            return DB::transaction(function () use (&$data, $id, &$oldPath, &$newPath) {
+                $document = $this->vendorDocumentRepository->getOneById($id);
 
-            if (request()->hasFile('path')) {
-                if ($document->path) {
-                    $this->deleteFile($document->path);
+                if (! $document) {
+                    throw new Exception(__('basemodule::app.not-found'));
                 }
-                $data['path'] = $this->uploadFile(
-                    request()->file('path'),
-                    VendorDocument::FILES_DIRECTORY
-                );
+
+                if (request()->hasFile('path')) {
+                    $oldPath = $document->path;
+                    $newPath = $this->uploadFile(
+                        request()->file('path'),
+                        VendorDocument::FILES_DIRECTORY
+                    );
+                    $data['path'] = $newPath;
+                }
+
+                $updated = $this->vendorDocumentRepository->updateOne($data, $id);
+
+                if (! $updated) {
+                    throw new Exception(__('basemodule::app.update-failed'));
+                }
+
+                if ($oldPath !== null) {
+                    DB::afterCommit(fn () => $this->deleteFile($oldPath));
+                }
+
+                return true;
+            });
+        } catch (Exception $e) {
+            if ($newPath !== null) {
+                $this->deleteFile($newPath);
             }
 
-            $updated = $this->vendorDocumentRepository->updateOne($data, $id);
-
-            if (! $updated) {
-                throw new Exception(__('basemodule::app.update-failed'));
-            }
-
-            return true;
-        });
+            throw $e;
+        }
     }
 
     /**
      * Delete a document and remove its uploaded file.
+     *
+     * DATA-002: the object is removed only via DB::afterCommit() — after the
+     * row delete has actually committed — instead of before, so a failed
+     * delete never leaves a still-referenced row pointing at a missing
+     * compliance document.
      *
      * @throws Exception
      */
@@ -119,14 +161,16 @@ class VendorDocumentService extends BaseService implements VendorDocumentService
                 throw new Exception(__('basemodule::app.not-found'));
             }
 
-            if ($document->path) {
-                $this->deleteFile($document->path);
-            }
+            $path = $document->path;
 
             $deleted = $this->vendorDocumentRepository->deleteOne($id);
 
             if (! $deleted) {
                 throw new Exception(__('basemodule::app.delete-failed'));
+            }
+
+            if ($path) {
+                DB::afterCommit(fn () => $this->deleteFile($path));
             }
 
             return true;

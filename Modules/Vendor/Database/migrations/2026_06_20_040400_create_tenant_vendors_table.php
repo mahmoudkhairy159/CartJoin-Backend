@@ -16,8 +16,18 @@ return new class extends Migration
             // @see \Modules\Vendor\App\Enums\TenantVendorStatus
             $table->unsignedTinyInteger('status')->default(1);
             $table->decimal('commission_percentage', 5, 2)->default(0);
+            // Most recent transition actor (overwritten by every transition).
             $table->unsignedBigInteger('approved_by_id')->nullable();
+            // Actor type: 1=platform_admin, 2=tenant_admin, 3=system
+            // @see \Modules\Vendor\App\Enums\TenantVendorActorType
+            $table->unsignedTinyInteger('approved_by_type')->nullable();
             $table->timestamp('approved_at')->nullable();
+            // Immutable original-approval provenance (DATA-003): set once, on
+            // the first pending->approved transition, and never overwritten
+            // by a later suspend/reactivate/reject.
+            $table->unsignedBigInteger('first_approved_by_id')->nullable();
+            $table->unsignedTinyInteger('first_approved_by_type')->nullable();
+            $table->timestamp('first_approved_at')->nullable();
             $table->text('notes')->nullable();
             $table->timestamps();
 

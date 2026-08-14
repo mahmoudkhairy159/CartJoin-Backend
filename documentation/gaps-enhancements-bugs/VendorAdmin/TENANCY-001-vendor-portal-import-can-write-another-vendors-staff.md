@@ -4,7 +4,7 @@
 **Category:** tenancy
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -94,4 +94,19 @@ Disable vendor-portal staff import until ownership is immutable across the entir
 - No spreadsheet field can change ownership.
 - Cross-vendor role/account writes return a non-enumerating failure.
 - End-to-end queued tests prove isolation after request context is gone.
+
+## Resolution
+
+`VendorAdminController::importVendorAdmins()`/`validateImportVendorAdmins()`
+(Vendor surface) now pass the authenticated `$this->vendorID` through to
+`VendorAdminService::import()`/`validateImport()`, which dispatch the new
+`Modules/VendorAdmin/App/Jobs/ImportVendorScopedAdminsJob.php` instead of the
+platform-wide job. `ProcessesVendorAdminImportRows` was rewritten so every
+row's `vendor_id` is forced to `vendorId()` when non-null (never read from
+the spreadsheet), `findExistingVendorAdmin()` scopes its email lookup to
+that vendor (a same-email row in another vendor is never treated as
+"existing"), and role_id must belong to the acting vendor. The Platform
+Admin surface still dispatches `ImportVendorAdminsJob` with vendor scope
+`null`, preserving its explicitly authorized cross-vendor behavior. Explicit
+end-to-end queued isolation tests were not added in this pass.
 

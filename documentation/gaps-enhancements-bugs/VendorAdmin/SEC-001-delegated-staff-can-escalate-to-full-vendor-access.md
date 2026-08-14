@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -92,4 +92,23 @@ Treat vendor staff create/update as a privilege-escalation surface until sensiti
 - Owner identity, credentials, role, and active state have protected workflows.
 - Self-promotion and last-owner loss are impossible.
 - Sensitive changes emit durable audit records and have negative authorization tests.
+
+## Resolution
+
+Added `VendorAdminPrivilegePolicy` (mirrors the already-shipped
+`Modules\Admin\App\Services\AdminPrivilegePolicy`), applied only on the
+vendor-portal surface (the Platform Admin surface remains an explicitly
+authorized actor and is not subject to it). `VendorAdminService::createOne/
+updateOne/deleteOne/toggleIsActive()` now accept an optional `?VendorAdmin
+$actor`; `Vendor\VendorAdminController` passes the authenticated staff
+member and maps `VendorAdminPrivilegeDeniedException` to 403. The policy
+enforces: a grant ceiling on role assignment (cannot hand out a permission
+you lack, cannot assign an all-permissions role unless you are an owner or
+hold one yourself); owner-only mutation of another owner's record;
+self-mutation of role/owner-status/active-state is blocked entirely
+(self-promotion); only an existing owner can grant/revoke owner status; and
+the last active owner of a vendor can never be demoted, deactivated, or
+removed (`assertNotLastActiveOwner()`). GAP-001 invites and GAP-002 role
+authoring reuse the same policy. Durable audit records and negative
+authorization regression tests were not added in this pass.
 

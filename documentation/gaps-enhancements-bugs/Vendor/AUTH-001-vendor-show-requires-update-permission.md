@@ -4,8 +4,10 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** Removed `show` from the `vendors.update` middleware `only()` list in `Modules/Vendor/App/Http/Controllers/Admin/VendorController.php`; `show`, `index`, and `listDropdown` are now gated solely by `vendors.show`, and only `update`/`toggleIsActive` require `vendors.update`.
 
 **Location(s):**
 - `Modules/Vendor/App/Http/Controllers/Admin/VendorController.php:35-41`

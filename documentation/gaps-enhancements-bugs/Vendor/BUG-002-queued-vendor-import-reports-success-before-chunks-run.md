@@ -4,8 +4,10 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** `Modules/Vendor/App/Imports/VendorsImport.php` no longer implements `ShouldQueue` (it now implements only `WithChunkReading` alongside `ToCollection`/`WithBatchInserts`/`WithHeadingRow`/`WithProgressBar`), so `Excel::import()` inside `ImportVendorsJob::processImport()` runs synchronously within the already-queued `ImportVendorsJob` instead of dispatching a second, detached Laravel Excel queue chain. There is now exactly one queue orchestration layer: `ImportVendorsJob` owns completion, aggregate `getStats()`, cleanup, and retry/failure state, and all of that now genuinely reflects every chunk. Additionally, `VendorService::import()` now explicitly dispatches `ImportVendorsJob` onto the named `imports` queue (`->onQueue(config('vendor.queues.imports', 'imports'))`) rather than the default queue, closing the queue-routing gap called out in the acceptance criteria. Mirrors the same fix already applied to `Modules/Admin/App/Imports/AdminsImport.php`.
 
 **Location(s):**
 - `Modules/Vendor/App/Jobs/ImportVendorsJob.php:37-67`

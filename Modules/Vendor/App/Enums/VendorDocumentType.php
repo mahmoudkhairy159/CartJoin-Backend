@@ -1,21 +1,23 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Vendor\App\Enums;
 
 /**
  * Document category for a vendor's uploaded verification files.
  *
- * Mirrors the free-form `vendor_documents.type` string column — a whitelist
- * of accepted kinds so the admin/vendor surfaces validate against one source
- * of truth.
+ * Mirrors the `vendor_documents.type` integer column
+ * (1 = trade_license / 2 = tax_certificate / 3 = bank_statement /
+ * 4 = identity_document / 5 = other).
  */
-enum VendorDocumentType: string
+enum VendorDocumentType: int
 {
-    case TRADE_LICENSE = 'trade_license';
-    case TAX_CERTIFICATE = 'tax_certificate';
-    case BANK_STATEMENT = 'bank_statement';
-    case IDENTITY_DOCUMENT = 'identity_document';
-    case OTHER = 'other';
+    case TRADE_LICENSE = 1;
+    case TAX_CERTIFICATE = 2;
+    case BANK_STATEMENT = 3;
+    case IDENTITY_DOCUMENT = 4;
+    case OTHER = 5;
 
     /**
      * Get all enum values as an array (for Rule::in(...) validation).
@@ -34,11 +36,30 @@ enum VendorDocumentType: string
     }
 
     /**
+     * Get all enum cases as [name => value] pairs.
+     */
+    public static function toArray(): array
+    {
+        return array_combine(
+            array_column(self::cases(), 'name'),
+            array_column(self::cases(), 'value')
+        );
+    }
+
+    /**
      * Check if a value is a valid VendorDocumentType value.
      */
-    public static function isValidValue(string $value): bool
+    public static function isValidValue(int $value): bool
     {
         return in_array($value, self::getValues(), true);
+    }
+
+    /**
+     * Check if a name is a valid VendorDocumentType name.
+     */
+    public static function isValidName(string $name): bool
+    {
+        return in_array($name, self::getNames(), true);
     }
 
     /**

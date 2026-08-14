@@ -10,13 +10,16 @@ use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
 use Modules\VendorAdmin\App\Repositories\VendorRoleRepository;
 
 class VendorRoleService extends BaseService implements VendorRoleServiceInterface
 {
     public function __construct(
-        private readonly VendorRoleRepository $vendorRoleRepository
+        private readonly VendorRoleRepository $vendorRoleRepository,
+        private readonly VendorAdminPrivilegePolicy $privilegePolicy
     ) {
         $this->model = new VendorRole;
     }
@@ -42,8 +45,20 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
     /**
      * @throws Exception
      */
-    public function createOne(array $data): VendorRole
+    public function createOne(array $data, ?VendorAdmin $actor = null): VendorRole
     {
+        // GAP-002/SEC-001: vendor-portal roles are always forced onto the
+        // acting vendor and subject to the same grant-ceiling policy as
+        // assigning an existing role to staff.
+        if ($actor !== null) {
+            $data['vendor_id'] = $actor->vendor_id;
+            $this->privilegePolicy->assertCanGrantRolePayload(
+                $actor,
+                $this->permissionTypeFromLabel($data['permission_type'] ?? 'custom'),
+                $data['permissions'] ?? null
+            );
+        }
+
         $data = $this->normalizePermissions($data);
 
         $record = $this->vendorRoleRepository->createOne($data);
@@ -72,9 +87,18 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
     /**
      * @throws Exception
      */
-    public function updateOne(array $data, int $id): bool
+    public function updateOne(array $data, int $id, ?VendorAdmin $actor = null): bool
     {
-        $this->findOneById($id);
+        $role = $this->findOneById($id);
+
+        if ($actor !== null) {
+            $this->requireVendorOwnership($role, $actor);
+            $this->privilegePolicy->assertCanGrantRolePayload(
+                $actor,
+                $this->permissionTypeFromLabel($data['permission_type'] ?? 'custom'),
+                $data['permissions'] ?? null
+            );
+        }
 
         $data = $this->normalizePermissions($data);
 
@@ -90,9 +114,20 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
     /**
      * @throws Exception
      */
-    public function deleteOne(int $id): bool
+    public function deleteOne(int $id, ?VendorAdmin $actor = null): bool
     {
-        $this->findOneById($id);
+        $role = $this->findOneById($id, [], [], ['vendorAdmins']);
+
+        if ($actor !== null) {
+            $this->requireVendorOwnership($role, $actor);
+        }
+
+        // GAP-002: a role with staff assigned to it cannot be deleted —
+        // deleting it would silently leave those accounts with a
+        // non-existent role_id.
+        if ($role->vendor_admins_count > 0) {
+            throw new Exception(__('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role'));
+        }
 
         $deleted = $this->vendorRoleRepository->deleteOne($id);
 
@@ -101,6 +136,24 @@ class VendorRoleService extends BaseService implements VendorRoleServiceInterfac
         }
 
         return (bool) $deleted;
+    }
+
+    /**
+     * GAP-002: cross-vendor role IDs map to 404, never 403 (anti-enumeration),
+     * mirroring VendorAdminController::requireVendorOwnership().
+     *
+     * @throws Exception
+     */
+    private function requireVendorOwnership(VendorRole $role, VendorAdmin $actor): void
+    {
+        if ((int) $role->vendor_id !== (int) $actor->vendor_id) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+    }
+
+    private function permissionTypeFromLabel(string $label): VendorRolePermissionType
+    {
+        return $label === 'all' ? VendorRolePermissionType::ALL : VendorRolePermissionType::CUSTOM;
     }
 
     /**

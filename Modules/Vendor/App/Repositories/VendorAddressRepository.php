@@ -133,9 +133,13 @@ class VendorAddressRepository extends CustomBaseRepository
     }
 
     /**
-     * List addresses tied to a tenant's marketplace (either the address's
-     * tenant_id matches, or the address's vendor is approved on the tenant via
-     * tenant_vendors). Returns an unexecuted Builder.
+     * List addresses tied to a tenant's marketplace: either the address is
+     * explicitly scoped to this tenant, or the address is tenant-agnostic
+     * (`tenant_id IS NULL`) AND its vendor is approved on this tenant via
+     * `tenant_vendors` (TENANCY-002 — the global-address branch must require
+     * a null tenant_id, otherwise a vendor approved on multiple tenants leaks
+     * another tenant's explicitly-scoped address). Returns an unexecuted
+     * Builder.
      */
     public function listByTenantId(
         int $tenantId,
@@ -151,12 +155,15 @@ class VendorAddressRepository extends CustomBaseRepository
             ->where(function (Builder $q) use ($tenantId) {
                 // Address explicitly scoped to this tenant...
                 $q->where('tenant_id', $tenantId)
-                    // ...or belongs to a vendor approved on this tenant.
-                    ->orWhereIn('vendor_id', function ($sub) use ($tenantId) {
-                        $sub->select('vendor_id')
-                            ->from('tenant_vendors')
-                            ->where('tenant_id', $tenantId)
-                            ->where('status', TenantVendorStatus::fromKey('approved')->value);
+                    // ...or a tenant-agnostic address for a vendor approved on this tenant.
+                    ->orWhere(function (Builder $global) use ($tenantId) {
+                        $global->whereNull('tenant_id')
+                            ->whereIn('vendor_id', function ($sub) use ($tenantId) {
+                                $sub->select('vendor_id')
+                                    ->from('tenant_vendors')
+                                    ->where('tenant_id', $tenantId)
+                                    ->where('status', TenantVendorStatus::fromKey('approved')->value);
+                            });
                     });
             });
 
@@ -188,6 +195,72 @@ class VendorAddressRepository extends CustomBaseRepository
     {
         return $this->listByTenantId($tenantId, [], $with)
             ->where('id', $id)
+            ->first();
+    }
+
+    /**
+     * List a vendor's storefront-visible addresses for a resolved tenant
+     * (TENANCY-001): the vendor must be active and approved for the tenant,
+     * and each address must be tenant-agnostic or explicitly scoped to that
+     * tenant. Returns an unexecuted Builder.
+     */
+    public function listPublicByVendorForTenant(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        array $withCount = []
+    ): Builder {
+        $query = $this->model
+            ->where('vendor_id', $vendorId)
+            ->where(fn (Builder $q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->whereHas('vendor', fn (Builder $q) => $q
+                ->where('is_active', 1)
+                ->whereHas('tenantVendors', fn (Builder $tv) => $tv
+                    ->where('tenant_id', $tenantId)
+                    ->where('status', TenantVendorStatus::APPROVED->value)))
+            ->filter($filters);
+
+        if (! empty($selected)) {
+            $query->select($selected);
+        }
+
+        if (! empty($with)) {
+            $query->with($with);
+        }
+
+        if (! empty($withCount)) {
+            $query->withCount($withCount);
+        }
+
+        if ($sortBy) {
+            $query->orderBy($sortBy, $sortDirection);
+        } else {
+            $query->orderBy('created_at', $sortDirection);
+        }
+
+        return $query;
+    }
+
+    /**
+     * Find a single storefront-visible address by ID for a resolved tenant
+     * (TENANCY-001). Same visibility rule as listPublicByVendorForTenant().
+     * Returns null → 404, never 403.
+     */
+    public function findOnePublicForTenant(int $id, int $tenantId, array $with = []): ?VendorAddress
+    {
+        return $this->model
+            ->where('id', $id)
+            ->where(fn (Builder $q) => $q->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->whereHas('vendor', fn (Builder $q) => $q
+                ->where('is_active', 1)
+                ->whereHas('tenantVendors', fn (Builder $tv) => $tv
+                    ->where('tenant_id', $tenantId)
+                    ->where('status', TenantVendorStatus::APPROVED->value)))
+            ->when(! empty($with), fn ($q) => $q->with($with))
             ->first();
     }
 }

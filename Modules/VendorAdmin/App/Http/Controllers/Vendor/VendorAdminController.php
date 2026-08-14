@@ -9,9 +9,11 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\VendorAdmin\App\Contracts\VendorAdminServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
 use Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin\ImportVendorAdminsRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\StoreVendorAdminRequest;
 use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorAdmin\UpdateVendorAdminRequest;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminCollection;
 use Modules\VendorAdmin\App\resources\Vendor\VendorAdmin\VendorAdminResource;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -47,7 +49,7 @@ class VendorAdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor-staff.show'])->only(['index', 'show']);
         $this->middleware(['vendorPermission:vendor-staff.create'])->only(['store']);
-        $this->middleware(['vendorPermission:vendor-staff.update'])->only(['update', 'show', 'toggleIsActive']);
+        $this->middleware(['vendorPermission:vendor-staff.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['vendorPermission:vendor-staff.destroy'])->only(['destroy']);
         $this->middleware(['vendorPermission:vendor-staff.export'])->only(['exportVendorAdmins']);
         $this->middleware(['vendorPermission:vendor-staff.import'])->only(['importVendorAdmins', 'validateImportVendorAdmins']);
@@ -120,6 +122,15 @@ class VendorAdminController extends BaseController
         }
     }
 
+    /**
+     * The authenticated vendor admin, passed to the service as the SEC-001
+     * grant-ceiling/owner-protection policy actor.
+     */
+    protected function actor(): ?VendorAdmin
+    {
+        return Auth::guard('vendor-api')->user();
+    }
+
     public function index(Request $request): JsonResponse
     {
         return $this->handleIndex($request);
@@ -132,9 +143,11 @@ class VendorAdminController extends BaseController
             // vendor_id from auth context, never the body.
             $data['vendor_id'] = $this->vendorID;
 
-            $this->vendorAdminService->createOne($data);
+            $this->vendorAdminService->createOne($data, $this->actor());
 
             return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
@@ -155,8 +168,11 @@ class VendorAdminController extends BaseController
     {
         try {
             $this->requireVendorOwnership($id);
+            $this->vendorAdminService->updateOne($request->validated(), $id, $this->actor());
 
-            return $this->handleUpdate($request, $id);
+            return $this->messageResponse($this->updatedMessage(), true, 200);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -166,8 +182,11 @@ class VendorAdminController extends BaseController
     {
         try {
             $this->requireVendorOwnership($id);
+            $this->vendorAdminService->deleteOne($id, $this->actor());
 
-            return $this->handleDestroy($id);
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -177,13 +196,15 @@ class VendorAdminController extends BaseController
     {
         try {
             $this->requireVendorOwnership($id);
-            $this->vendorAdminService->toggleIsActive($id);
+            $this->vendorAdminService->toggleIsActive($id, $this->actor());
 
             return $this->messageResponse(
                 __('vendoradmin::app.vendor.vendor_staff.deactivated-successfully'),
                 true,
                 200
             );
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -202,10 +223,11 @@ class VendorAdminController extends BaseController
     public function importVendorAdmins(ImportVendorAdminsRequest $request): JsonResponse
     {
         try {
+            // TENANCY-001: vendor_id from auth context, never the body or file.
             $result = $this->vendorAdminService->import(
                 $request->getFile(),
                 $request->getChunkSize(),
-                null,
+                $this->vendorID,
                 $request->getOverride()
             );
 
@@ -221,7 +243,7 @@ class VendorAdminController extends BaseController
             $result = $this->vendorAdminService->validateImport(
                 $request->getFile(),
                 $request->getChunkSize(),
-                null,
+                $this->vendorID,
                 $request->getOverride()
             );
 

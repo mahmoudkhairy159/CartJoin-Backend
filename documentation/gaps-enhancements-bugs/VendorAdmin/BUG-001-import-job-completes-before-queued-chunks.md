@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -91,4 +91,18 @@ Treat staff import results as unreliable until the double-queue lifecycle is rem
 - A single authoritative job lifecycle owns import completion.
 - Stats, failure, retry, and cleanup reflect all chunks.
 - Work uses the named `imports` queue and is covered end to end.
+
+## Resolution
+
+`VendorAdminsImport` was already changed (ahead of this pass) to not
+implement `ShouldQueue`, so `WithChunkReading` runs inline within the
+already-queued outer job instead of dispatching a second detached queue
+chain — `ImportVendorAdminsJob::processImport()`'s `getStats()` now reflects
+every chunk. This pass closed the remaining gap: neither the outer job nor
+its dispatch site pinned the `imports` queue. `ImportVendorAdminsJob` now
+declares `public string $queue = 'imports';` and calls `onQueue('imports')`
+in its constructor; the new `ImportVendorScopedAdminsJob` (TENANCY-001) does
+the same; both dispatch sites in `VendorAdminService` also chain
+`->onQueue('imports')` explicitly. End-to-end queue tests were not added in
+this pass.
 

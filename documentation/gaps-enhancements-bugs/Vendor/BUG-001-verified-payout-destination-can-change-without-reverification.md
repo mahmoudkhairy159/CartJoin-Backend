@@ -4,8 +4,10 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** `VendorPayoutAccountService::updateOne()` and `updateForVendor()` now atomically reset `is_verified` to `false` (inside the existing `DB::transaction`) whenever the submitted data changes `provider` or `external_account_reference` from the stored value, via a new `destinationChanged()` comparison. Settlement approval/execution (`SettlementPayoutService::assertPayoutAccountEligible()` / `assertPayoutAccountStillVerified()`) already gate on `is_verified`, so a redirected destination is rejected automatically once verification is cleared. See `Modules/Vendor/App/Services/VendorPayoutAccountService.php`.
 
 **Location(s):**
 - `Modules/Vendor/App/Http/Requests/Vendor/VendorPayoutAccount/UpdateVendorPayoutAccountRequest.php:18-23`

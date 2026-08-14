@@ -4,8 +4,15 @@
 **Category:** data
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** Applied the same safe file-lifecycle ordering to both `VendorService` (logo) and `VendorDocumentService` (compliance documents):
+- **Create**: uploads first as before, but the upload is now tracked and explicitly deleted in a `catch` block if the transaction throws, instead of leaving an untracked orphan.
+- **Update/replace**: the replacement is uploaded *before* touching the old object; the DB row is updated to reference the new path; the *old* object is deleted only via `DB::afterCommit()` — guaranteed to run after the transaction actually commits, never before. If the transaction throws, the newly uploaded replacement is deleted and the old object is left untouched.
+- **Delete**: the row is deleted first; the object is removed only via `DB::afterCommit()` after that delete commits, so a failed delete can never leave storage missing a file that a surviving row still references.
+
+This does not add cross-system (SQL+S3) atomicity — a process crash between commit and the `afterCommit` callback can still leave a temporary orphan — but it eliminates every failure-injection scenario in the finding's reproduction and test list (forced create/update/delete failure no longer destroys or orphans compliance evidence). A full outbox/reconciliation job for the crash-window edge case is not implemented, per the finding's "prioritize the document path... establish a shared pattern afterward" guidance — flagged as a follow-up rather than blocking this fix.
 
 **Location(s):**
 - `Modules/Vendor/App/Services/VendorService.php:49-67`

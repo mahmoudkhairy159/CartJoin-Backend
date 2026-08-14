@@ -9,6 +9,8 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Vendor\App\Enums\VendorDocumentStatus;
+use Modules\Vendor\App\Enums\VendorDocumentType;
 use Modules\Vendor\App\Filters\VendorDocumentFilter;
 
 class VendorDocument extends Model
@@ -26,6 +28,11 @@ class VendorDocument extends Model
         'type',
         'path',
         'status',
+    ];
+
+    protected $casts = [
+        'type' => VendorDocumentType::class,
+        'status' => VendorDocumentStatus::class,
     ];
 
     protected $appends = ['url'];

@@ -4,8 +4,16 @@
 **Category:** tenancy
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** Added tenant-aware, approval-scoped storefront query paths instead of the generic global reads:
+- `VendorRepository::listApprovedForTenant()` / `findApprovedForTenant()` / `findApprovedBySlugForTenant()` require `is_active = 1` AND an `approved` `tenant_vendors` row for the resolved tenant.
+- `VendorAddressRepository::listPublicByVendorForTenant()` / `findOnePublicForTenant()` require the same vendor approval (`whereHas('vendor', ...)`) plus the tenant-agnostic-or-current-tenant address predicate.
+- `Modules/Vendor/App/Http/Controllers/User/VendorController.php` and `VendorAddressController.php` now resolve the tenant via `TenantContextInterface::id()` (never the request body) and return the uniform 404 when unresolvable, mirroring `Product`'s storefront controller pattern.
+- Added a new `resources/User/VendorAddress/VendorAddressResource(+Collection).php` that drops `tenant_id` and `phone`, exposing only public location fields.
+
+Depends on and is applied together with [TENANCY-002](TENANCY-002-tenant-address-query-admits-another-tenants-address.md)'s corrected global-address predicate.
 
 **Location(s):**
 - `Modules/Vendor/App/Http/Controllers/User/VendorController.php:38-77`

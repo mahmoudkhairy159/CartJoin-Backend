@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -87,4 +87,16 @@ Define one staff lifecycle query/state policy rather than treating the timestamp
 - Normal queries consistently exclude removed staff.
 - No record can be active and removed through public workflows.
 - Restore is explicit, authorized, auditable, and fully tested.
+
+## Resolution
+
+Added `Modules/VendorAdmin/App/Scopes/NotRemovedScope.php`, a global Eloquent
+scope on `VendorAdmin` that excludes `deleted_by_user_at IS NOT NULL` rows
+from every normal query (list/show/update/destroy/toggle, both Admin and
+Vendor surfaces), with `scopeWithRemoved()`/`scopeOnlyRemoved()` local-scope
+escapes. `VendorAdminRepository::restoreAccount()` now explicitly bypasses
+the scope to locate the removed row. Toggle/update/destroy on an already
+soft-removed id now surface a 404 instead of silently mutating a removed
+record. Vendor-portal restore/removed-listing surfaces were not added in
+this pass — only Admin's existing `restoreVendorAdminAccount` endpoint.
 

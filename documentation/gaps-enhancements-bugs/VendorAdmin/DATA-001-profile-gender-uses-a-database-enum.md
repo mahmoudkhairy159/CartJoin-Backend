@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -85,4 +85,16 @@ Include the conversion in the next VendorAdmin schema hardening migration.
 - Gender persists as a constrained tiny integer with first valid value 1.
 - One strict integer-backed enum owns validation, casting, helpers, and labels.
 - Existing data migrates without semantic loss.
+
+## Resolution
+
+Added `Modules/VendorAdmin/App/Enums/Gender.php` (`MALE = 1`, `FEMALE = 2`,
+standard helper set, `toLegacy()`/`fromLegacy()` for the old string values —
+mirrors `Modules\TenantAdmin\App\Enums\Gender`). The `vendor_admin_profiles`
+migration now declares `tinyInteger('gender')` instead of a database-native
+enum; `VendorAdminProfile` casts it to the enum; all four Store/Update
+VendorAdmin FormRequests (Admin + Vendor) validate `profile.gender` via
+`Rule::enum(Gender::class)` instead of `in:male,female`. Since this project
+edits migrations in place and drops/recreates the database rather than
+stacking migrations, no separate data-backfill migration was added.
 

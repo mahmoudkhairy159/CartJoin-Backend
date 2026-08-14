@@ -26,6 +26,7 @@ class VendorAdminInvite extends Model
         'token_hash',
         'expires_at',
         'accepted_at',
+        'revoked_at',
         'invited_by_id',
         'invited_by_type',
     ];
@@ -33,11 +34,25 @@ class VendorAdminInvite extends Model
     protected $casts = [
         'expires_at' => 'datetime',
         'accepted_at' => 'datetime',
+        'revoked_at' => 'datetime',
     ];
 
     public function modelFilter(): string
     {
         return $this->provideFilter(VendorAdminInviteFilter::class);
+    }
+
+    public function isPending(): bool
+    {
+        return $this->accepted_at === null
+            && $this->revoked_at === null
+            && $this->expires_at !== null
+            && $this->expires_at->isFuture();
+    }
+
+    public function role(): BelongsTo
+    {
+        return $this->belongsTo(VendorRole::class, 'role_id');
     }
 
     public function vendor(): BelongsTo

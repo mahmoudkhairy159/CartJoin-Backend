@@ -21,9 +21,9 @@ class StoreVendorDocumentRequest extends BaseFormRequest
     {
         return [
             'vendor_id' => ['required', 'exists:vendors,id'],
-            'type' => ['required', 'string', Rule::in(VendorDocumentType::getValues())],
+            'type' => ['required', 'integer', Rule::in(VendorDocumentType::getValues())],
             'path' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png,webp', 'max:15000'],
-            'status' => ['nullable', 'string', Rule::in(VendorDocumentStatus::getValues())],
+            'status' => ['nullable', 'integer', Rule::in(VendorDocumentStatus::getValues())],
         ];
     }
 }

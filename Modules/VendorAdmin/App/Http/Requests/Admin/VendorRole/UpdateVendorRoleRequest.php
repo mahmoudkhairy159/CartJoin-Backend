@@ -4,8 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Requests\Admin\VendorRole;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
+use Modules\VendorAdmin\App\Support\VendorAclPermissionKeys;
 
 class UpdateVendorRoleRequest extends BaseFormRequest
 {
@@ -14,7 +15,7 @@ class UpdateVendorRoleRequest extends BaseFormRequest
         return [
             'permission_type' => ['required', 'in:all,custom'],
             'permissions' => ['array', 'required_if:permission_type,custom'],
-            'permissions.*' => ['string'],
+            'permissions.*' => ['string', Rule::in(VendorAclPermissionKeys::all())],
         ];
     }
 }

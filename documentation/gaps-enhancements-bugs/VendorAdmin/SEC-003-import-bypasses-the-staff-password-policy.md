@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,14 @@ Route all staff provisioning through one password/activation policy before resto
 - API, import, reset, and invitation paths share one password policy.
 - Import cannot create an immediately active weak-password account.
 - Regression tests cover representative missing character classes and valid credentials.
+
+## Resolution
+
+Added `Modules/VendorAdmin/App/Support/VendorAdminPasswordRules.php` (the
+same 8-char min / mixed-case / digit / special-character policy) and made
+every credential-write path consume it: both Admin and Vendor Store/Update
+FormRequests, the importer (`ProcessesVendorAdminImportRows::buildValidationRules()`
+now requires the full policy for new rows, not `min:8`), and the new GAP-001
+invitation-acceptance request. Bulk provisioning can no longer create an
+immediately-active weak-password account.
 

@@ -61,6 +61,18 @@ return [
                 'key' => 'vendor-roles.show',
                 'name' => 'vendoradmin::app.vendor.vendor_roles.show',
             ],
+            [
+                'key' => 'vendor-roles.create',
+                'name' => 'vendoradmin::app.vendor.vendor_roles.create',
+            ],
+            [
+                'key' => 'vendor-roles.update',
+                'name' => 'vendoradmin::app.vendor.vendor_roles.update',
+            ],
+            [
+                'key' => 'vendor-roles.destroy',
+                'name' => 'vendoradmin::app.vendor.vendor_roles.destroy',
+            ],
         ],
     ],
 ];

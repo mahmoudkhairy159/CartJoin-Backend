@@ -4,8 +4,16 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:**
+- `VendorDocumentType` and `VendorDocumentStatus` are now `strict_types=1`, integer-backed (`1`-based) enums with the full standard helper set (`getValues`, `getNames`, `toArray`, `isValidValue`, `isValidName`, `label`), matching the sibling `VendorAddressType` enum already in this module.
+- Migration `2026_06_20_040700_create_vendor_documents_table.php` now declares `type` and `status` as `unsignedTinyInteger` (status defaults to `VendorDocumentStatus::PENDING->value`), replacing the unconstrained `string` column and the database-native `enum` column.
+- `VendorDocument::$casts` now casts both fields to their enums, so persistence and domain values are the enum case rather than a raw scalar.
+- All four affected FormRequests (`Admin\VendorDocument\{Store,Update}VendorDocumentRequest`, `Admin\VendorDocument\UpdateVendorDocumentStatusRequest`, `Vendor\VendorDocument\StoreVendorDocumentRequest`) now validate `integer` + `Rule::in(...getValues())` instead of `string`.
+
+No pre-existing rows or factories referenced the old string values (pre-launch, no production data), so no data-migration step was required. API responses now return the raw integer (consistent with how `VendorAddressType`/`TenantVendorStatus` already serialize in this module) rather than the old string label — callers can resolve `label()` server-side if a human-readable string is needed; this is an intentional, versioned contract change rather than a preserved-string compromise.
 
 **Location(s):**
 - `Modules/Vendor/Database/migrations/2026_06_20_040700_create_vendor_documents_table.php:11-17`

@@ -33,7 +33,7 @@ class VendorAdminController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:vendor-admins.show'])->only(['index', 'show', 'listDropdown', 'indexVendorAdmins']);
         $this->middleware(['permission:vendor-admins.create'])->only(['store']);
-        $this->middleware(['permission:vendor-admins.update'])->only(['update', 'show', 'restoreVendorAdminAccount', 'toggleIsActive']);
+        $this->middleware(['permission:vendor-admins.update'])->only(['update', 'restoreVendorAdminAccount', 'toggleIsActive']);
         $this->middleware(['permission:vendor-admins.destroy'])->only(['destroy']);
         $this->middleware(['permission:vendor-admins.export'])->only(['exportVendorAdmins']);
         $this->middleware(['permission:vendor-admins.import'])->only(['importVendorAdmins', 'validateImportVendorAdmins']);

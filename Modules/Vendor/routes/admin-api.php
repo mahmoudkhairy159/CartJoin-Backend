@@ -14,8 +14,11 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::post('/export', 'exportVendors')->name('export');
+        Route::get('/export/{job}/status', 'exportVendorsStatus')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExportedVendors')->name('export.download');
         Route::post('/import', 'importVendors')->name('import');
         Route::post('/import/validate', 'validateImportVendors')->name('import.validate');
+        Route::get('/import/validate/{job}/status', 'importPreviewStatus')->name('import.validate.status');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');

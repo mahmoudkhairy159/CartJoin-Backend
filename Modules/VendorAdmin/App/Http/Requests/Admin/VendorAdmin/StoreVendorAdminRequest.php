@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Http\Requests\Admin\VendorAdmin;
 
+use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\VendorAdmin\App\Enums\Gender;
+use Modules\VendorAdmin\App\Support\VendorAdminPasswordRules;
 
 class StoreVendorAdminRequest extends BaseFormRequest
 {
@@ -18,16 +21,11 @@ class StoreVendorAdminRequest extends BaseFormRequest
     {
         return [
             'vendor_id' => ['required', 'exists:vendors,id'],
-            'role_id' => ['nullable', 'exists:vendor_roles,id'],
+            // TENANCY-002: role must belong to the same vendor as the staff row.
+            'role_id' => ['nullable', Rule::exists('vendor_roles', 'id')->where('vendor_id', $this->input('vendor_id'))],
             'name' => ['required', 'string', 'min:3', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:vendor_admins,email'],
-            'password' => [
-                'required',
-                'string',
-                'min:8',
-                'confirmed',
-                'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/',
-            ],
+            'password' => VendorAdminPasswordRules::rules(required: true, confirmed: true),
             'is_active' => ['nullable', 'in:0,1'],
             'is_owner' => ['nullable', 'in:0,1'],
             'profile' => ['nullable', 'array'],
@@ -36,7 +34,7 @@ class StoreVendorAdminRequest extends BaseFormRequest
             'profile.preferences' => ['nullable', 'array'],
             'profile.additional_information' => ['nullable', 'array'],
             'profile.date_of_birth' => ['nullable', 'date', 'before:today'],
-            'profile.gender' => ['nullable', 'string', 'in:male,female'],
+            'profile.gender' => ['nullable', 'integer', Rule::enum(Gender::class)],
             'profile.nationality' => ['nullable', 'string', 'max:100'],
             'profile.national_id' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'array'],

@@ -118,7 +118,7 @@ class VendorAdminRepository extends CustomBaseRepository
      */
     public function restoreAccount(int $id): VendorAdmin
     {
-        $model = $this->model->findOrFail($id);
+        $model = $this->model->withRemoved()->findOrFail($id);
         $model->update(['deleted_by_user_at' => null]);
 
         return $model;

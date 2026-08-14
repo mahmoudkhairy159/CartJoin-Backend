@@ -31,7 +31,7 @@ class VendorRoleController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:vendor-roles.show'])->only(['index', 'show', 'getAllWithoutPagination']);
         $this->middleware(['permission:vendor-roles.create'])->only(['store']);
-        $this->middleware(['permission:vendor-roles.update'])->only(['update', 'show']);
+        $this->middleware(['permission:vendor-roles.update'])->only(['update']);
         $this->middleware(['permission:vendor-roles.destroy'])->only(['destroy']);
     }
 

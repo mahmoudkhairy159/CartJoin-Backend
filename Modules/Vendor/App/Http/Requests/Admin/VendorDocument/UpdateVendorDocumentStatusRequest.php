@@ -17,7 +17,7 @@ class UpdateVendorDocumentStatusRequest extends BaseFormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', 'string', Rule::in([
+            'status' => ['required', 'integer', Rule::in([
                 VendorDocumentStatus::APPROVED->value,
                 VendorDocumentStatus::REJECTED->value,
             ])],

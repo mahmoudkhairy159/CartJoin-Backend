@@ -67,4 +67,25 @@ interface VendorAddressServiceInterface extends BaseServiceInterface
      * Find a vendor address scoped to a tenant. Cross-tenant → null (404).
      */
     public function findOneByTenantId(int $tenantId, int $id, array $with = []);
+
+    /**
+     * List a vendor's storefront-visible addresses for a resolved tenant
+     * (vendor must be active + approved for the tenant).
+     */
+    public function listPublicByVendorForTenant(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    );
+
+    /**
+     * Find a single storefront-visible address by ID for a resolved tenant.
+     */
+    public function findOnePublicForTenant(int $id, int $tenantId, array $with = []);
 }

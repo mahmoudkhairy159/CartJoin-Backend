@@ -11,17 +11,25 @@ use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
 use Modules\VendorAdmin\App\Contracts\VendorRoleServiceInterface;
+use Modules\VendorAdmin\App\Exceptions\VendorAdminPrivilegeDeniedException;
+use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorRole\StoreVendorRoleRequest;
+use Modules\VendorAdmin\App\Http\Requests\Vendor\VendorRole\UpdateVendorRoleRequest;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\resources\Vendor\VendorRole\VendorRoleCollection;
 use Modules\VendorAdmin\App\resources\Vendor\VendorRole\VendorRoleResource;
 
 /**
- * Vendor portal (vendor-api guard) read-only role listing.
+ * Vendor portal (vendor-api guard) role management.
  *
  * Since `specs/031-vendor-admin-audit` (REQ-031-002/003), `vendor_roles` is
- * vendor-scoped: the portal force-filters by the acting vendor's id on
- * index/listDropdown, and `show` 404s for any role owned by another vendor
- * (anti-enumeration — cross-vendor existence cannot be probed). The portal
- * surface stays read-only (no create/update/destroy) by design.
+ * vendor-scoped: every action force-filters by the acting vendor's id, and
+ * `show`/`update`/`destroy` 404 for any role owned by another vendor
+ * (anti-enumeration — cross-vendor existence cannot be probed).
+ *
+ * GAP-002: create/update/destroy were added on top of that isolation —
+ * every mutation is subject to the SEC-001 grant-ceiling policy (an actor
+ * can never author a role that grants a permission they do not themselves
+ * hold), and a role with staff assigned to it cannot be deleted.
  */
 class VendorRoleController extends Controller
 {
@@ -48,6 +56,14 @@ class VendorRoleController extends Controller
 
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['vendorPermission:vendor-roles.show'])->only(['index', 'listDropdown', 'show']);
+        $this->middleware(['vendorPermission:vendor-roles.create'])->only(['store']);
+        $this->middleware(['vendorPermission:vendor-roles.update'])->only(['update']);
+        $this->middleware(['vendorPermission:vendor-roles.destroy'])->only(['destroy']);
+    }
+
+    protected function actor(): ?VendorAdmin
+    {
+        return Auth::guard('vendor-api')->user();
     }
 
     public function index(): JsonResponse
@@ -106,6 +122,49 @@ class VendorRoleController extends Controller
 
             return $this->successResponse(new VendorRoleResource($data));
         } catch (Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function store(StoreVendorRoleRequest $request): JsonResponse
+    {
+        try {
+            $this->vendorRoleService->createOne($request->validated(), $this->actor());
+
+            return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.created-successfully'), true, 201);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (Exception $e) {
+            return $this->errorResponse([$e->getMessage()], __('basemodule::app.something-went-wrong'), 500);
+        }
+    }
+
+    public function update(UpdateVendorRoleRequest $request, int $id): JsonResponse
+    {
+        try {
+            $this->vendorRoleService->updateOne($request->validated(), $id, $this->actor());
+
+            return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.updated-successfully'), true, 200);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
+    }
+
+    public function destroy(int $id): JsonResponse
+    {
+        try {
+            $this->vendorRoleService->deleteOne($id, $this->actor());
+
+            return $this->messageResponse(__('vendoradmin::app.vendor.vendor_roles.deleted-successfully'), true, 200);
+        } catch (VendorAdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (Exception $e) {
+            if ($e->getMessage() === __('vendoradmin::app.vendor.vendor_roles.cannot-delete-assigned-role')) {
+                return $this->errorResponse([], $e->getMessage(), 422);
+            }
+
             return $this->handleNotFoundException($e);
         }
     }

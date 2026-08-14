@@ -2,8 +2,10 @@
 
 namespace Modules\Vendor\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Vendor\App\Console\Commands\PruneVendorExportJobsCommand;
 use Modules\Vendor\App\Contracts\TenantVendorServiceInterface;
 use Modules\Vendor\App\Contracts\VendorAddressServiceInterface;
 use Modules\Vendor\App\Contracts\VendorDocumentServiceInterface;
@@ -69,7 +71,9 @@ class VendorServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            PruneVendorExportJobsCommand::class,
+        ]);
     }
 
     /**
@@ -77,10 +81,13 @@ class VendorServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function () {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->command(PruneVendorExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+        });
     }
 
     /**

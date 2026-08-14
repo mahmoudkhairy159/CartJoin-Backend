@@ -6,6 +6,7 @@ namespace Modules\VendorAdmin\App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\VendorAdmin\App\Enums\Gender;
 
 class VendorAdminProfile extends Model
 {
@@ -38,6 +39,7 @@ class VendorAdminProfile extends Model
         'preferences' => 'array',
         'additional_information' => 'array',
         'date_of_birth' => 'date',
+        'gender' => Gender::class,
     ];
 
     /**

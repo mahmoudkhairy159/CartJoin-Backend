@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\Vendor\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Vendor\App\Contracts\VendorServiceInterface;
 use Modules\Vendor\App\Http\Requests\Admin\Vendor\ImportVendorsRequest;
@@ -16,7 +18,7 @@ use Modules\Vendor\App\Http\Requests\Admin\Vendor\UpdateVendorRequest;
 use Modules\Vendor\App\resources\Admin\Vendor\VendorCollection;
 use Modules\Vendor\App\resources\Admin\Vendor\VendorDropdownCollection;
 use Modules\Vendor\App\resources\Admin\Vendor\VendorResource;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class VendorController extends BaseController
 {
@@ -35,10 +37,10 @@ class VendorController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:vendors.show'])->only(['index', 'show', 'listDropdown']);
         $this->middleware(['permission:vendors.create'])->only(['store']);
-        $this->middleware(['permission:vendors.update'])->only(['update', 'show', 'toggleIsActive']);
+        $this->middleware(['permission:vendors.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['permission:vendors.destroy'])->only(['destroy']);
-        $this->middleware(['permission:vendors.export'])->only(['exportVendors']);
-        $this->middleware(['permission:vendors.import'])->only(['importVendors', 'validateImportVendors']);
+        $this->middleware(['permission:vendors.export'])->only(['exportVendors', 'exportVendorsStatus', 'downloadExportedVendors']);
+        $this->middleware(['permission:vendors.import'])->only(['importVendors', 'validateImportVendors', 'importPreviewStatus']);
     }
 
     protected function getService(): VendorServiceInterface
@@ -181,6 +183,11 @@ class VendorController extends BaseController
         }
     }
 
+    /**
+     * Queue an import dry-run preview (PERF-001). Returns a job id for
+     * polling /vendors/import/validate/{job}/status — the workbook is never
+     * parsed inside this request.
+     */
     public function validateImportVendors(ImportVendorsRequest $request): JsonResponse
     {
         try {
@@ -188,7 +195,8 @@ class VendorController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
@@ -197,8 +205,72 @@ class VendorController extends BaseController
         }
     }
 
-    public function exportVendors(): JsonResponse|BinaryFileResponse
+    public function importPreviewStatus(string $job): JsonResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleImportResult(
+            $this->vendorService->showExportJob($job, $this->authId())
+        );
+    }
+
+    /**
+     * Queue a vendors Excel export (PERF-001). Returns a job id for polling
+     * /vendors/export/{job}/status and downloading /vendors/export/{job}/download
+     * once complete — the workbook is never generated inside this request.
+     */
+    public function exportVendors(): JsonResponse
+    {
+        try {
+            $result = $this->vendorService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportVendorsStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->vendorService->showExportJob($job, $this->authId())
+        );
+    }
+
+    public function downloadExportedVendors(string $job): JsonResponse|StreamedResponse
+    {
+        $result = $this->vendorService->downloadExportJob($job, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        $disk = Storage::disk($result['disk']);
+        if (! $disk instanceof FilesystemAdapter) {
+            return $this->errorResponse([], __('vendor::app.export.failed_to_start'), 500);
+        }
+
+        return $disk->download($result['path'], $result['file_name']);
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 }

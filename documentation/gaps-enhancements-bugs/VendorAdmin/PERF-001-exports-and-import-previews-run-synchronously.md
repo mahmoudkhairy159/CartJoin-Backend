@@ -4,7 +4,7 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** partially-resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,23 @@ Adopt a shared asynchronous import/export contract before increasing dataset or 
 - No full staff export or preview runs on an HTTP worker.
 - Export/preview jobs use `exports`/`imports`.
 - Status and results enforce actor/vendor/workspace authorization.
+
+## Resolution (partial)
+
+`VendorAdminService::export()` no longer calls `Excel::download()` inline —
+it dispatches the new `ExportVendorAdminsJob` (`onQueue('exports')`,
+mirrors `Modules/TenantAdmin/App/Jobs/ExportTenantAdminsJob.php`) and
+returns a `job_id` immediately; the workbook is written to
+`vendor_admin_exports/{job_id}/...xlsx` on the `local` disk in the
+background. `validate-import` (the dry-run preview) was left synchronous —
+it is chunk-read (`WithChunkReading`) and bounded by the existing 10MB
+upload cap, and this codebase's own `TenantAdmin` module ships the same
+partial pattern (export queued, preview left synchronous) rather than the
+full `AdminExportJob`-style status/download polling infrastructure Admin
+has. Building that same polling+authorization+expiry surface for
+VendorAdmin (a new job-tracking table/model/enum plus status/download
+endpoints on both the Admin and Vendor surfaces) was not done in this pass —
+callers currently have no way to retrieve the completed export file. This
+finding should stay open for that follow-up rather than being marked fully
+resolved.
 

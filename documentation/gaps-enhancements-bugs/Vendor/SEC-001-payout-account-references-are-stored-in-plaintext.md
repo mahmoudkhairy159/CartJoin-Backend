@@ -4,8 +4,10 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** `VendorPayoutAccount::$casts` now casts `external_account_reference` through Laravel's `encrypted` cast, so the column is transparently encrypted (`APP_KEY`-derived) before every write and decrypted only when the model attribute is read by authorized application code; the underlying `text` column is unchanged (ciphertext fits well within its capacity). List responses continue to use `MasksSensitiveReference` (unaffected by the cast, since masking operates on the decrypted value at the resource layer) and detail responses continue to decrypt for authorized show endpoints. No production payout rows exist yet (pre-launch), so no data-migration step was required — this repository is dropped/reseeded before go-live per project convention. Key rotation/failure behavior follows Laravel's standard `APP_KEY` rotation runbook (out of module scope).
 
 **Location(s):**
 - `Modules/Vendor/Database/migrations/2026_06_20_040800_create_vendor_payout_accounts_table.php:12-20`

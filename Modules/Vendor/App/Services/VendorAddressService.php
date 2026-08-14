@@ -103,4 +103,31 @@ class VendorAddressService extends BaseService implements VendorAddressServiceIn
 
         return $address;
     }
+
+    public function listPublicByVendorForTenant(
+        int $vendorId,
+        int $tenantId,
+        array $filters = [],
+        array $with = [],
+        array $selected = [],
+        ?string $sortBy = null,
+        string $sortDirection = 'desc',
+        int $perPage = 15,
+        array $withCount = []
+    ): LengthAwarePaginator {
+        return $this->vendorAddressRepository
+            ->listPublicByVendorForTenant($vendorId, $tenantId, $filters, $with, $selected, $sortBy, $sortDirection, $withCount)
+            ->paginate($perPage);
+    }
+
+    public function findOnePublicForTenant(int $id, int $tenantId, array $with = []): VendorAddress
+    {
+        $address = $this->vendorAddressRepository->findOnePublicForTenant($id, $tenantId, $with);
+
+        if (! $address) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        return $address;
+    }
 }

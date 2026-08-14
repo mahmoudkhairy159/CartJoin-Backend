@@ -4,8 +4,10 @@
 **Category:** tenancy
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:** `VendorAddressRepository::listByTenantId()` (consumed by both `listByTenantId`/`findOneByTenantId`, the Tenant admin surface) now nests the approved-vendor branch inside its own group requiring `whereNull('tenant_id')`, so an explicitly-scoped `tenant_id` for a different tenant can no longer satisfy the OR condition via vendor approval alone: `tenant_id = current OR (tenant_id IS NULL AND vendor approved for current tenant)`. The same corrected predicate underlies the new storefront methods added for [TENANCY-001](TENANCY-001-storefront-vendor-and-address-reads-ignore-tenant-approval.md).
 
 **Location(s):**
 - `Modules/Vendor/App/Repositories/VendorAddressRepository.php:140-161`

@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -91,4 +91,23 @@ Use invitation-based onboarding before exposing team creation to delegated vendo
 - Vendor team onboarding no longer requires a manager to know the recipient's password.
 - Invitation tokens are scoped, hashed, expiring, single-use, rate-limited, and auditable.
 - Acceptance validates vendor-owned role and creates one correctly scoped account.
+
+## Resolution
+
+Implemented the invitation workflow on top of the existing
+`vendor_admin_invites` schema/model/filter: `VendorAdminInviteService`
+(invite/resend/revoke/accept), `VendorAdminInviteController` (vendor-api
+guard; `accept` is the only unauthenticated action), new
+`vendor-staff/invites` routes, `VendorAdminInviteNotification` (mailed to the
+invited address, never to a model), and `AcceptVendorAdminInviteRequest`
+(recipient supplies name + a `VendorAdminPasswordRules`-compliant password —
+never seen by the inviting manager). Tokens are 64-char random strings;
+only `hash('sha256', $token)` is persisted (deterministic for lookup, never
+reversible) and the plaintext token exists only in-memory for the one email
+send. `expires_at` (7 days) / `accepted_at` / a newly added `revoked_at`
+column drive pending/expired/accepted/revoked state; `accept()` uses
+`lockForUpdate()` for idempotent concurrent acceptance. Invited roles go
+through `VendorAdminPrivilegePolicy::assertCanAssignRole()` (SEC-001 grant
+ceiling). Rate-limiting on the invite/resend endpoints was not added in this
+pass.
 

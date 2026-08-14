@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\PermissionsController;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorAdminController;
+use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorAdminInviteController;
 use Modules\VendorAdmin\App\Http\Controllers\Vendor\VendorRoleController;
 
 Route::prefix('v1')->name('vendor-api.')->group(function () {
@@ -20,11 +21,25 @@ Route::prefix('v1')->name('vendor-api.')->group(function () {
         Route::post('/import/validate', 'validateImportVendorAdmins')->name('import.validate');
     });
 
-    // Vendor roles routes (read-only from the portal)
+    // GAP-001: vendor-team invitation flow. `accept` is unauthenticated
+    // (public) — the recipient does not have a vendor-api session yet.
+    Route::controller(VendorAdminInviteController::class)->name('vendor-staff-invites.')->prefix('/vendor-staff/invites')->group(function () {
+        Route::post('/accept', 'accept')->name('accept');
+        Route::get('/', 'index')->name('index');
+        Route::post('/', 'store')->name('store');
+        Route::post('/{id}/resend', 'resend')->name('resend');
+        Route::delete('/{id}', 'revoke')->name('revoke');
+    });
+
+    // Vendor roles routes. GAP-002: create/update/destroy added on top of the
+    // previously read-only portal surface, grant-ceiling gated (SEC-001).
     Route::controller(VendorRoleController::class)->name('vendor-roles.')->prefix('/vendor-roles')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
+        Route::post('/', 'store')->name('store');
         Route::get('/{id}', 'show')->name('show');
+        Route::put('/{id}', 'update')->name('update');
+        Route::delete('/{id}', 'destroy')->name('destroy');
     });
 
     // Permissions routes

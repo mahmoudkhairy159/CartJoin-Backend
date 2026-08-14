@@ -4,8 +4,16 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
+
+**Resolution:**
+- New immutable columns on `tenant_vendors` (migration `2026_06_20_040400_create_tenant_vendors_table.php`): `first_approved_by_id`, `first_approved_by_type`, `first_approved_at` — written once by `TenantVendorService::transition()` on the first pending→approved transition and never touched by any later transition, so suspension/reactivation can no longer overwrite original approval provenance.
+- New `approved_by_type` column (both on `tenant_vendors` and the new history table) backed by a new `TenantVendorActorType` int-backed enum (`platform_admin` / `tenant_admin` / `system`), resolved in the service from the guard the calling controller set as default — disambiguating actors that share a numeric ID across the `admins` and `tenant_admins` tables.
+- New append-only `tenant_vendor_transitions` table + `TenantVendorTransition` model (migration `2026_06_20_040500_create_tenant_vendor_transitions_table.php`), populated via `TenantVendorRepository::recordTransition()` inside the same atomic transaction as the state change: every committed transition gets its own row with prior/new status, actor type/ID, and reason/notes — durable even after `tenant_vendors`' own mutable columns are overwritten by a subsequent transition.
+- `TenantVendorResource` (Admin + Tenant) now exposes the new provenance fields.
+
+Implemented together with [DATA-001](DATA-001-tenant-vendor-transitions-are-race-prone.md) so history rows only exist for transitions that actually committed.
 
 **Location(s):**
 - `Modules/Vendor/App/Services/TenantVendorService.php:96-113`

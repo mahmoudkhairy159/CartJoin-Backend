@@ -6,7 +6,10 @@ namespace Modules\Vendor\App\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
+use Modules\Vendor\App\Enums\TenantVendorActorType;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\TenantVendor;
+use Modules\Vendor\App\Models\TenantVendorTransition;
 
 class TenantVendorRepository extends CustomBaseRepository
 {
@@ -18,6 +21,45 @@ class TenantVendorRepository extends CustomBaseRepository
     public function fileFields(): array
     {
         return [];
+    }
+
+    /**
+     * Load a tenant-vendor association with a row lock held for the
+     * remainder of the enclosing transaction (DATA-001). A concurrent
+     * transition on the same row blocks here until the first transaction
+     * commits or rolls back, then re-reads the now-current committed state —
+     * eliminating the read-validate-write race that allowed two competing
+     * transitions to both succeed against the same stale snapshot.
+     */
+    public function lockForUpdateById(int $id): ?TenantVendor
+    {
+        return $this->model->where('id', $id)->lockForUpdate()->first();
+    }
+
+    /**
+     * Append one immutable transition-history row (DATA-003). Never updates
+     * an existing row — each committed transition gets its own record, so
+     * provenance survives later transitions overwriting tenant_vendors' own
+     * mutable approved_by_id/approved_at columns.
+     */
+    public function recordTransition(
+        TenantVendor $association,
+        ?TenantVendorStatus $fromStatus,
+        TenantVendorStatus $toStatus,
+        TenantVendorActorType $actorType,
+        ?int $actorId,
+        ?string $reason
+    ): TenantVendorTransition {
+        return TenantVendorTransition::create([
+            'tenant_vendor_id' => $association->id,
+            'tenant_id' => $association->tenant_id,
+            'vendor_id' => $association->vendor_id,
+            'from_status' => $fromStatus,
+            'to_status' => $toStatus,
+            'actor_type' => $actorType,
+            'actor_id' => $actorId,
+            'reason' => $reason,
+        ]);
     }
 
     /**

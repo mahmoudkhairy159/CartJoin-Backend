@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Vendor\App\Http\Controllers\User;
 
+use App\Contracts\Tenancy\TenantContextInterface;
 use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Illuminate\Http\JsonResponse;
@@ -16,8 +17,10 @@ use Modules\Vendor\App\resources\User\Vendor\VendorResource;
 /**
  * Storefront-facing (user-api guard) read-only vendor browsing.
  *
- * Customers see only active vendors and their public descriptive fields.
- * No auth-scoped permission middleware — authenticated users only.
+ * Customers see only vendors that are active AND have an `approved`
+ * `tenant_vendors` relationship with the resolved tenant (TENANCY-001) — a
+ * global-active-only vendor, or one approved on a different tenant, resolves
+ * as not-found here.
  */
 class VendorController extends Controller
 {
@@ -38,8 +41,19 @@ class VendorController extends Controller
     public function index(Request $request): JsonResponse
     {
         try {
-            $data = $this->vendorService->getAll(
-                ['isActive' => 1],
+            $tenantId = $this->resolvedTenantId();
+
+            if ($tenantId === null) {
+                return $this->errorResponse(
+                    [],
+                    __('vendor::app.admin.vendors.not-found'),
+                    404
+                );
+            }
+
+            $data = $this->vendorService->listApprovedForTenant(
+                $tenantId,
+                $request->only(['search']),
                 with: ['translations'],
                 perPage: (int) $request->get('per_page', config('app.pagination.per_page'))
             );
@@ -57,7 +71,17 @@ class VendorController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $vendor = $this->vendorService->findOneById($id, with: ['translations']);
+            $tenantId = $this->resolvedTenantId();
+
+            if ($tenantId === null) {
+                return $this->errorResponse(
+                    [],
+                    __('vendor::app.admin.vendors.not-found'),
+                    404
+                );
+            }
+
+            $vendor = $this->vendorService->findOneApprovedForTenant($id, $tenantId, with: ['translations']);
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
@@ -72,7 +96,17 @@ class VendorController extends Controller
     public function getBySlug(string $slug): JsonResponse
     {
         try {
-            $vendor = $this->vendorService->findBySlug($slug);
+            $tenantId = $this->resolvedTenantId();
+
+            if ($tenantId === null) {
+                return $this->errorResponse(
+                    [],
+                    __('vendor::app.admin.vendors.not-found'),
+                    404
+                );
+            }
+
+            $vendor = $this->vendorService->findBySlugApprovedForTenant($slug, $tenantId, with: ['translations']);
 
             return $this->successResponse(new VendorResource($vendor));
         } catch (\Exception $e) {
@@ -82,5 +116,14 @@ class VendorController extends Controller
                 404
             );
         }
+    }
+
+    /**
+     * Resolve the tenant id for storefront scoping via the canonical
+     * TenantContext (never from the request body — Constitution Principle I).
+     */
+    protected function resolvedTenantId(): ?int
+    {
+        return app(TenantContextInterface::class)->id();
     }
 }

@@ -23,11 +23,17 @@ class VendorAdminsImport implements ToCollection, WithBatchInserts, WithChunkRea
     public function __construct(
         protected readonly int $chunkSize = 500,
         protected readonly bool $override = true,
+        protected readonly ?int $vendorId = null,
     ) {}
 
     protected function isDryRun(): bool
     {
         return false;
+    }
+
+    protected function vendorId(): ?int
+    {
+        return $this->vendorId;
     }
 
     public function batchSize(): int

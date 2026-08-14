@@ -19,7 +19,8 @@ return new class extends Migration
             $table->json('preferences')->nullable(); // UI preferences, notifications, etc.
             $table->json('additional_information')->nullable(); // Additional contact methods
             $table->date('date_of_birth')->nullable();
-            $table->enum('gender', ['male', 'female'])->nullable();
+            // Optional field: no DB default so omitted values stay NULL (API contract).
+            $table->tinyInteger('gender')->nullable();
             $table->string('nationality')->nullable();
             $table->string('national_id')->nullable();
 
