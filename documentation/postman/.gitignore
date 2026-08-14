@@ -1,3 +1,4 @@
-# Temp output from the route verifier (_verify_routes.cjs). Generated, not source.
+# Temp output from the route verifiers (_verify_routes.cjs / _reverse_check.cjs). Generated, not source.
 _routes_check.json
 _verify_out.txt
+_missing_*.txt

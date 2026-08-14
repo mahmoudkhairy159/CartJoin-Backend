@@ -9,6 +9,7 @@ use App\Http\Controllers\Controller;
 use App\Traits\ApiResponseTrait;
 use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Auth;
 use Modules\Product\App\resources\User\Product\ProductCollection;
 use Modules\Search\App\Contracts\SearchServiceInterface;
 use Modules\Search\App\Http\Requests\User\Search\SearchProductsRequest;

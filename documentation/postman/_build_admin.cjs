@@ -60,10 +60,15 @@ const collection = {
       '',
       'Field notes: login uses `identity` (email or username); reset/verify use `code` (not otp);',
       'FCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale',
-      '(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules',
-      '(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under',
-      'tenant-api / vendor-api / user-api. Product DOES expose cross-tenant',
-      'moderation routes here.'
+      '(en, ar). Import endpoints accept a multipart `file`.',
+      '',
+      'Commerce oversight on this surface (mostly read-only, cross-tenant): Order, Payment,',
+      'Refund, OrderReturn, Shipping (shipments), ShippingProvider (global catalog CRUD),',
+      'SettlementPayout (settlements/payouts), Commission, Coupon (full CRUD + moderation),',
+      'Review (moderation), Loyalty/Wallet/GiftCard (aggregate oversight), Webhook (block/unblock),',
+      'PriceList, AuditLog, Reports, Seo (read), Cms (read + moderate), Storefront (read),',
+      'Search (query log). Cart, Wishlist and product Prices have NO admin surface — they live',
+      'under tenant/user/vendor surfaces. Product exposes cross-tenant moderation routes here.'
     ].join('\n'),
     schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json'
   },
@@ -102,6 +107,8 @@ const collection = {
       item('Update Admin', req('PUT', 'admins/:id', { v: { id: '1' }, body: { name: '', email: '', phone: '', is_active: '1', blocked: '0', role_id: '1' } })),
       item('Delete Admin', req('DELETE', 'admins/:id', { v: { id: '1' } })),
       item('Deactivate Admin', req('POST', 'admins/:id/deactivate', { v: { id: '1' } })),
+      item('Reactivate Admin', req('POST', 'admins/:id/reactivate', { v: { id: '1' } })),
+      item('Toggle Admin Status', req('POST', 'admins/:id/toggle-status', { v: { id: '1' } })),
       item('Export Admins', req('POST', 'admins/export')),
       item('Import Admins', req('POST', 'admins/import', { formdata: importFile })),
       item('Validate Import Admins', req('POST', 'admins/import/validate', { formdata: importFile }))
@@ -226,7 +233,6 @@ const collection = {
       'accepts the same filters; it returns a 400 JSON envelope when the filtered set is empty.'
     ].join('\n')),
     folder('Core (Dashboard, Config, Tags, Colors)', [
-      item('Dashboard', req('GET', 'dashboard')),
       item('Get Configs', req('GET', 'configs')),
       item('Update Configs', req('PUT', 'configs', { body: {} })),
       item('Tenant Terms', req('GET', 'configs/tenant-terms')),
@@ -245,7 +251,6 @@ const collection = {
       item('Delete Color', req('DELETE', 'colors/:id', { v: { id: '1' } }))
     ], [
       'Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.',
-      '',
       'Configs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —',
       'send only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).',
       'tenant-terms / client-terms are unauthenticated (no guard) and return the localized',
@@ -269,8 +274,9 @@ const collection = {
       item('List Support Tickets', req('GET', 'support-tickets', { query: [['search', '', true], ['status', '', true], ['priority', '', true], ['tenantId', '', true], ['creatorType', '', true], ['creatorId', '', true], ['assignedType', '', true], ['assignedId', '', true], ['reviewedBy', '', true]] })),
       item('Export Support Tickets', req('GET', 'support-tickets/export')),
       item('Get Support Ticket', req('GET', 'support-tickets/:id', { v: { id: '1' } })),
-      item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } }))
-    ], 'status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied.'),
+      item('Update Support Ticket', req('PUT', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } })),
+      item('Patch Support Ticket', req('PATCH', 'support-tickets/:id', { v: { id: '1' }, body: { response: '', status: 3, priority: 3, assigned_id: null, assigned_type: null } }))
+    ], 'status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied. PATCH is a verb alias of the same PUT update (identical UpdateSupportTicketRequest).'),
     folder('FAQs', [
       item('List FAQs', req('GET', 'faqs', { query: [['search', '', true], ['isActive', '', true], ['tenantId', '', true], ['faqCategoryId', '', true]] })),
       item('FAQ Categories Dropdown', req('GET', 'faq-categories/list-dropdown')),
@@ -340,6 +346,462 @@ const collection = {
       item('Toggle Banner Active', req('PATCH', 'banners/:id/toggle-is-active', { v: { id: '1' } })),
       item('Delete Banner', req('DELETE', 'banners/:id', { v: { id: '1' } }))
     ], 'Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}.'),
+    folder('Coupons', [
+      item('List Coupons', req('GET', 'coupons', { query: [['search', '', true], ['tenantId', '', true], ['type', '', true], ['isActive', '', true], ['active', '', true], ['firstOrderOnly', '', true], ['valueRange', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
+      item('Create Coupon', req('POST', 'coupons', { body: { 'en.name': '', 'en.description': '', 'ar.name': '', 'ar.description': '', tenant_id: '1', code: 'SUMMER10', type: 'percentage', value: '10.00', min_order_amount: '100.00', max_discount_amount: '50.00', usage_limit_global: 1000, usage_limit_per_user: 1, is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '2026-08-01', ends_at: '2026-08-31', product_ids: [], category_ids: [] } })),
+      item('Show Coupon', req('GET', 'coupons/:id', { v: { id: '1' } })),
+      item('Update Coupon', req('PUT', 'coupons/:id', { v: { id: '1' }, body: { 'en.name': '', 'ar.name': '', tenant_id: '1', code: 'SUMMER10', type: 'fixed', value: '25.00', is_active: '1', is_stackable: '0', first_order_only: '0', starts_at: '', ends_at: '', product_ids: [], category_ids: [] } })),
+      item('Delete Coupon', req('DELETE', 'coupons/:id', { v: { id: '1' } })),
+      item('Coupon Redemptions', req('GET', 'coupons/:id/redemptions', { v: { id: '1' }, query: [['search', '', true], ['userId', '', true], ['orderId', '', true], ['status', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
+      item('Export Coupons', req('GET', 'coupons/export', { query: [['search', '', true], ['tenantId', '', true], ['type', '', true], ['isActive', '', true], ['active', '', true], ['expired', '', true], ['firstOrderOnly', '', true], ['valueRange', '', true], ['dateRange', '', true]] }))
+    ], [
+      'Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS',
+      'body-sourced here: required on create, optional on update (reassigns the coupon — product/category',
+      'restrictions are then validated against that tenant).',
+      '',
+      'Guard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,',
+      'coupons.destroy, coupons.redemptions.show, coupons.export.',
+      '',
+      'type is a STRING enum (CouponType): percentage | fixed | free_shipping — documented exception to',
+      'the int-backed convention, matching the coupons.type column. value: required numeric min 0, and',
+      '<= 100 when type=percentage (422 otherwise). code: max 64, regex ^[A-Za-z0-9_-]+$, uppercased',
+      'server-side, unique per tenant. {locale}.name required per supported locale (en, ar).',
+      'is_active (required) / is_stackable / first_order_only: in:0,1. starts_at/ends_at nullable dates',
+      '(ends after starts). usage_limit_global/usage_limit_per_user: integer min 1.',
+      'min_order_amount/max_discount_amount: nullable numeric min 0.',
+      '',
+      'List filters (camelCase, whitelisted in CouponController): search (code/name/slug), tenantId,',
+      'type, isActive, active (is_active=1 AND window live now), firstOrderOnly, valueRange[min,max],',
+      'dateRange[from,to]; per_page default 10. Export accepts the same set PLUS expired (window closed)',
+      'and streams an xlsx (throttled 10/min), returning a 400 JSON envelope when the set is empty.',
+      '',
+      'DELETE is refused 422 when the coupon has any redemptions (financial history). Redemption status:',
+      'pending | confirmed | released (string enum; released does not count against usage caps).'
+    ].join('\n')),
+    folder('Reviews (cross-tenant oversight)', [
+      item('List Reviews', req('GET', 'reviews', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['productId', '', true], ['userId', '', true], ['rating', '', true], ['isVerifiedPurchase', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Review', req('GET', 'reviews/:review', { v: { review: '1' } })),
+      item('Hide Review (platform takedown)', req('DELETE', 'reviews/:review', { v: { review: '1' } }))
+    ], [
+      'Cross-tenant abuse-pattern oversight over product reviews — read-mostly by design: moderation',
+      'decisions belong to the tenant; the platform only takes content down marketplace-wide.',
+      '',
+      'Guard admin-api. Permissions: reviews.show (index/show), reviews.reject (destroy — the takedown).',
+      '',
+      'status is an int-backed tinyInteger enum (ReviewStatus): 1 = Pending, 2 = Approved,',
+      '3 = Rejected, 4 = Hidden. DELETE is a platform-level takedown: it hides the review from every',
+      'storefront (status -> hidden) without deleting the underlying data.',
+      '',
+      'List filters (camelCase, via ReviewFilter): search (title/body/author name/email), status,',
+      'tenantId, productId, userId, rating (1-5), isVerifiedPurchase (bool), dateRange[from,to];',
+      'per_page default 15. Show loads images + responses.'
+    ].join('\n')),
+    folder('SEO Oversight', [
+      item('List SEO Redirects', req('GET', 'seo/redirects', { query: [['search', '', true], ['tenantId', '', true], ['type', '', true], ['isActive', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show SEO Redirect', req('GET', 'seo/redirects/:redirect', { v: { redirect: '1' } })),
+      item('List SEO Meta Overrides', req('GET', 'seo/meta', { query: [['search', '', true], ['tenantId', '', true], ['entityType', '', true], ['entityId', '', true], ['noindex', '', true], ['dateRange', '', true], ['per_page', '15', true]] }))
+    ], [
+      'Read-only cross-tenant oversight of tenant SEO data — mutations are the tenant\'s responsibility',
+      'and live on the tenant surface; the admin surface only reads.',
+      '',
+      'Guard admin-api. Permissions: seo.redirects.show (redirect index/show), seo.meta.show (meta index).',
+      '',
+      'Redirect type is int-backed but carries real HTTP codes (recorded convention exception):',
+      '301 = Moved Permanently, 302 = Found. Meta entityType (SeoEntityType): 1 = Product,',
+      '2 = Category, 3 = Page, 4 = Brand. noindex is boolean.',
+      '',
+      'Filters (camelCase): redirects — search (from_path/to_path), tenantId, type, isActive,',
+      'dateRange[from,to]; meta — search (title/canonical_url), tenantId, entityType, entityId,',
+      'noindex, dateRange[from,to]. per_page default 15 on both lists.'
+    ].join('\n')),
+    folder('Storefront Settings', [
+      item('Show Storefront Settings', req('GET', 'storefront/settings', { query: [['tenant_id', '1', false]] }))
+    ], [
+      'Read-only platform-admin oversight of any tenant\'s storefront settings (REQ-073-001). The tenant',
+      'is selected via the required ?tenant_id= query param — a sanctioned Principle-I exception for the',
+      'platform-admin surface (matching Banner / Settings). Missing or non-positive tenant_id returns 422.',
+      '',
+      'Guard admin-api. Permission: storefront.settings.show. No write routes exist on this surface.',
+      '',
+      'Response carries announcement bar (enabled/text/url), maintenance mode + message, cookie consent,',
+      'footer copyright, social_links, custom_css, favicon/logo/og-default image URLs and the home_config',
+      'section block.'
+    ].join('\n')),
+    folder('Search Query Log', [
+      item('List Search Queries', req('GET', 'search/query-log', { query: [['tenantId', '', true], ['zeroResultsOnly', '', true], ['dateRange', '', true], ['per_page', '15', true]] }))
+    ], [
+      'Cross-tenant search analytics: what customers searched across every tenant\'s storefront,',
+      'optionally narrowed to one tenant (REQ-037-005). Useful for spotting dead-end queries worth',
+      'improving indexing or merchandising for.',
+      '',
+      'Guard admin-api. Permission: search-query-log.show.',
+      '',
+      'Filters (camelCase, whitelisted in SearchController): tenantId, zeroResultsOnly (bool — filters',
+      'to result_count = 0), dateRange[from,to] (must be an array); per_page default 15.'
+    ].join('\n')),
+    folder('Audit Logs', [
+      item('List Audit Logs', req('GET', 'audit-logs', { query: [['search', '', true], ['tenantId', '', true], ['event', '', true], ['subjectType', '', true], ['subjectId', '', true], ['causerType', '', true], ['causerId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Audit Log', req('GET', 'audit-logs/:id', { v: { id: '1' } })),
+      item('Export Audit Logs', req('GET', 'audit-logs/export', { query: [['search', '', true], ['tenantId', '', true], ['event', '', true], ['subjectType', '', true], ['subjectId', '', true], ['causerType', '', true], ['causerId', '', true], ['dateRange', '', true]] }))
+    ], [
+      'Cross-tenant activity/audit trail (spatie-activitylog-style table with nullable tenant_id —',
+      'platform events carry NULL, so the table is never auto-scoped; admin is global).',
+      '',
+      'Guard admin-api. Permissions: audit-logs.show (index/show), audit-logs.export.',
+      '',
+      'Filters (camelCase, via AuditLogFilter): search (description/log_name/event/subject_type),',
+      'tenantId, event, subjectType + subjectId (what was acted on), causerType + causerId (who acted),',
+      'dateRange[from,to]. A snake_case tenant_id query param is explicitly stripped by the controller —',
+      'use camelCase tenantId. per_page default 15; rows come back with subject + causer preloaded.',
+      '',
+      'Export is a JSON collection (NOT an xlsx), capped at 10000 rows and sharing the list filters.',
+      'The show route constrains {id} to numeric ids.'
+    ].join('\n')),
+    folder('Reports', [
+      item('Run Report', req('GET', 'reports/:type', { v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
+      item('Queue Report Export', req('POST', 'reports/:type/export', { v: { type: 'revenue' }, query: [['period', 'daily', true], ['from', '2026-08-01', true], ['to', '2026-08-14', true]] })),
+      item('Report Export Status', req('GET', 'reports/exports/:jobId', { v: { jobId: '{{$guid}}' } }))
+    ], [
+      'Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every',
+      'report aggregates all tenants.',
+      '',
+      'Guard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is',
+      'auth-only (no separate permission key).',
+      '',
+      'Registered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,',
+      'coupons, payments, shipping, products, users.',
+      '',
+      'period = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:',
+      'YYYY-MM-DD dates (default from = today, to = from; from > to is 422).',
+      '',
+      'A run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match',
+      'it responds {available: false, reason: "not_yet_available"} instead of computing live. Export',
+      'enqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —',
+      'status is cached for 24h, and an unknown jobId or another actor\'s job is a 404.'
+    ].join('\n')),
+    folder('Dashboard Widgets', [
+      item('Show Dashboard Widget', req('GET', 'dashboard/widgets/:key', { v: { key: 'overview' }, query: [['period', 'today', true]] }))
+    ], [
+      'Cached platform dashboard widgets (Modules/Dashboard). Guard admin-api; permission dashboard.show.',
+      '',
+      'Admin widget keys (DashboardService KEYS[admin-api]): overview, payment_health,',
+      'vendor_approvals, support — any other {key} is a 404. period (WidgetRequest): today | 7d | 30d,',
+      'default today.',
+      '',
+      'overview carries platform-wide revenue, orders, tenants, vendors, failed_payments,',
+      'pending_vendor_approvals and open_support_tickets for the period; the other keys slice their',
+      'matching metric. Responses are cached (config dashboard.cache_ttl_seconds, default 300s) and',
+      'include key/period/available/data/generated_at/cache_ttl_seconds.'
+    ].join('\n')),
+    folder('CMS Moderation (cross-tenant)', [
+      item('List CMS Pages', req('GET', 'cms/pages', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
+      item('Get CMS Page', req('GET', 'cms/pages/:id', { v: { id: '1' } })),
+      item('Moderate CMS Page (force archive)', req('POST', 'cms/pages/:id/moderate', { v: { id: '1' } })),
+      item('List Navigation Menus', req('GET', 'cms/navigation-menus', { query: [['search', '', true], ['location', '', true], ['isActive', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
+      item('Get Navigation Menu', req('GET', 'cms/navigation-menus/:id', { v: { id: '1' } })),
+      item('Moderate Navigation Menu (deactivate)', req('POST', 'cms/navigation-menus/:id/moderate', { v: { id: '1' } })),
+      item('List Content Blocks', req('GET', 'cms/content-blocks', { query: [['search', '', true], ['type', '', true], ['isActive', '', true], ['tenantId', '', true], ['dateRange', '', true], ['per_page', '10', true]] })),
+      item('Get Content Block', req('GET', 'cms/content-blocks/:id', { v: { id: '1' } })),
+      item('Moderate Content Block (deactivate)', req('POST', 'cms/content-blocks/:id/moderate', { v: { id: '1' } }))
+    ], [
+      'Platform moderation surface for tenant-owned CMS content (REQ-043-005): cross-tenant reads plus',
+      'one moderate action per entity. There is deliberately NO create/update/delete here — the platform',
+      'never authors a tenant\'s pages, menus, or blocks; it can only take policy-violating content off',
+      'the public surface. Guard admin-api; permissions cms-pages.{show,moderate},',
+      'content-blocks.{show,moderate}, navigation-menus.{show,moderate}.',
+      '',
+      'moderate takes NO request body. On pages it forces status to archived regardless of the current',
+      'state, bypassing tenant transition rules (the tenant can restore archived → draft to revise);',
+      'CmsPageStatus: 1=draft, 2=published, 3=archived. On content blocks and navigation menus it',
+      'flips is_active to 0 — idempotent, moderating an already-inactive record is a no-op.',
+      'ContentBlockType (list filter): 1=html, 2=text, 3=markdown.',
+      '',
+      'Filters per entity (camelCase, tenantId is a filter — admin is global): pages search/status/',
+      'tenantId/dateRange; menus search/location/isActive/tenantId/dateRange; blocks search/type/',
+      'isActive/tenantId/dateRange. per_page defaults to 10.'
+    ].join('\n')),
+    folder('Commissions (cross-tenant)', [
+      item('List Commissions', req('GET', 'commissions', { query: [['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['currencyId', '', true], ['status', '', true], ['resolutionSource', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Get Commission', req('GET', 'commissions/:commission', { v: { commission: '1' } })),
+      item('Commission Reports', req('GET', 'commissions/reports', { query: [['tenant_id', '1', false], ['from', '', true], ['to', '', true]] })),
+      item('List Commission Adjustments', req('GET', 'commission-adjustments', { query: [['search', '', true], ['tenantId', '', true], ['vendorId', '', true], ['orderId', '', true], ['orderItemId', '', true], ['refundId', '', true], ['orderItemCommissionId', '', true], ['currencyId', '', true], ['type', '', true], ['actorType', '', true], ['actorId', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Create Commission Adjustment', req('POST', 'commission-adjustments', { body: { tenant_id: '1', vendor_id: '1', currency_id: '1', amount: '25.50', type: '3', reason: 'Corrected commission after invoice dispute', order_id: null, order_item_id: null, order_item_commission_id: null, metadata: {} } }))
+    ], [
+      'Platform view over per-order-item commission records plus permissioned cross-tenant adjustments',
+      '(Modules/Commission). Every adjustment is audit-logged via the actor morph (actor stamped from',
+      'auth — never sent). Guard admin-api; permissions commission.show (commissions + adjustments',
+      'lists/show), commission.report (reports), commission.adjust (create adjustment).',
+      '',
+      'Commission status filter (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed;',
+      'resolutionSource is a short STRING (product_rule, category_rule, vendor_rule, tenant_rule,',
+      'vendor_contract, platform_default, config_default). amountRange/dateRange take [from, to] arrays.',
+      '',
+      'reports REQUIRES tenant_id in v1 — omitting it returns only a message (cross-tenant aggregation',
+      'is not supported); from/to are optional dates. Response: by_vendor, by_category, take_rate,',
+      'clawback_ratio.',
+      '',
+      'StoreCommissionAdjustmentRequest: tenant_id/vendor_id/currency_id required; amount a decimal',
+      'STRING (max 2dp, non-zero); type int limited to manual types — 3=correction, 4=goodwill,',
+      '5=manual (1=refund and 2=return are system-only and rejected); reason is REQUIRED for those',
+      'three types (max 2000); order/order_item/order_item_commission ids and metadata optional.'
+    ].join('\n')),
+    folder('Loyalty (admin oversight)', [
+      item('Loyalty Platform Overview', req('GET', 'loyalty/overview')),
+      item('Loyalty Reconciliation', req('GET', 'loyalty/reconciliation', { query: [['tenant_id', '', true]] })),
+      item('Loyalty Risk Alerts', req('GET', 'loyalty/risk-alerts', { query: [['tenant_id', '', true], ['status', '', true], ['per_page', '15', true]] }))
+    ], [
+      'Read-only platform oversight of tenant loyalty programs (Modules/Loyalty) — liabilities,',
+      'reconciliation, and fraud/abuse risk alerts. No writes exist on the admin surface. Guard',
+      'admin-api; per-route permissions: loyalty.programs.show-all (overview), loyalty.reconcile',
+      '(reconciliation), loyalty.risk-monitor (risk-alerts).',
+      '',
+      'overview returns per-tenant point liability (outstanding/reserved/available/negative) for every',
+      'tenant that has a loyalty program — it reads no filter params. reconciliation re-checks each',
+      'tenant\'s ledger and returns {tenants_checked, mismatches, results}; optional tenant_id (note:',
+      'snake_case) narrows it. risk-alerts pages loyalty_risk_alerts with tenant_id, status',
+      '(LoyaltyRiskAlertStatus: 1=open, 2=investigating, 3=resolved, 4=dismissed) and per_page',
+      '(default 15).'
+    ].join('\n')),
+    folder('Wallet (admin oversight)', [
+      item('Wallet Platform Overview', req('GET', 'wallet/overview', { query: [['tenant_id', '', true], ['currency_id', '', true]] })),
+      item('List Wallet Reconciliation Cases', req('GET', 'wallet/reconciliation-cases', { query: [['status', '', true], ['severity', '', true], ['per_page', '15', true]] })),
+      item('Get Wallet Reconciliation Case', req('GET', 'wallet/reconciliation-cases/:case', { v: { case: '{{$guid}}' } })),
+      item('Freeze Wallet Account', req('POST', 'wallet/accounts/:account/freeze', { v: { account: '{{$guid}}' }, body: { tenant_id: '1', reason_code: 'compliance_hold', note: 'Pending KYC review' } })),
+      item('Unfreeze Wallet Account', req('POST', 'wallet/accounts/:account/unfreeze', { v: { account: '{{$guid}}' }, body: { tenant_id: '1', reason_code: 'kyc_cleared', note: '' } }))
+    ], [
+      'Platform-admin store-credit wallet surface (Modules/Wallet, T056/T057): aggregate liability',
+      'oversight plus compliance freeze/unfreeze. Nothing else is exposed here — credits/debits/',
+      'adjustments live on the tenant surface. Guard admin-api; permissions wallet.overview.show,',
+      'wallet.reconciliation.show, wallet.accounts.compliance-freeze, wallet.accounts.compliance-unfreeze.',
+      '',
+      'overview aggregates wallet_accounts (optionally narrowed by tenant_id / currency_id):',
+      'total_posted_liability, total_held, total_available, account counts, open reconciliation cases.',
+      'Case filters: status (1=open, 2=investigating, 3=resolved, 4=dismissed), severity (1=low,',
+      '2=medium, 3=high, 4=critical), per_page clamped 1-100. {case} and {account} are UUID public ids,',
+      'NOT integer primary keys (whereUuid on the routes).',
+      '',
+      'freeze/unfreeze take tenant_id (required — the platform admin names the owning tenant),',
+      'reason_code (required, max 64) and note (max 2000); the acting admin is recorded as the actor.',
+      'Freeze is only valid from ACTIVE, unfreeze only from FROZEN (422 state conflict otherwise).'
+    ].join('\n')),
+    folder('Webhooks (admin oversight)', [
+      item('List Webhooks', req('GET', 'webhooks', { query: [['search', '', true], ['tenantId', '', true], ['isActive', '', true], ['event', '', true], ['blocked', '', true], ['disabled', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('List Webhook Deliveries', req('GET', 'webhooks/deliveries', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['tenantWebhookId', '', true], ['eventType', '', true], ['deliveryId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Get Webhook Delivery', req('GET', 'webhooks/:webhook/deliveries/:delivery', { v: { webhook: '1', delivery: '1' } })),
+      item('Block Webhook', req('POST', 'webhooks/:webhook/block', { v: { webhook: '1' }, body: { reason: 'Suspected data exfiltration endpoint' } })),
+      item('Unblock Webhook', req('POST', 'webhooks/:webhook/unblock', { v: { webhook: '1' } }))
+    ], [
+      'Cross-tenant oversight of tenant webhook subscriptions and their delivery history',
+      '(Modules/Webhook). Subscription CRUD/rotation stays on the tenant surface — the platform can',
+      'only inspect and block. Guard admin-api; permissions webhook-deliveries.show (all three GETs),',
+      'webhooks.block, webhooks.unblock.',
+      '',
+      'Webhook filters: search (url LIKE), tenantId, isActive, event (JSON-contains one subscribed',
+      'event key), blocked=1 (blocked_at set), disabled=1 (disabled_at set), dateRange. Delivery',
+      'filters: search (event_type LIKE), status — int 1=pending, 2=delivered, 3=failed, 4=exhausted,',
+      '5=cancelled, or an uppercase name like FAILED — tenantId, tenantWebhookId, eventType, deliveryId',
+      '(public UUID). {delivery} in the detail route may be the numeric id OR the UUID public_id.',
+      '',
+      'block takes a required reason (max 500) and PROHIBITS tenant_id in the body; it sets is_active=0',
+      'plus blocked_at/blocked_by_admin_id/block_reason. unblock takes no body and clears the block',
+      'stampers only — it does NOT re-activate the subscription; the tenant flips is_active back itself.'
+    ].join('\n')),
+    folder('Orders (cross-tenant oversight)', [
+      item('List Orders', req('GET', 'orders', { query: [['search', '', true], ['status', '', true], ['paymentStatus', '', true], ['shippingStatus', '', true], ['tenantId', '', true], ['userId', '', true], ['currencyId', '', true], ['couponId', '', true], ['vendorId', '', true], ['amountRange', '', true], ['dateRange', '', true]] })),
+      item('Show Order', req('GET', 'orders/:id', { v: { id: '1' } }))
+    ], [
+      'Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a',
+      'filter, not a fixed scope. Guard admin-api + permission orders.show (route group).',
+      '',
+      'List eager-loads user, items, statusHistory; show additionally loads addresses and notes.',
+      'Filters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,',
+      'tenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,',
+      'vendorId (orders carrying at least one item of that vendor — ownership derives via',
+      'order_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:',
+      'amountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).',
+      '',
+      'NOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |',
+      'shipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |',
+      'awaiting_confirmation | pending_approval | paid | failed | refunded | partial_refund;',
+      'shippingStatus: pending | processing | shipped | delivered | returned.',
+      '',
+      'per_page is NOT read on this surface — the admin index always paginates at the service default',
+      '(15); only the standard ?page= works. All writes (status transitions, cancel) live on the',
+      'tenant-api / user-api surfaces.'
+    ].join('\n')),
+    folder('Payments (cross-tenant oversight)', [
+      item('List Payments', req('GET', 'payments', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['userId', '', true], ['paymentIntentId', '', true], ['provider', '', true], ['currencyId', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Payment', req('GET', 'payments/:payment', { v: { payment: '1' } }))
+    ], [
+      'Read-only cross-tenant payment transaction oversight (Modules/Payment). Guard admin-api +',
+      'permission payments.transactions.show. Admin is genuinely global here — narrowing uses the',
+      'tenantId filter, never a header.',
+      '',
+      'Filters (PaymentFilter): search (provider, provider_transaction_id), status, tenantId, orderId,',
+      'userId (resolved through the order — payment rows carry no user_id), paymentIntentId, provider,',
+      'currencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).',
+      '',
+      'status is STRING-backed: pending | awaiting_confirmation | pending_approval | paid | failed |',
+      'refunded | partial_refund. provider values are gateway codes (cod, bank_transfer, paymob,',
+      'system_credit). Gateways, intents and webhook handling have NO admin surface.'
+    ].join('\n')),
+    folder('Refunds (cross-tenant oversight)', [
+      item('List Refunds', req('GET', 'refunds', { query: [['status', '', true], ['orderId', '', true], ['paymentId', '', true], ['tenantId', '', true], ['per_page', '15', true]] })),
+      item('Show Refund', req('GET', 'refunds/:refund', { v: { refund: '1' } }))
+    ], [
+      'Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission',
+      'refunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution',
+      '(approve/reject, gateway calls) lives on the tenant surface.',
+      '',
+      'Filters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,',
+      '2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read',
+      '(default 15). Show eager-loads items + statusHistory; unknown id returns 404.',
+      '',
+      'RefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)',
+      'but is not a list filter.'
+    ].join('\n')),
+    folder('Returns (cross-tenant oversight)', [
+      item('List Returns', req('GET', 'returns', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['userId', '', true], ['refundMethod', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Return', req('GET', 'returns/:return', { v: { return: '1' } }))
+    ], [
+      'Read-only, cross-tenant RMA oversight (Modules/OrderReturn). Guard admin-api + permission',
+      'returns.show. A return is a tenant commercial decision — the platform observes; every write',
+      'path (approve, reject, receive, restock) lives on the tenant surface. Admin is global —',
+      'tenantId is a filter, not a fixed scope.',
+      '',
+      'Filters (ReturnRequestFilter): search (return_number, reason, notes), status, tenantId, orderId,',
+      'userId, refundMethod, dateRange (two-element array). per_page read (default 15).',
+      '',
+      'status is int-backed (ReturnStatus): 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Received,',
+      '5 = Restocked, 6 = Refunded, 7 = Exchanged. refundMethod (ReturnRefundMethod): 1 = original',
+      'payment, 2 = store credit, 3 = exchange. Show eager-loads items, shipments, statusHistory.'
+    ].join('\n')),
+    folder('Shipments (cross-tenant oversight)', [
+      item('List Shipments', req('GET', 'shipments', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['orderId', '', true], ['vendorId', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Shipment', req('GET', 'shipments/:shipment', { v: { shipment: '1' } }))
+    ], [
+      'Read-only cross-tenant shipment oversight (Modules/Shipping). Guard admin-api; intended',
+      'permission key shipments.show (Modules/Shipping config/acl.php) — note the controller applies',
+      'it via an adminPermission: alias that is not registered in bootstrap/app.php (flagged in the',
+      'module audit; route-level guard may need fixing before relying on the permission check).',
+      '',
+      'Filters (ShipmentFilter): search (carrier, tracking_number), status, tenantId, orderId,',
+      'vendorId, dateRange (two-element array). per_page read (default 10 via the shared',
+      'BaseController::handleIndex). List eager-loads tenant, shippingMethod, vendor, events.',
+      '',
+      'status is int-backed (ShipmentStatus): 1 = Pending, 2 = Picked, 3 = Packed, 4 = Dispatched,',
+      '5 = In Transit, 6 = Delivered, 7 = Returned. Labels, rates and zones are tenant/vendor-managed',
+      'with no admin surface.'
+    ].join('\n')),
+    folder('Shipping Providers', [
+      item('List Shipping Providers', req('GET', 'shipping-providers', { query: [['search', '', true], ['supportsLabels', '', true], ['supportsTracking', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Shipping Provider', req('GET', 'shipping-providers/:id', { v: { id: '1' } })),
+      item('Create Shipping Provider', req('POST', 'shipping-providers', { body: { code: 'aramex', name: 'Aramex', status: '1', supports_labels: true, supports_tracking: true } })),
+      item('Update Shipping Provider', req('PUT', 'shipping-providers/:id', { v: { id: '1' }, body: { name: 'Aramex Global', status: '1', supports_labels: true } })),
+      item('Delete Shipping Provider', req('DELETE', 'shipping-providers/:id', { v: { id: '1' } }))
+    ], [
+      'Platform-level carrier catalog (Modules/ShippingProvider) — global, NOT tenant-scoped (tenants',
+      'link to providers through tenant_shipping_providers, managed on the tenant surface). Full CRUD',
+      'on the admin surface. Guard admin-api + permissions shipping-providers.{show,create,update,destroy}.',
+      '',
+      'StoreShippingProviderRequest: code (required, string, max 64, globally unique), name (required,',
+      'string, max 255), status (sometimes, int in:0,1), supports_labels / supports_tracking (sometimes,',
+      'boolean). Update carries the same rules with every field optional and code unique-ignore-self.',
+      'Create returns 201, update/delete return message envelopes.',
+      '',
+      'List filters are whitelisted by the controller to search (code, name), supportsLabels,',
+      'supportsTracking, dateRange. per_page read (default 10). NOTE: the filter class also defines a',
+      'status method, but the controller whitelist does not forward it — status filtering is dead on',
+      'this index. Provider credentials, rate quotes and labels have NO admin surface.'
+    ].join('\n')),
+    folder('Settlements & Payouts', [
+      item('List Settlements', req('GET', 'settlements', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true], ['currencyId', '', true], ['settlementNumber', '', true], ['periodFrom', '', true], ['periodTo', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('List Payouts', req('GET', 'payouts', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true], ['settlementId', '', true], ['currencyId', '', true], ['payoutNumber', '', true], ['transferReference', '', true], ['staleProcessing', '', true], ['paidMissingEvidence', '', true], ['amountRange', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Hold Payout', req('POST', 'payouts/:payout/hold', { v: { payout: '1' }, body: { reason: 'Bank dispute opened, verifying transfer evidence' } })),
+      item('Release Payout', req('POST', 'payouts/:payout/release', { v: { payout: '1' } }))
+    ], [
+      'Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;',
+      'permissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),',
+      'payouts.hold (hold AND release). No settlement generation or approval is exposed here — those',
+      'live on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.',
+      '',
+      'Settlement filters (SettlementFilter): search (tenant name/code), status, tenantId, vendorId,',
+      'currencyId, settlementNumber, periodFrom, periodTo, dateRange. Ordered by period_end desc;',
+      'eager-loads lines. status (SettlementStatus): 1 = Generating, 2 = Closed, 3 = Approved,',
+      '4 = Payout Pending, 5 = Paid, 6 = Disputed, 7 = Failed.',
+      '',
+      'Payout filters (PayoutFilter): search (provider, provider_reference), status, tenantId,',
+      'vendorId, settlementId, currencyId, payoutNumber, transferReference, plus two reconciliation',
+      'helpers — staleProcessing (hours: payouts stuck in PROCESSING longer than N hours) and',
+      'paidMissingEvidence (flag: pass 1 — paid payouts with no transfer_reference), amountRange,',
+      'dateRange. Ordered by created_at desc; eager-loads settlement. status (PayoutStatus):',
+      '1 = Pending, 2 = Processing, 3 = Held, 4 = Paid, 5 = Failed, 6 = Cancelled. per_page read on',
+      'both lists (default 15).',
+      '',
+      'Hold: reason is required (string, 3-2000). Allowed only from PENDING or PROCESSING — anything',
+      'else returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)',
+      'and records a HELD payout_event. Release takes no body and is allowed only from HELD, moving',
+      'the payout back to PENDING. Unknown payout id returns 404.'
+    ].join('\n')),
+    folder('Price Lists & User Groups (cross-tenant oversight)', [
+      item('List Price Lists', req('GET', 'price-lists', { query: [['search', '', true], ['tenantId', '', true], ['userGroupId', '', true], ['currencyId', '', true], ['isActive', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show Price List', req('GET', 'price-lists/:id', { v: { id: '1' } })),
+      item('List User Groups', req('GET', 'user-groups', { query: [['search', '', true], ['tenantId', '', true], ['isDefault', '', true], ['dateRange', '', true], ['per_page', '15', true]] })),
+      item('Show User Group', req('GET', 'user-groups/:id', { v: { id: '1' } }))
+    ], [
+      'Cross-tenant read-only oversight of tenant pricing structures (Modules/PriceList). All',
+      'create/update/delete lives on the tenant surface; the platform admin only inspects. Guard',
+      'admin-api + permissions price_lists.show / user_groups.show (applied in the controller',
+      'constructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.',
+      '',
+      'PriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,',
+      'userGroupId, currencyId, isActive (0/1), dateRange. List eager-loads tenant + currency with an',
+      'items count; show adds the full items relation. per_page read (default 10).',
+      '',
+      'UserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,',
+      'isDefault (0/1), dateRange. List/show eager-load tenant with a users count.'
+    ].join('\n')),
+    folder('Export/Import Job Polling', [
+      item('Check Admins Export Status', req('GET', 'admins/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Admins Export', req('GET', 'admins/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Admins Import Validation Status', req('GET', 'admins/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Check Users Export Status', req('GET', 'users/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Users Export', req('GET', 'users/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Users Import Validation Status', req('GET', 'users/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Check Tenants Export Status', req('GET', 'tenants/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Tenants Export', req('GET', 'tenants/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Tenants Import Validation Status', req('GET', 'tenants/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Check Tenant Branches Export Status', req('GET', 'tenant-branches/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Tenant Branches Export', req('GET', 'tenant-branches/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Tenant Branches Import Validation Status', req('GET', 'tenant-branches/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Check Vendors Export Status', req('GET', 'vendors/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Vendors Export', req('GET', 'vendors/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Vendors Import Validation Status', req('GET', 'vendors/import/validate/:job/status', { v: { job: '{{$guid}}' } }))
+    ], [
+      'Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches and',
+      'vendors. Long-running work never executes in-request: the POST endpoint dispatches a queued',
+      'job on the exports queue and returns 202 Accepted with { job_id, status: "QUEUED",',
+      'estimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx',
+      'from .../export/{job}/download. Replace :job with the job_id (a UUID public id).',
+      '',
+      'Feeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors',
+      'folders): POST admins/export + admins/import/validate; POST users/export +',
+      'users/import/validate; POST tenants/export + tenants/import/validate; POST',
+      'tenant-branches/export + tenant-branches/import/validate; POST vendors/export +',
+      'vendors/import/validate. Import-validate (preview) jobs poll the import validate status route;',
+      'they have no download — the completed status carries the preview payload instead.',
+      '',
+      'Status payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count',
+      '(export) or preview (import validation) once COMPLETED, or error once FAILED. status is one of',
+      'QUEUED, PROCESSING, COMPLETED, FAILED, EXPIRED. Jobs are requester-scoped — an admin can only',
+      'read jobs they dispatched — and missing/unowned/unfinished/expired jobs return a 404 JSON',
+      'envelope, never a file leak. Completed workbooks expire; the download 404s after expiry.',
+      '',
+      'Permissions (guard admin-api): admins.export / admins.import, users.export / users.import,',
+      'tenants.export / tenants.import, tenant-branches.export / tenant-branches.import,',
+      'vendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also',
+      'dispatch queued jobs but expose NO polling routes on the admin surface.'
+    ].join('\n')),
     folder('Inventory Balances (cross-tenant)', [
       item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['tenantId', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))
     ], 'Cross-tenant read-only balance oversight. Admin sees across tenants — tenantId is a filter, not a fixed scope. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations, adjustments, and movements have NO admin surface — they are tenant/vendor-managed.'),
@@ -373,6 +835,58 @@ const collection = {
       item('Import Vendors', req('POST', 'vendors/import', { formdata: importFile })),
       item('Validate Import Vendors', req('POST', 'vendors/import/validate', { formdata: importFile }))
     ], 'StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted.'),
+    folder('Vendor Admins', [
+      item('List Vendor Admins', req('GET', 'vendor-admins', { query: [['search', '', true], ['vendorId', '', true], ['roleId', '', true], ['isActive', '', true], ['isOwner', '', true], ['per_page', '10', true]] })),
+      item('Vendor Admins by Vendor', req('GET', 'vendor-admins/vendor/:vendorId', { v: { vendorId: '1' }, query: [['search', '', true], ['roleId', '', true], ['isActive', '', true], ['isOwner', '', true], ['per_page', '15', true]] })),
+      item('Get Vendor Admin', req('GET', 'vendor-admins/:id', { v: { id: '1' } })),
+      item('Create Vendor Admin', req('POST', 'vendor-admins', { body: { vendor_id: '1', role_id: '1', name: 'Vendor Staff', email: 'staff@vendor.example.com', password: 'Str0ng!Pass', password_confirmation: 'Str0ng!Pass', is_active: '1', is_owner: '0', profile: { preferred_locale: 'en', bio: '', preferences: {}, additional_information: {}, date_of_birth: '1990-01-01', gender: '1', nationality: 'Egyptian', national_id: '' }, address: { type: '3', label: 'HQ', phone: '+1234567890', address: '12 Nile St, Cairo', latitude: 30.0444, longitude: 31.2357, city_id: '1', state_id: '1', country_id: '1', postal_code: '11511' } } })),
+      item('Update Vendor Admin', req('PUT', 'vendor-admins/:id', { v: { id: '1' }, body: { vendor_id: '1', role_id: '1', name: 'Vendor Staff', email: 'staff@vendor.example.com', password: '', password_confirmation: '', is_active: '1', is_owner: '0', profile: { preferred_locale: 'en', bio: '', date_of_birth: '1990-01-01', gender: '2', nationality: '', national_id: '' }, address: { type: '3', label: 'HQ', phone: '+1234567890', address: '12 Nile St, Cairo', city_id: '1', country_id: '1' } } })),
+      item('Delete Vendor Admin', req('DELETE', 'vendor-admins/:id', { v: { id: '1' } })),
+      item('Toggle Vendor Admin Active', req('PUT', 'vendor-admins/:id/toggle-is-active', { v: { id: '1' } })),
+      item('Restore Vendor Admin Account', req('POST', 'vendor-admins/:id/restore-account', { v: { id: '1' } })),
+      item('Export Vendor Admins', req('POST', 'vendor-admins/export', { query: [['search', '', true], ['vendorId', '', true], ['roleId', '', true], ['isActive', '', true], ['isOwner', '', true]] })),
+      item('Import Vendor Admins', req('POST', 'vendor-admins/import', { formdata: [...importFile, { key: 'chunk_size', value: '500', type: 'text' }, { key: 'override', value: 'true', type: 'text' }] })),
+      item('Validate Import Vendor Admins', req('POST', 'vendor-admins/import/validate', { formdata: [...importFile, { key: 'chunk_size', value: '500', type: 'text' }, { key: 'override', value: 'true', type: 'text' }] }))
+    ], [
+      'Platform management of vendor staff accounts (Modules/VendorAdmin) — the admin is cross-vendor',
+      'by design, so vendor_id is taken from the request body on writes here (unlike the vendor portal,',
+      'which resolves it from the JWT). Guard admin-api; permissions vendor-admins.{show,create,update,',
+      'destroy,export,import} (restore-account + toggle-is-active ride the update key).',
+      '',
+      'StoreVendorAdminRequest/UpdateVendorAdminRequest: vendor_id (required, exists) — role_id must',
+      'belong to the SAME vendor (TENANCY-002); name min 3; email unique on vendor_admins; password',
+      'strong regex (min 8, upper/lower/digit/symbol) + password_confirmation (required on store,',
+      'optional on update); is_active/is_owner tinyInteger 0/1. Nested profile.* (gender int:',
+      '1=Male, 2=Female) and address.* (type: 1=Home, 2=Work, 3=Office, 4=Other; address.address is',
+      'required whenever an address object is sent). No username/birth_date/blocked columns exist.',
+      '',
+      'List filters map to VendorAdminFilter: search (name/email/vendor name), vendorId, roleId,',
+      'isActive, isOwner (+per_page, default 10). Export (POST) accepts the same filters. Import is',
+      'multipart: file (xlsx/xls/csv, max 10MB) + chunk_size (10-1000, default 500) + override',
+      "('true'/'false', default true) — the import pipeline enforces the same password policy."
+    ].join('\n')),
+    folder('Vendor Roles & Permissions', [
+      item('List Vendor Roles', req('GET', 'vendor-roles', { query: [['per_page', '10', true]] })),
+      item('All Vendor Roles (no pagination)', req('GET', 'vendor-roles/all', { query: [['permissionType', '', true]] })),
+      item('Get Vendor Role', req('GET', 'vendor-roles/:id', { v: { id: '1' } })),
+      item('Create Vendor Role', req('POST', 'vendor-roles', { body: { vendor_id: '1', permission_type: 'custom', permissions: ['vendor-staff.show'] } })),
+      item('Update Vendor Role', req('PUT', 'vendor-roles/:id', { v: { id: '1' }, body: { permission_type: 'all', permissions: [] } })),
+      item('Delete Vendor Role', req('DELETE', 'vendor-roles/:id', { v: { id: '1' } })),
+      item('List Vendor Permissions', req('GET', 'vendor-permissions'))
+    ], [
+      'Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has',
+      'NO name/description columns — a role is just a permission_type plus a permissions JSON payload',
+      '(with created_by/updated_by stamped from auth). Guard admin-api; permissions',
+      'vendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission',
+      'key) and returns the flattened vendor ACL catalog the permissions array is validated against.',
+      '',
+      "StoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific",
+      "vendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),",
+      'permissions required when custom and every entry must be a key from VendorAclPermissionKeys',
+      '(e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its',
+      'vendor. /all skips pagination and narrows by permissionType only; the paginated index currently',
+      'forwards no filter keys (nothing from VendorRoleFilter is whitelisted on it).'
+    ].join('\n')),
     folder('Tenant-Vendors', [
       item('List Tenant-Vendors', req('GET', 'tenant-vendors', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true]] })),
       item('Onboard Vendor onto Tenant', req('POST', 'tenant-vendors', { body: { tenant_id: '1', vendor_id: '1', commission_percentage: '0', notes: '' } })),
@@ -487,6 +1001,32 @@ const collection = {
       item('Reconciliation Exceptions', req('GET', 'gift-card-reconciliation')),
       item('Security Alerts', req('GET', 'gift-card-security-alerts'))
     ], 'Platform-wide aggregate and masked oversight; no bearer-code access.'),
+    folder('Inbound Webhook Receivers (platform)', [
+      item('Payment Gateway Webhook', {
+        method: 'POST',
+        header: [JSON_HDR, CT_HDR],
+        body: { mode: 'raw', raw: '{\n  "type": "transaction.captured",\n  "obj": { "id": "txn_123", "amount_cents": 10000, "success": true }\n}', options: { raw: { language: 'json' } } },
+        url: { raw: '{{baseUrl}}/api/webhooks/payments/:provider', host: ['{{baseUrl}}'], path: ['api', 'webhooks', 'payments', ':provider'], variable: [{ key: 'provider', value: 'paymob' }] }
+      }),
+      item('Shipping Carrier Webhook', {
+        method: 'POST',
+        header: [JSON_HDR, CT_HDR],
+        body: { mode: 'raw', raw: '{\n  "event": "shipment.status_changed",\n  "tracking_number": "SPX-123456",\n  "status": "in_transit"\n}', options: { raw: { language: 'json' } } },
+        url: { raw: '{{baseUrl}}/api/webhooks/shipping-providers/:provider', host: ['{{baseUrl}}'], path: ['api', 'webhooks', 'shipping-providers', ':provider'], variable: [{ key: 'provider', value: 'aramco' }] }
+      })
+    ], [
+      'UNAUTHENTICATED inbound receivers (Modules/Payment/routes/webhook.php and',
+      'Modules/ShippingProvider/routes/webhook.php) — the driver-verified HMAC signature is the',
+      'trust boundary, NOT a JWT, so these do NOT use the collection bearer token. The platform',
+      'calls them; they are documented here for ops/debugging and firewall configuration.',
+      '',
+      '{provider} is the provider `code` that resolves the driver through its named container',
+      'binding (payment-gateway.{code} / carrier.{code}). Payment providers match [a-z0-9_]+ and',
+      'are rate-limited (throttle:500,1) because signature verification costs a DB read per call;',
+      'shipping carriers match [a-z0-9-]+. Body shape is gateway-specific — the example is',
+      'illustrative only. Only ONLINE gateways receive webhooks (manual gateways like COD/bank',
+      'transfer are confirmed via the authenticated tenant payments approve/reject endpoints).'
+    ].join('\n')),
     folder('Feature Flags', [
       item('List Feature Flags', req('GET', 'settings/feature-flags')),
       item('Flip Flag (platform-wide)', req('PUT', 'settings/feature-flags/:key', { v: { key: 'vendor_self_onboarding' }, body: { is_enabled: true } })),

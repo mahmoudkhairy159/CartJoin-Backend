@@ -32,7 +32,9 @@ for (const [surf, [fname, pfx]] of Object.entries(files)) {
     total++;
     const m = it.request.method;
     const raw = it.request.url.raw.split('?')[0];
-    const uri = norm(raw.replace(/^\{\{\w+Url\}\}\//, pfx));
+    // {{adminUrl}}/v1/x -> api/admin/v1/x (surface vars carry the /api/<surface> part);
+    // {{baseUrl}}/api/x -> api/x (root-host vars, e.g. inbound webhook receivers).
+    const uri = norm(raw.replace(/^\{\{\w+Url\}\}\/v1\//, pfx + 'v1/').replace(/^\{\{baseUrl\}\}\//, ''));
     if (!real.has(m + '|' + uri)) { missing.push(`MISSING [${surf}] ${m} ${raw.replace(/^\{\{\w+Url\}\}\//, pfx)}`); problems++; }
   });
   walk(col.item);

@@ -7,6 +7,7 @@ namespace Modules\Product\App\Http\Controllers\User;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Product\App\Contracts\ProductServiceInterface;
 use Modules\Product\App\Models\Product;

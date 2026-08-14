@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "Admin APIs",
-    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global),\nModules/FlashSale (cross-tenant read + status moderation),\nModules/Banner (cross-tenant banner moderation),\nModules/Inventory (cross-tenant balance oversight — read-only),\nModules/Settings (typed platform registry, any tenant's settings + export/import,\nfeature flags).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`. Most other ecommerce CRUD modules\n(Order, Cart, ...) expose NO admin-api routes — their CRUD lives under\ntenant-api / vendor-api / user-api. Product DOES expose cross-tenant\nmoderation routes here.",
+    "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global),\nModules/FlashSale (cross-tenant read + status moderation),\nModules/Banner (cross-tenant banner moderation),\nModules/Inventory (cross-tenant balance oversight — read-only),\nModules/Settings (typed platform registry, any tenant's settings + export/import,\nfeature flags).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`.\n\nCommerce oversight on this surface (mostly read-only, cross-tenant): Order, Payment,\nRefund, OrderReturn, Shipping (shipments), ShippingProvider (global catalog CRUD),\nSettlementPayout (settlements/payouts), Commission, Coupon (full CRUD + moderation),\nReview (moderation), Loyalty/Wallet/GiftCard (aggregate oversight), Webhook (block/unblock),\nPriceList, AuditLog, Reports, Seo (read), Cms (read + moderate), Storefront (read),\nSearch (query log). Cart, Wishlist and product Prices have NO admin surface — they live\nunder tenant/user/vendor surfaces. Product exposes cross-tenant moderation routes here.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -881,6 +881,66 @@
                 "admins",
                 ":id",
                 "deactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Reactivate Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id/reactivate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id",
+                "reactivate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Admin Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/:id/toggle-status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                ":id",
+                "toggle-status"
               ],
               "variable": [
                 {
@@ -3937,28 +3997,6 @@
       "name": "Core (Dashboard, Config, Tags, Colors)",
       "item": [
         {
-          "name": "Dashboard",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Accept",
-                "value": "application/json"
-              }
-            ],
-            "url": {
-              "raw": "{{adminUrl}}/v1/dashboard",
-              "host": [
-                "{{adminUrl}}"
-              ],
-              "path": [
-                "v1",
-                "dashboard"
-              ]
-            }
-          }
-        },
-        {
           "name": "Get Configs",
           "request": {
             "method": "GET",
@@ -4422,7 +4460,7 @@
           }
         }
       ],
-      "description": "Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.\n\nConfigs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —\nsend only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).\ntenant-terms / client-terms are unauthenticated (no guard) and return the localized\nprivacy_policy / terms_of_services / cancellation_policy trio for the current locale.\n\nTags: NOT translatable — StoreTagRequest takes a plain `name` (unique on tags.name) plus\nis_active (in:1,0). created_by/updated_by are stamped from auth. Permissions: tags.{show,create,update,destroy}.\n\nColors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`\n(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}."
+      "description": "Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.\nConfigs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —\nsend only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).\ntenant-terms / client-terms are unauthenticated (no guard) and return the localized\nprivacy_policy / terms_of_services / cancellation_policy trio for the current locale.\n\nTags: NOT translatable — StoreTagRequest takes a plain `name` (unique on tags.name) plus\nis_active (in:1,0). created_by/updated_by are stamped from auth. Permissions: tags.{show,create,update,destroy}.\n\nColors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`\n(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}."
     },
     {
       "name": "Contact Messages",
@@ -4792,9 +4830,51 @@
               ]
             }
           }
+        },
+        {
+          "name": "Patch Support Ticket",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"response\": \"\",\n  \"status\": 3,\n  \"priority\": 3,\n  \"assigned_id\": null,\n  \"assigned_type\": null\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/support-tickets/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "support-tickets",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
         }
       ],
-      "description": "status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied."
+      "description": "status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied. PATCH is a verb alias of the same PUT update (identical UpdateSupportTicketRequest)."
     },
     {
       "name": "FAQs",
@@ -7053,6 +7133,3818 @@
       "description": "Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}."
     },
     {
+      "name": "Coupons",
+      "item": [
+        {
+          "name": "List Coupons",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "firstOrderOnly",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "valueRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Coupon",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"en.description\": \"\",\n  \"ar.name\": \"\",\n  \"ar.description\": \"\",\n  \"tenant_id\": \"1\",\n  \"code\": \"SUMMER10\",\n  \"type\": \"percentage\",\n  \"value\": \"10.00\",\n  \"min_order_amount\": \"100.00\",\n  \"max_discount_amount\": \"50.00\",\n  \"usage_limit_global\": 1000,\n  \"usage_limit_per_user\": 1,\n  \"is_active\": \"1\",\n  \"is_stackable\": \"0\",\n  \"first_order_only\": \"0\",\n  \"starts_at\": \"2026-08-01\",\n  \"ends_at\": \"2026-08-31\",\n  \"product_ids\": [],\n  \"category_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Coupon",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Coupon",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"en.name\": \"\",\n  \"ar.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"code\": \"SUMMER10\",\n  \"type\": \"fixed\",\n  \"value\": \"25.00\",\n  \"is_active\": \"1\",\n  \"is_stackable\": \"0\",\n  \"first_order_only\": \"0\",\n  \"starts_at\": \"\",\n  \"ends_at\": \"\",\n  \"product_ids\": [],\n  \"category_ids\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Coupon",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Coupon Redemptions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons/:id/redemptions",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons",
+                ":id",
+                "redemptions"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Coupons",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/coupons/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "coupons",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "active",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "expired",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "firstOrderOnly",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "valueRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS\nbody-sourced here: required on create, optional on update (reassigns the coupon — product/category\nrestrictions are then validated against that tenant).\n\nGuard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,\ncoupons.destroy, coupons.redemptions.show, coupons.export.\n\ntype is a STRING enum (CouponType): percentage | fixed | free_shipping — documented exception to\nthe int-backed convention, matching the coupons.type column. value: required numeric min 0, and\n<= 100 when type=percentage (422 otherwise). code: max 64, regex ^[A-Za-z0-9_-]+$, uppercased\nserver-side, unique per tenant. {locale}.name required per supported locale (en, ar).\nis_active (required) / is_stackable / first_order_only: in:0,1. starts_at/ends_at nullable dates\n(ends after starts). usage_limit_global/usage_limit_per_user: integer min 1.\nmin_order_amount/max_discount_amount: nullable numeric min 0.\n\nList filters (camelCase, whitelisted in CouponController): search (code/name/slug), tenantId,\ntype, isActive, active (is_active=1 AND window live now), firstOrderOnly, valueRange[min,max],\ndateRange[from,to]; per_page default 10. Export accepts the same set PLUS expired (window closed)\nand streams an xlsx (throttled 10/min), returning a 400 JSON envelope when the set is empty.\n\nDELETE is refused 422 when the coupon has any redemptions (financial history). Redemption status:\npending | confirmed | released (string enum; released does not count against usage caps)."
+    },
+    {
+      "name": "Reviews (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Reviews",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reviews",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reviews"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "productId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "rating",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isVerifiedPurchase",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Review",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reviews/:review",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reviews",
+                ":review"
+              ],
+              "variable": [
+                {
+                  "key": "review",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hide Review (platform takedown)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reviews/:review",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reviews",
+                ":review"
+              ],
+              "variable": [
+                {
+                  "key": "review",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant abuse-pattern oversight over product reviews — read-mostly by design: moderation\ndecisions belong to the tenant; the platform only takes content down marketplace-wide.\n\nGuard admin-api. Permissions: reviews.show (index/show), reviews.reject (destroy — the takedown).\n\nstatus is an int-backed tinyInteger enum (ReviewStatus): 1 = Pending, 2 = Approved,\n3 = Rejected, 4 = Hidden. DELETE is a platform-level takedown: it hides the review from every\nstorefront (status -> hidden) without deleting the underlying data.\n\nList filters (camelCase, via ReviewFilter): search (title/body/author name/email), status,\ntenantId, productId, userId, rating (1-5), isVerifiedPurchase (bool), dateRange[from,to];\nper_page default 15. Show loads images + responses."
+    },
+    {
+      "name": "SEO Oversight",
+      "item": [
+        {
+          "name": "List SEO Redirects",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/seo/redirects",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "seo",
+                "redirects"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show SEO Redirect",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/seo/redirects/:redirect",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "seo",
+                "redirects",
+                ":redirect"
+              ],
+              "variable": [
+                {
+                  "key": "redirect",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List SEO Meta Overrides",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/seo/meta",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "seo",
+                "meta"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "entityType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "entityId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "noindex",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only cross-tenant oversight of tenant SEO data — mutations are the tenant's responsibility\nand live on the tenant surface; the admin surface only reads.\n\nGuard admin-api. Permissions: seo.redirects.show (redirect index/show), seo.meta.show (meta index).\n\nRedirect type is int-backed but carries real HTTP codes (recorded convention exception):\n301 = Moved Permanently, 302 = Found. Meta entityType (SeoEntityType): 1 = Product,\n2 = Category, 3 = Page, 4 = Brand. noindex is boolean.\n\nFilters (camelCase): redirects — search (from_path/to_path), tenantId, type, isActive,\ndateRange[from,to]; meta — search (title/canonical_url), tenantId, entityType, entityId,\nnoindex, dateRange[from,to]. per_page default 15 on both lists."
+    },
+    {
+      "name": "Storefront Settings",
+      "item": [
+        {
+          "name": "Show Storefront Settings",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/storefront/settings",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "storefront",
+                "settings"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "1",
+                  "disabled": false
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only platform-admin oversight of any tenant's storefront settings (REQ-073-001). The tenant\nis selected via the required ?tenant_id= query param — a sanctioned Principle-I exception for the\nplatform-admin surface (matching Banner / Settings). Missing or non-positive tenant_id returns 422.\n\nGuard admin-api. Permission: storefront.settings.show. No write routes exist on this surface.\n\nResponse carries announcement bar (enabled/text/url), maintenance mode + message, cookie consent,\nfooter copyright, social_links, custom_css, favicon/logo/og-default image URLs and the home_config\nsection block."
+    },
+    {
+      "name": "Search Query Log",
+      "item": [
+        {
+          "name": "List Search Queries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/search/query-log",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "search",
+                "query-log"
+              ],
+              "query": [
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "zeroResultsOnly",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant search analytics: what customers searched across every tenant's storefront,\noptionally narrowed to one tenant (REQ-037-005). Useful for spotting dead-end queries worth\nimproving indexing or merchandising for.\n\nGuard admin-api. Permission: search-query-log.show.\n\nFilters (camelCase, whitelisted in SearchController): tenantId, zeroResultsOnly (bool — filters\nto result_count = 0), dateRange[from,to] (must be an array); per_page default 15."
+    },
+    {
+      "name": "Audit Logs",
+      "item": [
+        {
+          "name": "List Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/audit-logs",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "audit-logs"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "event",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "subjectType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "subjectId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "causerType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "causerId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Audit Log",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/audit-logs/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "audit-logs",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Audit Logs",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/audit-logs/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "audit-logs",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "event",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "subjectType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "subjectId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "causerType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "causerId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant activity/audit trail (spatie-activitylog-style table with nullable tenant_id —\nplatform events carry NULL, so the table is never auto-scoped; admin is global).\n\nGuard admin-api. Permissions: audit-logs.show (index/show), audit-logs.export.\n\nFilters (camelCase, via AuditLogFilter): search (description/log_name/event/subject_type),\ntenantId, event, subjectType + subjectId (what was acted on), causerType + causerId (who acted),\ndateRange[from,to]. A snake_case tenant_id query param is explicitly stripped by the controller —\nuse camelCase tenantId. per_page default 15; rows come back with subject + causer preloaded.\n\nExport is a JSON collection (NOT an xlsx), capped at 10000 rows and sharing the list filters.\nThe show route constrains {id} to numeric ids."
+    },
+    {
+      "name": "Reports",
+      "item": [
+        {
+          "name": "Run Report",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/:type",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "revenue"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Queue Report Export",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/:type/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                ":type",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "daily",
+                  "disabled": true
+                },
+                {
+                  "key": "from",
+                  "value": "2026-08-01",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "2026-08-14",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "type",
+                  "value": "revenue"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Report Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/reports/exports/:jobId",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "reports",
+                "exports",
+                ":jobId"
+              ],
+              "variable": [
+                {
+                  "key": "jobId",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every\nreport aggregates all tenants.\n\nGuard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is\nauth-only (no separate permission key).\n\nRegistered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,\ncoupons, payments, shipping, products, users.\n\nperiod = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:\nYYYY-MM-DD dates (default from = today, to = from; from > to is 422).\n\nA run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match\nit responds {available: false, reason: \"not_yet_available\"} instead of computing live. Export\nenqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —\nstatus is cached for 24h, and an unknown jobId or another actor's job is a 404."
+    },
+    {
+      "name": "Dashboard Widgets",
+      "item": [
+        {
+          "name": "Show Dashboard Widget",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/dashboard/widgets/:key",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "dashboard",
+                "widgets",
+                ":key"
+              ],
+              "query": [
+                {
+                  "key": "period",
+                  "value": "today",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "key",
+                  "value": "overview"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cached platform dashboard widgets (Modules/Dashboard). Guard admin-api; permission dashboard.show.\n\nAdmin widget keys (DashboardService KEYS[admin-api]): overview, payment_health,\nvendor_approvals, support — any other {key} is a 404. period (WidgetRequest): today | 7d | 30d,\ndefault today.\n\noverview carries platform-wide revenue, orders, tenants, vendors, failed_payments,\npending_vendor_approvals and open_support_tickets for the period; the other keys slice their\nmatching metric. Responses are cached (config dashboard.cache_ttl_seconds, default 300s) and\ninclude key/period/available/data/generated_at/cache_ttl_seconds."
+    },
+    {
+      "name": "CMS Moderation (cross-tenant)",
+      "item": [
+        {
+          "name": "List CMS Pages",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/pages",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "pages"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get CMS Page",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/pages/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "pages",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Moderate CMS Page (force archive)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/pages/:id/moderate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "pages",
+                ":id",
+                "moderate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Navigation Menus",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/navigation-menus",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "navigation-menus"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "location",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Navigation Menu",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/navigation-menus/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "navigation-menus",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Moderate Navigation Menu (deactivate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/navigation-menus/:id/moderate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "navigation-menus",
+                ":id",
+                "moderate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Content Blocks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/content-blocks",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "content-blocks"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Content Block",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/content-blocks/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "content-blocks",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Moderate Content Block (deactivate)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/cms/content-blocks/:id/moderate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "cms",
+                "content-blocks",
+                ":id",
+                "moderate"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform moderation surface for tenant-owned CMS content (REQ-043-005): cross-tenant reads plus\none moderate action per entity. There is deliberately NO create/update/delete here — the platform\nnever authors a tenant's pages, menus, or blocks; it can only take policy-violating content off\nthe public surface. Guard admin-api; permissions cms-pages.{show,moderate},\ncontent-blocks.{show,moderate}, navigation-menus.{show,moderate}.\n\nmoderate takes NO request body. On pages it forces status to archived regardless of the current\nstate, bypassing tenant transition rules (the tenant can restore archived → draft to revise);\nCmsPageStatus: 1=draft, 2=published, 3=archived. On content blocks and navigation menus it\nflips is_active to 0 — idempotent, moderating an already-inactive record is a no-op.\nContentBlockType (list filter): 1=html, 2=text, 3=markdown.\n\nFilters per entity (camelCase, tenantId is a filter — admin is global): pages search/status/\ntenantId/dateRange; menus search/location/isActive/tenantId/dateRange; blocks search/type/\nisActive/tenantId/dateRange. per_page defaults to 10."
+    },
+    {
+      "name": "Commissions (cross-tenant)",
+      "item": [
+        {
+          "name": "List Commissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/commissions",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "commissions"
+              ],
+              "query": [
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderItemId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "resolutionSource",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Commission",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/commissions/:commission",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "commissions",
+                ":commission"
+              ],
+              "variable": [
+                {
+                  "key": "commission",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Commission Reports",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/commissions/reports",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "commissions",
+                "reports"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "1",
+                  "disabled": false
+                },
+                {
+                  "key": "from",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "to",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Commission Adjustments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/commission-adjustments",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "commission-adjustments"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderItemId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "refundId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderItemCommissionId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "type",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "actorType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "actorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Commission Adjustment",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"vendor_id\": \"1\",\n  \"currency_id\": \"1\",\n  \"amount\": \"25.50\",\n  \"type\": \"3\",\n  \"reason\": \"Corrected commission after invoice dispute\",\n  \"order_id\": null,\n  \"order_item_id\": null,\n  \"order_item_commission_id\": null,\n  \"metadata\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/commission-adjustments",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "commission-adjustments"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform view over per-order-item commission records plus permissioned cross-tenant adjustments\n(Modules/Commission). Every adjustment is audit-logged via the actor morph (actor stamped from\nauth — never sent). Guard admin-api; permissions commission.show (commissions + adjustments\nlists/show), commission.report (reports), commission.adjust (create adjustment).\n\nCommission status filter (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed;\nresolutionSource is a short STRING (product_rule, category_rule, vendor_rule, tenant_rule,\nvendor_contract, platform_default, config_default). amountRange/dateRange take [from, to] arrays.\n\nreports REQUIRES tenant_id in v1 — omitting it returns only a message (cross-tenant aggregation\nis not supported); from/to are optional dates. Response: by_vendor, by_category, take_rate,\nclawback_ratio.\n\nStoreCommissionAdjustmentRequest: tenant_id/vendor_id/currency_id required; amount a decimal\nSTRING (max 2dp, non-zero); type int limited to manual types — 3=correction, 4=goodwill,\n5=manual (1=refund and 2=return are system-only and rejected); reason is REQUIRED for those\nthree types (max 2000); order/order_item/order_item_commission ids and metadata optional."
+    },
+    {
+      "name": "Loyalty (admin oversight)",
+      "item": [
+        {
+          "name": "Loyalty Platform Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/loyalty/overview",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "loyalty",
+                "overview"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Loyalty Reconciliation",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/loyalty/reconciliation",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "loyalty",
+                "reconciliation"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Loyalty Risk Alerts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/loyalty/risk-alerts",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "loyalty",
+                "risk-alerts"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only platform oversight of tenant loyalty programs (Modules/Loyalty) — liabilities,\nreconciliation, and fraud/abuse risk alerts. No writes exist on the admin surface. Guard\nadmin-api; per-route permissions: loyalty.programs.show-all (overview), loyalty.reconcile\n(reconciliation), loyalty.risk-monitor (risk-alerts).\n\noverview returns per-tenant point liability (outstanding/reserved/available/negative) for every\ntenant that has a loyalty program — it reads no filter params. reconciliation re-checks each\ntenant's ledger and returns {tenants_checked, mismatches, results}; optional tenant_id (note:\nsnake_case) narrows it. risk-alerts pages loyalty_risk_alerts with tenant_id, status\n(LoyaltyRiskAlertStatus: 1=open, 2=investigating, 3=resolved, 4=dismissed) and per_page\n(default 15)."
+    },
+    {
+      "name": "Wallet (admin oversight)",
+      "item": [
+        {
+          "name": "Wallet Platform Overview",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/wallet/overview",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wallet",
+                "overview"
+              ],
+              "query": [
+                {
+                  "key": "tenant_id",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currency_id",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Wallet Reconciliation Cases",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/wallet/reconciliation-cases",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wallet",
+                "reconciliation-cases"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "severity",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Wallet Reconciliation Case",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/wallet/reconciliation-cases/:case",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wallet",
+                "reconciliation-cases",
+                ":case"
+              ],
+              "variable": [
+                {
+                  "key": "case",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Freeze Wallet Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"reason_code\": \"compliance_hold\",\n  \"note\": \"Pending KYC review\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/wallet/accounts/:account/freeze",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wallet",
+                "accounts",
+                ":account",
+                "freeze"
+              ],
+              "variable": [
+                {
+                  "key": "account",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unfreeze Wallet Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenant_id\": \"1\",\n  \"reason_code\": \"kyc_cleared\",\n  \"note\": \"\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/wallet/accounts/:account/unfreeze",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "wallet",
+                "accounts",
+                ":account",
+                "unfreeze"
+              ],
+              "variable": [
+                {
+                  "key": "account",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-admin store-credit wallet surface (Modules/Wallet, T056/T057): aggregate liability\noversight plus compliance freeze/unfreeze. Nothing else is exposed here — credits/debits/\nadjustments live on the tenant surface. Guard admin-api; permissions wallet.overview.show,\nwallet.reconciliation.show, wallet.accounts.compliance-freeze, wallet.accounts.compliance-unfreeze.\n\noverview aggregates wallet_accounts (optionally narrowed by tenant_id / currency_id):\ntotal_posted_liability, total_held, total_available, account counts, open reconciliation cases.\nCase filters: status (1=open, 2=investigating, 3=resolved, 4=dismissed), severity (1=low,\n2=medium, 3=high, 4=critical), per_page clamped 1-100. {case} and {account} are UUID public ids,\nNOT integer primary keys (whereUuid on the routes).\n\nfreeze/unfreeze take tenant_id (required — the platform admin names the owning tenant),\nreason_code (required, max 64) and note (max 2000); the acting admin is recorded as the actor.\nFreeze is only valid from ACTIVE, unfreeze only from FROZEN (422 state conflict otherwise)."
+    },
+    {
+      "name": "Webhooks (admin oversight)",
+      "item": [
+        {
+          "name": "List Webhooks",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/webhooks",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "event",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "blocked",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "disabled",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Webhook Deliveries",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/webhooks/deliveries",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                "deliveries"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantWebhookId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "eventType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "deliveryId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Webhook Delivery",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/webhooks/:webhook/deliveries/:delivery",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                ":webhook",
+                "deliveries",
+                ":delivery"
+              ],
+              "variable": [
+                {
+                  "key": "webhook",
+                  "value": "1"
+                },
+                {
+                  "key": "delivery",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Block Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Suspected data exfiltration endpoint\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/webhooks/:webhook/block",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                ":webhook",
+                "block"
+              ],
+              "variable": [
+                {
+                  "key": "webhook",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Unblock Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/webhooks/:webhook/unblock",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "webhooks",
+                ":webhook",
+                "unblock"
+              ],
+              "variable": [
+                {
+                  "key": "webhook",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant oversight of tenant webhook subscriptions and their delivery history\n(Modules/Webhook). Subscription CRUD/rotation stays on the tenant surface — the platform can\nonly inspect and block. Guard admin-api; permissions webhook-deliveries.show (all three GETs),\nwebhooks.block, webhooks.unblock.\n\nWebhook filters: search (url LIKE), tenantId, isActive, event (JSON-contains one subscribed\nevent key), blocked=1 (blocked_at set), disabled=1 (disabled_at set), dateRange. Delivery\nfilters: search (event_type LIKE), status — int 1=pending, 2=delivered, 3=failed, 4=exhausted,\n5=cancelled, or an uppercase name like FAILED — tenantId, tenantWebhookId, eventType, deliveryId\n(public UUID). {delivery} in the detail route may be the numeric id OR the UUID public_id.\n\nblock takes a required reason (max 500) and PROHIBITS tenant_id in the body; it sets is_active=0\nplus blocked_at/blocked_by_admin_id/block_reason. unblock takes no body and clears the block\nstampers only — it does NOT re-activate the subscription; the tenant flips is_active back itself."
+    },
+    {
+      "name": "Orders (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Orders",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/orders",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orders"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paymentStatus",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "shippingStatus",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "couponId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Order",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/orders/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "orders",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a\nfilter, not a fixed scope. Guard admin-api + permission orders.show (route group).\n\nList eager-loads user, items, statusHistory; show additionally loads addresses and notes.\nFilters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,\ntenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,\nvendorId (orders carrying at least one item of that vendor — ownership derives via\norder_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:\namountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).\n\nNOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |\nshipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |\nawaiting_confirmation | pending_approval | paid | failed | refunded | partial_refund;\nshippingStatus: pending | processing | shipped | delivered | returned.\n\nper_page is NOT read on this surface — the admin index always paginates at the service default\n(15); only the standard ?page= works. All writes (status transitions, cancel) live on the\ntenant-api / user-api surfaces."
+    },
+    {
+      "name": "Payments (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Payments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/payments",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paymentIntentId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "provider",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Payment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/payments/:payment",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payments",
+                ":payment"
+              ],
+              "variable": [
+                {
+                  "key": "payment",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only cross-tenant payment transaction oversight (Modules/Payment). Guard admin-api +\npermission payments.transactions.show. Admin is genuinely global here — narrowing uses the\ntenantId filter, never a header.\n\nFilters (PaymentFilter): search (provider, provider_transaction_id), status, tenantId, orderId,\nuserId (resolved through the order — payment rows carry no user_id), paymentIntentId, provider,\ncurrencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).\n\nstatus is STRING-backed: pending | awaiting_confirmation | pending_approval | paid | failed |\nrefunded | partial_refund. provider values are gateway codes (cod, bank_transfer, paymob,\nsystem_credit). Gateways, intents and webhook handling have NO admin surface."
+    },
+    {
+      "name": "Refunds (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Refunds",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/refunds",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "refunds"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paymentId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Refund",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/refunds/:refund",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "refunds",
+                ":refund"
+              ],
+              "variable": [
+                {
+                  "key": "refund",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,\n2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read\n(default 15). Show eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
+    },
+    {
+      "name": "Returns (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Returns",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/returns",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "returns"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "refundMethod",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Return",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/returns/:return",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "returns",
+                ":return"
+              ],
+              "variable": [
+                {
+                  "key": "return",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only, cross-tenant RMA oversight (Modules/OrderReturn). Guard admin-api + permission\nreturns.show. A return is a tenant commercial decision — the platform observes; every write\npath (approve, reject, receive, restock) lives on the tenant surface. Admin is global —\ntenantId is a filter, not a fixed scope.\n\nFilters (ReturnRequestFilter): search (return_number, reason, notes), status, tenantId, orderId,\nuserId, refundMethod, dateRange (two-element array). per_page read (default 15).\n\nstatus is int-backed (ReturnStatus): 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Received,\n5 = Restocked, 6 = Refunded, 7 = Exchanged. refundMethod (ReturnRefundMethod): 1 = original\npayment, 2 = store credit, 3 = exchange. Show eager-loads items, shipments, statusHistory."
+    },
+    {
+      "name": "Shipments (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Shipments",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipments",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipments"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "orderId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Shipment",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipments/:shipment",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipments",
+                ":shipment"
+              ],
+              "variable": [
+                {
+                  "key": "shipment",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Read-only cross-tenant shipment oversight (Modules/Shipping). Guard admin-api; intended\npermission key shipments.show (Modules/Shipping config/acl.php) — note the controller applies\nit via an adminPermission: alias that is not registered in bootstrap/app.php (flagged in the\nmodule audit; route-level guard may need fixing before relying on the permission check).\n\nFilters (ShipmentFilter): search (carrier, tracking_number), status, tenantId, orderId,\nvendorId, dateRange (two-element array). per_page read (default 10 via the shared\nBaseController::handleIndex). List eager-loads tenant, shippingMethod, vendor, events.\n\nstatus is int-backed (ShipmentStatus): 1 = Pending, 2 = Picked, 3 = Packed, 4 = Dispatched,\n5 = In Transit, 6 = Delivered, 7 = Returned. Labels, rates and zones are tenant/vendor-managed\nwith no admin surface."
+    },
+    {
+      "name": "Shipping Providers",
+      "item": [
+        {
+          "name": "List Shipping Providers",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping-providers",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping-providers"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "supportsLabels",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "supportsTracking",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Shipping Provider",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping-providers/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping-providers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Shipping Provider",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"code\": \"aramex\",\n  \"name\": \"Aramex\",\n  \"status\": \"1\",\n  \"supports_labels\": true,\n  \"supports_tracking\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping-providers",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping-providers"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Shipping Provider",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Aramex Global\",\n  \"status\": \"1\",\n  \"supports_labels\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping-providers/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping-providers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Shipping Provider",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/shipping-providers/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "shipping-providers",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform-level carrier catalog (Modules/ShippingProvider) — global, NOT tenant-scoped (tenants\nlink to providers through tenant_shipping_providers, managed on the tenant surface). Full CRUD\non the admin surface. Guard admin-api + permissions shipping-providers.{show,create,update,destroy}.\n\nStoreShippingProviderRequest: code (required, string, max 64, globally unique), name (required,\nstring, max 255), status (sometimes, int in:0,1), supports_labels / supports_tracking (sometimes,\nboolean). Update carries the same rules with every field optional and code unique-ignore-self.\nCreate returns 201, update/delete return message envelopes.\n\nList filters are whitelisted by the controller to search (code, name), supportsLabels,\nsupportsTracking, dateRange. per_page read (default 10). NOTE: the filter class also defines a\nstatus method, but the controller whitelist does not forward it — status filtering is dead on\nthis index. Provider credentials, rate quotes and labels have NO admin surface."
+    },
+    {
+      "name": "Settlements & Payouts",
+      "item": [
+        {
+          "name": "List Settlements",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/settlements",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "settlements"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "settlementNumber",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "periodFrom",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "periodTo",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Payouts",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/payouts",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payouts"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "status",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "settlementId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "payoutNumber",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "transferReference",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "staleProcessing",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "paidMissingEvidence",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "amountRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Hold Payout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"Bank dispute opened, verifying transfer evidence\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/payouts/:payout/hold",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payouts",
+                ":payout",
+                "hold"
+              ],
+              "variable": [
+                {
+                  "key": "payout",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Release Payout",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/payouts/:payout/release",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "payouts",
+                ":payout",
+                "release"
+              ],
+              "variable": [
+                {
+                  "key": "payout",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;\npermissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),\npayouts.hold (hold AND release). No settlement generation or approval is exposed here — those\nlive on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.\n\nSettlement filters (SettlementFilter): search (tenant name/code), status, tenantId, vendorId,\ncurrencyId, settlementNumber, periodFrom, periodTo, dateRange. Ordered by period_end desc;\neager-loads lines. status (SettlementStatus): 1 = Generating, 2 = Closed, 3 = Approved,\n4 = Payout Pending, 5 = Paid, 6 = Disputed, 7 = Failed.\n\nPayout filters (PayoutFilter): search (provider, provider_reference), status, tenantId,\nvendorId, settlementId, currencyId, payoutNumber, transferReference, plus two reconciliation\nhelpers — staleProcessing (hours: payouts stuck in PROCESSING longer than N hours) and\npaidMissingEvidence (flag: pass 1 — paid payouts with no transfer_reference), amountRange,\ndateRange. Ordered by created_at desc; eager-loads settlement. status (PayoutStatus):\n1 = Pending, 2 = Processing, 3 = Held, 4 = Paid, 5 = Failed, 6 = Cancelled. per_page read on\nboth lists (default 15).\n\nHold: reason is required (string, 3-2000). Allowed only from PENDING or PROCESSING — anything\nelse returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)\nand records a HELD payout_event. Release takes no body and is allowed only from HELD, moving\nthe payout back to PENDING. Unknown payout id returns 404."
+    },
+    {
+      "name": "Price Lists & User Groups (cross-tenant oversight)",
+      "item": [
+        {
+          "name": "List Price Lists",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/price-lists",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "userGroupId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show Price List",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/price-lists/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "price-lists",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List User Groups",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/user-groups",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "user-groups"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isDefault",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "dateRange",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Show User Group",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/user-groups/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "user-groups",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-tenant read-only oversight of tenant pricing structures (Modules/PriceList). All\ncreate/update/delete lives on the tenant surface; the platform admin only inspects. Guard\nadmin-api + permissions price_lists.show / user_groups.show (applied in the controller\nconstructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.\n\nPriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,\nuserGroupId, currencyId, isActive (0/1), dateRange. List eager-loads tenant + currency with an\nitems count; show adds the full items relation. per_page read (default 10).\n\nUserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,\nisDefault (0/1), dateRange. List/show eager-load tenant with a users count."
+    },
+    {
+      "name": "Export/Import Job Polling",
+      "item": [
+        {
+          "name": "Check Admins Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Admins Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Admins Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/admins/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "admins",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Users Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Users Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Users Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/users/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "users",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Tenants Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Tenants Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Tenants Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenants/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenants",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Tenant Branches Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Tenant Branches Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Tenant Branches Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-branches/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-branches",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Vendors Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendors/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendors",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Vendors Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendors/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendors",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Vendors Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendors/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendors",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches and\nvendors. Long-running work never executes in-request: the POST endpoint dispatches a queued\njob on the exports queue and returns 202 Accepted with { job_id, status: \"QUEUED\",\nestimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx\nfrom .../export/{job}/download. Replace :job with the job_id (a UUID public id).\n\nFeeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors\nfolders): POST admins/export + admins/import/validate; POST users/export +\nusers/import/validate; POST tenants/export + tenants/import/validate; POST\ntenant-branches/export + tenant-branches/import/validate; POST vendors/export +\nvendors/import/validate. Import-validate (preview) jobs poll the import validate status route;\nthey have no download — the completed status carries the preview payload instead.\n\nStatus payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count\n(export) or preview (import validation) once COMPLETED, or error once FAILED. status is one of\nQUEUED, PROCESSING, COMPLETED, FAILED, EXPIRED. Jobs are requester-scoped — an admin can only\nread jobs they dispatched — and missing/unowned/unfinished/expired jobs return a 404 JSON\nenvelope, never a file leak. Completed workbooks expire; the download 404s after expiry.\n\nPermissions (guard admin-api): admins.export / admins.import, users.export / users.import,\ntenants.export / tenants.import, tenant-branches.export / tenant-branches.import,\nvendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also\ndispatch queued jobs but expose NO polling routes on the admin surface."
+    },
+    {
       "name": "Inventory Balances (cross-tenant)",
       "item": [
         {
@@ -7890,6 +11782,677 @@
         }
       ],
       "description": "StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted."
+    },
+    {
+      "name": "Vendor Admins",
+      "item": [
+        {
+          "name": "List Vendor Admins",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isOwner",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Vendor Admins by Vendor",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/vendor/:vendorId",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                "vendor",
+                ":vendorId"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isOwner",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "per_page",
+                  "value": "15",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "vendorId",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Admin",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vendor Admin",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vendor_id\": \"1\",\n  \"role_id\": \"1\",\n  \"name\": \"Vendor Staff\",\n  \"email\": \"staff@vendor.example.com\",\n  \"password\": \"Str0ng!Pass\",\n  \"password_confirmation\": \"Str0ng!Pass\",\n  \"is_active\": \"1\",\n  \"is_owner\": \"0\",\n  \"profile\": {\n    \"preferred_locale\": \"en\",\n    \"bio\": \"\",\n    \"preferences\": {},\n    \"additional_information\": {},\n    \"date_of_birth\": \"1990-01-01\",\n    \"gender\": \"1\",\n    \"nationality\": \"Egyptian\",\n    \"national_id\": \"\"\n  },\n  \"address\": {\n    \"type\": \"3\",\n    \"label\": \"HQ\",\n    \"phone\": \"+1234567890\",\n    \"address\": \"12 Nile St, Cairo\",\n    \"latitude\": 30.0444,\n    \"longitude\": 31.2357,\n    \"city_id\": \"1\",\n    \"state_id\": \"1\",\n    \"country_id\": \"1\",\n    \"postal_code\": \"11511\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Vendor Admin",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vendor_id\": \"1\",\n  \"role_id\": \"1\",\n  \"name\": \"Vendor Staff\",\n  \"email\": \"staff@vendor.example.com\",\n  \"password\": \"\",\n  \"password_confirmation\": \"\",\n  \"is_active\": \"1\",\n  \"is_owner\": \"0\",\n  \"profile\": {\n    \"preferred_locale\": \"en\",\n    \"bio\": \"\",\n    \"date_of_birth\": \"1990-01-01\",\n    \"gender\": \"2\",\n    \"nationality\": \"\",\n    \"national_id\": \"\"\n  },\n  \"address\": {\n    \"type\": \"3\",\n    \"label\": \"HQ\",\n    \"phone\": \"+1234567890\",\n    \"address\": \"12 Nile St, Cairo\",\n    \"city_id\": \"1\",\n    \"country_id\": \"1\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Vendor Admin",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Toggle Vendor Admin Active",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/:id/toggle-is-active",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                ":id",
+                "toggle-is-active"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Restore Vendor Admin Account",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/:id/restore-account",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                ":id",
+                "restore-account"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Export Vendor Admins",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/export",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                "export"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "roleId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "isOwner",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Import Vendor Admins",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "chunk_size",
+                  "value": "500",
+                  "type": "text"
+                },
+                {
+                  "key": "override",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/import",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                "import"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Validate Import Vendor Admins",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "chunk_size",
+                  "value": "500",
+                  "type": "text"
+                },
+                {
+                  "key": "override",
+                  "value": "true",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-admins/import/validate",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-admins",
+                "import",
+                "validate"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Platform management of vendor staff accounts (Modules/VendorAdmin) — the admin is cross-vendor\nby design, so vendor_id is taken from the request body on writes here (unlike the vendor portal,\nwhich resolves it from the JWT). Guard admin-api; permissions vendor-admins.{show,create,update,\ndestroy,export,import} (restore-account + toggle-is-active ride the update key).\n\nStoreVendorAdminRequest/UpdateVendorAdminRequest: vendor_id (required, exists) — role_id must\nbelong to the SAME vendor (TENANCY-002); name min 3; email unique on vendor_admins; password\nstrong regex (min 8, upper/lower/digit/symbol) + password_confirmation (required on store,\noptional on update); is_active/is_owner tinyInteger 0/1. Nested profile.* (gender int:\n1=Male, 2=Female) and address.* (type: 1=Home, 2=Work, 3=Office, 4=Other; address.address is\nrequired whenever an address object is sent). No username/birth_date/blocked columns exist.\n\nList filters map to VendorAdminFilter: search (name/email/vendor name), vendorId, roleId,\nisActive, isOwner (+per_page, default 10). Export (POST) accepts the same filters. Import is\nmultipart: file (xlsx/xls/csv, max 10MB) + chunk_size (10-1000, default 500) + override\n('true'/'false', default true) — the import pipeline enforces the same password policy."
+    },
+    {
+      "name": "Vendor Roles & Permissions",
+      "item": [
+        {
+          "name": "List Vendor Roles",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles"
+              ],
+              "query": [
+                {
+                  "key": "per_page",
+                  "value": "10",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "All Vendor Roles (no pagination)",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles/all",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                "all"
+              ],
+              "query": [
+                {
+                  "key": "permissionType",
+                  "value": "",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Vendor Role",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Create Vendor Role",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"vendor_id\": \"1\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"vendor-staff.show\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Update Vendor Role",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"permission_type\": \"all\",\n  \"permissions\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Delete Vendor Role",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-roles/:id",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-roles",
+                ":id"
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Vendor Permissions",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/vendor-permissions",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "vendor-permissions"
+              ]
+            }
+          }
+        }
+      ],
+      "description": "Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has\nNO name/description columns — a role is just a permission_type plus a permissions JSON payload\n(with created_by/updated_by stamped from auth). Guard admin-api; permissions\nvendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission\nkey) and returns the flattened vendor ACL catalog the permissions array is validated against.\n\nStoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific\nvendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),\npermissions required when custom and every entry must be a key from VendorAclPermissionKeys\n(e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its\nvendor. /all skips pagination and narrows by permissionType only; the paginated index currently\nforwards no filter keys (nothing from VendorRoleFilter is whitelisted on it)."
     },
     {
       "name": "Tenant-Vendors",
@@ -9353,6 +13916,98 @@
         }
       ],
       "description": "Platform-wide aggregate and masked oversight; no bearer-code access."
+    },
+    {
+      "name": "Inbound Webhook Receivers (platform)",
+      "item": [
+        {
+          "name": "Payment Gateway Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"transaction.captured\",\n  \"obj\": { \"id\": \"txn_123\", \"amount_cents\": 10000, \"success\": true }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/payments/:provider",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "webhooks",
+                "payments",
+                ":provider"
+              ],
+              "variable": [
+                {
+                  "key": "provider",
+                  "value": "paymob"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Shipping Carrier Webhook",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"event\": \"shipment.status_changed\",\n  \"tracking_number\": \"SPX-123456\",\n  \"status\": \"in_transit\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/webhooks/shipping-providers/:provider",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "webhooks",
+                "shipping-providers",
+                ":provider"
+              ],
+              "variable": [
+                {
+                  "key": "provider",
+                  "value": "aramco"
+                }
+              ]
+            }
+          }
+        }
+      ],
+      "description": "UNAUTHENTICATED inbound receivers (Modules/Payment/routes/webhook.php and\nModules/ShippingProvider/routes/webhook.php) — the driver-verified HMAC signature is the\ntrust boundary, NOT a JWT, so these do NOT use the collection bearer token. The platform\ncalls them; they are documented here for ops/debugging and firewall configuration.\n\n{provider} is the provider `code` that resolves the driver through its named container\nbinding (payment-gateway.{code} / carrier.{code}). Payment providers match [a-z0-9_]+ and\nare rate-limited (throttle:500,1) because signature verification costs a DB read per call;\nshipping carriers match [a-z0-9-]+. Body shape is gateway-specific — the example is\nillustrative only. Only ONLINE gateways receive webhooks (manual gateways like COD/bank\ntransfer are confirmed via the authenticated tenant payments approve/reject endpoints)."
     },
     {
       "name": "Feature Flags",

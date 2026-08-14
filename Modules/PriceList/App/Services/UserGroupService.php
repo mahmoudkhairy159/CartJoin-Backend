@@ -95,14 +95,14 @@ class UserGroupService extends BaseService implements UserGroupServiceInterface
     /**
      * Remove a single user from a group's membership.
      */
-    public function removeMember(int $groupId, int $userId): bool
+    public function removeMember(int $groupId, int $userId): void
     {
         $group = $this->findOrFailTenantOwned($groupId);
 
-        return DB::table('user_group_members')
+        DB::table('user_group_members')
             ->where('user_group_id', $group->id)
             ->where('user_id', $userId)
-            ->delete() > 0;
+            ->delete();
     }
 
     /**
