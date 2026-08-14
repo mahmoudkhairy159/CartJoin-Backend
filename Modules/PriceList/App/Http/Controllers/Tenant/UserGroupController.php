@@ -182,7 +182,10 @@ class UserGroupController extends BaseController
     {
         try {
             $this->requireTenantOwnership($id);
-            $this->userGroupService->removeMember($id, $user);
+
+            if (! $this->userGroupService->removeMember($id, $user)) {
+                throw new \Exception(__('basemodule::app.not-found'));
+            }
 
             return $this->messageResponse(__('pricelist::app.user-groups.member-removed'), true, 200);
         } catch (\Exception $e) {

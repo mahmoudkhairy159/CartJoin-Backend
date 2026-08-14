@@ -71,7 +71,7 @@ response — research.md R5).
 interface UserGroupServiceInterface extends BaseServiceInterface
 {
     public function addMembers(int $groupId, array $userIds): void;
-    public function removeMember(int $groupId, int $userId): void;
+    public function removeMember(int $groupId, int $userId): bool;
     public function getMembers(int $groupId, array $filters = [], int $perPage = 15): LengthAwarePaginator;
     public function getGroupIdsForUser(int $userId, int $tenantId): array;
 }

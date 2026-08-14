@@ -71,8 +71,9 @@ class PriceListCrudTest extends TestCase
         $svc->addMembers($group->id, [10]);
         $this->assertSame(2, DB::table('user_group_members')->where('user_group_id', $group->id)->count());
 
-        $svc->removeMember($group->id, 10);
+        $this->assertTrue($svc->removeMember($group->id, 10));
         $this->assertSame(1, DB::table('user_group_members')->where('user_group_id', $group->id)->count());
+        $this->assertFalse($svc->removeMember($group->id, 10));
     }
 
     public function test_sync_items_bulk_upserts_on_unique_key(): void

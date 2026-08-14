@@ -23,8 +23,11 @@ interface UserGroupServiceInterface extends BaseServiceInterface
 
     /**
      * Remove a single user from a group's membership.
+     *
+     * @return bool true when a membership row was deleted; false when the user
+     *              was not a member of the group (caller should surface 404).
      */
-    public function removeMember(int $groupId, int $userId): void;
+    public function removeMember(int $groupId, int $userId): bool;
 
     /**
      * Paginated list of a group's members.
