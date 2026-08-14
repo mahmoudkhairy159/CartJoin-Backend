@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,7 @@ Fix before production — a documented customer endpoint is currently non-dispat
 - Preferences have explicit validation and service ownership.
 - The successful response reflects persisted values.
 - Route, documentation, and feature tests agree on the supported fields.
+
+## Review status update
+
+Fixed on 2026-08-14. Added `UserController::updatePreferences()` (`Modules/User/App/Http/Controllers/User/UserController.php`) backed by a new `UpdateUserPreferencesRequest` (`dark_mode` required boolean) → `UserServiceInterface::updateUserPreferences()` → `UserRepository::updateUserPreferences()`, which persists `dark_mode` and returns the updated resource, matching the existing `updateLanguage()` pattern. `dark_mode` is currently the only supported preference (matches the model/resource surface at the time of audit); no other undocumented preference fields exist to add.

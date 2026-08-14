@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -90,3 +90,7 @@ Fix before production — verified identity state currently does not describe th
 - Verification is tied to the exact confirmed phone value.
 - Phone promotion has one protected, atomic workflow.
 - Security-sensitive consumers can reliably distinguish pending and verified numbers.
+
+## Review status update
+
+Fixed on 2026-08-14, resolved differently than proposed (per product decision: disable phone changes through generic profile CRUD entirely rather than build new OTP infrastructure, matching the already-disabled dedicated Auth phone-change endpoints from spec 026). `Modules/User/App/Http/Requests/User/User/UpdateUserRequest.php` no longer accepts or validates a `phone` field at all — `rules()` now only covers `name`. Since the self-service controller submits only `$request->validated()` to `updateOne()`, `phone`/`phone_verified_at` can no longer be mutated through `POST /api/user/v1/me/update`. The OTP-gated pending-phone transition described in "Suggested direction" was not built; the `pending_phone`/`pending_phone_requested_at` columns remain unused reserved schema for a future dedicated flow.

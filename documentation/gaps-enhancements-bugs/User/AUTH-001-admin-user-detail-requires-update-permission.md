@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Fix before production — the current mapping undermines least-privilege role de
 - Each Admin user action requires only its documented permission set.
 - Read-only roles can read without mutation authority.
 - Permission matrix tests cover every route action.
+
+## Review status update
+
+Fixed on 2026-08-14. Removed `show` from the `permission:users.update` middleware's `only()` list in `Modules/User/App/Http/Controllers/Admin/UserController.php`; `show` remains gated solely by `permission:users.show`, matching every other read-only action in that list.

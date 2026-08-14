@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,9 @@ Schedule for next release — address before expanding supported locales or rely
 - Persisted representation follows the approved project convention.
 - Existing locale values migrate reversibly without semantic change.
 - Model casts, validation, configuration, and API output use one source of truth.
+
+## Review status update
+
+Fixed on 2026-08-14. Added `Modules\User\App\Enums\PreferredLanguageEnum` (int-backed, tinyInteger-compatible, first value `1`, same 36-case order as `LocaleEnum`, with the standard helper set plus `fromLocaleCode()`/`toLocaleEnum()`/`code()` mapping helpers). The original `2024_08_11_090034_create_users_table.php` migration was edited in place (per project instruction — the database is dropped and re-migrated from scratch rather than layering a converter migration) so `preferable_language` is created directly as `unsignedTinyInteger` defaulting to `PreferredLanguageEnum::default()->value`, instead of `enum('preferable_language', LocaleEnum::getValues())`.
+
+To avoid a wide blast-radius break (Notification's `NotificationService`/`NotificationRepository`/`SendNotificationJob` all read `$user->preferable_language` expecting the locale *code* string for `App::setLocale()`), the model cast is a new `Modules\User\App\Casts\PreferredLanguageCast` (an `CastsAttributes` implementation) rather than a raw enum cast: it persists the integer but every existing consumer — Notification, API resources, requests — keeps reading/writing the stable locale code string unchanged. `users.preferable_language` is no longer a database-native enum and now follows the tinyInteger/integer-backed-enum convention at the storage layer, with zero call-site changes required elsewhere.

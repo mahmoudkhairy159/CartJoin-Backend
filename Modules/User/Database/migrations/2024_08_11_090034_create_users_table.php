@@ -3,7 +3,7 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Modules\BaseModule\App\Enums\LocaleEnum;
+use Modules\User\App\Enums\PreferredLanguageEnum;
 
 return new class extends Migration
 {
@@ -31,7 +31,10 @@ return new class extends Migration
             $table->string('image')->nullable();
 
             // Preferences
-            $table->enum('preferable_language', LocaleEnum::getValues())->default(LocaleEnum::default()->value);
+            // DATA-002 — project-standard integer-backed enum, never a
+            // database-native enum. The persisted value maps to a locale
+            // code via PreferredLanguageCast on the model.
+            $table->unsignedTinyInteger('preferable_language')->default(PreferredLanguageEnum::default()->value);
             $table->unsignedTinyInteger('dark_mode')->default(0);
             $table->string('registered_from', 50)->nullable();
 

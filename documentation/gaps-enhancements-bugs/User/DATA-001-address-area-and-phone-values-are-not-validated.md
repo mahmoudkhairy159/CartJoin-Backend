@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,7 @@ Schedule for next release — harden address data before checkout and carrier in
 - Phone storage uses one documented canonical representation.
 - Invalid address data cannot enter through create or update.
 - Checkout integration tests exercise valid and invalid address geography.
+
+## Review status update
+
+Fixed on 2026-08-14. Added a new `Modules\User\App\Traits\ValidatesAddressArea` trait, shared by `StoreUserAddressRequest` and `UpdateUserAddressRequest`, whose `areaRules()` validates `country_id`/`state_id`/`city_id` each exist, are active (`is_active = 1`), and correlate (`state.country_id` must match the submitted `country_id`; `city.state_id`/`city.country_id` must match the submitted `state_id`/`country_id`) via closure rules against `Modules\Area\App\Models\{Country,State,City}` — a nonexistent, inactive, or hierarchy-mismatched Area ID is now rejected with a 422 instead of persisted. `phone` moved from an unconstrained `max:20` string to a `regex:/^\+?\d{10,15}$/` format check, and both requests' `passedValidation()` normalize the value through the shared `App\Support\PhoneNormalizer` (same normalizer Auth uses for login) before it reaches the service/repository, so stored address phones use the same canonical E.164-style representation as the rest of the platform.

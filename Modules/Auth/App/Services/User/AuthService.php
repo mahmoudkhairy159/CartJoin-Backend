@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Services\User;
 
+use App\Exceptions\Tenancy\TenantNotResolvable;
 use App\Services\Tenancy\StorefrontTenantResolver;
 use App\Support\PhoneNormalizer;
 use Carbon\Carbon;
@@ -40,6 +41,13 @@ class AuthService implements AuthServiceInterface
     /**
      * Authenticate a user and return token data.
      *
+     * TENANCY-001 — identity uniqueness is scoped to (tenant_id, identity),
+     * so login must resolve the trusted storefront tenant (header/subdomain)
+     * before any identity lookup, and every subsequent query/credential is
+     * scoped to that tenant. An unresolvable tenant fails the same way an
+     * unknown identity does — never a distinct error that would help an
+     * attacker enumerate tenant context.
+     *
      * @throws Exception
      */
     public function login(array $credentials): array
@@ -49,8 +57,14 @@ class AuthService implements AuthServiceInterface
         $phoneLoginEnabled = (bool) config('user_auth.user.phone_login_enabled', true);
         $dualLoginEnabled = (bool) config('user_auth.user.dual_login_enabled', true);
 
+        try {
+            $tenantId = (int) $this->tenantResolver->resolveTenant(request())->getKey();
+        } catch (TenantNotResolvable) {
+            throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
+        }
+
         $lookupIdentity = $normalizedPhone ?? $identity;
-        $user = $this->userRepository->findByIdentity($lookupIdentity);
+        $user = $this->userRepository->findByIdentity($lookupIdentity, $tenantId);
 
         if ($user) {
             $this->validateUserForLogin($user);
@@ -65,7 +79,7 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.login.invalid_credentials'), 401);
         }
 
-        $authCredentials = ['password' => $credentials['password']];
+        $authCredentials = ['password' => $credentials['password'], 'tenant_id' => $tenantId];
 
         if ($phoneLoginEnabled && $normalizedPhone !== null) {
             $authCredentials['phone'] = $normalizedPhone;
@@ -84,6 +98,19 @@ class AuthService implements AuthServiceInterface
         $user->save();
 
         $this->validateUserStatus($user);
+
+        // SEC-001 — an account still pending password setup (e.g. a bulk
+        // import row that received a random one-time credential) cannot
+        // receive a normal session; it must complete the OTP-based
+        // forgot-password flow, which clears must_change_password.
+        if ($user->must_change_password) {
+            Auth::guard($this->guard)->logout();
+
+            // 428 Precondition Required — distinct from the 403 (account
+            // inactive) branch so the controller can map it to its own
+            // message instead of being conflated with account_inactive.
+            throw new Exception(__('auth::app.user.login.password_setup_required'), 428);
+        }
 
         return [
             'user' => $user,
@@ -194,11 +221,12 @@ class AuthService implements AuthServiceInterface
                 ]);
             }
 
+            // SEC-003 — the provider bearer token is never persisted; nothing
+            // in this codebase makes later provider API calls with it.
             $user->authProviders()->updateOrCreate(
                 ['provider' => $provider, 'provider_id' => (string) $socialUser->getId()],
                 [
                     'provider_email' => $email,
-                    'provider_token' => $socialUser->token ?? null,
                     'provider_avatar' => $socialUser->getAvatar(),
                 ]
             );

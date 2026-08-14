@@ -39,7 +39,7 @@ class UserController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
         $this->middleware(['permission:users.create'])->only(['store']);
-        $this->middleware(['permission:users.update'])->only(['update', 'show', 'toggleIsActive', 'restoreUserAccount']);
+        $this->middleware(['permission:users.update'])->only(['update', 'toggleIsActive', 'restoreUserAccount']);
         $this->middleware(['permission:users.destroy'])->only(['destroy']);
         $this->middleware(['permission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
         $this->middleware(['permission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);

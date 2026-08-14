@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Schedule for next release — prevent avoidable avatar loss and storage leakage.
 - No failed database update permanently orphans the new object.
 - Old-object deletion occurs only after commit.
 - Failure and retry paths have deterministic tests and logging.
+
+## Review status update
+
+Fixed on 2026-08-14. `UserRepository::updateUserImage()` now uploads the replacement object first, then updates the row; if that update throws, the newly uploaded object is deleted (compensated) and the exception is re-thrown — the old object is never touched, so a failed replacement always leaves the row pointing at a still-existing valid key. Only after a successful row update is the old object deleted. The update failure now propagates instead of being silently absorbed, which also feeds into [BUG-004](BUG-004-update-endpoints-report-success-after-persistence-failure.md)'s fix (the self-service `updateImage()` controller already wraps this call in try/catch and returns a non-success response on exception).

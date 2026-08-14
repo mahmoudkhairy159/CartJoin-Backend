@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,7 @@ Fix immediately — the current fallback is a production account-takeover creden
 - Imported accounts cannot authenticate before protected activation/password setup.
 - Phone verification is granted only after successful ownership proof.
 - Auth enforces every onboarding restriction before issuing a JWT.
+
+## Review status update
+
+Fixed on 2026-08-14, resolved differently than proposed (per product decision: forced password-setup on first login, not a new invitation/email infrastructure). `ProcessesUserImportRows::createUser()` (`Modules/User/App/Imports/Concerns/ProcessesUserImportRows.php`) no longer substitutes `password123`: an omitted password is replaced with `Str::random(32)`, `must_change_password` is always set to `1` for such rows, and the row is never auto-stamped `phone_verified_at` anymore. `Modules\Auth\App\Services\User\AuthService::login()` now enforces `must_change_password` — a matching account authenticates its password but is logged out and rejected with a distinct `428 password_setup_required` response instead of receiving a JWT; the customer must complete the existing OTP-based forgot-password flow (`PasswordResetService::resetPassword()`), which already clears `must_change_password` via `UserRepository::updatePassword()`. No new invitation/email delivery subsystem was built.

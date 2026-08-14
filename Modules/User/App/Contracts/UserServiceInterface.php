@@ -16,6 +16,8 @@ interface UserServiceInterface extends BaseServiceInterface
 
     public function updateUserLanguage(int $id, array $data);
 
+    public function updateUserPreferences(int $id, array $data);
+
     // Account lifecycle
     public function deleteUserAccount(int $id): bool;
 

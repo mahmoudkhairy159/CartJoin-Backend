@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,7 @@ Fix before production — external-account bearer credentials must not remain pl
 - Any retained token is encrypted at rest and hidden from all generic serialization.
 - Expiry, rotation, revocation, unlink, and deletion behavior are defined and tested.
 - Existing plaintext values are migrated or purged safely.
+
+## Review status update
+
+Fixed on 2026-08-14, resolved differently than proposed (confirmed nothing in the codebase reads `provider_token` back for later provider API calls, so it was dropped rather than encrypted). `Modules\Auth\App\Services\User\AuthService::completeSocialAuth()` no longer writes `provider_token` on link/update; `Modules/User/App/Models/UserAuthProvider.php` removed it from `$fillable`; the original `2025_07_15_083635_create_user_auth_providers_table.php` migration was edited in place (per project instruction — the database is dropped and re-migrated from scratch) to no longer create the `provider_token` column at all, rather than adding a follow-up drop-column migration.

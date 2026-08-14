@@ -21,6 +21,14 @@ return [
                 'key' => 'users.destroy',
                 'name' => 'user::app.users.destroy',
             ],
+            [
+                'key' => 'users.export',
+                'name' => 'user::app.users.export',
+            ],
+            [
+                'key' => 'users.import',
+                'name' => 'user::app.users.import',
+            ],
         ],
     ],
 

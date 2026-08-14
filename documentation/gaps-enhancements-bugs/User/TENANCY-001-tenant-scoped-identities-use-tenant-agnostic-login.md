@@ -4,7 +4,7 @@
 **Category:** tenancy
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partially fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,9 @@ Fix before production — customer authentication is not well-defined under the 
 - Login selects one account deterministically within trusted tenant context.
 - No cross-tenant account state is read or mutated during login.
 - Regression tests cover duplicate identities across tenants.
+
+## Review status update
+
+Partially fixed on 2026-08-14 (per product decision: tenant-local identity, matching the live composite-unique schema — no revert). `UserRepository::findByIdentity()` now accepts an optional `$tenantId` and scopes the email/username/phone/normalized_phone lookup to it. `Modules\Auth\App\Services\User\AuthService::login()` resolves the trusted storefront tenant via `StorefrontTenantResolver::resolveTenant()` *before* any identity lookup (an unresolvable tenant fails the same way an unknown identity does), passes that tenant into `findByIdentity()`, and includes `tenant_id` in the `Auth::attempt()` credential array so the underlying guard query is also tenant-scoped — closing the login/lockout/JWT-selection ambiguity described above. Import uniqueness/lookup was also scoped as part of [BUG-002](BUG-002-import-override-and-per-tenant-duplicates-are-rejected.md).
+
+**Not fully closed:** the OTP-based password-reset/forgot-password lookups in `Modules\Auth\App\Services\User\PasswordResetService` (`resolveUserByIdentity()`, `resetPassword()`, `verifyOtp()`) and social-login's non-provider-linked email fallback still resolve by email/phone without an explicit tenant predicate ahead of the already-tenant-scoped `findByProviderIdentity()`/`findByEmailAndTenant()` paths added for SEC-002 — self-service registration is not present in this codebase so was not a factor. A follow-up should scope those OTP flows through the same `StorefrontTenantResolver` before this finding is fully closed per the "email, phone, username, reset, OTP" acceptance-criteria bullet.

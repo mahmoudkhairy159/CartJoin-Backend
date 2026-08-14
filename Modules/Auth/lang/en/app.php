@@ -131,6 +131,9 @@ return [
             // REQ-026-003 — User guard now locks after repeated failures like
             // the other three guards (previously it had no lockout at all).
             'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            // SEC-001 — imported accounts must complete password setup (via the
+            // forgot-password OTP flow) before they can receive a normal session.
+            'password_setup_required' => 'You must set a new password before logging in. Please use the "Forgot password" option to continue.',
         ],
         'logout' => [
             'success' => 'Logged out successfully.',

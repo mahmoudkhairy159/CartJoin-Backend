@@ -17,7 +17,8 @@ return new class extends Migration
             $table->string('provider');
             $table->string('provider_id');
             $table->string('provider_email')->nullable();
-            $table->string('provider_token', 512)->nullable();
+            // SEC-003 — provider bearer tokens are never stored; nothing in
+            // this codebase reads one back for later provider API calls.
             $table->string('provider_avatar')->nullable();
             $table->timestamps();
         });

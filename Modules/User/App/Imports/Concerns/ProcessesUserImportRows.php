@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Modules\User\App\Models\User;
 
@@ -67,8 +68,9 @@ trait ProcessesUserImportRows
 
         $data = $this->normalizeRowData($row);
 
+        $existingUser = $this->findExistingUser($data);
+
         if ($data['username'] === '' && $data['username_provided'] === false) {
-            $existingUser = $this->findExistingUser($data);
             if ($existingUser) {
                 $data['username'] = (string) $existingUser->username;
             } else {
@@ -77,11 +79,10 @@ trait ProcessesUserImportRows
             }
         }
 
-        if (! $this->validateRow($data, $index)) {
+        if (! $this->validateRow($data, $index, $existingUser)) {
             return;
         }
 
-        $existingUser = $this->findExistingUser($data);
         if ($existingUser && ! $this->override) {
             $this->stats['skipped']++;
             $this->stats['skipped_duplicated']++;
@@ -99,7 +100,7 @@ trait ProcessesUserImportRows
             return;
         }
 
-        DB::transaction(fn () => $this->upsertUser($data));
+        DB::transaction(fn () => $this->upsertUser($data, $existingUser));
     }
 
     private function isEmptyRow(Collection $row): bool
@@ -277,8 +278,34 @@ trait ProcessesUserImportRows
         return in_array($value, ['active', '1', 'true', 'yes', 'enabled', 'blocked']) ? 1 : 0;
     }
 
-    private function validateRow(array $data, int $index): bool
+    /**
+     * BUG-002 — uniqueness is scoped to the row's trusted tenant (matching
+     * the composite (tenant_id, identity) unique indexes) and, when a
+     * candidate existing row was already resolved by findExistingUser(), that
+     * exact row is ignored so `override=true` can update it instead of
+     * failing validation against itself.
+     */
+    private function validateRow(array $data, int $index, ?User $existingUser): bool
     {
+        $tenantId = $data['tenant_id'] ?? null;
+        $ignoreId = $existingUser?->id;
+
+        $usernameRule = Rule::unique('users', 'username');
+        $emailRule = Rule::unique('users', 'email');
+        $phoneRule = Rule::unique('users', 'phone');
+
+        if ($tenantId !== null) {
+            $usernameRule = $usernameRule->where('tenant_id', $tenantId);
+            $emailRule = $emailRule->where('tenant_id', $tenantId);
+            $phoneRule = $phoneRule->where('tenant_id', $tenantId);
+        }
+
+        if ($ignoreId !== null) {
+            $usernameRule = $usernameRule->ignore($ignoreId);
+            $emailRule = $emailRule->ignore($ignoreId);
+            $phoneRule = $phoneRule->ignore($ignoreId);
+        }
+
         $rules = [
             'name' => ['required', 'string', 'min:6', 'max:256'],
             'username' => [
@@ -286,18 +313,18 @@ trait ProcessesUserImportRows
                 'string',
                 'min:3',
                 'max:256',
-                Rule::unique('users', 'username'),
+                $usernameRule,
             ],
             'email' => [
                 'nullable',
                 'email',
                 'max:255',
-                Rule::unique('users', 'email'),
+                $emailRule,
             ],
             'phone' => [
                 'required',
                 'regex:/^\+\d{10,15}$/',
-                Rule::unique('users', 'phone'),
+                $phoneRule,
             ],
             'password' => [
                 'nullable',
@@ -327,24 +354,16 @@ trait ProcessesUserImportRows
         $validator = Validator::make($data, $rules);
 
         if ($validator->fails()) {
-            $this->stats['failed']++;
-            $this->stats['errors'][] = [
-                'row' => $index + 2,
-                'errors' => $validator->errors()->toArray(),
-                'data' => $data,
-            ];
+            $this->recordRowFailure($index, $validator->errors()->toArray(), $data);
 
             return false;
         }
 
-        $duplicateErrors = $this->validateInFileDuplicates($data);
+        // Same-tenant in-file duplicates only — an existing row resolved for
+        // update/skip is a legitimate match, not a collision.
+        $duplicateErrors = $existingUser ? [] : $this->validateInFileDuplicates($data);
         if ($duplicateErrors !== []) {
-            $this->stats['failed']++;
-            $this->stats['errors'][] = [
-                'row' => $index + 2,
-                'errors' => $duplicateErrors,
-                'data' => $data,
-            ];
+            $this->recordRowFailure($index, $duplicateErrors, $data);
 
             return false;
         }
@@ -352,6 +371,44 @@ trait ProcessesUserImportRows
         $this->rememberInFileUniqueValues($data);
 
         return true;
+    }
+
+    /**
+     * SEC-004 — every diagnostics/log write for a failed row goes through
+     * this single choke point so the plaintext password never reaches
+     * `stats.errors` or the log stream.
+     */
+    private function recordRowFailure(int $index, array $errors, array $data): void
+    {
+        $this->stats['failed']++;
+        $this->stats['errors'][] = [
+            'row' => $index + 2,
+            'errors' => $errors,
+            'data' => $this->redactSensitiveData($data),
+        ];
+    }
+
+    /**
+     * SEC-004 — recursively strips password-like values before data is
+     * placed in stats/log context.
+     */
+    private function redactSensitiveData(array $data): array
+    {
+        $sensitiveKeys = ['password', 'password_confirmation', 'secret', 'token'];
+
+        foreach ($data as $key => $value) {
+            if (is_array($value)) {
+                $data[$key] = $this->redactSensitiveData($value);
+
+                continue;
+            }
+
+            if (in_array(strtolower((string) $key), $sensitiveKeys, true) && $value !== '' && $value !== null) {
+                $data[$key] = '[REDACTED]';
+            }
+        }
+
+        return $data;
     }
 
     private function validateInFileDuplicates(array $data): array
@@ -404,12 +461,10 @@ trait ProcessesUserImportRows
         return preg_replace('/\D+/', '', (string) ($data['phone'] ?? '')) ?? '';
     }
 
-    private function upsertUser(array $data): void
+    private function upsertUser(array $data, ?User $existingUser): void
     {
-        $user = $this->findExistingUser($data);
-
-        if ($user) {
-            $this->updateUser($user, $data);
+        if ($existingUser) {
+            $this->updateUser($existingUser, $data);
             $this->stats['updated']++;
         } else {
             $this->createUser($data);
@@ -417,17 +472,30 @@ trait ProcessesUserImportRows
         }
     }
 
+    /**
+     * BUG-002 — scoped to the row's trusted tenant so an identity that only
+     * exists in another tenant is never mistaken for an existing row (the
+     * schema now allows the same identity to exist once per tenant).
+     */
     private function findExistingUser(array $data): ?User
     {
+        $tenantId = $data['tenant_id'] ?? null;
+
         if (! empty($data['email'])) {
-            $user = User::query()->where('email', $data['email'])->first();
+            $user = User::query()
+                ->where('email', $data['email'])
+                ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+                ->first();
             if ($user) {
                 return $user;
             }
         }
 
         if (! empty($data['username'])) {
-            return User::query()->where('username', $data['username'])->first();
+            return User::query()
+                ->where('username', $data['username'])
+                ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+                ->first();
         }
 
         return null;
@@ -452,11 +520,20 @@ trait ProcessesUserImportRows
         $user->update($updateData);
     }
 
+    /**
+     * SEC-001 — no deterministic fallback credential: an omitted password is
+     * replaced with a cryptographically random, per-row one-time secret and
+     * the account is forced through the password-setup flow before it can
+     * log in (enforced in `Modules\Auth\App\Services\User\AuthService::login()`).
+     * The phone is never auto-marked verified — ownership is unproven at
+     * import time.
+     */
     private function createUser(array $data): void
     {
-        $data['password'] = ! empty($data['password']) ? $data['password'] : 'password123';
-        $data['phone_verified_at'] = now();
+        $passwordProvided = ! empty($data['password']);
+        $data['password'] = $passwordProvided ? $data['password'] : Str::random(32);
         $data['must_change_password'] = 1;
+        unset($data['phone_verified_at']);
 
         if (! empty($data['normalized_phone'])) {
             $data['phone'] = $data['normalized_phone'];
@@ -478,22 +555,29 @@ trait ProcessesUserImportRows
 
     private function logRowError(int $index, string $message, array $data): void
     {
+        $redacted = $this->redactSensitiveData($data);
+
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
             'errors' => ['general' => [$message]],
-            'data' => $data,
+            'data' => $redacted,
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('User import row failed', [
                 'row' => $index + 2,
                 'error' => $message,
-                'data' => $data,
+                'data' => $redacted,
             ]);
         }
     }
 
+    /**
+     * SEC-004 — `$this->stats['errors']` is already redacted at the point
+     * each failure is recorded (see `recordRowFailure()` / `logRowError()`),
+     * so serializing the whole stats array here is safe.
+     */
     private function logChunkStats(int $chunkSize): void
     {
         if ($this->isDryRun()) {

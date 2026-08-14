@@ -47,10 +47,11 @@ class UserController extends BaseController
         $this->middleware('auth:'.$this->guard);
 
         $this->middleware(['tenantPermission:users.show'])->only(['index', 'indexTenantUsers', 'show']);
-        $this->middleware(['tenantPermission:users.create'])->only(['store', 'importUsers', 'validateImportUsers', 'importPreviewStatus']);
+        $this->middleware(['tenantPermission:users.create'])->only(['store']);
         $this->middleware(['tenantPermission:users.update'])->only(['update', 'toggleIsActive']);
         $this->middleware(['tenantPermission:users.destroy'])->only(['destroy']);
         $this->middleware(['tenantPermission:users.export'])->only(['exportUsers', 'exportUsersStatus', 'downloadExportedUsers']);
+        $this->middleware(['tenantPermission:users.import'])->only(['importUsers', 'validateImportUsers', 'importPreviewStatus']);
     }
 
     protected function getService(): UserServiceInterface

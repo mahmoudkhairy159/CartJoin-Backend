@@ -17,6 +17,7 @@ return [
         'restored-successfully' => 'User restored successfully',
         'created-failed' => 'User created failed',
         'updated-failed' => 'User updated failed',
+        'update-persistence-failed' => 'Unable to save the update. Please try again.',
         'deleted-failed' => 'User deleted failed',
         'restored-failed' => 'User restore failed',
         'delete-account-successfully' => 'Account Deleted SuccessFully',
@@ -30,6 +31,14 @@ return [
             'deleted-successfully' => 'Address deleted successfully',
             'default-shipping-set' => 'Default shipping address set successfully',
             'default-billing-set' => 'Default billing address set successfully',
+            'validation' => [
+                'invalid_country' => 'The selected country is invalid or inactive.',
+                'invalid_state' => 'The selected state is invalid or inactive.',
+                'state_country_mismatch' => 'The selected state does not belong to the selected country.',
+                'invalid_city' => 'The selected city is invalid or inactive.',
+                'city_state_mismatch' => 'The selected city does not belong to the selected state.',
+                'city_country_mismatch' => 'The selected city does not belong to the selected country.',
+            ],
         ],
     ],
 

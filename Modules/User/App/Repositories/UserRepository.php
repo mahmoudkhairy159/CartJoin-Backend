@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\User\App\Repositories;
 
+use App\Scopes\NotSelfDeletedScope;
 use App\Traits\UploadFileTrait;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
@@ -21,16 +22,36 @@ class UserRepository extends CustomBaseRepository
         return User::class;
     }
 
+    /**
+     * DATA-003 — staged replacement: upload the new object first, commit the
+     * database reference, and only then delete the old object. If upload or
+     * persistence fails, the row keeps pointing at the still-existing old
+     * key; if persistence fails after a successful upload, the orphaned new
+     * upload is compensated (deleted) instead of the old valid one.
+     */
     public function updateUserImage(int $id, $data)
     {
         $updatedItem = $this->model->findOrFail($id);
+        $oldImage = $updatedItem->image;
+
         if (request()->hasFile('image') && $data['image']) {
-            if ($updatedItem->image) {
-                $this->deleteFile($updatedItem->image);
+            $newImage = $this->uploadFile(request()->file('image'), User::FILES_DIRECTORY);
+
+            try {
+                $updatedItem->update(['image' => $newImage]);
+            } catch (\Throwable $th) {
+                $this->deleteFile($newImage);
+
+                throw $th;
             }
 
-            $data['image'] = $this->uploadFile(request()->file('image'), User::FILES_DIRECTORY);
+            if ($oldImage) {
+                $this->deleteFile($oldImage);
+            }
+
+            return $updatedItem;
         }
+
         $updatedItem->update(['image' => $data['image']]);
 
         return $updatedItem;
@@ -41,6 +62,15 @@ class UserRepository extends CustomBaseRepository
         $updatedItem = $this->model->findOrFail($id);
 
         $updatedItem->update(['preferable_language' => $data['language']]);
+
+        return $updatedItem;
+    }
+
+    public function updateUserPreferences(int $id, array $data)
+    {
+        $updatedItem = $this->model->findOrFail($id);
+
+        $updatedItem->update(['dark_mode' => (int) $data['dark_mode']]);
 
         return $updatedItem;
     }
@@ -130,12 +160,24 @@ class UserRepository extends CustomBaseRepository
         );
     }
 
-    public function findByIdentity(string $identity): ?User
+    /**
+     * TENANCY-001 — identity uniqueness is scoped to (tenant_id, identity),
+     * so an unscoped lookup can return an arbitrary global match once two
+     * tenants share the same email/phone/username. When `$tenantId` is
+     * supplied (the customer-guard login path always supplies a trusted,
+     * server-resolved tenant), the query is a defense-in-depth explicit
+     * `tenant_id` predicate on top of any active-tenant global scope.
+     */
+    public function findByIdentity(string $identity, ?int $tenantId = null): ?User
     {
-        return $this->model->where('email', $identity)
-            ->orWhere('username', $identity)
-            ->orWhere('phone', $identity)
-            ->orWhere('normalized_phone', $identity)
+        return $this->model
+            ->when($tenantId !== null, fn ($query) => $query->where('tenant_id', $tenantId))
+            ->where(function ($query) use ($identity) {
+                $query->where('email', $identity)
+                    ->orWhere('username', $identity)
+                    ->orWhere('phone', $identity)
+                    ->orWhere('normalized_phone', $identity);
+            })
             ->first();
     }
 
@@ -175,9 +217,14 @@ class UserRepository extends CustomBaseRepository
             ->first();
     }
 
+    /**
+     * BUG-003 — the one explicit, authorized path allowed to see and mutate
+     * a self-deleted row; deliberately bypasses the model's default
+     * `NotSelfDeletedScope` (every other repository method stays scoped).
+     */
     public function restoreUserAccount(int $id)
     {
-        $user = $this->model->findOrFail($id);
+        $user = $this->model->withoutGlobalScope(NotSelfDeletedScope::class)->findOrFail($id);
         $user->update(['deleted_by_user_at' => null]);
 
         return $user;

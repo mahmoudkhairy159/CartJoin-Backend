@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,7 @@ Schedule for next release — isolate bulk work before production imports conten
 - Parent/child dispatch and retries preserve queue routing.
 - Operational dashboards and worker configuration observe imports in the dedicated lane.
 - Queue-routing tests cover both Admin fan-out and Tenant direct import.
+
+## Review status update
+
+Fixed on 2026-08-14. Both `ImportUsersJob` and `ImportTenantUsersJob` (`Modules/User/App/Jobs/`) now call `$this->onQueue('imports')` in their constructors, so the queue name travels with the job regardless of dispatch site. `ImportUsersJob::handle()`'s per-tenant fan-out dispatch of `ImportTenantUsersJob` chains `->onQueue('imports')` explicitly as defense-in-depth, and `UserService::import()`'s direct dispatch calls (both the Admin fan-out and Tenant-direct branches) do the same — so every dispatch path, not just the job's own default, now names the dedicated `imports` lane instead of falling onto `default`.

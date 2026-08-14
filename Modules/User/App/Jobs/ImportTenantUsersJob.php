@@ -31,7 +31,9 @@ final class ImportTenantUsersJob implements ShouldQueue
         public readonly int $tenantId,
         private readonly bool $override = true,
         private readonly bool $filterRowsByTenantColumn = false,
-    ) {}
+    ) {
+        $this->onQueue('imports');
+    }
 
     public function handle(): void
     {

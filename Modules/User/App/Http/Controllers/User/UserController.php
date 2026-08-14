@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Auth;
 use Modules\User\App\Contracts\UserServiceInterface;
 use Modules\User\App\Http\Requests\User\User\UpdateUserImageRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserLanguageRequest;
+use Modules\User\App\Http\Requests\User\User\UpdateUserPreferencesRequest;
 use Modules\User\App\Http\Requests\User\User\UpdateUserRequest;
 use Modules\User\App\resources\User\User\UserResource;
 
@@ -86,6 +87,27 @@ class UserController extends Controller
             $user = auth($this->guard)->user();
             $data = array_filter($request->validated());
             $updatedUser = $this->userService->updateUserImage($user->id, $data);
+
+            return $this->successResponse(
+                new UserResource($updatedUser),
+                __('user::app.users.data-updated-successfully'),
+                200
+            );
+        } catch (Exception $e) {
+            return $this->errorResponse(
+                [$e->getMessage()],
+                __('basemodule::app.something-went-wrong'),
+                500
+            );
+        }
+    }
+
+    public function updatePreferences(UpdateUserPreferencesRequest $request)
+    {
+        try {
+            $user = auth($this->guard)->user();
+            $data = $request->validated();
+            $updatedUser = $this->userService->updateUserPreferences($user->id, $data);
 
             return $this->successResponse(
                 new UserResource($updatedUser),

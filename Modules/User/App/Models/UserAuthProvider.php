@@ -15,7 +15,6 @@ class UserAuthProvider extends Model
         'provider',
         'provider_id',
         'provider_email',
-        'provider_token',
         'provider_avatar',
     ];
 

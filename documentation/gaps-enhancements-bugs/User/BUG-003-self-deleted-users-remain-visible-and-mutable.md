@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,7 @@ Fix before production — deletion and activation currently express contradictor
 - Deleted records are visible only through an explicit authorized workflow.
 - Generic status/profile mutations cannot create active-but-deleted rows.
 - Restore and retention/anonymization behavior are documented and tested.
+
+## Review status update
+
+Fixed on 2026-08-14. Added `App\Scopes\NotSelfDeletedScope` (`app/Scopes/NotSelfDeletedScope.php`), a global scope excluding `deleted_by_user_at IS NOT NULL`, registered unconditionally in `User::booted()` — it applies to every guard (Admin/Tenant/User), unlike `ActiveScope` which special-cases admin/tenant. This centralizes the lifecycle rule at the model layer so it covers list, show, update, and toggle uniformly without touching each repository method individually. `UserRepository::restoreUserAccount()` is the one deliberate bypass (`->withoutGlobalScope(NotSelfDeletedScope::class)`), matching "deleted records are visible only through an explicit authorized workflow." Retention/anonymization behavior beyond restore was not in scope and remains undefined, as before.

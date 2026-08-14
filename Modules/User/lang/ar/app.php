@@ -17,6 +17,7 @@ return [
         'restored-successfully' => 'تم استعادة المستخدم بنجاح',
         'created-failed' => 'فشل إنشاء المستخدم',
         'updated-failed' => 'فشل تحديث المستخدم',
+        'update-persistence-failed' => 'تعذر حفظ التحديث. يرجى المحاولة مرة أخرى.',
         'deleted-failed' => 'فشل حذف المستخدم',
         'restored-failed' => 'فشل استعادة المستخدم',
         'delete-account-successfully' => 'تم حذف الحساب بنجاح',
@@ -30,6 +31,14 @@ return [
             'deleted-successfully' => 'تم حذف العنوان بنجاح',
             'default-shipping-set' => 'تم تعيين عنوان الشحن الافتراضي بنجاح',
             'default-billing-set' => 'تم تعيين عنوان الفوترة الافتراضي بنجاح',
+            'validation' => [
+                'invalid_country' => 'الدولة المختارة غير صالحة أو غير نشطة.',
+                'invalid_state' => 'المنطقة المختارة غير صالحة أو غير نشطة.',
+                'state_country_mismatch' => 'المنطقة المختارة لا تنتمي إلى الدولة المختارة.',
+                'invalid_city' => 'المدينة المختارة غير صالحة أو غير نشطة.',
+                'city_state_mismatch' => 'المدينة المختارة لا تنتمي إلى المنطقة المختارة.',
+                'city_country_mismatch' => 'المدينة المختارة لا تنتمي إلى الدولة المختارة.',
+            ],
         ],
     ],
 

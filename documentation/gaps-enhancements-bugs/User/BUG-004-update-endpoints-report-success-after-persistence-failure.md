@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,7 @@ Fix before production — API success must be coupled to committed persistence.
 - Repository rollback cannot produce a 2xx success response.
 - Known conflicts receive deterministic client-actionable errors.
 - Regression tests force and assert representative persistence failures.
+
+## Review status update
+
+Fixed on 2026-08-14, resolved differently than proposed (fixed at the User-module service boundary rather than redesigning `CustomBaseRepository`'s shared boolean-sentinel contract, which is used project-wide beyond this module). `UserService::updateOne()` (`Modules/User/App/Services/UserService.php`) now throws when `UserRepository::updateOne()` returns `false`, instead of returning that `false` silently. All three update surfaces already wrap their call in `try/catch (Exception $e)` — self-service `UserController::update()`, Admin `UserController::update()`, and Tenant's inherited `BaseController::handleUpdate()` — so the thrown exception now reaches those existing handlers and produces a non-success response (404 via `ModelNotFoundException`/"not found" messages, 500 otherwise) instead of a false 200. The underlying `CustomBaseRepository::updateOne()` boolean-sentinel-on-exception behavior is unchanged for other modules — a full failure-contract redesign there was out of scope for this module-level fix.

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,7 @@ Fix before production — the advertised bulk update and tenant-local identity m
 - Every uniqueness check uses the same trusted tenant and normalized identity as persistence.
 - Cross-tenant duplicates allowed by the schema are accepted.
 - Preview and queued import outcomes are consistent and tested.
+
+## Review status update
+
+Fixed on 2026-08-14. `ProcessesUserImportRows::processRow()` now resolves the candidate existing row (`findExistingUser()`, itself scoped to `data['tenant_id']`) *before* validation and passes it into `validateRow()`, which builds tenant-scoped `Rule::unique(...)->where('tenant_id', $tenantId)->ignore($existingUser?->id)` rules for username/email/phone instead of the old unconditional global-unique rules. The override decision (`$existingUser && ! $this->override` → skip) now runs after a validation pass that no longer spuriously fails on the row's own existing values, and same-tenant in-file duplicate checks are skipped for a resolved existing row (a legitimate update target, not a collision). `upsertUser()` reuses the already-resolved `$existingUser` instead of re-querying. Cross-tenant duplicates (an identity used only in another tenant) no longer block import, since both the existing-row lookup and the uniqueness rules are tenant-scoped.

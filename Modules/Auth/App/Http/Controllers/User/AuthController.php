@@ -47,6 +47,8 @@ class AuthController extends Controller
                 400 => $this->errorResponse([], __('auth::app.user.login.account_blocked'), 400),
                 403 => $this->errorResponse([], __('auth::app.user.login.account_inactive'), 403),
                 429 => $this->errorResponse([], __('auth::app.user.login.temporarily_blocked'), 429),
+                // SEC-001 — imported accounts must complete password setup.
+                428 => $this->errorResponse([], __('auth::app.user.login.password_setup_required'), 428),
                 default => $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500),
             };
         }

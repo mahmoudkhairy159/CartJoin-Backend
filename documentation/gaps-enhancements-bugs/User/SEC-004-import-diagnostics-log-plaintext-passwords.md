@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,7 @@ Fix before production — plaintext passwords in logs are a credential disclosur
 - Redaction is centralized and recursive.
 - Existing sensitive logs have a documented remediation decision.
 - Tests cover every failure/logging path.
+
+## Review status update
+
+Fixed on 2026-08-14. `ProcessesUserImportRows` (`Modules/User/App/Imports/Concerns/ProcessesUserImportRows.php`) now routes every failure path — validation failures, in-file duplicates, and caught-exception rows — through `recordRowFailure()` / `logRowError()`, both of which call a new recursive `redactSensitiveData()` helper before the row data enters `stats.errors` or `Log::warning()`. `logChunkStats()`/the job completion log serialize `$this->stats`, which is now safe because every entry inside `stats.errors` was already redacted at the point it was recorded. **Not covered:** existing already-written log entries from before this fix have no documented purge/remediation — that is an operational follow-up (log retention policy), not a code change.

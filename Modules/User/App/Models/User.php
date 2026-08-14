@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\User\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Scopes\NotSelfDeletedScope;
 use App\Traits\HasActiveScope;
 use App\Traits\HasTokenVersion;
 use App\Traits\UploadFileTrait;
@@ -15,8 +16,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\Hash;
-use Modules\BaseModule\App\Enums\LocaleEnum;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\User\App\Casts\PreferredLanguageCast;
 use Modules\User\App\Filters\UserFilter;
 use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 
@@ -33,6 +34,16 @@ class User extends Authenticatable implements JWTSubject
     public const FILES_DIRECTORY = 'users';
 
     protected $appends = ['image_url'];
+
+    /**
+     * BUG-003 — self-deleted accounts are hidden from every ordinary query
+     * by default. Use `User::withoutGlobalScope(NotSelfDeletedScope::class)`
+     * only in the explicit, authorized restoration path.
+     */
+    protected static function booted(): void
+    {
+        static::addGlobalScope(new NotSelfDeletedScope);
+    }
 
     protected function getImageUrlAttribute()
     {
@@ -86,7 +97,7 @@ class User extends Authenticatable implements JWTSubject
         'phone_verified_at' => 'datetime',
         'pending_phone_requested_at' => 'datetime',
         'must_change_password' => 'integer',
-        'preferable_language' => LocaleEnum::class,
+        'preferable_language' => PreferredLanguageCast::class,
         'token_version' => 'integer',
     ];
 

@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,7 @@ Fix before production — tenant bulk-data capabilities cannot currently be dele
 - Import and export are independently grantable.
 - Controller middleware matches the approved capability matrix.
 - Custom-role tests cover positive and negative boundaries.
+
+## Review status update
+
+Fixed on 2026-08-14. Added `users.export` and `users.import` to `Modules/User/config/tenant_acl.php` (both reuse the existing `user::app.users.export`/`.import` lang labels already used by the Admin catalog). `Modules/User/App/Http/Controllers/Tenant/UserController.php` now gates `importUsers`/`validateImportUsers`/`importPreviewStatus` behind a new `tenantPermission:users.import` middleware entry instead of `users.create`, so ordinary single-user creation no longer implicitly grants bulk import; `users.export` was already checked correctly and is now actually grantable from the catalog.

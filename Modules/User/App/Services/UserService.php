@@ -64,9 +64,22 @@ class UserService extends BaseService implements UserServiceInterface
 
     // ── CRUD (BaseServiceInterface) with User-specific business rules ──
 
+    /**
+     * BUG-004 — the repository swallows persistence exceptions and returns
+     * `false`; every one of the three User update surfaces (self-service,
+     * Admin, Tenant-via-BaseController) previously ignored that return value
+     * and reported success anyway. Throwing here forces all three callers'
+     * existing try/catch blocks to surface a non-success response instead.
+     */
     public function updateOne(array $data, int $id): bool
     {
-        return (bool) $this->userRepository->updateOne($data, $id);
+        $updated = $this->userRepository->updateOne($data, $id);
+
+        if (! $updated) {
+            throw new Exception(__('user::app.users.update-persistence-failed'));
+        }
+
+        return true;
     }
 
     /**
@@ -107,6 +120,11 @@ class UserService extends BaseService implements UserServiceInterface
     public function updateUserLanguage(int $id, array $data)
     {
         return $this->userRepository->updateUserLanguage($id, $data);
+    }
+
+    public function updateUserPreferences(int $id, array $data)
+    {
+        return $this->userRepository->updateUserPreferences($id, $data);
     }
 
     // ── Account lifecycle ──
@@ -325,9 +343,9 @@ class UserService extends BaseService implements UserServiceInterface
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
             if ($tenantId === null) {
-                ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $override);
+                ImportUsersJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
             } else {
-                ImportTenantUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override);
+                ImportTenantUsersJob::dispatch($filePath, $chunkSize, $jobId, $tenantId, $override)->onQueue('imports');
             }
 
             return [

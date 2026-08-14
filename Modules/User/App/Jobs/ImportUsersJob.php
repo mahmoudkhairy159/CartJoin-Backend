@@ -28,7 +28,9 @@ final class ImportUsersJob implements RunsWithoutTenancy, ShouldQueue
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
-    ) {}
+    ) {
+        $this->onQueue('imports');
+    }
 
     public function handle(): void
     {
@@ -58,7 +60,7 @@ final class ImportUsersJob implements RunsWithoutTenancy, ShouldQueue
                     (int) $tenant->id,
                     $this->override,
                     true,
-                );
+                )->onQueue('imports');
             });
 
         $disk->delete($this->filePath);
