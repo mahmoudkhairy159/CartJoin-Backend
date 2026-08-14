@@ -23,10 +23,8 @@ class TagController extends Controller
         $this->guard = 'tenant-api';
 
         Auth::setDefaultDriver($this->guard);
-
-        if (! core()->isGuestModeAllowed()) {
-            $this->middleware('auth:'.$this->guard);
-        }
+        $this->middleware('auth:'.$this->guard);
+        $this->middleware(['tenantPermission:tags.show'])->only(['index']);
     }
 
     /**
@@ -42,8 +40,10 @@ class TagController extends Controller
 
             return $this->successResponse(new TagCollection($data));
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

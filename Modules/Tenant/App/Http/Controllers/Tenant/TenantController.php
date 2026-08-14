@@ -8,6 +8,7 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Tenant\Tenant\UpdateTenantRequest;
@@ -162,6 +163,12 @@ class TenantController extends BaseController
                 __('tenant::app.tenant.tenants.updated-successfully'),
                 true,
                 200
+            );
+        } catch (ValidationException $e) {
+            return $this->errorResponse(
+                $e->errors(),
+                __('basemodule::app.validation-error-message'),
+                422
             );
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);

@@ -2,6 +2,7 @@
 
 namespace Modules\Core\App\Repositories;
 
+use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\Core\App\Models\CoreConfig;
 
@@ -47,26 +48,52 @@ class CoreConfigRepository extends CustomBaseRepository
 
     public function updateConfigs($requestConfigs)
     {
-
         $configs = $this->getConfigsArray();
+        $updates = [];
+        $stagedFiles = [];
+        $oldFiles = [];
 
-        foreach ($requestConfigs as $key => $requestConfig) {
-            if (array_key_exists($key, $configs)) {
+        try {
+            foreach ($requestConfigs as $key => $requestConfig) {
+                if (! array_key_exists($key, $configs)) {
+                    continue;
+                }
+
                 $config = $configs[$key];
                 $data = [
                     'key' => $key,
                     'section' => $config['section'],
                     'type' => $config['type'],
                     'display_name' => $config['display_name'],
-
                 ];
+
                 if ($config['type'] == 'file') {
+                    $existing = $this->model->where('key', $key)->first();
+
                     $data['value'] = $this->uploadFile($requestConfig, CoreConfig::FILES_DIRECTORY);
+                    $stagedFiles[] = $data['value'];
+
+                    if ($existing?->value) {
+                        $oldFiles[] = $existing->value;
+                    }
                 } else {
                     $data['value'] = $requestConfig;
                 }
-                $this->model->updateOrCreate(['key' => $key], $data);
+
+                $updates[] = $data;
             }
+
+            DB::transaction(function () use ($updates) {
+                foreach ($updates as $data) {
+                    $this->model->updateOrCreate(['key' => $data['key']], $data);
+                }
+            });
+
+            $this->deleteMultipleFiles(array_unique($oldFiles));
+        } catch (\Throwable $throwable) {
+            $this->deleteMultipleFiles($stagedFiles);
+
+            throw $throwable;
         }
 
         return true;

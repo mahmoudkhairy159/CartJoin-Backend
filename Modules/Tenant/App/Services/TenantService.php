@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Services\BaseService;
-use Modules\Core\App\Services\WorkingHoursService;
+use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Exports\TenantsExport;
 use Modules\Tenant\App\Imports\TenantsImportPreview;
@@ -29,7 +29,7 @@ class TenantService extends BaseService implements TenantServiceInterface
 
     public function __construct(
         protected TenantRepository $tenantRepository,
-        protected WorkingHoursService $workingHoursService,
+        protected WorkingHoursServiceInterface $workingHoursService,
     ) {
         $this->model = new Tenant;
     }

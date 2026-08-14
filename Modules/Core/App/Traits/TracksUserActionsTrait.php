@@ -32,10 +32,4 @@ trait TracksUserActionsTrait
         return $this->morphTo();
     }
 
-    protected static function boot()
-    {
-        parent::boot();
-
-        static::bootTracksUserActions();
-    }
 }

@@ -86,3 +86,8 @@ Reconcile the page during the next Core spec so planning starts from current fac
 - Existing ImportJob/ImportRowError/ExportJob models are listed accurately.
 - Forward scaffolding clearly separates models, callers, and API availability.
 
+## Review note
+
+Reviewed on 2026-08-14 and left open. Code changes in this pass further clarified
+the live upload registry and added `UploadSession`; the broader module page still
+needs a documentation reconciliation pass.

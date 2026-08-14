@@ -93,7 +93,9 @@ class TenantAdmin extends Authenticatable implements JWTSubject
     {
         parent::boot();
 
-        static::bootTracksUserActions();
+        static::deleting(function (TenantAdmin $tenantAdmin): void {
+            $tenantAdmin->workingHours()->delete();
+        });
     }
 
     public function modelFilter(): string

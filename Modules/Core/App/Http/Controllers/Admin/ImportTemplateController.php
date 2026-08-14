@@ -34,6 +34,7 @@ class ImportTemplateController extends Controller
         $this->guard = 'admin-api';
         Auth::setDefaultDriver($this->guard);
         $this->middleware('auth:'.$this->guard);
+        $this->middleware(['permission:import-templates.show'])->only(['index', 'download']);
     }
 
     /**
@@ -53,6 +54,8 @@ class ImportTemplateController extends Controller
 
             return $this->successResponse($templates);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
                 [],
                 __('basemodule::app.something-went-wrong'),
@@ -90,6 +93,8 @@ class ImportTemplateController extends Controller
                 'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             ]);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
                 [],
                 __('basemodule::app.something-went-wrong'),

@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partial
 **Confidence:** high
 
 **Location(s):**
@@ -93,3 +93,10 @@ Fix before expanding presigned uploads to additional model write paths.
 - A verified finalize path and expired-session cleanup exist.
 - No surface can mint a key for an unrelated model namespace.
 
+## Resolution
+
+Partially fixed on 2026-08-14. Generation now requires declared file sizes,
+enforces `MAX_FILE_SIZE_BYTES`, filters model targets per surface, namespaces
+temporary keys by authenticated actor and resolved tenant where present, and
+persists one `upload_sessions` row per signed object. A verified finalize path
+and expired-session cleanup job remain open follow-up work.

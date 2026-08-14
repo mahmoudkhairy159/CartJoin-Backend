@@ -90,3 +90,8 @@ Repair the existing suite before adding breadth, then use confirmed defects as t
 - No fixture omits required registry fields.
 - Each confirmed Core bug has a failing-before/passing-after regression test.
 
+## Review note
+
+Reviewed on 2026-08-14 and left open. No PHPUnit tests were run or added because
+the repository instructions require explicit user confirmation before running
+tests; regression coverage should be added in a dedicated follow-up.

@@ -24,6 +24,7 @@ class ColorController extends Controller
 
         Auth::setDefaultDriver($this->guard);
         $this->middleware('auth:'.$this->guard);
+        $this->middleware(['tenantPermission:colors.show'])->only(['index']);
     }
 
     /**
@@ -40,8 +41,10 @@ class ColorController extends Controller
 
             return $this->successResponse(new ColorCollection($data));
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

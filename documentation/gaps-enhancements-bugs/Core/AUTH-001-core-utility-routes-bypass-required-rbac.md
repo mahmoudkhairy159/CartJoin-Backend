@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -89,3 +89,8 @@ Normalize the Core administrative route boundary before more utility endpoints a
 - Every non-public endpoint has a registered, tested permission key.
 - Public data is exposed through an explicitly public surface rather than an administrative prefix.
 
+## Resolution
+
+Fixed on 2026-08-14. Tenant CoreConfig, Color, Tag, and import-template routes now
+apply tenant guard plus tenant permissions; admin import templates now apply
+`import-templates.show`; Core tenant ACLs are merged into `tenant-acl`.

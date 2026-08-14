@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,8 @@ Repair before treating the user reference endpoints as part of the guest storefr
 - The runtime helper reads the registered/seeded key.
 - Guest-mode on/off behavior has endpoint tests.
 
+## Resolution
+
+Fixed on 2026-08-14. `core()->isGuestModeAllowed()` now reads the seeded
+`mobile_app_client_guest_mode` key, and user Color/Tag both use that same
+guest-mode policy.

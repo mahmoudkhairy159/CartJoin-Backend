@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,8 @@ Fix in the shared trait once; do not patch individual consumers.
 - Existing created/updated actor values remain unchanged.
 - Invocation-count regression coverage exists.
 
+## Resolution
+
+Fixed on 2026-08-14. `TracksUserActionsTrait` no longer defines its own `boot()`,
+and the remaining manual model-level `bootTracksUserActions()` call was removed
+from `TenantAdmin`.

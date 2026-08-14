@@ -42,8 +42,10 @@ class TagController extends Controller
 
             return $this->successResponse(new TagCollection($data));
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,7 @@ Add the database invariant before tags acquire external relationships.
 - Race failures return a stable non-500 API response.
 - Existing duplicates are deterministically reconciled before the constraint is applied.
 
+## Resolution
+
+Fixed on 2026-08-14. An additive migration removes duplicate tag rows by keeping
+the lowest id for each name, then adds the `tags_name_uq` unique index.

@@ -25,7 +25,7 @@ class StoreColorRequest extends BaseFormRequest
             $rules[$locale.'.title'] = [
                 'required',
                 'string',
-                'max:5000',
+                'max:255',
             ];
         }
 

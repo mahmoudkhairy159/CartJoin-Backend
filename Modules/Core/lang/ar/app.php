@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'import-templates' => [
+        'import-templates' => 'قوالب الاستيراد',
+        'show' => 'عرض قوالب الاستيراد',
         'not-found' => 'قالب الاستيراد غير موجود.',
         'file-missing' => 'ملف قالب الاستيراد غير موجود على الخادم.',
     ],

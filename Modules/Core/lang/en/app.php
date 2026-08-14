@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 return [
     'import-templates' => [
+        'import-templates' => 'Import Templates',
+        'show' => 'View Import Templates',
         'not-found' => 'Import template not found.',
         'file-missing' => 'Import template file is missing on the server.',
     ],

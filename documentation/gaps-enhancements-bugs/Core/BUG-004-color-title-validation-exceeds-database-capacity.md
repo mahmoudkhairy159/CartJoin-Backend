@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Align validation to the existing column unless a 5,000-character business requir
 - Oversized titles return the standard 422 envelope.
 - No supported database silently truncates accepted input.
 
+## Resolution
+
+Fixed on 2026-08-14. Admin Color store/update requests now cap translated titles
+at 255 characters, matching `color_translations.title`.

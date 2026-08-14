@@ -85,3 +85,8 @@ Normalize before the forward tables become widely written; migration cost rises 
 - Closed-set fields cast to integer-backed enums with values starting at 1.
 - Existing rows are backfilled through reversible additive migrations.
 
+## Review note
+
+Reviewed on 2026-08-14 and left open. This requires a broader enum/backfill
+migration across CoreConfig, upload sessions, import jobs, and export jobs; that
+schema conversion was not bundled into the targeted bug-fix patch.

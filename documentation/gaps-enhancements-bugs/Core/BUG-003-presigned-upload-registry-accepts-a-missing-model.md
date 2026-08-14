@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,8 @@ Make the registry self-validating before adding more targets.
 - Accepted and runtime-supported model sets are identical.
 - Contract tests iterate the complete registry.
 
+## Resolution
+
+Fixed on 2026-08-14. The stale `TenantOwner` registry entry was removed,
+supported models are filtered through `class_exists()` and `FILES_DIRECTORY`, and
+request validation now uses the runtime-capable model set.

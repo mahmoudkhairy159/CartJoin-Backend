@@ -12,6 +12,8 @@ class PresignedUploadConstants
 
     public const MAX_FILE_NAME_LENGTH = 255;
 
+    public const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
+
     public const TEMP_PATH_PREFIX = 'temp';
 
     public const FILES_DIRECTORY_CONSTANT = 'FILES_DIRECTORY';

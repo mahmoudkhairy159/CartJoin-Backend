@@ -14,6 +14,9 @@ class PresignedUrlResult
         public readonly Carbon $expiresAt,
         public readonly ?string $fileName = null,
         public readonly ?string $fileType = null,
+        public readonly ?int $fileSizeBytes = null,
+        public readonly ?int $uploadSessionId = null,
+        public readonly ?string $uploadGroupUuid = null,
     ) {}
 
     public function toArray(): array
@@ -30,6 +33,18 @@ class PresignedUrlResult
 
         if ($this->fileType !== null) {
             $result['file_type'] = $this->fileType;
+        }
+
+        if ($this->fileSizeBytes !== null) {
+            $result['file_size_bytes'] = $this->fileSizeBytes;
+        }
+
+        if ($this->uploadSessionId !== null) {
+            $result['upload_session_id'] = $this->uploadSessionId;
+        }
+
+        if ($this->uploadGroupUuid !== null) {
+            $result['upload_group_uuid'] = $this->uploadGroupUuid;
         }
 
         return $result;

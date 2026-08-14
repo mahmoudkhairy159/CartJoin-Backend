@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -85,3 +85,9 @@ Enforce the invariant in Core's shared service so every caller receives the same
 - Closed-day slot behavior is explicit.
 - Error responses identify the affected day/slot with the standard 422 envelope.
 
+## Resolution
+
+Fixed on 2026-08-14. `WorkingHoursService` validates every submitted schedule
+before persistence, rejecting closed days with slots, open days without slots,
+equal/reversed intervals, and overlaps; Tenant admin and tenant controllers map
+service validation failures to the standard 422 envelope.

@@ -23,7 +23,10 @@ class ColorController extends Controller
         $this->guard = 'user-api';
 
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:'.$this->guard);
+
+        if (! core()->isGuestModeAllowed()) {
+            $this->middleware('auth:'.$this->guard);
+        }
     }
 
     /**
@@ -43,8 +46,10 @@ class ColorController extends Controller
                 __('basemodule::app.retrieved-successfully')
             );
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

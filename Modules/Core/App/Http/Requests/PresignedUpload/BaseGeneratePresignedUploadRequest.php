@@ -13,12 +13,12 @@ abstract class BaseGeneratePresignedUploadRequest extends BaseFormRequest
 {
     public function rules(): array
     {
-        $supportedModels = ModelRegistry::getSupportedModels();
+        $supportedModels = $this->supportedModels();
         $allowedMimeTypes = ModelRegistry::getAllowedMimeTypes($this->input('model'));
 
         return [
             'upload_group_uuid' => [
-                'required',
+                'nullable',
                 'string',
                 'uuid',
             ],
@@ -37,6 +37,12 @@ abstract class BaseGeneratePresignedUploadRequest extends BaseFormRequest
                 'string',
                 Rule::in($allowedMimeTypes),
             ],
+            'file_size' => [
+                'required_without:files',
+                'integer',
+                'min:1',
+                'max:'.PresignedUploadConstants::MAX_FILE_SIZE_BYTES,
+            ],
             'files' => [
                 'required_without:file_name',
                 'array',
@@ -53,6 +59,28 @@ abstract class BaseGeneratePresignedUploadRequest extends BaseFormRequest
                 'string',
                 Rule::in($allowedMimeTypes),
             ],
+            'files.*.file_size' => [
+                'required',
+                'integer',
+                'min:1',
+                'max:'.PresignedUploadConstants::MAX_FILE_SIZE_BYTES,
+            ],
         ];
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    protected function allowedModels(): array
+    {
+        return ModelRegistry::getSupportedModels();
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function supportedModels(): array
+    {
+        return ModelRegistry::getSupportedModelsForSurface($this->allowedModels());
     }
 }

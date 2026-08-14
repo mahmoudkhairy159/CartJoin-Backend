@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,8 @@ Centralize Core exception handling instead of maintaining divergent controller c
 - Every unexpected failure is reported with a correlation identifier.
 - Public and authenticated surfaces share the same sanitized envelope.
 
+## Resolution
+
+Fixed on 2026-08-14. Core controllers no longer return caught throwable messages
+or codes in 5xx responses; unexpected exceptions are reported server-side and
+callers receive the stable failure envelope.

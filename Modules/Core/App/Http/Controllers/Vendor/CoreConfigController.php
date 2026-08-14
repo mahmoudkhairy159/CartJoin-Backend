@@ -50,8 +50,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

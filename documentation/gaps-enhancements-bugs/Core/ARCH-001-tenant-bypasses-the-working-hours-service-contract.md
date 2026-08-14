@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,8 @@ Finish the already-designed contract migration rather than creating a second abs
 - Repo-wide search finds no external concrete-service injection.
 - Container/architecture coverage prevents regression.
 
+## Resolution
+
+Fixed on 2026-08-14. `TenantService` and the additional live consumer
+`TenantAdminService` now type against `WorkingHoursServiceInterface`; the only
+remaining concrete reference is Core's service-provider binding.

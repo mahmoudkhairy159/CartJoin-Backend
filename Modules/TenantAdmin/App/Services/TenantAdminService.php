@@ -16,7 +16,7 @@ use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
-use Modules\Core\App\Services\WorkingHoursService;
+use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Exports\TenantAdminsExport;
 use Modules\TenantAdmin\App\Imports\TenantAdminsImportPreview;
@@ -32,7 +32,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
 
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
-        private readonly WorkingHoursService $workingHoursService
+        private readonly WorkingHoursServiceInterface $workingHoursService
     ) {}
 
     protected function getRepository(): CustomBaseRepository

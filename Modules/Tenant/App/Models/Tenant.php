@@ -70,6 +70,13 @@ class Tenant extends Model implements TenantContract
 
     protected $casts = [];
 
+    protected static function booted(): void
+    {
+        static::deleting(function (Tenant $tenant): void {
+            $tenant->workingHours()->delete();
+        });
+    }
+
     public function getTenantKeyName(): string
     {
         return $this->getKeyName();

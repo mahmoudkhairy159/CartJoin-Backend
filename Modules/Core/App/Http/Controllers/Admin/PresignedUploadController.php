@@ -49,19 +49,22 @@ class PresignedUploadController extends Controller
                 $request->input('file_name'),
                 $request->input('file_type'),
                 $uploadGroupUuid,
-                $modelName
+                $modelName,
+                (int) $request->input('file_size')
             );
 
             return $this->successResponse($result->toArray());
         } catch (\InvalidArgumentException $e) {
             return $this->errorResponse(
-                [$e->getMessage()],
-                'Model not supported for file uploads',
+                [],
+                'Invalid upload request',
                 400
             );
         } catch (\Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage()],
+                [],
                 'Failed to generate pre-signed upload URL(s)',
                 500
             );

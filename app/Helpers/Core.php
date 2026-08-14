@@ -97,7 +97,7 @@ class Core
     public function isGuestModeAllowed()
     {
 
-        $mode = app(CoreConfigRepository::class)->where('key', 'mobile_app_guest_mode')->first();
+        $mode = app(CoreConfigRepository::class)->where('key', 'mobile_app_client_guest_mode')->first();
 
         if (! $mode) {
             return false;

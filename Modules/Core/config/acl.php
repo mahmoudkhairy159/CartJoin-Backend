@@ -63,13 +63,24 @@ return [
         ],
     ],
 
+    'import-templates' => [
+        'name' => 'core::app.import-templates.import-templates',
+        'sort' => 72,
+        'permissions' => [
+            [
+                'key' => 'import-templates.show',
+                'name' => 'core::app.import-templates.show',
+            ],
+        ],
+    ],
+
     // REQ-022-005: dedicated permission gating presigned S3 upload-URL
     // generation. Presigned uploads are not tied to one entity (colors,
     // tags, products all share the endpoint), so a generic 'uploads'
     // resource key models the grant honestly.
     'uploads' => [
         'name' => 'core::app.uploads.uploads',
-        'sort' => 72,
+        'sort' => 73,
         'permissions' => [
             [
                 'key' => 'uploads.generate',

@@ -6,4 +6,10 @@ namespace Modules\Core\App\Http\Requests\User\PresignedUpload;
 
 use Modules\Core\App\Http\Requests\PresignedUpload\BaseGeneratePresignedUploadRequest;
 
-class GeneratePresignedUploadRequest extends BaseGeneratePresignedUploadRequest {}
+class GeneratePresignedUploadRequest extends BaseGeneratePresignedUploadRequest
+{
+    protected function allowedModels(): array
+    {
+        return ['User', 'SupportTicket'];
+    }
+}

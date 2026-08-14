@@ -9,9 +9,10 @@ use Modules\Core\App\Constants\PresignedUploadConstants;
 use Modules\Core\App\Models\CoreConfig;
 use Modules\SupportTicket\App\Models\SupportTicket;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Models\TenantOwner;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\Vendor;
+use Modules\Vendor\App\Models\VendorDocument;
 
 class ModelRegistry
 {
@@ -23,7 +24,8 @@ class ModelRegistry
         'User' => User::class,
         'Tenant' => Tenant::class,
         'TenantAdmin' => TenantAdmin::class,
-        'TenantOwner' => TenantOwner::class,
+        'Vendor' => Vendor::class,
+        'VendorDocument' => VendorDocument::class,
         'SupportTicket' => SupportTicket::class,
         'CoreConfig' => CoreConfig::class,
     ];
@@ -36,7 +38,7 @@ class ModelRegistry
 
         $modelClass = self::$modelClassMap[$modelName];
 
-        if (! defined("{$modelClass}::".PresignedUploadConstants::FILES_DIRECTORY_CONSTANT)) {
+        if (! class_exists($modelClass) || ! defined("{$modelClass}::".PresignedUploadConstants::FILES_DIRECTORY_CONSTANT)) {
             return null;
         }
 
@@ -53,7 +55,19 @@ class ModelRegistry
      */
     public static function getSupportedModels(): array
     {
-        return array_keys(self::$modelClassMap);
+        return array_values(array_filter(
+            array_keys(self::$modelClassMap),
+            static fn (string $modelName): bool => self::isSupported($modelName)
+        ));
+    }
+
+    /**
+     * @param  array<int, string>  $allowedModels
+     * @return array<int, string>
+     */
+    public static function getSupportedModelsForSurface(array $allowedModels): array
+    {
+        return array_values(array_intersect(self::getSupportedModels(), $allowedModels));
     }
 
     /**

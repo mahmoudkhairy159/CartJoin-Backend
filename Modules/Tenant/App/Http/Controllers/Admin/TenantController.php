@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\Tenant\ImportTenantsRequest;
@@ -261,6 +262,12 @@ class TenantController extends BaseController
                 __('tenant::app.admin.tenants.updated-successfully'),
                 true,
                 200
+            );
+        } catch (ValidationException $e) {
+            return $this->errorResponse(
+                $e->errors(),
+                __('basemodule::app.validation-error-message'),
+                422
             );
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);

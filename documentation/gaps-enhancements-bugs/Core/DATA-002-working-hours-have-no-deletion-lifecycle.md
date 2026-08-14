@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,9 @@ Define lifecycle ownership before adding more polymorphic workable types.
 - Child slots cannot block valid parent deletion.
 - Cleanup semantics are documented and covered for every workable type.
 
+## Resolution
+
+Fixed on 2026-08-14 for the live workable owners. `Tenant` and `TenantAdmin`
+delete their polymorphic working hours during hard deletion, working-hour slot
+foreign keys now cascade, and the sync service removes omitted days during a full
+replacement update.

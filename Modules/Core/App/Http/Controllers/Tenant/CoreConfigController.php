@@ -24,6 +24,14 @@ class CoreConfigController extends Controller
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
         $this->coreConfigService = $coreConfigService;
+        $this->middleware('auth:'.$this->guard);
+        $this->middleware(['tenantPermission:configs.show'])->only([
+            'index',
+            'terms',
+            'web',
+            'mobile',
+            'clientTerms',
+        ]);
     }
 
     /**
@@ -37,8 +45,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );
@@ -55,8 +65,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );
@@ -73,8 +85,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );
@@ -88,8 +102,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );
@@ -103,8 +119,10 @@ class CoreConfigController extends Controller
 
             return $this->successResponse($data);
         } catch (Exception $e) {
+            report($e);
+
             return $this->errorResponse(
-                [$e->getMessage(), $e->getCode()],
+                [],
                 __('basemodule::app.something-went-wrong'),
                 500
             );

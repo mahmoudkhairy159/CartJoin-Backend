@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -87,3 +87,8 @@ Treat config updates as one explicit unit of work before adding further security
 - File side effects are compensated on failure and old files are retired after commit.
 - Clients receive an unambiguous success/failure result with no partial state.
 
+## Resolution
+
+Fixed on 2026-08-14. CoreConfig updates now stage file uploads, wrap row writes in
+a single transaction, delete staged files on failure, and delete replaced files
+only after the transaction succeeds.
