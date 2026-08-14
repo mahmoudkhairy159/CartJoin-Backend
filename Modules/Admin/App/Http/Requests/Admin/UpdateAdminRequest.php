@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Http\Requests\Admin;
 
+use Modules\Admin\App\Support\AdminPasswordRules;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 class UpdateAdminRequest extends BaseFormRequest
@@ -35,7 +36,7 @@ class UpdateAdminRequest extends BaseFormRequest
             'is_active' => ['required', 'in:1,0'],
             'blocked' => ['required', 'in:1,0'],
             'role_id' => ['required', 'exists:roles,id'],
-            'password' => ['nullable', 'string', 'min:8', 'max:256', 'confirmed', 'regex:/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[\W_]).+$/'],
+            'password' => AdminPasswordRules::rules(required: false, confirmed: true),
             'image' => ['nullable', 'image', 'mimes:jpeg,png,jpg,svg', 'max:5000'],
 
         ];

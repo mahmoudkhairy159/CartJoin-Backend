@@ -38,6 +38,7 @@ final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, Should
         private readonly string $filePath,
         private readonly int $chunkSize,
         private readonly bool $override,
+        private readonly ?int $actorAdminId = null,
     ) {
         $this->onQueue((string) config('admin.queues.imports', 'imports'));
     }
@@ -68,7 +69,7 @@ final class GenerateAdminsImportPreviewJob implements RunsWithoutTenancy, Should
                 throw new RuntimeException("Import file not found: {$this->filePath}");
             }
 
-            $import = new AdminsImportPreview($this->chunkSize, $this->override);
+            $import = new AdminsImportPreview($this->chunkSize, $this->override, $this->actorAdminId);
             Excel::import($import, $this->filePath, 'local');
 
             $job->update([

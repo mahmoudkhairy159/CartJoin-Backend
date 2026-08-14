@@ -5,11 +5,13 @@ declare(strict_types=1);
 namespace Modules\Admin\App\Http\Controllers;
 
 use App\Support\AdminDropdown;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
+use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Http\Requests\Admin\ImportAdminsRequest;
 use Modules\Admin\App\Http\Requests\Admin\StoreAdminRequest;
 use Modules\Admin\App\Http\Requests\Admin\UpdateAdminRequest;
@@ -17,6 +19,7 @@ use Modules\Admin\App\resources\Admin\AdminCollection;
 use Modules\Admin\App\resources\Admin\AdminDropdownCollection;
 use Modules\Admin\App\resources\Admin\AdminResource;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class AdminController extends BaseController
 {
@@ -122,7 +125,15 @@ class AdminController extends BaseController
      */
     public function store(StoreAdminRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $this->adminService->createOne($request->validated());
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     /**
@@ -138,7 +149,15 @@ class AdminController extends BaseController
      */
     public function update(UpdateAdminRequest $request, int $id): JsonResponse
     {
-        return $this->handleUpdate($request, $id);
+        try {
+            $this->adminService->updateOne($request->validated(), $id);
+
+            return $this->messageResponse($this->updatedMessage(), true, 200);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     /**
@@ -146,7 +165,15 @@ class AdminController extends BaseController
      */
     public function destroy(int $id): JsonResponse
     {
-        return $this->handleDestroy($id);
+        try {
+            $this->adminService->deleteOne($id);
+
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     /**
@@ -170,6 +197,8 @@ class AdminController extends BaseController
                 true,
                 200
             );
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -193,6 +222,8 @@ class AdminController extends BaseController
                 true,
                 200
             );
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -217,6 +248,8 @@ class AdminController extends BaseController
                 true,
                 200
             );
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }
@@ -297,7 +330,7 @@ class AdminController extends BaseController
         );
     }
 
-    public function downloadExportedAdmins(string $job)
+    public function downloadExportedAdmins(string $job): JsonResponse|StreamedResponse
     {
         $result = $this->adminService->downloadExportJob($job, $this->authId());
 
@@ -305,7 +338,12 @@ class AdminController extends BaseController
             return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
         }
 
-        return Storage::disk($result['disk'])->download($result['path'], $result['file_name']);
+        $disk = Storage::disk($result['disk']);
+        if (! $disk instanceof FilesystemAdapter) {
+            return $this->errorResponse([], __('admin::app.export.failed_to_start'), 500);
+        }
+
+        return $disk->download($result['path'], $result['file_name']);
     }
 
     /**

@@ -9,6 +9,7 @@ use Illuminate\Support\ServiceProvider;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Contracts\PermissionServiceInterface;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Console\Commands\BootstrapAdminCommand;
 use Modules\Admin\App\Console\Commands\PruneAdminExportJobsCommand;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Observers\AdminObserver;
@@ -84,6 +85,7 @@ class AdminServiceProvider extends ServiceProvider
     protected function registerCommands(): void
     {
         $this->commands([
+            BootstrapAdminCommand::class,
             PruneAdminExportJobsCommand::class,
         ]);
     }

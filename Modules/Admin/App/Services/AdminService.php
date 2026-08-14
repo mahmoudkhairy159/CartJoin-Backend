@@ -7,17 +7,21 @@ namespace Modules\Admin\App\Services;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Exception;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Modules\Admin\App\Contracts\AdminServiceInterface;
 use Modules\Admin\App\Enums\AdminExportJobStatus;
 use Modules\Admin\App\Enums\AdminExportJobType;
+use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Jobs\GenerateAdminsExportJob;
 use Modules\Admin\App\Jobs\GenerateAdminsImportPreviewJob;
 use Modules\Admin\App\Jobs\ImportAdminsJob;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\AdminExportJob;
+use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
@@ -28,12 +32,46 @@ class AdminService extends BaseService implements AdminServiceInterface
     use UploadFileTrait;
 
     public function __construct(
-        private readonly AdminRepository $adminRepository
+        private readonly AdminRepository $adminRepository,
+        private readonly AdminPrivilegePolicy $privilegePolicy,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
     {
         return $this->adminRepository;
+    }
+
+    private function actor(): ?Admin
+    {
+        $user = Auth::guard('admin-api')->user();
+
+        return $user instanceof Admin ? $user : null;
+    }
+
+    public function createOne(array $data): Model
+    {
+        $role = Role::query()->findOrFail((int) $data['role_id']);
+        $this->privilegePolicy->assertCanAssignRole($this->actor(), $role);
+
+        return parent::createOne($data);
+    }
+
+    public function updateOne(array $data, int $id): bool
+    {
+        /** @var Admin $target */
+        $target = $this->findOneById($id, ['role']);
+        $this->privilegePolicy->assertCanUpdateAdmin($this->actor(), $target, $data);
+
+        return parent::updateOne($data, $id);
+    }
+
+    public function deleteOne(int $id): bool
+    {
+        /** @var Admin $target */
+        $target = $this->findOneById($id, ['role']);
+        $this->privilegePolicy->assertCanDeleteAdmin($this->actor(), $target);
+
+        return parent::deleteOne($id);
     }
 
     /**
@@ -44,10 +82,16 @@ class AdminService extends BaseService implements AdminServiceInterface
      * makes the deactivate route safe to retry/double-click without risking an
      * accidental reactivation (BUG-002).
      *
+     * SEC-002/SEC-003: service-level privilege checks run before the mutation.
+     *
      * @return array{changed: bool, admin: Admin}
      */
     public function deactivateAdmin(int $adminId): array
     {
+        /** @var Admin $admin */
+        $admin = $this->findOneById($adminId, ['role']);
+        $this->privilegePolicy->assertCanChangeStatus($this->actor(), $admin);
+
         $admin = $this->adminRepository->deactivateAdmin($adminId);
 
         return [
@@ -66,6 +110,14 @@ class AdminService extends BaseService implements AdminServiceInterface
      */
     public function reactivateAdmin(int $adminId): array
     {
+        /** @var Admin $admin */
+        $admin = $this->findOneById($adminId, ['role']);
+        $this->privilegePolicy->assertCanMutateAdmin($this->actor(), $admin);
+
+        if ($this->actor() !== null && (int) $this->actor()->id === (int) $admin->id) {
+            throw new AdminPrivilegeDeniedException(__('admin::app.admins.cannot-change-own-status'));
+        }
+
         $admin = $this->adminRepository->reactivateAdmin($adminId);
 
         return [
@@ -84,6 +136,18 @@ class AdminService extends BaseService implements AdminServiceInterface
      */
     public function toggleIsActive(int $adminId): array
     {
+        /** @var Admin $admin */
+        $admin = $this->findOneById($adminId, ['role']);
+
+        if ((int) $admin->is_active === 1) {
+            $this->privilegePolicy->assertCanChangeStatus($this->actor(), $admin);
+        } else {
+            $this->privilegePolicy->assertCanMutateAdmin($this->actor(), $admin);
+            if ($this->actor() !== null && (int) $this->actor()->id === (int) $admin->id) {
+                throw new AdminPrivilegeDeniedException(__('admin::app.admins.cannot-change-own-status'));
+            }
+        }
+
         $admin = $this->adminRepository->toggleIsActive($adminId);
 
         return [
@@ -99,6 +163,10 @@ class AdminService extends BaseService implements AdminServiceInterface
 
     public function block(int $adminId): bool
     {
+        /** @var Admin $admin */
+        $admin = $this->findOneById($adminId, ['role']);
+        $this->privilegePolicy->assertCanChangeStatus($this->actor(), $admin);
+
         return $this->adminRepository->block($adminId);
     }
 
@@ -261,10 +329,11 @@ class AdminService extends BaseService implements AdminServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
+            $actorAdminId = $this->actor()?->id;
             // REQ-025-002: route bulk imports onto the dedicated `imports`
             // queue (per documentation/ai-context.md's named-queue convention)
             // so they don't compete with default-queue jobs.
-            ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
+            ImportAdminsJob::dispatch($filePath, $chunkSize, $jobId, $override, $actorAdminId)->onQueue('imports');
 
             return [
                 'success' => true,
@@ -307,7 +376,7 @@ class AdminService extends BaseService implements AdminServiceInterface
                 'requested_at' => now(),
             ]);
 
-            GenerateAdminsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
+            GenerateAdminsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override, $requesterId);
 
             return [
                 'success' => true,

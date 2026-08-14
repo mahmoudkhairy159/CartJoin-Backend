@@ -4,7 +4,7 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** fixed
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**

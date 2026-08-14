@@ -575,4 +575,62 @@ class AdminControllerTest extends TestCase
         $r->assertNotFound();
         $r->assertJsonPath('statusCode', 404);
     }
+
+    // ──────────────────────────────────────────────────────────────────
+    //  SEC-002 — grant ceiling / protected-identity policy
+    // ──────────────────────────────────────────────────────────────────
+
+    /**
+     * SEC-002 — a create-only custom role cannot assign a fully privileged role.
+     */
+    public function test_create_only_role_cannot_assign_all_permission_role(): void
+    {
+        $creator = $this->adminWithPermissions(['admins.create'], 'Creator');
+
+        $response = $this->actingAs($creator, 'admin-api')
+            ->postJson('/api/admin/v1/admins', [
+                'name' => 'Escalated Admin User',
+                'username' => 'escalated_admin',
+                'email' => 'escalated@example.test',
+                'phone' => '+2010000099',
+                'role_id' => $this->role->id,
+                'is_active' => 1,
+                'blocked' => 0,
+                'password' => 'Sup3rSecret!1',
+                'password_confirmation' => 'Sup3rSecret!1',
+            ]);
+
+        $response->assertForbidden();
+        $response->assertJsonPath('statusCode', 403);
+        $this->assertDatabaseMissing('admins', ['email' => 'escalated@example.test']);
+    }
+
+    /**
+     * SEC-002 / SEC-003 — even with deactivate permission, a custom-role actor
+     * cannot deactivate a fully privileged administrator.
+     */
+    public function test_custom_role_cannot_deactivate_privileged_admin(): void
+    {
+        $caller = $this->adminWithPermissions(['admins.deactivate'], 'Deactivator');
+
+        $r = $this->actingAs($caller, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$this->superAdmin->id.'/deactivate');
+
+        $r->assertForbidden();
+        $r->assertJsonPath('statusCode', 403);
+        $this->assertSame(1, (int) Admin::find($this->superAdmin->id)->is_active);
+    }
+
+    /**
+     * SEC-002 — the last active fully privileged administrator cannot be deactivated.
+     */
+    public function test_cannot_deactivate_last_privileged_admin(): void
+    {
+        $r = $this->actingAs($this->superAdmin, 'admin-api')
+            ->postJson('/api/admin/v1/admins/'.$this->superAdmin->id.'/deactivate');
+
+        $r->assertForbidden();
+        $r->assertJsonPath('statusCode', 403);
+        $this->assertSame(1, (int) Admin::find($this->superAdmin->id)->is_active);
+    }
 }

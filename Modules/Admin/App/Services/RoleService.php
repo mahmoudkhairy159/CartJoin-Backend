@@ -6,10 +6,11 @@ namespace Modules\Admin\App\Services;
 
 use Exception;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
-use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Exceptions\RoleInUseException;
+use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Admin\App\Repositories\RoleRepository;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
@@ -17,15 +18,21 @@ use Modules\BaseModule\App\Services\BaseService;
 
 class RoleService extends BaseService implements RoleServiceInterface
 {
-    private const GUARD = 'admin-api';
-
     public function __construct(
-        private readonly RoleRepository $roleRepository
+        private readonly RoleRepository $roleRepository,
+        private readonly AdminPrivilegePolicy $privilegePolicy,
     ) {}
 
     protected function getRepository(): CustomBaseRepository
     {
         return $this->roleRepository;
+    }
+
+    private function actor(): ?Admin
+    {
+        $user = Auth::guard('admin-api')->user();
+
+        return $user instanceof Admin ? $user : null;
     }
 
     private function normalizePermissions(array $data): array
@@ -37,6 +44,15 @@ class RoleService extends BaseService implements RoleServiceInterface
         return $data;
     }
 
+    private function assertGrantCeiling(array $data): void
+    {
+        $this->privilegePolicy->assertCanGrantRolePayload(
+            $this->actor(),
+            (string) ($data['permission_type'] ?? 'custom'),
+            $data['permissions'] ?? null,
+        );
+    }
+
     public function getAllWithoutPagination(array $filters = [], array $with = [], array $selected = [], ?string $sortBy = null, string $sortDirection = 'desc', array $withCount = []): Collection
     {
         return $this->roleRepository->getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount)->get();
@@ -45,6 +61,7 @@ class RoleService extends BaseService implements RoleServiceInterface
     /** @throws Exception */
     public function createOne(array $data): Role
     {
+        $this->assertGrantCeiling($data);
         $data = $this->normalizePermissions($data);
 
         $record = $this->roleRepository->createOne($data);
@@ -72,6 +89,7 @@ class RoleService extends BaseService implements RoleServiceInterface
     public function updateOne(array $data, int $id): bool
     {
         $this->findOneById($id);
+        $this->assertGrantCeiling($data);
 
         $data = $this->normalizePermissions($data);
 

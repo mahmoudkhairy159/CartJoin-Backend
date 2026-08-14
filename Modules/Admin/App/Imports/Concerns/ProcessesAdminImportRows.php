@@ -11,7 +11,11 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
+use Modules\Admin\App\Services\AdminPrivilegePolicy;
+use Modules\Admin\App\Support\AdminPasswordRules;
 use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 
 trait ProcessesAdminImportRows
@@ -28,6 +32,12 @@ trait ProcessesAdminImportRows
     ];
 
     abstract protected function isDryRun(): bool;
+
+    /**
+     * Optional authenticated importer id (SEC-002). Null skips HTTP-actor
+     * checks only for direct test/system invocation of the import class.
+     */
+    abstract protected function actorAdminId(): ?int;
 
     public function collection(Collection $rows): void
     {
@@ -64,6 +74,10 @@ trait ProcessesAdminImportRows
             $this->stats['skipped']++;
             $this->stats['skipped_duplicated']++;
 
+            return;
+        }
+
+        if (! $this->assertImportPrivilege($data, $admin, $index)) {
             return;
         }
 
@@ -209,7 +223,9 @@ trait ProcessesAdminImportRows
             'is_active' => ['required', 'integer', 'in:0,1'],
             'blocked' => ['required', 'integer', 'in:0,1'],
             'role_id' => ['required', 'integer', 'exists:roles,id'],
-            'password' => ['nullable', 'string', 'min:8', 'max:256'],
+            // SEC-005: same composition policy as Store/UpdateAdminRequest.
+            // Empty password remains allowed so Str::password() can fill creates.
+            'password' => AdminPasswordRules::rules(required: false, confirmed: false),
         ];
 
         if ($existingAdmin) {
@@ -229,7 +245,38 @@ trait ProcessesAdminImportRows
             $this->stats['errors'][] = [
                 'row' => $index + 2,
                 'errors' => $validator->errors()->toArray(),
-                'data' => $data,
+                'data' => $this->redactSecrets($data),
+            ];
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private function assertImportPrivilege(array $data, ?Admin $existing, int $index): bool
+    {
+        $actorId = $this->actorAdminId();
+        if ($actorId === null) {
+            return true;
+        }
+
+        $actor = Admin::query()->with('role')->find($actorId);
+        $policy = app(AdminPrivilegePolicy::class);
+
+        try {
+            $role = Role::query()->findOrFail((int) $data['role_id']);
+            $policy->assertCanAssignRole($actor, $role);
+
+            if ($existing !== null) {
+                $policy->assertCanUpdateAdmin($actor, $existing->loadMissing('role'), $data);
+            }
+        } catch (AdminPrivilegeDeniedException $e) {
+            $this->stats['failed']++;
+            $this->stats['errors'][] = [
+                'row' => $index + 2,
+                'errors' => ['privilege' => [$e->getMessage()]],
+                'data' => $this->redactSecrets($data),
             ];
 
             return false;
@@ -287,7 +334,9 @@ trait ProcessesAdminImportRows
     {
         $updateData = collect($data)->except(['password'])->toArray();
 
-        if ($this->shouldUpdatePassword($data['password'] ?? '')) {
+        // SEC-005: supplied passwords already passed AdminPasswordRules; empty
+        // means leave the existing hash untouched (no weak-default denylist).
+        if (! empty($data['password'])) {
             $updateData['password'] = $data['password'];
         }
 
@@ -296,30 +345,56 @@ trait ProcessesAdminImportRows
         $admin->update($updateData);
     }
 
-    private function shouldUpdatePassword(string $password): bool
+    /**
+     * SEC-004: strip credentials before any stats/error/log payload is built.
+     *
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function redactSecrets(array $data): array
     {
-        if (empty($password)) {
-            return false;
+        foreach (['password', 'password_confirmation', 'token', 'secret', 'otp'] as $key) {
+            if (array_key_exists($key, $data)) {
+                $data[$key] = '[REDACTED]';
+            }
         }
-        $defaults = ['password', 'password123', 'password1!', 'password456', 'password789'];
 
-        return ! in_array(strtolower($password), $defaults);
+        return $data;
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private function redactSecretsRecursive(array $payload): array
+    {
+        $redacted = $this->redactSecrets($payload);
+
+        foreach ($redacted as $key => $value) {
+            if (is_array($value)) {
+                $redacted[$key] = $this->redactSecretsRecursive($value);
+            }
+        }
+
+        return $redacted;
     }
 
     private function logRowError(int $index, string $message, array $data): void
     {
+        $safeData = $this->redactSecrets($data);
+
         $this->stats['failed']++;
         $this->stats['errors'][] = [
             'row' => $index + 2,
             'errors' => ['general' => [$message]],
-            'data' => $data,
+            'data' => $safeData,
         ];
 
         if (! $this->isDryRun()) {
             Log::warning('Admin import row failed', [
                 'row' => $index + 2,
                 'error' => $message,
-                'data' => $data,
+                'data' => $safeData,
             ]);
         }
     }
@@ -332,7 +407,7 @@ trait ProcessesAdminImportRows
 
         Log::info('Admins import chunk processed', [
             'chunk_size' => $chunkSize,
-            'stats' => $this->stats,
+            'stats' => $this->redactSecretsRecursive($this->stats),
         ]);
     }
 
@@ -343,6 +418,6 @@ trait ProcessesAdminImportRows
 
     public function getStats(): array
     {
-        return $this->stats;
+        return $this->redactSecretsRecursive($this->stats);
     }
 }

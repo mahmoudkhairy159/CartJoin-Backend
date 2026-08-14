@@ -42,19 +42,31 @@ return [
 
     'guards' => [
         'admin-api' => [
-            'driver' => 'jwt',
+            // SEC-001 — "jwt-strict" (registered by Auth\AuthServiceProvider)
+            // wraps the package's "jwt" driver to also reject tokens whose
+            // token_version claim is stale (see App\Traits\HasTokenVersion).
+            'driver' => 'jwt-strict',
             'provider' => 'admins',
         ],
         'tenant-api' => [
-            'driver' => 'jwt',
+            // SEC-001 — "jwt-strict" (registered by Auth\AuthServiceProvider)
+            // wraps the package's "jwt" driver to also reject tokens whose
+            // token_version claim is stale (see App\Traits\HasTokenVersion).
+            'driver' => 'jwt-strict',
             'provider' => 'tenant-admins',
         ],
         'user-api' => [
-            'driver' => 'jwt',
+            // SEC-001 — "jwt-strict" (registered by Auth\AuthServiceProvider)
+            // wraps the package's "jwt" driver to also reject tokens whose
+            // token_version claim is stale (see App\Traits\HasTokenVersion).
+            'driver' => 'jwt-strict',
             'provider' => 'users',
         ],
         'vendor-api' => [
-            'driver' => 'jwt',
+            // SEC-001 — "jwt-strict" (registered by Auth\AuthServiceProvider)
+            // wraps the package's "jwt" driver to also reject tokens whose
+            // token_version claim is stale (see App\Traits\HasTokenVersion).
+            'driver' => 'jwt-strict',
             'provider' => 'vendor-admins',
         ],
     ],

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\Auth\App\Providers;
 
+use Illuminate\Support\Arr;
+use Illuminate\Support\Facades\Auth;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface as AdminAuthServiceInterface;
 use Modules\Auth\App\Contracts\Admin\PasswordResetServiceInterface as AdminPasswordResetServiceInterface;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface as TenantAuthServiceInterface;
@@ -22,6 +24,7 @@ use Modules\Auth\App\Services\User\OtpService as UserOtpService;
 use Modules\Auth\App\Services\User\PasswordResetService as UserPasswordResetService;
 use Modules\Auth\App\Services\Vendor\AuthService as VendorAuthService;
 use Modules\Auth\App\Services\Vendor\PasswordResetService as VendorPasswordResetService;
+use Modules\Auth\App\Guards\VersionedJwtGuard;
 use Nwidart\Modules\Support\ModuleServiceProvider;
 
 class AuthServiceProvider extends ModuleServiceProvider
@@ -43,6 +46,41 @@ class AuthServiceProvider extends ModuleServiceProvider
         $this->bindTenantAuth();
         $this->bindUserAuth();
         $this->bindVendorAuth();
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->registerVersionedJwtGuard();
+    }
+
+    /**
+     * SEC-001 — register a "jwt-strict" guard driver (see VersionedJwtGuard)
+     * that every guard in config/auth.php uses in place of the package's
+     * plain "jwt" driver, so every authenticated request/refresh across all
+     * four guards re-validates the actor's token_version.
+     */
+    private function registerVersionedJwtGuard(): void
+    {
+        Auth::extend('jwt-strict', function ($app, $name, array $config) {
+            $guard = new VersionedJwtGuard(
+                $app['tymon.jwt'],
+                Auth::createUserProvider($config['provider']),
+                $app['request'],
+                $app['events']
+            );
+
+            if (Arr::has($config, 'ttl')) {
+                $guard->setTTL(Arr::get($config, 'ttl'));
+            } else {
+                $guard->setTTL($app->make('config')->get('jwt.ttl'));
+            }
+
+            $app->refresh('request', $guard, 'setRequest');
+
+            return $guard;
+        });
     }
 
     // -------------------------------------------------------------------------

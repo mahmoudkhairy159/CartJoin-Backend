@@ -33,23 +33,19 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        // SEC-001: this list creates privileged, all-permission platform/tenant
-        // identities (RoleSeeder, AdminSeeder, TenantAdminSeeder). It must never
-        // run outside local/testing — there is no environment guard that would
-        // otherwise stop `php artisan migrate --seed` from provisioning known
-        // credentials in staging/production.
+        // SEC-001: never plant demo / privileged identities (or their supporting
+        // role/tenant fixtures) via `migrate --seed` outside local/testing.
+        // Production bootstrap is `php artisan admin:bootstrap`.
         if (! app()->environment(['local', 'testing'])) {
             $this->command?->error(
-                'DatabaseSeeder dev seed set skipped: only allowed in local/testing environments '.
-                '(current: '.app()->environment().'). Provision the first platform administrator '.
-                'through an explicit, one-use bootstrap command instead.'
+                'DatabaseSeeder skipped outside local/testing (current: '.app()->environment().'). '.
+                'Provision the first platform administrator with: php artisan admin:bootstrap'
             );
 
             return;
         }
 
-        // dev
-        $devSeeders = [
+        $this->call([
             CoreConfigSeeder::class,
             CountrySeeder::class,
             StateSeeder::class,
@@ -58,11 +54,10 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             TenantSeeder::class,
             TenantAdminRoleSeeder::class,
+            // AdminSeeder also requires ADMIN_SEED_PASSWORD (no fixed credential in source).
             AdminSeeder::class,
             TenantAdminSeeder::class,
             UserSeeder::class,
-        ];
-        $this->call($devSeeders);
-
+        ]);
     }
 }

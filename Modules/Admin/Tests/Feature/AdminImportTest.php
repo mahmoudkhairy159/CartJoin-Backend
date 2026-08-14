@@ -240,4 +240,60 @@ class AdminImportTest extends TestCase
             'Import file must be cleaned up after the inline chunk chain completes.'
         );
     }
+
+    /**
+     * SEC-005 — weak passwords rejected by StoreAdminRequest must also fail import.
+     */
+    public function test_import_rejects_weak_supplied_password(): void
+    {
+        $import = new AdminsImport(chunkSize: 500, override: true);
+
+        $rows = new Collection([
+            [
+                'name' => 'Weak Password Admin',
+                'username' => 'weak_password_admin',
+                'email' => 'weakpass@example.test',
+                'phone' => '+2000000301',
+                'role_id' => (string) Role::first()->id,
+                'is_active' => '1',
+                'blocked' => '0',
+                'password' => 'aaaaaaaa',
+            ],
+        ]);
+
+        $import->collection($rows);
+
+        $this->assertNull(Admin::where('email', 'weakpass@example.test')->first());
+        $this->assertSame(1, $import->getStats()['failed']);
+    }
+
+    /**
+     * SEC-004 — validation/error diagnostics must never retain plaintext passwords.
+     */
+    public function test_import_error_stats_redact_passwords(): void
+    {
+        $import = new AdminsImport(chunkSize: 500, override: true);
+
+        $rows = new Collection([
+            [
+                'name' => 'Bad Phone Secret',
+                'username' => 'bad_phone_secret',
+                'email' => 'badphonesecret@example.test',
+                'phone' => 'not-a-phone',
+                'role_id' => (string) Role::first()->id,
+                'is_active' => '1',
+                'blocked' => '0',
+                'password' => 'Sup3rSecret!99',
+            ],
+        ]);
+
+        $import->collection($rows);
+
+        $stats = $import->getStats();
+        $this->assertSame(1, $stats['failed']);
+        $this->assertSame('[REDACTED]', $stats['errors'][0]['data']['password'] ?? null);
+        $encoded = json_encode($stats);
+        $this->assertIsString($encoded);
+        $this->assertStringNotContainsString('Sup3rSecret!99', $encoded);
+    }
 }

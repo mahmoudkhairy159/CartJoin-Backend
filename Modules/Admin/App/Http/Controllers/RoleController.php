@@ -9,6 +9,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\Admin\App\Contracts\RoleServiceInterface;
+use Modules\Admin\App\Exceptions\AdminPrivilegeDeniedException;
 use Modules\Admin\App\Exceptions\CannotDeleteSuperAdminRoleException;
 use Modules\Admin\App\Exceptions\RoleInUseException;
 use Modules\Admin\App\Http\Requests\Role\StoreRoleRequest;
@@ -172,7 +173,15 @@ class RoleController extends BaseController
      */
     public function store(StoreRoleRequest $request): JsonResponse
     {
-        return $this->handleStore($request);
+        try {
+            $this->roleService->createOne($request->validated());
+
+            return $this->messageResponse($this->createdMessage(), true, 201);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
     }
 
     /**
@@ -188,7 +197,15 @@ class RoleController extends BaseController
      */
     public function update(UpdateRoleRequest $request, int $id): JsonResponse
     {
-        return $this->handleUpdate($request, $id);
+        try {
+            $this->roleService->updateOne($request->validated(), $id);
+
+            return $this->messageResponse($this->updatedMessage(), true, 200);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     /**
@@ -216,6 +233,8 @@ class RoleController extends BaseController
             return $this->messageResponse($e->getMessage(), false, 400);
         } catch (RoleInUseException $e) {
             return $this->messageResponse($e->getMessage(), false, 400);
+        } catch (AdminPrivilegeDeniedException $e) {
+            return $this->errorResponse([], $e->getMessage(), 403);
         } catch (\Exception $e) {
             return $this->handleNotFoundException($e);
         }

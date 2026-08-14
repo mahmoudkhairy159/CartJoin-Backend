@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Admin\App\Models;
 
+use App\Traits\HasTokenVersion;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -20,6 +21,7 @@ class Admin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
+    use HasTokenVersion;
     use Notifiable;
     use TracksUserActionsTrait;
     use UploadFileTrait;
@@ -40,16 +42,6 @@ class Admin extends Authenticatable implements JWTSubject
     public function getJWTIdentifier()
     {
         return $this->getKey();
-    }
-
-    /**
-     * Return a key value array, containing any custom claims to be added to the JWT.
-     *
-     * @return array
-     */
-    public function getJWTCustomClaims()
-    {
-        return [];
     }
 
     protected $table = 'admins';
@@ -80,6 +72,7 @@ class Admin extends Authenticatable implements JWTSubject
         'is_active',
         'blocked',
         'login_attempts',
+        'token_version',
         'last_failed_login_at',
         'last_login_at',
         'created_by_id',
@@ -92,7 +85,17 @@ class Admin extends Authenticatable implements JWTSubject
         'birth_date' => 'date',
         'last_failed_login_at' => 'datetime',
         'last_login_at' => 'datetime',
+        'token_version' => 'integer',
     ];
+
+    /**
+     * role_id is a mass-assignable field but must also revoke sessions when
+     * changed (privilege change), on top of the base HasTokenVersion set.
+     */
+    protected function tokenVersionRevokingAttributes(): array
+    {
+        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+    }
 
     /**
      * The attributes that should be hidden for arrays.

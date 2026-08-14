@@ -6,6 +6,7 @@ namespace Modules\User\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
 use App\Traits\HasActiveScope;
+use App\Traits\HasTokenVersion;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -25,6 +26,7 @@ class User extends Authenticatable implements JWTSubject
     use Filterable,
         HasActiveScope,
         HasFactory,
+        HasTokenVersion,
         Notifiable,
         UploadFileTrait;
 
@@ -57,6 +59,7 @@ class User extends Authenticatable implements JWTSubject
         'dark_mode',
         'registered_from',
         'login_attempts',
+        'token_version',
         'last_failed_login_at',
         'last_login_at',
         'verified_at',
@@ -84,6 +87,7 @@ class User extends Authenticatable implements JWTSubject
         'pending_phone_requested_at' => 'datetime',
         'must_change_password' => 'integer',
         'preferable_language' => LocaleEnum::class,
+        'token_version' => 'integer',
     ];
 
     /**
@@ -94,16 +98,6 @@ class User extends Authenticatable implements JWTSubject
     public function getJWTIdentifier()
     {
         return $this->getKey();
-    }
-
-    /**
-     * Return a key value array, containing any custom claims to be added to the JWT.
-     *
-     * @return array
-     */
-    public function getJWTCustomClaims()
-    {
-        return [];
     }
 
     public function setPasswordAttribute($value): void

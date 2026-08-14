@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use App\Traits\HasTokenVersion;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -27,6 +28,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
     use BelongsToCurrentTenant;
     use Filterable,
         HasFactory,
+        HasTokenVersion,
         Notifiable,
         TracksUserActionsTrait,
         UploadFileTrait;
@@ -59,6 +61,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'last_login_at',
         'last_failed_login_at',
         'login_attempts',
+        'token_version',
         'deleted_by_user_at',
     ];
 
@@ -74,7 +77,17 @@ class TenantAdmin extends Authenticatable implements JWTSubject
         'last_failed_login_at' => 'datetime',
         'deleted_by_user_at' => 'datetime',
         'login_attempts' => 'integer',
+        'token_version' => 'integer',
     ];
+
+    /**
+     * role_id is a mass-assignable field but must also revoke sessions when
+     * changed (privilege change), on top of the base HasTokenVersion set.
+     */
+    protected function tokenVersionRevokingAttributes(): array
+    {
+        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+    }
 
     protected static function boot(): void
     {
@@ -91,11 +104,6 @@ class TenantAdmin extends Authenticatable implements JWTSubject
     public function getJWTIdentifier(): mixed
     {
         return $this->getKey();
-    }
-
-    public function getJWTCustomClaims(): array
-    {
-        return [];
     }
 
     public function setPasswordAttribute(mixed $value): void

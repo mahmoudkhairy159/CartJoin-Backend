@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Models;
 
+use App\Traits\HasTokenVersion;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -21,6 +22,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
+    use HasTokenVersion;
     use Notifiable;
 
     protected $table = 'vendor_admins';
@@ -40,6 +42,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'is_owner',
         'blocked',
         'login_attempts',
+        'token_version',
         'last_failed_login_at',
         'last_login_at',
         'deleted_by_user_at',
@@ -59,7 +62,17 @@ class VendorAdmin extends Authenticatable implements JWTSubject
         'last_login_at' => 'datetime',
         'deleted_by_user_at' => 'datetime',
         'login_attempts' => 'integer',
+        'token_version' => 'integer',
     ];
+
+    /**
+     * role_id is a mass-assignable field but must also revoke sessions when
+     * changed (privilege change), on top of the base HasTokenVersion set.
+     */
+    protected function tokenVersionRevokingAttributes(): array
+    {
+        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+    }
 
     public function setPasswordAttribute($value)
     {
@@ -79,16 +92,6 @@ class VendorAdmin extends Authenticatable implements JWTSubject
     public function getJWTIdentifier()
     {
         return $this->getKey();
-    }
-
-    /**
-     * Return a key value array, containing any custom claims to be added to the JWT.
-     *
-     * @return array
-     */
-    public function getJWTCustomClaims()
-    {
-        return [];
     }
 
     /**

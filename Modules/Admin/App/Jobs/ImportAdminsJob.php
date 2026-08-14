@@ -32,6 +32,7 @@ class ImportAdminsJob implements RunsWithoutTenancy, ShouldQueue
         private readonly int $chunkSize = 500,
         private readonly ?string $jobId = null,
         private readonly bool $override = true,
+        private readonly ?int $actorAdminId = null,
     ) {}
 
     public function handle(): void
@@ -61,7 +62,7 @@ class ImportAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     private function processImport(): array
     {
-        $import = new AdminsImport($this->chunkSize, $this->override);
+        $import = new AdminsImport($this->chunkSize, $this->override, $this->actorAdminId);
 
         Excel::import($import, $this->filePath, 'local');
 
@@ -79,6 +80,8 @@ class ImportAdminsJob implements RunsWithoutTenancy, ShouldQueue
 
     private function logJobSuccess(array $stats): void
     {
+        // SEC-004: stats already redact secrets via getStats(); keep the same
+        // projection here so job logs never reintroduce plaintext passwords.
         Log::info('Admins import completed successfully', [
             'job_id' => $this->jobId,
             'file_path' => $this->filePath,

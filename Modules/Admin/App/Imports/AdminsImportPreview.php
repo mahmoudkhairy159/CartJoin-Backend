@@ -21,10 +21,16 @@ final class AdminsImportPreview implements ToCollection, WithChunkReading, WithH
     public function __construct(
         private readonly int $chunkSize = 500,
         private readonly bool $override = true,
+        private readonly ?int $actorAdminId = null,
     ) {}
 
     protected function isDryRun(): bool
     {
         return true;
+    }
+
+    protected function actorAdminId(): ?int
+    {
+        return $this->actorAdminId;
     }
 }
