@@ -195,4 +195,54 @@ class ManualSettlementTest extends TestCase
         $this->assertSame('10.00', $sum);
         $this->assertSame('10.00', (string) $refund->amount);
     }
+
+    public function test_manual_pending_refund_can_be_withdrawn(): void
+    {
+        $order = $this->createOrder('20.00');
+        $items = $this->createOrderItems($order, [['line_total' => '20.00']]);
+        $this->createPaidPayment($order, '20.00', PaymentGatewayProvider::COD);
+        $actor = $this->makeTenantAdmin();
+
+        $refund = $this->refunds->initiate($order, $this->linePayload($items), '20.00', $actor)[0];
+        $this->assertSame(RefundStatus::MANUAL_PENDING, $refund->fresh()->status);
+
+        $withdrawn = $this->refunds->withdraw($refund, $actor, 'Duplicated request.');
+
+        $this->assertSame(RefundStatus::FAILED, $withdrawn->status);
+        $this->assertSame('Duplicated request.', $withdrawn->failure_reason);
+        $this->assertNotNull($withdrawn->withdrawn_at);
+        $this->assertSame(TenantAdmin::class, $withdrawn->withdrawn_by_type);
+    }
+
+    public function test_withdraw_releases_headroom_for_a_new_refund(): void
+    {
+        $order = $this->createOrder('20.00');
+        $items = $this->createOrderItems($order, [['line_total' => '20.00']]);
+        $this->createPaidPayment($order, '20.00', PaymentGatewayProvider::COD);
+        $actor = $this->makeTenantAdmin();
+
+        $refund = $this->refunds->initiate($order, $this->linePayload($items), '20.00', $actor)[0];
+        $this->refunds->withdraw($refund, $actor, 'Wrong amount.');
+
+        // Headroom is fully released — a fresh refund for the same amount
+        // must succeed instead of hitting RefundAmountExceededException.
+        $order->refresh();
+        $second = $this->refunds->initiate($order, $this->linePayload($items), '20.00', $actor);
+
+        $this->assertCount(1, $second);
+    }
+
+    public function test_withdraw_rejects_non_manual_pending_refunds(): void
+    {
+        $order = $this->createOrder('20.00');
+        $items = $this->createOrderItems($order, [['line_total' => '20.00']]);
+        $this->createPaidPayment($order, '20.00', PaymentGatewayProvider::COD);
+        $actor = $this->makeTenantAdmin();
+
+        $refund = $this->refunds->initiate($order, $this->linePayload($items), '20.00', $actor)[0];
+        $this->refunds->settle($refund, $actor);
+
+        $this->expectException(InvalidRefundTransitionException::class);
+        $this->refunds->withdraw($refund->fresh(), $actor, 'Too late.');
+    }
 }

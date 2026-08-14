@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,17 @@ Introduce source identity before expanding automated refund producers.
 - Every Refund leg belongs to one auditable source decision/allocation group.
 - Source classification never depends on free text.
 - Finance/support can navigate the complete authorization chain.
+
+## Resolution (2026-08-14)
+
+Added `refund_commands` (typed `source_type`/`source_id`, optional
+`idempotency_key` — shared with `BUG-004`) and `refunds.refund_command_id`.
+`OrderReturn::issueRefund()` now passes `source_type: 'return'`,
+`source_id: $return->id`. `Commission\App\Actions\ReverseCommissionAction::isReturnRefund()`
+reads `refund.command.source_type === 'return'` first, falling back to the
+historical reason-text heuristic only for rows with no command/source_type
+(pre-existing data). See
+[Modules/Refund/App/Models/RefundCommand.php](../../../Modules/Refund/App/Models/RefundCommand.php),
+[Modules/OrderReturn/App/Services/ReturnService.php](../../../Modules/OrderReturn/App/Services/ReturnService.php),
+and
+[Modules/Commission/App/Actions/ReverseCommissionAction.php](../../../Modules/Commission/App/Actions/ReverseCommissionAction.php).

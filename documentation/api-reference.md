@@ -844,31 +844,29 @@ and [modules/return.md](modules/return.md).
 
 ### Refund — `052`
 
-> **Scaffolded.** No refund business logic exists — only the 4-table storage
-> schema and a `nwidart/modules` scaffold route. The single registered route is
-> the scaffold `apiResource('refunds', …)` under `user-api`, whose
-> `store`/`update`/`destroy` are empty bodies and whose `index`/`show` return
-> Blade views — it is **not a usable refund API**. The tenant/vendor/admin
-> route files and the webhook confirmation route below are **Planned**, not
-> registered. Full detail in [modules/refund.md](modules/refund.md).
-
-**Actual (registered today):**
-
-| Method | Path | Guard | Notes |
-|---|---|---|---|
-| GET\|POST\|PUT\|DELETE | `/api/user/v1/refunds(/{refund})` | `user-api` | Scaffold `apiResource` only — empty handlers / Blade views; no `permission`/`tenantPermission` middleware |
-
-**Planned (no routes registered — design intent from [modules/refund.md](modules/refund.md)):**
+> **Implemented, with an open audit.** Full domain layer, controllers,
+> ACL, and tests are live across all four surfaces. A 2026-08-14 audit
+> (`documentation/gaps-enhancements-bugs/Refund/`) found and fixed several
+> contained correctness/data bugs (idempotent initiation, fail-closed line
+> resolution, manual withdrawal, bounded rounding, immutable vendor
+> snapshot, zero-amount rejection, destination/audit-actor exposure, source
+> identity, missing FKs); several larger financial/architectural findings
+> remain open and require the spec-kit pipeline before implementation — see
+> [modules/refund.md](modules/refund.md) and the audit README for detail.
+> There is deliberately **no dedicated refund webhook route** — Payment owns
+> signature verification and hands off `refund.*` events to
+> `RefundServiceInterface::markSucceeded()`/`markFailed()`.
 
 | Method | Path | Guard | Notes |
 |---|---|---|---|
-| POST | `/api/tenant/v1/orders/{order}/refunds/preview` | `tenant-api` | *Planned* — `{ items[] }` → canonical refundable math, no mutation |
-| POST | `/api/tenant/v1/orders/{order}/refunds` | `tenant-api` | *Planned* — `{ items[], reason, method }`; validated against remaining headroom |
-| GET | `/api/tenant/v1/refunds` · `/{refund}` | `tenant-api` | *Planned* — `tenantPermission:refunds.show` |
-| POST | `/api/tenant/v1/refunds/{refund}/settle` | `tenant-api` | *Planned* — `manual_pending` → `succeeded`, records `settled_by` |
-| GET | `/api/vendor/v1/refunds` | `vendor-api` | *Planned* — own order items in active workspace only; 404 otherwise |
-| GET | `/api/user/v1/orders/{order}/refunds` | `user-api` | *Planned* — own refunds, read-only |
-| POST | `/api/webhooks/payments/{gateway}/refund` | none | *Planned* — signed; confirms/fails an online refund. **No such route is registered** in `Modules/Payment/routes/webhook.php` or `Modules/Refund/` today. |
+| POST | `/api/tenant/v1/orders/{order}/refunds/preview` | `tenant-api` | `tenantPermission:refunds.show`; `{ lines[], amount }` → canonical refundable math, no mutation |
+| POST | `/api/tenant/v1/orders/{order}/refunds` | `tenant-api` | `tenantPermission:refunds.create`; `{ lines[], amount, method, reason, idempotency_key? }`; validated against remaining headroom |
+| GET | `/api/tenant/v1/refunds` · `/{refund}` | `tenant-api` | `tenantPermission:refunds.show` |
+| POST | `/api/tenant/v1/refunds/{refund}/settle` | `tenant-api` | `tenantPermission:refunds.settle`; `manual_pending` → `succeeded`, records `settled_by` |
+| POST | `/api/tenant/v1/refunds/{refund}/withdraw` | `tenant-api` | `tenantPermission:refunds.withdraw`; `manual_pending` → `failed`, records `withdrawn_by`, releases headroom |
+| GET | `/api/vendor/v1/refunds` · `/{refund}` | `vendor-api` | `vendorPermission:refunds.show`; own order items in active workspace only (via `order_items.vendor_id` snapshot); 404 otherwise |
+| GET | `/api/user/v1/refunds` · `/{refund}` | `user-api` | Own refunds only, read-only, scoped via `order.user_id` |
+| GET | `/api/admin/v1/refunds` · `/{refund}` | `admin-api` | `permission:refunds.show`; cross-tenant, read-only |
 
 ### OrderReturn — `053`
 

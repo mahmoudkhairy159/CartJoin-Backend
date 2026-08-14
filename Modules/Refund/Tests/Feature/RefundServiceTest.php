@@ -27,8 +27,10 @@ class RefundServiceTest extends TestCase
         $this->postJson('/api/tenant/v1/refunds/1/settle')->assertUnauthorized();
     }
 
-    public function test_wallet_method_passes_validation_then_returns_feature_unavailable(): void
+    public function test_wallet_method_creates_a_succeeded_wallet_destination_refund(): void
     {
+        // Wallet is a live, supported destination — replaces the stale
+        // feature-unavailable expectation (TEST-001).
         $admin = TenantAdmin::factory()->create(['tenant_id' => $this->tenantId]);
         $token = auth('tenant-api')->login($admin);
 
@@ -43,8 +45,7 @@ class RefundServiceTest extends TestCase
                 'method' => 'wallet',
             ]);
 
-        // Validation must accept wallet; service degrades to 503.
-        $this->assertNotEquals(422, $response->status());
-        $response->assertStatus(503);
+        $response->assertStatus(201);
+        $response->assertJsonPath('data.0.destination', 2);
     }
 }

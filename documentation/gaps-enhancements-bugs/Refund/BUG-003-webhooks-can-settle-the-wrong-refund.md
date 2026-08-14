@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a required/unique provider correlation and Payment-side integration changes)
 **Confidence:** high
 
 **Location(s):**

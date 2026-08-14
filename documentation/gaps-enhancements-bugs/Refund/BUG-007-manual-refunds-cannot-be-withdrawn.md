@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -78,3 +78,18 @@ Implement the missing lifecycle edge before manual refunds are operated at scale
 - MANUAL_PENDING has safe, attributable success and withdrawal terminal paths.
 - Settle-vs-withdraw races have one winner under a row lock.
 - Failed manual rows stop reserving headroom.
+
+## Resolution (2026-08-14)
+
+Added `RefundServiceInterface::withdraw()` (manual_pending → failed, row
+locked, actor/reason recorded via new `withdrawn_at`/`withdrawn_by`
+columns), the `refunds.withdraw` tenant ACL key, `POST
+/api/tenant/v1/refunds/{refund}/withdraw`, `WithdrawRefundRequest`, and
+translations. `FAILED` is not in `RefundStatus::headroomReservingValues()`,
+so `syncCaches()` after the transition releases the reserved headroom. See
+[Modules/Refund/App/Services/RefundService.php](../../../Modules/Refund/App/Services/RefundService.php)
+`withdraw()` and
+[ManualSettlementTest](../../../Modules/Refund/Tests/Feature/ManualSettlementTest.php)
+(`test_manual_pending_refund_can_be_withdrawn`,
+`test_withdraw_releases_headroom_for_a_new_refund`,
+`test_withdraw_rejects_non_manual_pending_refunds`).

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a persisted per-tender allocation model, not a contained refactor)
 **Confidence:** high
 
 **Location(s):**

@@ -7,6 +7,7 @@ namespace Modules\Refund\App\Services;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Modules\GiftCard\App\Contracts\GiftCardServiceInterface;
@@ -21,9 +22,11 @@ use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Enums\RefundDestination;
 use Modules\Refund\App\Enums\RefundStatus;
 use Modules\Refund\App\Events\RefundSucceeded;
+use Modules\Refund\App\Exceptions\InvalidRefundLineException;
 use Modules\Refund\App\Exceptions\InvalidRefundTransitionException;
 use Modules\Refund\App\Exceptions\RefundAmountExceededException;
 use Modules\Refund\App\Models\Refund;
+use Modules\Refund\App\Models\RefundCommand;
 use Modules\Refund\App\Models\RefundEvent;
 use Modules\Refund\App\Models\RefundItem;
 use Modules\Refund\App\Models\RefundStatusHistory;
@@ -77,15 +80,22 @@ class RefundService implements RefundServiceInterface
 
         $orderItems = $query->get()->keyBy('id');
 
+        // Every requested line must resolve to this tenant-scoped order, or
+        // the whole command fails closed (BUG-005) — a foreign/missing ID
+        // must never be silently dropped and have its amount redistributed
+        // onto the remaining valid lines. The message stays generic to
+        // preserve tenant/order non-enumeration.
+        foreach ($orderItemIds as $orderItemId) {
+            if (! $orderItems->has($orderItemId)) {
+                throw new InvalidRefundLineException;
+            }
+        }
+
         $result = [];
         $totalBalance = '0.00';
 
         foreach ($lines as $line) {
             $orderItem = $orderItems->get((int) $line['order_item_id']);
-
-            if (! $orderItem) {
-                continue;
-            }
 
             $balance = bcsub((string) $orderItem->line_total, (string) $orderItem->refunded_amount, 2);
 
@@ -201,10 +211,12 @@ class RefundService implements RefundServiceInterface
 
     /**
      * Pro-rata split of one payment leg's amount across the still-open
-     * lines, by remaining balance. The last line absorbs whatever remains
-     * of legAmount instead of its own independently-rounded share, so
-     * SUM(amount + tax_amount) across the returned rows equals legAmount
-     * exactly regardless of how the division rounds.
+     * lines, by remaining balance, using a largest-remainder allocator in
+     * integer cents so that (1) SUM(amount + tax_amount) across the
+     * returned rows equals legAmount exactly and (2) no single line ever
+     * receives more than its own remaining balance — fixing BUG-008, where
+     * uncapped last-line absorption could push a rounding remainder past
+     * that line's headroom.
      *
      * Quantity is derived from each row's own share (share ÷ unit gross), NOT
      * copied from the request: a split-tender order allocates one line across
@@ -222,31 +234,74 @@ class RefundService implements RefundServiceInterface
             return [];
         }
 
-        $result = [];
-        $allocated = '0.00';
-        $lastIndex = count($balancedLines) - 1;
+        if (bccomp($legAmount, $totalBalance, 2) > 0) {
+            // Should never happen given upstream headroom/balance checks —
+            // fail closed instead of silently exceeding every line's cap.
+            throw new RefundAmountExceededException(
+                requested: $legAmount,
+                available: $totalBalance,
+            );
+        }
 
-        foreach (array_values($balancedLines) as $index => $line) {
-            $remainingLeg = bcsub($legAmount, $allocated, 2);
+        $lines = array_values($balancedLines);
+        $legCents = (int) bcmul($legAmount, '100', 0);
 
-            if ($index === $lastIndex) {
-                $share = $remainingLeg;
-            } else {
-                $proportion = bcdiv($line['balance'], $totalBalance, 6);
-                $share = bcmul($legAmount, $proportion, 2);
+        $balanceCents = [];
+        $shareCents = [];
+        $fractions = [];
 
-                // Guard against cumulative 2-decimal rounding pushing the
-                // non-last shares past legAmount, which would leave the
-                // last line a negative remainder.
-                if (bccomp($share, $remainingLeg, 2) > 0) {
-                    $share = $remainingLeg;
+        foreach ($lines as $index => $line) {
+            $lineBalanceCents = (int) bcmul($line['balance'], '100', 0);
+            $balanceCents[$index] = $lineBalanceCents;
+
+            $idealCents = bcmul((string) $legCents, bcdiv($line['balance'], $totalBalance, 10), 10);
+            $floorCents = (int) bcdiv($idealCents, '1', 0);
+
+            // Cap at the line's own headroom — the invariant BUG-008 broke.
+            $shareCents[$index] = min($floorCents, $lineBalanceCents);
+            $fractions[$index] = bcsub($idealCents, (string) $floorCents, 10);
+        }
+
+        $allocatedCents = array_sum($shareCents);
+        $remainderCents = $legCents - $allocatedCents;
+
+        if ($remainderCents > 0) {
+            // Distribute the remainder one cent at a time, largest fractional
+            // remainder first, to lines that still have headroom — a
+            // deterministic largest-remainder allocation that never exceeds
+            // a capped line's balance.
+            $priority = array_keys($fractions);
+            usort($priority, static function (int $a, int $b) use ($fractions): int {
+                $cmp = bccomp($fractions[$b], $fractions[$a], 10);
+
+                return $cmp !== 0 ? $cmp : $a <=> $b;
+            });
+
+            foreach ($priority as $index) {
+                if ($remainderCents <= 0) {
+                    break;
                 }
-            }
 
-            if (bccomp($share, '0', 2) <= 0) {
+                $capacity = $balanceCents[$index] - $shareCents[$index];
+
+                if ($capacity <= 0) {
+                    continue;
+                }
+
+                $give = min($capacity, $remainderCents);
+                $shareCents[$index] += $give;
+                $remainderCents -= $give;
+            }
+        }
+
+        $result = [];
+
+        foreach ($lines as $index => $line) {
+            if ($shareCents[$index] <= 0) {
                 continue;
             }
 
+            $share = bcdiv((string) $shareCents[$index], '100', 2);
             $tax = bcmul($share, $line['tax_ratio'], 2);
             $net = bcsub($share, $tax, 2);
 
@@ -256,8 +311,6 @@ class RefundService implements RefundServiceInterface
                 'amount' => $net,
                 'tax_amount' => $tax,
             ];
-
-            $allocated = bcadd($allocated, $share, 2);
         }
 
         return $result;
@@ -272,9 +325,9 @@ class RefundService implements RefundServiceInterface
      * @param  list<array{order_item: OrderItem, balance: string, quantity: int, tax_ratio: string}>  $balancedLines
      * @return list<Refund>
      */
-    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false): array
+    public function allocate(Order $order, array $balancedLines, string $amount, ?object $actor = null, ?string $reason = null, bool $isWalletDestination = false, ?RefundCommand $command = null): array
     {
-        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination): array {
+        return DB::transaction(function () use ($order, $balancedLines, $amount, $actor, $reason, $isWalletDestination, $command): array {
             $plan = $this->planAllocation($order, [
                 'lines' => $balancedLines,
                 'total_balance' => $this->sumLineBalances($balancedLines),
@@ -307,6 +360,7 @@ class RefundService implements RefundServiceInterface
                     'tenant_id' => (int) $order->tenant_id,
                     'payment_id' => $payment->id,
                     'order_id' => $order->id,
+                    'refund_command_id' => $command?->id,
                     'amount' => $leg['amount'],
                     'currency_id' => $payment->currency_id ?? $order->currency_id,
                     'reason' => $reason,
@@ -569,6 +623,9 @@ class RefundService implements RefundServiceInterface
         ?object $actor = null,
         string $method = 'gateway',
         ?string $reason = null,
+        ?string $idempotencyKey = null,
+        ?string $sourceType = null,
+        ?int $sourceId = null,
     ): array {
         // A Wallet-destination refund is an internal store-credit credit:
         // it becomes successful through Refund's internal path (no external
@@ -576,22 +633,75 @@ class RefundService implements RefundServiceInterface
         // idempotently. Refund remains the authority for status and amount.
         $isWalletDestination = $method === 'wallet';
 
+        // A non-positive amount is not a valid financial command — every
+        // caller (FormRequest or a direct service consumer such as
+        // OrderReturn) must fail closed here rather than produce a
+        // "successful" empty allocation (API-001).
+        if (bccomp($amount, '0', 2) <= 0) {
+            throw new RefundAmountExceededException('Refund amount must be greater than zero.');
+        }
+
+        // Replay: one business decision creates at most one allocation
+        // group (BUG-004). A repeated call with the same tenant-scoped key
+        // returns the original legs untouched instead of allocating again.
+        if ($idempotencyKey !== null) {
+            $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
+
+            if ($existing !== null) {
+                return $existing;
+            }
+        }
+
         $this->validateAmount($order, $amount);
 
         // Allocation + persistence happen inside one transaction, which
         // closes before any external gateway call (REQ-052-009).
-        $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination): array {
-            $balances = $this->refundableBalanceForLines($order, $lines, lockForUpdate: true);
+        try {
+            $refunds = DB::transaction(function () use ($order, $lines, $amount, $actor, $reason, $isWalletDestination, $idempotencyKey, $sourceType, $sourceId): array {
+                $command = RefundCommand::create([
+                    'tenant_id' => (int) $order->tenant_id,
+                    'order_id' => $order->id,
+                    'idempotency_key' => $idempotencyKey,
+                    'source_type' => $sourceType,
+                    'source_id' => $sourceId,
+                    'initiated_by_type' => $actor?->getMorphClass(),
+                    'initiated_by_id' => $actor?->getKey(),
+                ]);
 
-            if (bccomp($amount, $balances['total_balance'], 2) > 0) {
-                throw new RefundAmountExceededException(
-                    requested: $amount,
-                    available: $balances['total_balance'],
-                );
+                $balances = $this->refundableBalanceForLines($order, $lines, lockForUpdate: true);
+
+                if (bccomp($amount, $balances['total_balance'], 2) > 0) {
+                    throw new RefundAmountExceededException(
+                        requested: $amount,
+                        available: $balances['total_balance'],
+                    );
+                }
+
+                $refunds = $this->allocate($order, $balances['lines'], $amount, $actor, $reason, isWalletDestination: $isWalletDestination, command: $command);
+
+                // A positive, validated amount must always produce at least one
+                // persisted leg — an empty plan can never be reported as a
+                // successful refund creation (API-001).
+                if ($refunds === []) {
+                    throw new RefundAmountExceededException('Refund allocation produced no payable legs.');
+                }
+
+                return $refunds;
+            });
+        } catch (QueryException $e) {
+            // A concurrent replay of the same idempotency key raced us to
+            // create the RefundCommand row — the other request owns this
+            // key. Return its legs instead of erroring or double-allocating.
+            if ($idempotencyKey !== null && $this->isDuplicateKeyViolation($e)) {
+                $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
+
+                if ($existing !== null) {
+                    return $existing;
+                }
             }
 
-            return $this->allocate($order, $balances['lines'], $amount, $actor, $reason, isWalletDestination: $isWalletDestination);
-        });
+            throw $e;
+        }
 
         foreach ($refunds as $refund) {
             try {
@@ -613,6 +723,26 @@ class RefundService implements RefundServiceInterface
         }
 
         return $refunds;
+    }
+
+    /**
+     * @return list<Refund>|null
+     */
+    private function findByIdempotencyKey(int $tenantId, string $idempotencyKey): ?array
+    {
+        $command = RefundCommand::where('tenant_id', $tenantId)
+            ->where('idempotency_key', $idempotencyKey)
+            ->first();
+
+        return $command === null ? null : $command->refunds()->get()->all();
+    }
+
+    private function isDuplicateKeyViolation(QueryException $e): bool
+    {
+        // MySQL 1062 = duplicate entry for a unique index; SQLSTATE 23000
+        // covers the driver-agnostic integrity-constraint-violation class
+        // used by the in-memory SQLite connection the test suite runs on.
+        return $e->getCode() === '23000' || (int) ($e->errorInfo[1] ?? 0) === 1062;
     }
 
     public function process(Refund $refund): Refund
@@ -762,6 +892,49 @@ class RefundService implements RefundServiceInterface
             RefundSucceeded::dispatch($settled);
 
             return $settled;
+        });
+    }
+
+    /**
+     * Withdraw an erroneous or no-longer-payable manual refund (BUG-007).
+     * Row-locked, so a settle()/withdraw() race has exactly one winner —
+     * the loser sees a status that is no longer manual_pending and is
+     * rejected here.
+     */
+    public function withdraw(Refund $refund, object $actor, ?string $reason = null): Refund
+    {
+        return DB::transaction(function () use ($refund, $actor, $reason): Refund {
+            /** @var Refund|null $locked */
+            $locked = Refund::where('id', $refund->id)->lockForUpdate()->first();
+
+            if (! $locked || $locked->status !== RefundStatus::MANUAL_PENDING) {
+                throw new InvalidRefundTransitionException('Only a manual_pending refund can be withdrawn.');
+            }
+
+            $this->writeHistory($locked, RefundStatus::MANUAL_PENDING, RefundStatus::FAILED, $actor, $reason ?? 'Withdrawn.');
+
+            $this->refundRepository->update([
+                'status' => RefundStatus::FAILED,
+                'failure_reason' => $reason,
+                'withdrawn_at' => now(),
+                'withdrawn_by_type' => $actor->getMorphClass(),
+                'withdrawn_by_id' => $actor->getKey(),
+            ], $locked->id);
+
+            $withdrawn = $locked->fresh();
+
+            $this->writeEvent($withdrawn, 'refund.withdrawn', [
+                'withdrawn_by_type' => $actor->getMorphClass(),
+                'withdrawn_by_id' => $actor->getKey(),
+                'reason' => $reason,
+            ]);
+
+            // FAILED is not in RefundStatus::headroomReservingValues(), so
+            // this recomputation is what actually releases the headroom the
+            // manual_pending row was reserving.
+            $this->syncCaches($withdrawn->order);
+
+            return $withdrawn;
         });
     }
 

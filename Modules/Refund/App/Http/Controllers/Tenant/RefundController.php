@@ -17,6 +17,7 @@ use Modules\Refund\App\Contracts\RefundServiceInterface;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\PreviewRefundRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\SettleRefundRequest;
 use Modules\Refund\App\Http\Requests\Tenant\Refund\StoreRefundRequest;
+use Modules\Refund\App\Http\Requests\Tenant\Refund\WithdrawRefundRequest;
 use Modules\Refund\App\Http\Resources\Tenant\Refund\RefundCollection;
 use Modules\Refund\App\Http\Resources\Tenant\Refund\RefundPreviewResource;
 use Modules\Refund\App\Http\Resources\Tenant\Refund\RefundResource;
@@ -35,6 +36,7 @@ class RefundController extends Controller
         $this->middleware('tenantPermission:refunds.show')->only(['index', 'show', 'preview']);
         $this->middleware('tenantPermission:refunds.create')->only(['store']);
         $this->middleware('tenantPermission:refunds.settle')->only(['settle']);
+        $this->middleware('tenantPermission:refunds.withdraw')->only(['withdraw']);
     }
 
     /**
@@ -75,7 +77,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            new RefundResource($found->load('items')),
+            new RefundResource($found->load(['items', 'statusHistory'])),
             __('refund::app.refunds.retrieved'),
         );
     }
@@ -109,6 +111,7 @@ class RefundController extends Controller
                 $actor,
                 (string) $request->input('method', 'gateway'),
                 $request->input('reason'),
+                $request->input('idempotency_key'),
             );
         } catch (FeatureUnavailableException $e) {
             return $this->errorResponse(
@@ -140,8 +143,28 @@ class RefundController extends Controller
         );
 
         return $this->successResponse(
-            new RefundResource($settled->load('items')),
+            new RefundResource($settled->load(['items', 'statusHistory'])),
             __('refund::app.refunds.settled'),
+        );
+    }
+
+    public function withdraw(WithdrawRefundRequest $request, int $refund): JsonResponse
+    {
+        $found = $this->refundService->findForTenant($this->resolvedTenantId(), $refund);
+
+        if (! $found) {
+            abort(404, __('refund::app.errors.not-found'));
+        }
+
+        $withdrawn = $this->refundService->withdraw(
+            $found,
+            Auth::guard('tenant-api')->user(),
+            $request->input('reason'),
+        );
+
+        return $this->successResponse(
+            new RefundResource($withdrawn->load(['items', 'statusHistory'])),
+            __('refund::app.refunds.withdrawn'),
         );
     }
 }

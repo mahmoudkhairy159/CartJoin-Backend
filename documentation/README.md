@@ -134,7 +134,7 @@ should always agree with it.
 | Order | Implemented (Admin/Tenant/Vendor/User guards) — P1 | [modules/order.md](modules/order.md) |
 | Inventory | Implemented — P1 | [modules/inventory.md](modules/inventory.md) |
 | Payment | **Implemented** — P1 (admin/tenant/user/webhook surfaces; Paymob + manual gateways; webhook retry job exists but is not yet scheduled) | [modules/payment.md](modules/payment.md) |
-| Refund | Scaffolded — P1 | [modules/refund.md](modules/refund.md) |
+| Refund | Implemented, with an open audit — P1 | [modules/refund.md](modules/refund.md) |
 | Shipping | **Active** — P1 | [modules/shipping.md](modules/shipping.md) |
 | Shipping Provider | **Active** — P2 | [modules/shipping-provider.md](modules/shipping-provider.md) |
 

@@ -29,6 +29,7 @@ class OrderItem extends Model
         'tenant_id',
         'variant_id',
         'product_id',
+        'vendor_id',
         'product_name',
         'variant_name',
         'sku',

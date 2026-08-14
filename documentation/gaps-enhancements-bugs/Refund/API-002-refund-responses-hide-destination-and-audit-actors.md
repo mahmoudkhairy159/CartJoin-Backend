@@ -4,7 +4,7 @@
 **Category:** api
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -79,3 +79,15 @@ Make persisted financial audit evidence usable through authorized APIs.
 - Authorized detail identifies refund destination and lifecycle actors/comments.
 - History/event representations are scoped, paginated or bounded, and secret-safe.
 - Low-trust resources expose no new gateway/internal detail.
+
+## Resolution (2026-08-14)
+
+Tenant and Admin `RefundResource` now expose `destination`/`destination_label`,
+`initiated_by`, `settled_by`, `withdrawn_at`/`withdrawn_by`, and a
+`status_history` array (from/to status, comment, changed_by, timestamp) when
+`statusHistory` is eager-loaded. Their controllers' `show()`/`settle()`/
+`withdraw()` actions now load `['items', 'statusHistory']`. Customer and
+Vendor resources are untouched — no new fields, redactions preserved. See
+[Modules/Refund/App/Http/Resources/Tenant/Refund/RefundResource.php](../../../Modules/Refund/App/Http/Resources/Tenant/Refund/RefundResource.php)
+and
+[Modules/Refund/App/Http/Resources/Admin/Refund/RefundResource.php](../../../Modules/Refund/App/Http/Resources/Admin/Refund/RefundResource.php).

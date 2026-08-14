@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires moving Commission/GiftCard cascades to an after-commit, durable-retry design)
 **Confidence:** high
 
 **Location(s):**

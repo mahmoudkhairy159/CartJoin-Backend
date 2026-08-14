@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,15 @@ Replace uncapped last-line absorption with bounded minor-unit allocation.
 - Every RefundItem gross is at most its locked line headroom.
 - Every leg's item gross sum equals the Refund amount exactly.
 - Results are deterministic across retries and payment legs.
+
+## Resolution (2026-08-14)
+
+Replaced uncapped last-line absorption in
+`RefundService::splitAllocationAcrossLines()` with a largest-remainder
+allocator over integer cents: each line's floor share is capped at its own
+balance, and the leg's residual cents are distributed one at a time —
+largest fractional remainder first, deterministic tie-break by index — only
+to lines with remaining capacity. See
+[Modules/Refund/App/Services/RefundService.php](../../../Modules/Refund/App/Services/RefundService.php)
+and
+[RefundAllocationTest::test_cent_scale_rounding_never_exceeds_a_line_balance](../../../Modules/Refund/Tests/Feature/RefundAllocationTest.php).

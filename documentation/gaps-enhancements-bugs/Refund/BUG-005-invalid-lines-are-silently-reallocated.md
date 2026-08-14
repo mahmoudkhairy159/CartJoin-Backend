@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -78,3 +78,16 @@ Fail closed on any unresolved requested line.
 - Requested and resolved order-item identity sets must match exactly.
 - No amount is redistributed after a line-resolution failure.
 - Failure responses preserve tenant non-enumeration.
+
+## Resolution (2026-08-14)
+
+`RefundService::refundableBalanceForLines()` now compares every requested
+`order_item_id` against the tenant-scoped resolved set before computing any
+balance; an unresolved ID throws the new generic
+`InvalidRefundLineException` (422, `{"errors":{"lines":[...]}}`), rejecting
+the whole command with no writes. Applies identically to `preview()` and
+`initiate()` since both share this method. See
+[Modules/Refund/App/Services/RefundService.php](../../../Modules/Refund/App/Services/RefundService.php),
+[Modules/Refund/App/Exceptions/InvalidRefundLineException.php](../../../Modules/Refund/App/Exceptions/InvalidRefundLineException.php),
+and
+[RefundAllocationTest::test_invalid_line_rejects_the_whole_command](../../../Modules/Refund/Tests/Feature/RefundAllocationTest.php).

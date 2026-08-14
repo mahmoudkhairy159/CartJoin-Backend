@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a new finance-operations surface/subsystem)
 **Confidence:** high
 
 **Location(s):** `Modules/Refund/routes/admin-api.php:12-18`, `Modules/Refund/routes/tenant-api.php:17-37`, `Modules/Refund/App/Contracts/RefundServiceInterface.php:17-62`

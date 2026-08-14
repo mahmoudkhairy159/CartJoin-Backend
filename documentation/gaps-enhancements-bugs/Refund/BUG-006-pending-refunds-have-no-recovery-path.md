@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a queue-backed reconciliation subsystem, tracked with GAP-002)
 **Confidence:** high
 
 **Location(s):**

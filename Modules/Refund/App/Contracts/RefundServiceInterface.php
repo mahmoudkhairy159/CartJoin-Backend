@@ -34,6 +34,13 @@ interface RefundServiceInterface
      * Allocate + create refunds inside a transaction, then process each leg
      * outside that transaction.
      *
+     * $idempotencyKey (tenant-scoped) makes one logical refund decision
+     * produce at most one allocation group — a replay with the same key
+     * returns the original legs instead of allocating again (BUG-004).
+     * $sourceType/$sourceId identify the decision that authorized this
+     * refund (e.g. 'return' + OrderReturn ID) so downstream consumers stop
+     * classifying refunds by parsing the free-text reason (DATA-001).
+     *
      * @param  list<array{order_item_id:int, quantity?:int}>  $lines
      * @param  object|null  $actor  Morphable initiator
      * @return list<Refund>
@@ -45,11 +52,22 @@ interface RefundServiceInterface
         ?object $actor = null,
         string $method = 'gateway',
         ?string $reason = null,
+        ?string $idempotencyKey = null,
+        ?string $sourceType = null,
+        ?int $sourceId = null,
     ): array;
 
     public function process(Refund $refund): Refund;
 
     public function settle(Refund $refund, object $actor, ?string $comment = null): Refund;
+
+    /**
+     * Terminal failure path for a manual_pending refund (BUG-007): an
+     * authorized actor withdraws an erroneous or no-longer-payable manual
+     * refund, releasing its reserved headroom without falsely marking it
+     * paid.
+     */
+    public function withdraw(Refund $refund, object $actor, ?string $reason = null): Refund;
 
     public function markSucceeded(Refund $refund, ?string $providerRefundId = null, ?object $actor = null): Refund;
 

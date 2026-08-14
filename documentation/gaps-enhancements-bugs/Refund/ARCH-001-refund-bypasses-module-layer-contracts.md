@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; a repository-interface + narrow-ports rework is an architectural change, not a contained refactor)
 **Confidence:** high
 
 **Location(s):** `Modules/Refund/App/Services/RefundService.php:12-38`, `Modules/Refund/App/Providers/RefundServiceProvider.php:36-48`

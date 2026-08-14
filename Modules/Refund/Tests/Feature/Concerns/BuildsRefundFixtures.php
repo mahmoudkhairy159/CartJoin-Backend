@@ -38,7 +38,7 @@ trait BuildsRefundFixtures
     }
 
     /**
-     * @param  list<array{line_total:string, tax_amount?:string, quantity?:int, product_id?:int, refunded_amount?:string}>  $lines
+     * @param  list<array{line_total:string, tax_amount?:string, quantity?:int, product_id?:int, vendor_id?:int, refunded_amount?:string}>  $lines
      * @return list<OrderItem>
      */
     protected function createOrderItems(Order $order, array $lines): array
@@ -50,6 +50,7 @@ trait BuildsRefundFixtures
                 'order_id' => $order->id,
                 'tenant_id' => $this->tenantId,
                 'product_id' => $line['product_id'] ?? 1,
+                'vendor_id' => $line['vendor_id'] ?? null,
                 'quantity' => $line['quantity'] ?? 1,
                 'tax_amount' => $line['tax_amount'] ?? '0.00',
                 'line_total' => $line['line_total'],

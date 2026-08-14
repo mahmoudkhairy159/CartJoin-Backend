@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,16 @@ Define and enforce a financial retention policy instead of unconstrained soft re
 - Refund, Payment, Order, and OrderItem relations cannot silently orphan.
 - Deletion behavior is explicit, reversible where required, and audit-safe.
 - Migration rollout handles existing inconsistent rows safely.
+
+## Resolution (2026-08-14)
+
+Added explicit `restrictOnDelete()` foreign keys: `refunds.payment_id` →
+`payments` (nullable, still FK-checked when set), `refunds.order_id` →
+`orders`, `refund_items.order_item_id` → `order_items` (its supporting
+index already existed). Removing a Payment/Order/OrderItem still referenced
+by a Refund/RefundItem now fails at the database instead of silently
+orphaning the financial row. See
+[Modules/Refund/Database/migrations/2026_08_14_221100_add_foreign_keys_to_refunds_and_refund_items.php](../../../Modules/Refund/Database/migrations/2026_08_14_221100_add_foreign_keys_to_refunds_and_refund_items.php).
+No pre-existing orphan quarantine was run as part of this pass — if the live
+database already has orphaned rows, this migration will fail to apply and
+those rows need remediation first.

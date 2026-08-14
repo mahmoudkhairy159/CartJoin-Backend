@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires a new approval/maker-checker workflow, not a contained refactor)
 **Confidence:** high
 
 **Location(s):**

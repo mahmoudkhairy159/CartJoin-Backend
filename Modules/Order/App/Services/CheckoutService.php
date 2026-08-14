@@ -29,6 +29,7 @@ use Modules\Order\App\Models\OrderAddress;
 use Modules\Order\App\Models\OrderItem;
 use Modules\Order\App\Repositories\OrderItemRepository;
 use Modules\Order\App\Repositories\OrderRepository;
+use Modules\Product\App\Models\Product;
 use Modules\Shipping\App\Contracts\ShippingCalculatorServiceInterface;
 use Modules\Wallet\App\Contracts\WalletCheckoutInterface;
 use Modules\Wallet\App\DTOs\Checkout\WalletAttachOrderData;
@@ -344,11 +345,21 @@ class CheckoutService extends BaseService implements CheckoutServiceInterface
 
         // Create OrderItem snapshots
         foreach ($cartItems as $item) {
+            $productId = $item->variant?->product_id ?? $item->product_id;
+
+            // Immutable vendor-ownership snapshot (AUTH-001): Refund and
+            // other downstream modules must authorize/report from this
+            // frozen value, not from a live join to the mutable/deletable
+            // Product row.
+            $vendorId = $item->variant?->product?->vendor_id
+                ?? Product::whereKey($productId)->value('vendor_id');
+
             OrderItem::create([
                 'order_id' => $order->id,
                 'tenant_id' => $tenantId,
                 'variant_id' => $item->variant_id,
-                'product_id' => $item->variant?->product_id ?? $item->product_id,
+                'product_id' => $productId,
+                'vendor_id' => $vendorId,
                 'product_name' => $item->variant?->product?->name ?? $item->product_name ?? '',
                 'variant_name' => $item->variant?->name ?? '',
                 'sku' => $item->variant?->sku ?? $item->sku ?? '',

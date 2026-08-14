@@ -4,7 +4,7 @@
 **Category:** enh
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open — deferred to spec-kit pipeline (reviewed 2026-08-14; requires new domain events + notification listeners, not a contained refactor)
 **Confidence:** high
 
 **Location(s):** `Modules/Refund/App/Providers/EventServiceProvider.php:14-21`, `Modules/Refund/App/Events/RefundSucceeded.php:11-22`

@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,18 @@ Remove mutable Product state from financial authorization queries.
 - Vendor ownership is frozen with the order/refund financial snapshot.
 - Catalog deletion/reassignment cannot change refund visibility.
 - Existing historical rows have a safe backfill/quarantine strategy.
+
+## Resolution (2026-08-14)
+
+Added a nullable, indexed `order_items.vendor_id` snapshot, written by
+`CheckoutService` at order placement from the purchased product's vendor.
+`RefundRepository::whereOwnedByVendor()`/`loadVendorItems()` now match on
+`order_items.vendor_id` first, falling back to the legacy
+`products.vendor_id` join only when the snapshot is `NULL`. A migration
+best-effort backfills existing rows from the current product join
+(portable, chunked — no cross-database `UPDATE…JOIN`). See
+[Modules/Order/App/Services/CheckoutService.php](../../../Modules/Order/App/Services/CheckoutService.php),
+[Modules/Refund/Database/migrations/2026_08_14_221200_add_vendor_id_to_order_items.php](../../../Modules/Refund/Database/migrations/2026_08_14_221200_add_vendor_id_to_order_items.php),
+[Modules/Refund/App/Repositories/RefundRepository.php](../../../Modules/Refund/App/Repositories/RefundRepository.php),
+and
+[VendorRefundScopingTest::test_product_deletion_does_not_hide_the_vendors_historical_refund](../../../Modules/Refund/Tests/Feature/VendorRefundScopingTest.php).

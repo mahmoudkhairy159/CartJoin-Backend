@@ -4,7 +4,7 @@
 **Category:** test
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** partially-fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):** `Modules/Refund/tests/Feature/RefundAllocationTest.php:86-100`, `Modules/Refund/tests/Feature/RefundServiceTest.php:30-49`, `Modules/Refund/tests/Feature/RefundConcurrencyTest.php:40-63`, `Modules/Refund/tests/Feature/RefundWebhookTest.php:114-148`
@@ -78,3 +78,27 @@ Regenerate the Refund test matrix from the current cross-module contract before 
 - Webhook tests prove only exact, uniquely correlated refunds can transition.
 - Downstream integration failures cannot roll back a confirmed terminal Refund state.
 - The regression suite covers every critical and high Refund finding in this audit.
+
+## Resolution (2026-08-14) — partial
+
+Fixed the stale wallet-unavailable assertions
+(`RefundAllocationTest::test_wallet_method_throws_feature_unavailable` →
+`test_wallet_method_settles_via_internal_destination`;
+`RefundServiceTest::test_wallet_method_passes_validation_then_returns_feature_unavailable`
+→ `test_wallet_method_creates_a_succeeded_wallet_destination_refund`) and
+added regression coverage for every finding fixed in this pass:
+`test_cent_scale_rounding_never_exceeds_a_line_balance` (`BUG-008`),
+`test_invalid_line_rejects_the_whole_command` (`BUG-005`),
+`test_zero_amount_refund_is_rejected` (`API-001`),
+`test_idempotency_key_replay_returns_the_same_legs` (`BUG-004`),
+`ManualSettlementTest`'s three withdraw tests (`BUG-007`), and
+`VendorRefundScopingTest::test_product_deletion_does_not_hide_the_vendors_historical_refund`
+(`AUTH-001`).
+
+**Not done in this pass:** the concurrency, webhook-correlation,
+mixed-tender-restoration, and downstream-failure-isolation coverage this
+finding calls for targets `BUG-001`/`BUG-002`/`BUG-003`, which remain open
+and require the spec-kit pipeline before implementation — tests for
+behavior that doesn't exist yet weren't fabricated. Tests were written but
+not executed, per repository instruction (confirm with `php artisan test
+Modules/Refund`).

@@ -125,4 +125,38 @@ class VendorRefundScopingTest extends TestCase
             (int) $asVendorB->items->first()->order_item_id,
         );
     }
+
+    /**
+     * AUTH-001: historical vendor ownership must survive product deletion —
+     * it must be read from the immutable order_items.vendor_id snapshot, not
+     * re-derived from a live join to the (now-gone) Product row.
+     */
+    public function test_product_deletion_does_not_hide_the_vendors_historical_refund(): void
+    {
+        $vendorA = Vendor::factory()->create();
+
+        $productA = Product::factory()->create([
+            'tenant_id' => $this->tenantId,
+            'vendor_id' => $vendorA->id,
+        ]);
+
+        $order = $this->createOrder('40.00');
+        $items = $this->createOrderItems($order, [
+            ['line_total' => '40.00', 'product_id' => (int) $productA->id, 'vendor_id' => (int) $vendorA->id],
+        ]);
+        $this->createPaidPayment($order, '40.00', PaymentGatewayProvider::COD);
+
+        $refund = $this->refunds->initiate(
+            $order,
+            $this->linePayload($items),
+            '40.00',
+            $this->makeTenantAdmin(),
+        )[0];
+
+        $productA->delete();
+
+        $this->assertNotNull(
+            $this->refunds->findForVendor((int) $vendorA->id, $this->tenantId, (int) $refund->id)
+        );
+    }
 }

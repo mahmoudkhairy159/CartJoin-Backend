@@ -31,6 +31,7 @@ class Refund extends Model
         'tenant_id',
         'payment_id',
         'order_id',
+        'refund_command_id',
         'provider_refund_id',
         'amount',
         'currency_id',
@@ -43,6 +44,9 @@ class Refund extends Model
         'settled_by_id',
         'initiated_by_type',
         'initiated_by_id',
+        'withdrawn_at',
+        'withdrawn_by_type',
+        'withdrawn_by_id',
     ];
 
     protected $casts = [
@@ -50,6 +54,7 @@ class Refund extends Model
         'status' => RefundStatus::class,
         'destination' => RefundDestination::class,
         'settled_at' => 'datetime',
+        'withdrawn_at' => 'datetime',
     ];
 
     public function modelFilter(): ?string
@@ -70,6 +75,11 @@ class Refund extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class);
+    }
+
+    public function command(): BelongsTo
+    {
+        return $this->belongsTo(RefundCommand::class, 'refund_command_id');
     }
 
     public function currency(): BelongsTo
@@ -98,6 +108,11 @@ class Refund extends Model
     }
 
     public function settledBy(): MorphTo
+    {
+        return $this->morphTo();
+    }
+
+    public function withdrawnBy(): MorphTo
     {
         return $this->morphTo();
     }

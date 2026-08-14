@@ -4,7 +4,7 @@
 **Category:** doc
 **Severity:** low
 **Priority:** P3
-**Status:** open
+**Status:** partially-fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):** `documentation/api-reference.md:845-871`, `documentation/README.md:128-138`, `documentation/modules/refund.md:5-19`, `documentation/modules/refund.md:204-246`
@@ -75,3 +75,21 @@ Make Refund documentation explicitly implementation-backed and regenerate all fo
 - Each Postman collection contains appropriately authenticated Refund requests for its surface.
 - The Postman route verifier reports no Refund route drift.
 - Known unresolved financial risks are linked to the audit rather than described as completed behavior.
+
+## Resolution (2026-08-14) — partial
+
+Fixed: `documentation/README.md`'s status matrix now reads "Implemented,
+with an open audit" instead of "Scaffolded"; `documentation/api-reference.md`'s
+Refund section replaced the entirely stale scaffold/planned-routes writeup
+with the live Admin/Tenant/Vendor/User route table (including
+`refunds/{refund}/withdraw` and `idempotency_key`); `documentation/modules/refund.md`
+was reconciled against the live implementation (Wallet as a live destination,
+vendor snapshot, rounding allocator, idempotency, withdrawal, FKs) and now
+links every still-open finding to this audit instead of describing it as
+resolved.
+
+**Not done in this pass:** Postman collection regeneration
+(`documentation/postman/*.postman_collection.json` still contain no Refund
+requests) and the route-drift verifier run — these require executing the
+repository's Postman build/verify scripts, which was out of scope for this
+documentation-only pass.

@@ -175,15 +175,20 @@ final class ReverseCommissionAction
     }
 
     /**
-     * A refund is a "return" type when its underlying reason or source traces
-     * to a return request. For now, derive from the refund's metadata or
-     * reason; the ReturnService sets a marker when it initiates the refund.
+     * A refund is a "return" type when its RefundCommand carries a typed
+     * `return` source (DATA-001). Rows predating that column (no command,
+     * or a command with no source_type) fall back to the historical
+     * reason-text heuristic so pre-existing data keeps classifying the same
+     * way it always did.
      */
     private function isReturnRefund(Refund $refund): bool
     {
-        // The Return module initiates refunds via RefundService::initiate()
-        // with a reason like "return". A more robust marker would be a
-        // dedicated column; this heuristic is documented in the README.
+        $sourceType = $refund->command?->source_type;
+
+        if ($sourceType !== null) {
+            return $sourceType === 'return';
+        }
+
         $reason = strtolower((string) $refund->reason);
 
         return str_contains($reason, 'return');

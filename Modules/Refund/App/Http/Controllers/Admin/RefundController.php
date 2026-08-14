@@ -47,7 +47,7 @@ class RefundController extends Controller
         }
 
         return $this->successResponse(
-            new RefundResource($found->load('items')),
+            new RefundResource($found->load(['items', 'statusHistory'])),
             __('refund::app.refunds.retrieved'),
         );
     }

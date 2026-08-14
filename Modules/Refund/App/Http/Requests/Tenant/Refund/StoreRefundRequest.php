@@ -18,9 +18,13 @@ class StoreRefundRequest extends BaseFormRequest
             'lines' => ['required', 'array', 'min:1'],
             'lines.*.order_item_id' => ['required', 'integer', 'distinct:strict'],
             'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
-            'amount' => ['required', 'string', 'regex:/^\d+(\.\d{1,2})?$/'],
+            'amount' => ['required', 'string', 'regex:/^(?!0(\.0{1,2})?$)\d+(\.\d{1,2})?$/'],
             'method' => ['nullable', 'string', 'in:gateway,wallet'],
             'reason' => ['nullable', 'string', 'max:1000'],
+            // Client-supplied idempotency token: a retried/duplicated
+            // request with the same key returns the original refund legs
+            // instead of allocating a second time (BUG-004).
+            'idempotency_key' => ['nullable', 'string', 'max:191'],
         ];
     }
 }

@@ -562,6 +562,12 @@ class ReturnService implements ReturnServiceInterface
             $actor,
             $method->refundMethodKey(),
             $return->reason,
+            // One ReturnRequest issues at most one refund allocation group —
+            // a retried issueRefund() call replays the original legs instead
+            // of duplicating them (BUG-004).
+            "return-{$return->id}",
+            'return',
+            (int) $return->id,
         );
 
         try {

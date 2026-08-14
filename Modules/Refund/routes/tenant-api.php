@@ -35,4 +35,8 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     Route::post('refunds/{refund}/settle', [RefundController::class, 'settle'])
         ->whereNumber('refund')
         ->name('refunds.settle');
+
+    Route::post('refunds/{refund}/withdraw', [RefundController::class, 'withdraw'])
+        ->whereNumber('refund')
+        ->name('refunds.withdraw');
 });

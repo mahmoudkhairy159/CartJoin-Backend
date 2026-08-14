@@ -67,9 +67,15 @@ class RefundRepository extends CustomBaseRepository
     }
 
     /**
-     * Vendor ownership scope: refunds → refund_items → order_items → products,
-     * matched on products.vendor_id. Uses the product_id hop (not variant_id)
-     * per Order's 2026-08-03 unification — see OrderItem::product().
+     * Vendor ownership scope: refunds → refund_items → order_items, matched
+     * primarily on order_items.vendor_id — the immutable snapshot written at
+     * checkout (AUTH-001). A historical refund line must stay visible to the
+     * vendor who actually sold it regardless of later catalog mutation or
+     * deletion.
+     *
+     * Rows written before the snapshot existed (vendor_id IS NULL) fall back
+     * to the legacy products.vendor_id join so pre-existing data keeps
+     * working until the backfill migration reaches them.
      *
      * The vendor match is expressed as a whereIn(subquery) rather than a real
      * SQL JOIN so the returned Builder stays a plain, unjoined `refunds`
@@ -88,8 +94,14 @@ class RefundRepository extends CustomBaseRepository
                 $query->select('refund_items.refund_id')
                     ->from('refund_items')
                     ->join('order_items', 'order_items.id', '=', 'refund_items.order_item_id')
-                    ->join('products', 'products.id', '=', 'order_items.product_id')
-                    ->where('products.vendor_id', $vendorId)
+                    ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+                    ->where(function ($vendorMatch) use ($vendorId): void {
+                        $vendorMatch->where('order_items.vendor_id', $vendorId)
+                            ->orWhere(function ($legacy) use ($vendorId): void {
+                                $legacy->whereNull('order_items.vendor_id')
+                                    ->where('products.vendor_id', $vendorId);
+                            });
+                    })
                     ->where('order_items.tenant_id', $tenantId);
             });
     }
@@ -124,8 +136,14 @@ class RefundRepository extends CustomBaseRepository
             $query->whereIn('order_item_id', function ($sub) use ($vendorId, $tenantId): void {
                 $sub->select('order_items.id')
                     ->from('order_items')
-                    ->join('products', 'products.id', '=', 'order_items.product_id')
-                    ->where('products.vendor_id', $vendorId)
+                    ->leftJoin('products', 'products.id', '=', 'order_items.product_id')
+                    ->where(function ($vendorMatch) use ($vendorId): void {
+                        $vendorMatch->where('order_items.vendor_id', $vendorId)
+                            ->orWhere(function ($legacy) use ($vendorId): void {
+                                $legacy->whereNull('order_items.vendor_id')
+                                    ->where('products.vendor_id', $vendorId);
+                            });
+                    })
                     ->where('order_items.tenant_id', $tenantId);
             });
         }]);

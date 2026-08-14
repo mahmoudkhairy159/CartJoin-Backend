@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -79,3 +79,16 @@ Add command-level idempotency before exposing automated retries.
 - One business refund decision can create at most one allocation group.
 - Provider calls reuse stable keys across retries.
 - Duplicate commands never consume additional headroom.
+
+## Resolution (2026-08-14)
+
+Added `refund_commands` table (`tenant_id`, `order_id`,
+`idempotency_key` unique per tenant, `source_type`/`source_id`,
+`initiated_by`) and `refunds.refund_command_id`. `RefundServiceInterface::initiate()`
+accepts an optional `idempotencyKey`; a replay (including a concurrent race
+caught via the unique-constraint `QueryException`) returns the original legs
+instead of allocating again. `StoreRefundRequest` exposes `idempotency_key`;
+`OrderReturn::issueRefund()` always supplies `"return-{$return->id}"`. See
+[Modules/Refund/App/Services/RefundService.php](../../../Modules/Refund/App/Services/RefundService.php)
+`initiate()`/`findByIdempotencyKey()` and
+[RefundAllocationTest::test_idempotency_key_replay_returns_the_same_legs](../../../Modules/Refund/Tests/Feature/RefundAllocationTest.php).

@@ -4,7 +4,7 @@
 **Category:** api
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (2026-08-14)
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,15 @@ Reject zero before service allocation.
 - Amount is strictly greater than zero at scale two.
 - Empty allocation plans cannot return 201.
 - Preview and store share the same validation semantics.
+
+## Resolution (2026-08-14)
+
+`StoreRefundRequest`/`PreviewRefundRequest`'s `amount` regex now rejects
+`0`/`0.0`/`0.00` (negative lookahead) while still accepting `0.01` and up.
+`RefundService::initiate()` additionally rejects a non-positive amount
+before allocation (defense in depth for direct service callers such as
+`OrderReturn`) and asserts the allocated plan is non-empty before returning,
+throwing `RefundAmountExceededException` otherwise. See
+[Modules/Refund/App/Http/Requests/Tenant/Refund/StoreRefundRequest.php](../../../Modules/Refund/App/Http/Requests/Tenant/Refund/StoreRefundRequest.php)
+and
+[RefundAllocationTest::test_zero_amount_refund_is_rejected](../../../Modules/Refund/Tests/Feature/RefundAllocationTest.php).
