@@ -4,23 +4,22 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Services;
 
-use App\Support\ImportPreviewResponse;
 use App\Traits\HandlesExcelImport;
 use App\Traits\UploadFileTrait;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Maatwebsite\Excel\Facades\Excel;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
-use Modules\Tenant\App\Exports\TenantsExport;
-use Modules\Tenant\App\Imports\TenantsImportPreview;
+use Modules\Tenant\App\Enums\TenantExportJobStatus;
+use Modules\Tenant\App\Enums\TenantExportJobType;
+use Modules\Tenant\App\Jobs\GenerateTenantsExportJob;
+use Modules\Tenant\App\Jobs\GenerateTenantsImportPreviewJob;
 use Modules\Tenant\App\Jobs\ImportTenantsJob;
-use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantExportJob;
 use Modules\Tenant\App\Repositories\TenantRepository;
-use Modules\TenantAdmin\App\Models\TenantAdmin;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 
 class TenantService extends BaseService implements TenantServiceInterface
 {
@@ -30,39 +29,40 @@ class TenantService extends BaseService implements TenantServiceInterface
     public function __construct(
         protected TenantRepository $tenantRepository,
         protected WorkingHoursServiceInterface $workingHoursService,
-    ) {
-        $this->model = new Tenant;
-    }
+        protected TenantAdminServiceInterface $tenantAdminService,
+    ) {}
 
-    protected Tenant $model;
+    protected function getRepository(): TenantRepository
+    {
+        return $this->tenantRepository;
+    }
 
     public function updateWorkingHours(int $id, array $data)
     {
-        $tenant = $this->model->findOrFail($id);
+        $tenant = $this->tenantRepository->findOrFail($id);
         $this->workingHoursService->createOrUpdate($tenant, $data['working_days']);
 
         return $tenant;
     }
 
+    /**
+     * Replace the tenant's owner set. The demote/promote pair is executed
+     * atomically by the owning TenantAdmin service (DATA-002) — this method
+     * only verifies the tenant exists and delegates.
+     */
     public function updateOwners(int $id, array $data): void
     {
-        $tenant = $this->model->findOrFail($id);
+        $tenant = $this->tenantRepository->findOrFail($id);
 
-        TenantAdmin::where('tenant_id', $tenant->id)->update(['is_owner' => false]);
-
-        if (! empty($data['owner_ids'])) {
-            TenantAdmin::where('tenant_id', $tenant->id)
-                ->whereIn('id', $data['owner_ids'])
-                ->update(['is_owner' => true]);
-        }
+        $this->tenantAdminService->replaceOwners((int) $tenant->id, $data['owner_ids'] ?? []);
     }
 
     /**
-     * Export tenants directly and return file download
-     *
-     * @return BinaryFileResponse|array
+     * Queue the tenants XLSX export on the `exports` queue (PERF-001) and
+     * return a job identifier for status/download polling instead of
+     * generating the workbook inline.
      */
-    public function export(array $filters = [], int $chunkSize = 1000)
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array
     {
         try {
             $estimatedCount = $this->tenantRepository->getTenantsCountForExport($filters);
@@ -75,13 +75,26 @@ class TenantService extends BaseService implements TenantServiceInterface
                 ];
             }
 
-            $export = new TenantsExport($filters, $chunkSize);
-
-            $fileName = 'tenants_export_'.now()->format('Y_m_d_H_i_s').'.xlsx';
-
-            return Excel::download($export, $fileName, \Maatwebsite\Excel\Excel::XLSX, [
-                'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            $job = TenantExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'type' => TenantExportJobType::EXPORT->value,
+                'status' => TenantExportJobStatus::QUEUED->value,
+                'requester_id' => $requesterId,
+                'filters_snapshot' => $filters,
+                'requested_at' => now(),
             ]);
+
+            GenerateTenantsExportJob::dispatch($job->public_id);
+
+            return [
+                'success' => true,
+                'message' => __('tenant::app.export.job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'estimated_count' => $estimatedCount,
+                ],
+            ];
         } catch (\Exception $e) {
             return [
                 'success' => false,
@@ -89,6 +102,106 @@ class TenantService extends BaseService implements TenantServiceInterface
                 'errors' => [$e->getMessage()],
             ];
         }
+    }
+
+    /**
+     * Retrieve the status (and, once completed, a download reference) of a
+     * previously queued export/import-preview job. Scoped to the requesting
+     * platform admin so no other admin can read a job that is not theirs.
+     */
+    public function showExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status === TenantExportJobStatus::COMPLETED && $job->isExpired()) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        $data = [
+            'job_id' => $job->public_id,
+            'status' => $job->status->name,
+            'requested_at' => $job->requested_at,
+            'completed_at' => $job->completed_at,
+        ];
+
+        if ($job->status === TenantExportJobStatus::COMPLETED) {
+            $data['expires_at'] = $job->expires_at;
+            $data[$job->type === TenantExportJobType::EXPORT ? 'row_count' : 'preview'] =
+                $job->type === TenantExportJobType::EXPORT ? $job->row_count : $job->stats_snapshot;
+        }
+
+        if ($job->status === TenantExportJobStatus::FAILED) {
+            $data['error'] = $job->error_message;
+        }
+
+        return [
+            'success' => true,
+            'message' => __('tenant::app.export.job_status_retrieved'),
+            'data' => $data,
+        ];
+    }
+
+    /**
+     * Download a completed export job's workbook. Returns an error payload
+     * (never a 404 leak) when the job is missing, unowned, unfinished, or expired.
+     *
+     * @return array{success: bool, message: string, errors?: array, disk?: string, path?: string, file_name?: string}
+     */
+    public function downloadExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null || $job->type !== TenantExportJobType::EXPORT) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status !== TenantExportJobStatus::COMPLETED) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.export.job_not_ready'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->isExpired() || ! Storage::disk($job->storage_disk)->exists($job->file_path)) {
+            return [
+                'success' => false,
+                'message' => __('tenant::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => __('tenant::app.export.job_status_retrieved'),
+            'disk' => $job->storage_disk,
+            'path' => $job->file_path,
+            'file_name' => 'tenants_export_'.$job->public_id.'.xlsx',
+        ];
+    }
+
+    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?TenantExportJob
+    {
+        $job = TenantExportJob::query()->where('public_id', $publicId)->first();
+        if ($job === null || ! $job->belongsToRequester($requesterId)) {
+            return null;
+        }
+
+        return $job;
     }
 
     /**
@@ -104,7 +217,7 @@ class TenantService extends BaseService implements TenantServiceInterface
 
             $filePath = $uploadResult['file_path'];
             $jobId = Str::uuid()->toString();
-            ImportTenantsJob::dispatch($filePath, $chunkSize, $jobId, $override);
+            ImportTenantsJob::dispatch($filePath, $chunkSize, $jobId, $override)->onQueue('imports');
 
             return [
                 'success' => true,
@@ -124,7 +237,12 @@ class TenantService extends BaseService implements TenantServiceInterface
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
+    /**
+     * Queue the import dry-run preview on the `imports` queue (PERF-001)
+     * instead of parsing the whole workbook inline, and return a job
+     * identifier for status polling.
+     */
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true, ?int $requesterId = null): array
     {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
@@ -134,18 +252,26 @@ class TenantService extends BaseService implements TenantServiceInterface
 
             $filePath = $uploadResult['file_path'];
 
-            try {
-                $import = new TenantsImportPreview($chunkSize, $override);
-                Excel::import($import, $filePath, 'local');
+            $job = TenantExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'type' => TenantExportJobType::IMPORT_PREVIEW->value,
+                'status' => TenantExportJobStatus::QUEUED->value,
+                'requester_id' => $requesterId,
+                'requested_at' => now(),
+            ]);
 
-                return [
-                    'success' => true,
-                    'message' => __('tenant::app.import.preview_completed'),
-                    'data' => ImportPreviewResponse::fromImportStats($import->getStats()),
-                ];
-            } finally {
-                Storage::disk('local')->delete($filePath);
-            }
+            GenerateTenantsImportPreviewJob::dispatch($job->public_id, $filePath, $chunkSize, $override);
+
+            return [
+                'success' => true,
+                'message' => __('tenant::app.import.preview_job_dispatched'),
+                'data' => [
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
+                    'file_name' => $file->getClientOriginalName(),
+                    'file_size' => $this->formatBytes($file->getSize()),
+                ],
+            ];
         } catch (\Exception $e) {
             return [
                 'success' => false,

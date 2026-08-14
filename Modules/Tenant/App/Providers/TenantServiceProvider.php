@@ -2,8 +2,11 @@
 
 namespace Modules\Tenant\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\Tenant\App\Console\Commands\PruneTenantBranchExportJobsCommand;
+use Modules\Tenant\App\Console\Commands\PruneTenantExportJobsCommand;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
@@ -59,7 +62,10 @@ class TenantServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            PruneTenantExportJobsCommand::class,
+            PruneTenantBranchExportJobsCommand::class,
+        ]);
     }
 
     /**
@@ -67,10 +73,19 @@ class TenantServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        // PERF-001: prune expired export/import-preview job artifacts hourly
+        // for both Tenant and TenantBranch.
+        $this->app->booted(function () {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->command(PruneTenantExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+            $schedule->command(PruneTenantBranchExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+        });
     }
 
     /**

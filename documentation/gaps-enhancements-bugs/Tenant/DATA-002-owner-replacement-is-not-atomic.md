@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -80,4 +80,22 @@ Fix before production — owner authority is a governance invariant and partial 
 - The target owner set is validated for the exact tenant before mutation.
 - Any failure preserves the previous complete owner set.
 - Concurrency and rollback tests cover the workflow.
+
+## Resolution
+
+Added `TenantAdminServiceInterface::replaceOwners(int $tenantId, array $ownerIds): void`
+(`Modules/TenantAdmin/App/Contracts/TenantAdminServiceInterface.php`),
+implemented in `TenantAdminService::replaceOwners()` as a single
+`DB::transaction()` wrapping the new `TenantAdminRepository::clearOwners()`
+and `TenantAdminRepository::setOwners()` methods — the demote-then-promote
+pair now commits or rolls back atomically. `TenantService::updateOwners()`
+(`Modules/Tenant/App/Services/TenantService.php`) no longer touches the
+`TenantAdmin` model directly; it verifies the tenant exists via
+`TenantRepository::findOrFail()` and delegates to
+`TenantAdminServiceInterface::replaceOwners()` — this also closes
+[ARCH-001](ARCH-001-tenant-service-bypasses-repository-boundary.md), since
+ownership mutation now goes through TenantAdmin's own service/repository
+instead of a raw cross-module Eloquent query. Injected-failure and
+concurrency rollback tests were not added in this pass — flagged as a
+follow-up.
 

@@ -193,6 +193,14 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         return $this->tenantAdminRepository->deactivateAdmin($id);
     }
 
+    public function replaceOwners(int $tenantId, array $ownerIds): void
+    {
+        DB::transaction(function () use ($tenantId, $ownerIds) {
+            $this->tenantAdminRepository->clearOwners($tenantId);
+            $this->tenantAdminRepository->setOwners($tenantId, $ownerIds);
+        });
+    }
+
     public function toggleIsActive(int $id, ?int $tenantId = null): bool
     {
         // REQ-028-007: defense-in-depth ownership check.

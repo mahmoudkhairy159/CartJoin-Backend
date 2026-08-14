@@ -417,66 +417,81 @@ GET    /api/tenant/v1/permissions                         tenant ACL catalog
 > forces `tenant_id = $this->tenantId` via `indexFilters()`) is the only
 > supported way to list own-tenant branches.
 
-### Customer (`user-api` guard — branch browsing is tenant-scoped)
+### Customer (`user-api` guard, no auth required — public storefront surface)
 
 ```
-GET    /api/user/v1/tenant-branches?tenant_id={id}|&code={code}   storefront branch list (REQ-027-003: tenant identifier required)
-GET    /api/user/v1/tenant-branches/{id}?tenant_id={id}|&code={code}  branch detail (cross-tenant → 404)
+GET    /api/user/v1/tenant-branches        storefront branch list, scoped to the resolved tenant
+GET    /api/user/v1/tenant-branches/{id}   branch detail (cross-tenant → 404)
 ```
 
-> **Removed (post-027 review):** `GET /api/user/v1/tenant-branches/tenant/{tenantId}`
-> duplicated `index()` but skipped `ScopedByTenantRequest`'s validation — a
-> nonexistent/inactive tenant silently returned an empty list instead of a
-> 422. Removed in favor of the single validated `index()` path.
-
-> **REQ-027-003:** the customer branch list and detail endpoints require a
-> validated tenant identifier (`tenant_id` or `code` query param) and only
-> ever return that tenant's branches. A branch belonging to a different
-> tenant than the one declared resolves to **404** (not 403) to avoid
-> leaking branch existence.
+> **BUG-001/DOC-001 (supersedes the 027 query-selector design below):** these
+> endpoints never accept a `tenant_id`/`code` selector and never require
+> authentication. The tenant is resolved by the canonical storefront
+> mechanism — see "Tenant Resolution (actual mechanism)". A resolved,
+> different-tenant `{id}` and an unresolvable tenant both return **404**
+> (never 422/403), and the resource never exposes `tenant_id`.
+>
+> The `GET /api/user/v1/tenant-branches/tenant/{tenantId}` route referenced by
+> the original 027 design was removed (it took the tenant id from the path
+> with none of the current validation) and never replaced — `index()` is the
+> only supported listing path.
 
 ## Tenant Resolution (actual mechanism)
 
-Tenant resolution is **guard-based**, not package-based. There is **no
-`stancl/tenancy` dependency**, no `HasDomains`, no domain/subdomain resolution,
-and no global tenant scope. The `app/Traits/ResolvesTenantContext.php` trait
-is the single source of truth.
+Tenant resolution is **package-assisted, application-owned**: `stancl/tenancy`
+supplies the tenant model contract/lifecycle helpers and the shared-database
+Eloquent scope; the application owns identity, membership, and status policy.
+`InitializeCurrentTenant` (global `api` middleware,
+`app/Http/Middleware/InitializeCurrentTenant.php`) is the single source of
+truth — it resolves the tenant per surface and calls
+`TenantContextInterface::initialize()` before the controller runs. The
+pre-adoption guard-only/`ResolvesTenantContext`-trait description below no
+longer reflects the code and is retained only as historical context for the
+superseded `027-tenant-audit` decisions.
 
-- The active `tenant_id` is read from the authenticated user of the active
-  guard (`Auth::guard($guard)->user()->tenant_id`) — **never from the request
-  body** (constitution Principle I).
-  - `tenant-api` → the Tenant Admin's own `tenant_id` (self-service only).
-  - `vendor-api` → the Vendor Admin's selected workspace tenant
-    (`X-Tenant-ID`), validated against `tenant_vendors WHERE status = approved`.
-  - `user-api` → the Customer's own `tenant_id`.
-  - `admin-api` → intentionally `null`; the Platform Admin is cross-tenant.
-- The customer-facing branch browsing endpoints (`user-api`) additionally
-  require a validated `tenant_id`/`code` query param because a Customer is
-  browsing *another* tenant's storefront, not their own context (see
-  REQ-027-003 above).
+- `tenant-api` → the authenticated Tenant Admin's own `tenant_id` claim.
+- `vendor-api` → the approved workspace tenant resolved by
+  `ResolveVendorTenantMiddleware` (`X-Tenant-ID`, validated against
+  `tenant_vendors WHERE status = approved`).
+- `user-api`, authenticated → the Customer's own `tenant_id` claim; an
+  `X-Tenant-ID` header that disagrees with the claim is rejected.
+- `user-api`/guest (no token) and any unauthenticated storefront request →
+  `StorefrontTenantResolver`: a validated `X-Tenant-ID` header, or the
+  request's subdomain, resolved against `TenantStatusPolicy`.
+- `admin-api` → never resolved; the Platform Admin is intentionally
+  cross-tenant.
+- `tenant_id` always comes from this resolved context — **never from the
+  request body or a query parameter** (constitution Principle I).
 - Lifecycle is a single `is_active` boolean, toggled by `toggleIsActive`.
-  There is **no `status` column** and no suspend/activate state machine.
+  There is **no `status` column** and no suspend/activate state machine
+  (suspension is a separate `TenantStatusPolicy` concern — see the workflow
+  doc's "Suspension and remediation contract").
+- One emergency rollback switch (`config('tenancy.enabled')`, env
+  `TENANCY_PACKAGE_ENABLED`, default **off**) exists: when disabled,
+  `InitializeCurrentTenant` is a true no-op for every surface and no tenant is
+  ever initialized — this is a platform-wide kill switch, not specific to
+  Tenant-branch browsing.
 
-### Manual filtering (no global scope yet)
+### Defence-in-depth filtering (global scope + explicit Repository predicate)
 
-Because there is no global tenant scope today, **every tenant-owned query
-must be explicitly filtered** by `tenant_id`, centralized in the Repository.
-For example:
+Classified tenant-owned models (branch/settings/address) use the automatic
+`BelongsToCurrentTenant` scope. Repositories additionally retain an explicit
+`tenant_id` predicate as a second layer — a scope bug or an unscoped raw
+query never becomes a cross-tenant leak on its own. For example:
 
 ```php
-// TenantBranchRepository::getByTenantId() — explicit WHERE, not auto-scoped
+// TenantBranchRepository::getByTenantId() — explicit WHERE, defence-in-depth
+// alongside the model's BelongsToCurrentTenant scope, not instead of it.
 $query = $this->model->where('tenant_id', $tenantId)->filter($filters);
 ```
 
-Write new modules so they can adopt a global scope later (Feature 001 tracks
-the future `stancl/tenancy` + `BelongsToTenant` integration) **without a
-rewrite** — keep tenant filtering in the Repository, not scattered in
+Keep tenant filtering centralized in the Repository, not scattered across
 controllers/services.
 
 ### Cross-tenant isolation rules
 
-- `tenant_id` always comes from resolved context (guard claim or validated
-  query param), never the request body.
+- `tenant_id` always comes from resolved canonical context, never the
+  request body or a query parameter.
 - A cross-tenant resource request returns **404, not 403** (prevents
   tenant/branch existence enumeration).
 - Slugs, branch names, and other uniques are **per-tenant** — enforced by

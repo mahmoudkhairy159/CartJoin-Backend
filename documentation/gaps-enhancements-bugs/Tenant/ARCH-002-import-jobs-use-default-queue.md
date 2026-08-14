@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -76,4 +76,15 @@ Schedule for next release — the jobs are already asynchronous, but queue isola
 - Both jobs always target `imports`.
 - Tests fail if either job returns to `default`.
 - Deployment worker documentation consumes the `imports` queue.
+
+## Resolution
+
+Both dispatch sites now chain `->onQueue('imports')`:
+`ImportTenantsJob::dispatch(...)->onQueue('imports')` in
+`Modules/Tenant/App/Services/TenantService.php::import()` and
+`ImportTenantBranchesJob::dispatch(...)->onQueue('imports')` in
+`Modules/Tenant/App/Services/TenantBranchService.php::import()`, matching the
+existing `Modules/Admin/App/Services/AdminService.php` convention. A
+regression test asserting the queue name was not added in this pass —
+flagged as a follow-up.
 

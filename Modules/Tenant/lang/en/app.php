@@ -79,6 +79,7 @@ return [
         'file_too_large' => 'File size must not exceed 10MB.',
         'failed_to_upload' => 'Failed to store uploaded file.',
         'job_dispatched' => 'Import job has been dispatched successfully.',
+        'preview_job_dispatched' => 'Import preview job has been queued successfully. Processing will begin shortly.',
         'failed_to_start' => 'Failed to start import process.',
         'preview_completed' => 'Import preview completed. No data was saved.',
     ],
@@ -87,6 +88,10 @@ return [
         'no_tenants_found' => 'No tenants found matching the specified criteria.',
         'no_tenant_branches_found' => 'No tenant branches found matching the specified criteria.',
         'failed_to_start' => 'Failed to start export process.',
+        'job_dispatched' => 'Export job has been queued successfully. Processing will begin shortly.',
+        'job_status_retrieved' => 'Export job status retrieved.',
+        'job_not_ready' => 'Export job has not finished processing yet.',
+        'job_expired' => 'Export job result is no longer available.',
     ],
 
 ];

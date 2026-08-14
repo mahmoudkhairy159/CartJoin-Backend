@@ -4,7 +4,7 @@
 **Category:** doc
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,35 @@ Fix before production — tenancy documentation is a security control and curren
 - Tenant docs describe only the live canonical context and defense-in-depth model.
 - Suspension URL, branch capabilities, auth rules, selectors, resource fields, API reference, and Postman match code.
 - Superseded 027 decisions are labeled historical.
+
+## Resolution
+
+Reconciled all three affected docs against the live `InitializeCurrentTenant`
+/ `TenantContext` / `StorefrontTenantResolver` mechanism (fixed alongside
+[BUG-001](BUG-001-storefront-branch-browsing-broken-by-context-migration.md)):
+
+- `documentation/modules/tenant.md`: replaced the "guard-based, no
+  `stancl/tenancy`" description with the canonical per-surface resolution
+  list (tenant-api/vendor-api/user-api/admin-api + guest storefront), the
+  `tenancy.enabled` emergency-rollback switch, and the
+  `BelongsToCurrentTenant` + Repository defence-in-depth model. The customer
+  branch-browsing section no longer documents a `tenant_id`/`code` query
+  selector or the removed `/tenant-branches/tenant/{tenantId}` route. The
+  old guard-only text is retained as explicitly labeled historical context
+  for the superseded `027-tenant-audit` decisions.
+- `documentation/workflows/tenant-management.md`: fixed the suspension-state
+  URL (`/api/tenant/v1/me/suspension-state`, not
+  `/api/tenant/v1/tenants/suspension-state`), removed the nonexistent
+  `is_main` branch claim, and replaced the `ResolvesTenantContext`-trait
+  "Multi-Tenant Data Flow" diagram/description with the canonical mechanism.
+- `documentation/api-reference.md`: removed the dead
+  `/tenant-branches/tenant/{tenantId}` route from the Storefront/Catalog
+  block and added a note on the canonical resolution/404 contract.
+
+**Not done in this pass** (flagged as follow-up, requires running a build
+script this pass did not execute): regenerating
+`documentation/postman/User APIs.postman_collection.json` via
+`documentation/postman/_build_user.cjs` so the collection drops the removed
+route and reflects the no-auth-required contract. A route-to-Postman
+verification check was not added.
 

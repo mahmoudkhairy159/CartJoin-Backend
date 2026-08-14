@@ -6,7 +6,6 @@ namespace Modules\Tenant\App\Contracts;
 
 use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 interface TenantServiceInterface extends BaseServiceInterface
 {
@@ -17,13 +16,24 @@ interface TenantServiceInterface extends BaseServiceInterface
     public function toggleIsActive(int $id): bool;
 
     /**
-     * Export tenants directly and return a file download (or error payload).
-     * Declared here because Admin/TenantController calls it on the injected
-     * interface — the contract must list every method the Controller invokes.
+     * Queue the tenants XLSX export on the `exports` queue (PERF-001) and
+     * return a job-dispatch payload for status/download polling instead of
+     * generating the workbook inline.
      *
-     * @return BinaryFileResponse|array
+     * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int, string>}
      */
-    public function export(array $filters = [], int $chunkSize = 1000);
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array;
+
+    /**
+     * Retrieve the status (and, once completed, a result reference) of a
+     * previously queued export/import-preview job, scoped to the requester.
+     */
+    public function showExportJob(string $publicId, ?int $requesterId): array;
+
+    /**
+     * Resolve the storage disk/path for a completed export job's workbook.
+     */
+    public function downloadExportJob(string $publicId, ?int $requesterId): array;
 
     /**
      * Dispatch the tenants import job.
@@ -34,10 +44,10 @@ interface TenantServiceInterface extends BaseServiceInterface
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array;
 
     /**
-     * Validate the tenants import without persisting (dry-run).
-     * Signature kept compatible with BaseServiceInterface::validateImport().
+     * Queue the tenants import dry-run preview on the `imports` queue
+     * (PERF-001) instead of parsing the workbook inline.
      *
      * @return array{success: bool, message: string, data?: array<string, mixed>, errors?: array<int|string, mixed>}
      */
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array;
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true, ?int $requesterId = null): array;
 }

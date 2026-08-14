@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,29 @@ Schedule for next release — remediate before adding more modes or relying on c
 - Both PHP enums implement the standard helper set and start at 1.
 - Model casts and request validation use the enum values.
 - No DB-native enum remains in `tenant_settings`.
+
+## Resolution
+
+Added integer-backed `TaxMode` (`Modules/Tenant/App/Enums/TaxMode.php`) and
+`MarketplaceMode` (`Modules/Tenant/App/Enums/MarketplaceMode.php`), both
+starting at 1 with the standard helper set plus `toLegacy()`/`fromLegacy()`
+mapping to the original strings. A reversible migration
+(`Modules/Tenant/Database/migrations/2026_08_14_120200_convert_tenant_settings_mode_columns_to_tinyint.php`)
+backfills every existing row through that mapping and replaces both
+DB-native `enum` columns with `tinyInteger`.
+
+Rather than changing every consumer's contract (the Settings module's
+registry-driven validation/resources/export-import, `VendorTenantSettingService`,
+and several test fixtures all read/write the pre-migration strings), the
+`TenantSetting` model uses two new custom casts —
+`Modules/Tenant/App/Casts/TaxModeCast.php` and
+`Modules/Tenant/App/Casts/MarketplaceModeCast.php` — so `$setting->tax_mode`
+and `$setting->marketplace_mode` continue to read/write the exact same
+strings (`'inclusive'`/`'exclusive'`/`'none'`,
+`'single_vendor'`/`'multi_vendor'`) they always did, while the column itself
+is a project-standard tinyInteger enum underneath. `TenantSettingFilter`
+(`Modules/Tenant/App/Filters/TenantSettingFilter.php`) was updated to
+translate the legacy string to its int value before querying, since
+Eloquent query-builder `where()` calls do not apply model casts. No other
+consumer required changes — all of them go through the Eloquent model, never
+a raw `DB::table('tenant_settings')` query.

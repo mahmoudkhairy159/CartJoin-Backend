@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Tenant\App\Enums\MarketplaceMode;
+use Modules\Tenant\App\Enums\TaxMode;
 
 class TenantSettingFilter extends ModelFilter
 {
@@ -18,14 +20,19 @@ class TenantSettingFilter extends ModelFilter
         return $this->where('currency_id', $id);
     }
 
+    /**
+     * DATA-001: the column is a tinyInteger now, but callers still filter by
+     * the legacy string ('inclusive'/'exclusive'/'none') — query-builder
+     * `where()` does not apply model casts, so the value is translated here.
+     */
     public function taxMode($mode)
     {
-        return $this->where('tax_mode', $mode);
+        return $this->where('tax_mode', TaxMode::fromLegacy((string) $mode)->value);
     }
 
     public function marketplaceMode($mode)
     {
-        return $this->where('marketplace_mode', $mode);
+        return $this->where('marketplace_mode', MarketplaceMode::fromLegacy((string) $mode)->value);
     }
 
     public function allowGuestCheckout($value)

@@ -624,13 +624,20 @@ GET    /faq-categories/{id}
 
 ### Storefront / Catalog (PUBLIC — no token)
 ```
-GET    /tenant-branches                    GET /tenant-branches/tenant/{tenantId}   GET /tenant-branches/{id}
+GET    /tenant-branches                    GET /tenant-branches/{id}
 GET    /countries                          GET /countries/{country}
 GET    /states/country/{country_id}        GET /states/{id}
 GET    /cities/country/{country_id}        GET /cities/state/{state_id}   GET /cities/{id}
 GET    /configs | /configs/web | /configs/mobile | /configs/terms
 GET    /tags                               GET /colors
 ```
+> `tenant-branches` (BUG-001, DOC-001): tenant is resolved by the canonical
+> storefront mechanism (`InitializeCurrentTenant` → `StorefrontTenantResolver`)
+> — never a query selector. A guest supplies `X-Tenant-ID` (validated,
+> numeric, active) or reaches the storefront via a matching subdomain; an
+> authenticated customer's own `tenant_id` claim is used instead. No token is
+> ever required. Missing/unresolvable tenant or a cross-tenant `{id}` → **404**
+> (never 422/403).
 
 ### Search (PUBLIC — no token) — `037-search`
 ```

@@ -643,12 +643,15 @@ class RefundService implements RefundServiceInterface
 
         // Replay: one business decision creates at most one allocation
         // group (BUG-004). A repeated call with the same tenant-scoped key
-        // returns the original legs untouched instead of allocating again.
+        // reuses the original legs instead of allocating again — but those
+        // legs still go through dispatch. Otherwise a retry of a request
+        // that committed allocation and then died before process() would
+        // return stranded PENDING rows and never call the gateway.
         if ($idempotencyKey !== null) {
             $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
 
-            if ($existing !== null) {
-                return $existing;
+            if ($existing !== []) {
+                return $this->dispatchAllocatedRefunds($existing, $isWalletDestination);
             }
         }
 
@@ -691,27 +694,44 @@ class RefundService implements RefundServiceInterface
         } catch (QueryException $e) {
             // A concurrent replay of the same idempotency key raced us to
             // create the RefundCommand row — the other request owns this
-            // key. Return its legs instead of erroring or double-allocating.
+            // key. Adopt its legs instead of erroring or double-allocating,
+            // then fall through to dispatch. Returning here used to skip
+            // process()/settleWalletDestination(), so the caller received
+            // PENDING rows as if the refund were finished while the gateway
+            // was never called.
             if ($idempotencyKey !== null && $this->isDuplicateKeyViolation($e)) {
                 $existing = $this->findByIdempotencyKey((int) $order->tenant_id, $idempotencyKey);
 
-                if ($existing !== null) {
-                    return $existing;
+                if ($existing !== []) {
+                    $refunds = $existing;
+                } else {
+                    throw $e;
                 }
+            } else {
+                throw $e;
             }
-
-            throw $e;
         }
 
-        foreach ($refunds as $refund) {
+        return $this->dispatchAllocatedRefunds($refunds, $isWalletDestination);
+    }
+
+    /**
+     * Run the post-commit gateway / wallet path for already-persisted legs.
+     *
+     * Safe to call on replay: process() is a no-op for manual and terminal
+     * rows, and skips a second provider call once provider_refund_id is set.
+     * settleWalletDestination() is row-locked and idempotent on SUCCEEDED.
+     *
+     * @param  list<Refund>  $refunds
+     * @return list<Refund>
+     */
+    private function dispatchAllocatedRefunds(array $refunds, bool $isWalletDestination): array
+    {
+        foreach ($refunds as $index => $refund) {
             try {
-                if ($isWalletDestination) {
-                    // Internal destination: mark succeeded immediately and dispatch
-                    // RefundSucceeded (after commit) so the Wallet module credits.
-                    $this->settleWalletDestination($refund);
-                } else {
-                    $this->process($refund);
-                }
+                $refunds[$index] = $isWalletDestination
+                    ? $this->settleWalletDestination($refund)
+                    : $this->process($refund);
             } catch (Throwable $e) {
                 Log::critical('Refund processing failed after allocation was committed.', [
                     'refund_id' => $refund->id,
@@ -726,15 +746,15 @@ class RefundService implements RefundServiceInterface
     }
 
     /**
-     * @return list<Refund>|null
+     * @return list<Refund>
      */
-    private function findByIdempotencyKey(int $tenantId, string $idempotencyKey): ?array
+    protected function findByIdempotencyKey(int $tenantId, string $idempotencyKey): array
     {
         $command = RefundCommand::where('tenant_id', $tenantId)
             ->where('idempotency_key', $idempotencyKey)
             ->first();
 
-        return $command === null ? null : $command->refunds()->get()->all();
+        return $command === null ? [] : $command->refunds()->get()->all();
     }
 
     private function isDuplicateKeyViolation(QueryException $e): bool
@@ -757,6 +777,12 @@ class RefundService implements RefundServiceInterface
         // Terminal rows are never re-dispatched (a retry of initiate()'s
         // post-commit loop, or a manual re-process, must be a no-op).
         if ($refund->status === RefundStatus::SUCCEEDED || $refund->status === RefundStatus::FAILED) {
+            return $refund;
+        }
+
+        // Already handed to the provider — a concurrent idempotency loser
+        // or a client retry must not open a second gateway refund.
+        if ($refund->provider_refund_id !== null) {
             return $refund;
         }
 

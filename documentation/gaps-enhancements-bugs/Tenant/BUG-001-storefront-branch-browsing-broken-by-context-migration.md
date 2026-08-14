@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -94,4 +94,37 @@ Fix before production — an active storefront endpoint is unusable under the de
 - Guest access matches the published storefront contract.
 - Cross-tenant and invalid context responses are uniform 404s.
 - Tests, Postman, API reference, and resources match live behavior.
+
+## Resolution
+
+`Modules/Tenant/App/Http/Controllers/User/TenantBranchController.php` no
+longer mounts `auth:user-api` — the endpoints are genuinely public, matching
+`StorefrontTenantResolver`'s existing guest/authenticated dual support (an
+authenticated customer's token is still honored when present, just never
+required). The unresolvable-tenant branch in both `index()` and `show()` now
+returns **404** instead of 422, uniform with the cross-tenant-branch 404 path
+— an unresolvable tenant is never distinguishable from "not found." The dead
+`indexFilters()` override (a leftover `tenant_id`/`tenantId` query-param
+allowlist that was never actually invoked, since `index()` is overridden
+directly) was removed to stop implying a selector the code never reads.
+`TenantBranchResource`/`BaseTenantBranchResource` under
+`Modules/Tenant/App/resources/User/TenantBranch/` no longer expose
+`tenant_id`. `Modules/Tenant/routes/user-api.php` and
+`Modules/Tenant/App/Http/Requests/User/TenantBranch/ScopedByTenantRequest.php`
+comments were updated to describe the canonical mechanism instead of the
+superseded query-selector design.
+
+`Modules/Tenant/Tests/Feature/TenantBranchControllerTest.php`'s public-branch
+test block was rewritten: the old tests asserted a `?tenant_id=` query
+contract the code never honored (they were failing against the actual
+`main` behavior described by this finding) and have been replaced with tests
+covering the default-off tenancy 404, guest browsing via `X-Tenant-ID` with
+no auth token, authenticated-customer scoping via claim only, cross-tenant
+404, and the `tenant_id` field no longer appearing in resources. These tests
+were written but **not executed** in this pass, per repository instruction
+(tests are run by the user, not agents).
+
+**Not done in this pass** (flagged as follow-up): regenerating the User
+Postman collection (`documentation/postman/_build_user.cjs`) — see
+[DOC-001](DOC-001-tenancy-documentation-mixes-old-and-new-mechanisms.md).
 

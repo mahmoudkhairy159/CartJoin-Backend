@@ -4,7 +4,7 @@
 **Category:** perf
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -81,4 +81,17 @@ Fix before production — the current behavior can exhaust Octane workers under 
 - No request path invokes `Excel::download()` or `Excel::import()` for bulk work.
 - Export jobs run on `exports`; import/preview jobs run on `imports`.
 - Status, authorization, cleanup, retry, and private-download behavior are tested.
+
+## Resolution
+
+Mirrored the Admin module's PERF-001 fix (`documentation/gaps-enhancements-bugs/Admin/PERF-001-exports-and-import-previews-run-synchronously.md`) onto Tenant and TenantBranch:
+
+- Added `tenant_export_jobs` and `tenant_branch_export_jobs` tables (`Modules/Tenant/Database/migrations/2026_08_14_120000_create_tenant_export_jobs_table.php`, `..._120100_create_tenant_branch_export_jobs_table.php`) backing new `TenantExportJob`/`TenantBranchExportJob` models with `TenantExportJobStatus`/`TenantExportJobType` and `TenantBranchExportJobStatus`/`TenantBranchExportJobType` tinyInteger-backed enums (QUEUED/PROCESSING/COMPLETED/FAILED/EXPIRED; EXPORT/IMPORT_PREVIEW).
+- `TenantService::export()` and `TenantBranchService::export()` now create a job row and dispatch `GenerateTenantsExportJob`/`GenerateTenantBranchesExportJob` on the `tenant.queues.exports` queue instead of calling `Excel::download()` inline; both return a job-dispatch payload (job id, status, estimated row count).
+- `TenantService::validateImport()` and `TenantBranchService::validateImport()` now create a job row and dispatch `GenerateTenantsImportPreviewJob`/`GenerateTenantBranchesImportPreviewJob` on the `tenant.queues.imports` queue instead of calling `Excel::import()` inline, and gained an optional `?int $requesterId` parameter for ownership scoping.
+- Added `TenantServiceInterface`/`TenantBranchServiceInterface::showExportJob()` and `downloadExportJob()` for status polling and authorized, expiring downloads (jobs are scoped to the requesting admin; a foreign/expired/missing job returns a 404-shaped error, never a leak).
+- `Admin/TenantController` and `Admin/TenantBranchController` gained `exportTenantsStatus`/`downloadExportedTenants`/`importPreviewStatus` (Tenant) and `exportStatus`/`downloadExported`/`importPreviewStatus` (TenantBranch) actions, a private `authId()` helper, and a `handleExportJobResult()` helper returning 202 Accepted on dispatch (`BaseController` has no shared equivalent, so it was duplicated locally per the Admin pattern). New routes: `GET /export/{job}/status`, `GET /export/{job}/download`, `GET /import/validate/{job}/status` under both the `tenants.` and `tenant-branches.` route groups in `Modules/Tenant/routes/admin-api.php`.
+- Added `PruneTenantExportJobsCommand` (`tenants:prune-export-jobs`) and `PruneTenantBranchExportJobsCommand` (`tenant-branches:prune-export-jobs`), both scheduled hourly from `TenantServiceProvider::registerCommandSchedules()` (previously a no-op stub).
+- `Modules/Tenant/config/config.php` gained shared `queues.exports`/`queues.imports`, `export_job_expiry_hours` (24), and `export_disk` (local) keys serving both Tenant and TenantBranch.
+- `Modules/Tenant/App/Jobs/ImportTenantsJob.php`/`ImportTenantBranchesJob.php` (the real bulk-import path, already queued on `imports`) were left untouched.
 

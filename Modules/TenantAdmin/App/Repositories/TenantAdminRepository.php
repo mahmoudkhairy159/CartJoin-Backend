@@ -112,6 +112,28 @@ class TenantAdminRepository extends CustomBaseRepository
         return $this->update(['is_active' => 0], $adminId) !== false;
     }
 
+    /**
+     * Demote every admin on the tenant. Paired with {@see setOwners()} inside
+     * one transaction by the owning service — never called standalone.
+     */
+    public function clearOwners(int $tenantId): void
+    {
+        $this->model->where('tenant_id', $tenantId)->update(['is_owner' => false]);
+    }
+
+    /**
+     * Promote the given admin ids. Callers must have already validated that
+     * every id belongs to $tenantId.
+     */
+    public function setOwners(int $tenantId, array $ownerIds): void
+    {
+        if ($ownerIds === []) {
+            return;
+        }
+
+        $this->model->where('tenant_id', $tenantId)->whereIn('id', $ownerIds)->update(['is_owner' => true]);
+    }
+
     public function updatePassword(TenantAdmin $tenantAdmin, $password)
     {
         return $tenantAdmin->update(['password' => $password]);

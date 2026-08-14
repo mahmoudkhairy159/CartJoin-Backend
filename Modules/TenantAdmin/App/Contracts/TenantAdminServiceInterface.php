@@ -37,4 +37,11 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
     public function restoreTenantAdminAccount(int $id, ?int $tenantId = null): mixed;
 
     public function toggleIsActive(int $id, ?int $tenantId = null): bool;
+
+    /**
+     * Atomically replace the tenant's owner set: demote every admin on the
+     * tenant, then promote exactly $ownerIds. Either the complete
+     * replacement commits or the previous owner set is left unchanged.
+     */
+    public function replaceOwners(int $tenantId, array $ownerIds): void;
 }

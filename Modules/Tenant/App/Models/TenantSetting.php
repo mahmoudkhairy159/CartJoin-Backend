@@ -10,6 +10,8 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Tenant\App\Casts\MarketplaceModeCast;
+use Modules\Tenant\App\Casts\TaxModeCast;
 use Modules\Tenant\App\Filters\TenantSettingFilter;
 
 class TenantSetting extends Model
@@ -50,7 +52,9 @@ class TenantSetting extends Model
     ];
 
     protected $casts = [
+        'tax_mode' => TaxModeCast::class,
         'tax_percentage' => 'decimal:2',
+        'marketplace_mode' => MarketplaceModeCast::class,
         'low_stock_threshold' => 'integer',
         'return_window_days' => 'integer',
         'seo_noindex_out_of_stock' => 'boolean',

@@ -29,6 +29,10 @@ final class NotifyBuyerOfManualCaptureRejection implements ShouldQueue
 
     public function handle(ManualCaptureRejected $event): void
     {
+        // Defence in depth for queued delivery: SerializesModels restores
+        // only relations that were loaded at dispatch. loadMissing() covers
+        // older jobs / direct event construction without an eager-loaded order.
+        $event->payment->loadMissing('order');
         $order = $event->payment->order;
 
         if (! $order instanceof Order || $order->user_id === null) {

@@ -14,6 +14,9 @@ own-profile/suspension-state, billing/subscription, and reactivation routes are
 reachable. `GET /api/tenant/v1/tenants/suspension-state` returns the status and
 remediation signal without exposing another tenant. Newly added routes are
 denied until deliberately added to `SuspendedTenantAllowlist`.
+`GET /api/tenant/v1/tenants/suspension-state` in earlier drafts of this doc
+was never the live route — the endpoint has always lived at
+`GET /api/tenant/v1/me/suspension-state` (`Modules/Tenant/routes/tenant-api.php`).
 
 ```mermaid
 flowchart TD
@@ -93,22 +96,47 @@ TenantBranch
   └── WorkingHours (branch operating schedule)
 ```
 
-The `is_main = true` branch is the default fulfillment origin for shipping
-calculation when no specific location is specified.
+There is no `is_main`/default-branch column on `tenant_branches` — every
+branch is equivalent for fulfillment-origin selection; shipping calculation
+takes an explicit location when one is required.
 
-## Multi-Tenant Data Flow
+## Multi-Tenant Data Flow (canonical mechanism — supersedes any older guard-only description)
 
 ```mermaid
 flowchart LR
-  Request --> Guard[JWT guard resolves user]
-  Guard --> |reads user.tenant_id| ResolvesTenantContext
-  ResolvesTenantContext --> |passes tenant_id into| Repository
-  Repository --> |WHERE tenant_id = ?| TenantOwnedQuery
+  Request --> API[global api middleware]
+  API --> Init[InitializeCurrentTenant]
+  Init --> |tenant-api / vendor-api / user-api claim| Context[TenantContext.resolve]
+  Init --> |guest storefront| Resolver[StorefrontTenantResolver]
+  Resolver --> |X-Tenant-ID header or subdomain| Context
+  Context --> |TenantContextInterface::id| Repository
+  Repository --> |WHERE tenant_id = ? / BelongsToCurrentTenant scope| TenantOwnedQuery
   TenantOwnedQuery --> DB[(Shared Database)]
 ```
 
-Every tenant-owned query is explicitly filtered by `tenant_id` in the module's
-Repository (`app/Traits/ResolvesTenantContext.php` is the single source of the
-resolved id). There is **no global tenant scope** today — `BelongsToTenant`
-auto-scoping is planned for Feature 001 but not yet integrated. Platform admin
-routes legitimately omit the filter, gated by the `permission:*` middleware.
+`InitializeCurrentTenant` (global `api` middleware, `app/Http/Middleware/InitializeCurrentTenant.php`)
+resolves the tenant per surface and calls `TenantContextInterface::initialize()`
+before the controller runs:
+- `tenant-api` → the authenticated Tenant Admin's own `tenant_id` claim.
+- `vendor-api` → the approved workspace tenant resolved by
+  `ResolveVendorTenantMiddleware` (`X-Tenant-ID`, validated against
+  `tenant_vendors WHERE status = approved`).
+- `user-api`, authenticated → the Customer's own `tenant_id` claim.
+- `user-api`/guest (no token) and any unauthenticated storefront request →
+  `StorefrontTenantResolver`: a validated `X-Tenant-ID` header, or the
+  request's subdomain, resolved against `TenantStatusPolicy`.
+- `admin-api` → never resolved; the Platform Admin is cross-tenant by design.
+
+Tenant-owned models classified onto `BelongsToCurrentTenant` are automatically
+scoped by `TenantContextInterface::id()`; Repositories additionally retain an
+explicit `tenant_id` predicate as defence in depth (constitution Principle I —
+never trust a single layer). `tenant_id` is never read from the request body
+or an ignored query parameter, and a cross-tenant/unresolvable request always
+returns **404**, never 403 or 422.
+
+One emergency rollback switch (`config('tenancy.enabled')`, env
+`TENANCY_PACKAGE_ENABLED`) exists: when disabled, `InitializeCurrentTenant` is
+a true no-op and no tenant is ever initialized for any surface. This is a
+platform-wide kill switch, not a Tenant-module-specific behavior — every
+tenant-scoped endpoint (not just tenant-branches) depends on it being enabled
+in normal operation.

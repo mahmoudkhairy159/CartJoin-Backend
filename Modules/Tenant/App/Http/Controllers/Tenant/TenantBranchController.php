@@ -34,7 +34,7 @@ class TenantBranchController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['tenantPermission:my-tenant-management.show'])->only(['index', 'show']);
         $this->middleware(['tenantPermission:my-tenant-management.store'])->only(['store']);
-        $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update', 'show']);
+        $this->middleware(['tenantPermission:my-tenant-management.update'])->only(['update']);
         $this->middleware(['tenantPermission:my-tenant-management.destroy'])->only(['destroy']);
     }
 

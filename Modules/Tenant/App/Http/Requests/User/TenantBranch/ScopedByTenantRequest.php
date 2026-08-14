@@ -8,11 +8,13 @@ use App\Contracts\Tenancy\TenantContextInterface;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
 
 /**
- * REQ-027-003 — gates public (user-api) branch browsing behind a validated
- * tenant identifier.
+ * BUG-001 — gates public (user-api) branch browsing behind the tenant
+ * resolved by the canonical storefront mechanism.
  *
- * The public surface receives canonical storefront tenant context before this
- * request is validated. No body/query identifier is accepted.
+ * `InitializeCurrentTenant` (global `api` middleware) resolves the tenant
+ * before this request is validated: from the authenticated customer's claim,
+ * or — for guests — from `StorefrontTenantResolver` (X-Tenant-ID header or
+ * subdomain). No body/query identifier is ever accepted.
  */
 class ScopedByTenantRequest extends BaseFormRequest
 {

@@ -7,9 +7,11 @@ namespace Modules\Tenant\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Http\Requests\Admin\TenantBranch\ImportTenantBranchesRequest;
@@ -19,7 +21,7 @@ use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranchDropdownColl
 use Modules\Tenant\App\resources\Admin\TenantBranch\BaseTenantBranchDropdownResource;
 use Modules\Tenant\App\resources\Admin\TenantBranch\TenantBranchCollection;
 use Modules\Tenant\App\resources\Admin\TenantBranch\TenantBranchResource;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantBranchController extends BaseController
 {
@@ -41,10 +43,10 @@ class TenantBranchController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenant-branches.show'])->only(['index', 'getByTenantId', 'show', 'listDropdown']);
         $this->middleware(['permission:tenant-branches.create'])->only(['store']);
-        $this->middleware(['permission:tenant-branches.update'])->only(['update', 'show']);
+        $this->middleware(['permission:tenant-branches.update'])->only(['update']);
         $this->middleware(['permission:tenant-branches.destroy'])->only(['destroy']);
-        $this->middleware(['permission:tenant-branches.export'])->only(['export']);
-        $this->middleware(['permission:tenant-branches.import'])->only(['importTenantBranches', 'validateImportTenantBranches']);
+        $this->middleware(['permission:tenant-branches.export'])->only(['export', 'exportStatus', 'downloadExported']);
+        $this->middleware(['permission:tenant-branches.import'])->only(['importTenantBranches', 'validateImportTenantBranches', 'importPreviewStatus']);
     }
 
     protected function getService(): TenantBranchServiceInterface
@@ -250,11 +252,47 @@ class TenantBranchController extends BaseController
     }
 
     /**
-     * Export tenant branches to Excel file and download directly.
+     * Queue a tenant branches Excel export (PERF-001). Returns a job id for
+     * polling /tenant-branches/export/{job}/status and downloading
+     * /tenant-branches/export/{job}/download once complete — the workbook is
+     * never generated inside this request.
      */
-    public function export(): JsonResponse|BinaryFileResponse
+    public function export(): JsonResponse
     {
-        return $this->handleExport(1000);
+        try {
+            $result = $this->branchService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->branchService->showExportJob($job, $this->authId())
+        );
+    }
+
+    public function downloadExported(string $job): JsonResponse|StreamedResponse
+    {
+        $result = $this->branchService->downloadExportJob($job, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        $disk = Storage::disk($result['disk']);
+        if (! $disk instanceof FilesystemAdapter) {
+            return $this->errorResponse([], __('tenant::app.export.failed_to_start'), 500);
+        }
+
+        return $disk->download($result['path'], $result['file_name']);
     }
 
     /**
@@ -277,7 +315,9 @@ class TenantBranchController extends BaseController
     }
 
     /**
-     * Validate tenant branches import without persisting (dry-run).
+     * Queue a tenant branches import dry-run preview (PERF-001). Returns a
+     * job id for polling /tenant-branches/import/validate/{job}/status — the
+     * workbook is never parsed inside this request.
      */
     public function validateImportTenantBranches(ImportTenantBranchesRequest $request): JsonResponse
     {
@@ -286,12 +326,39 @@ class TenantBranchController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }
+    }
+
+    public function importPreviewStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->branchService->showExportJob($job, $this->authId())
+        );
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 }

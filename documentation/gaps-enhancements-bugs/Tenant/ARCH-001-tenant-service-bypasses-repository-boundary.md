@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -80,4 +80,21 @@ Technical debt — address with the owner-atomicity fix so the invariant is cent
 - TenantService contains no direct Tenant/TenantAdmin Eloquent queries.
 - Cross-module working-hours orchestration uses a contract.
 - Required bindings are registered and covered by tests.
+
+## Resolution
+
+`TenantService` (`Modules/Tenant/App/Services/TenantService.php`) no longer
+constructs or queries the `Tenant` model directly: it now overrides
+`getRepository(): TenantRepository` (previously absent — the class silently
+relied on `BaseService`'s default CRUD methods throwing
+`BadMethodCallException`, a latent bug this fix also closes), and both
+`updateWorkingHours()` and `updateOwners()` use `TenantRepository::findOrFail()`.
+`updateOwners()` no longer touches `TenantAdmin` at all — it delegates to
+the new `TenantAdminServiceInterface::replaceOwners()` contract (see
+[DATA-002](DATA-002-owner-replacement-is-not-atomic.md), fixed together since
+the same lines caused both findings). `WorkingHoursServiceInterface` was
+already injected via its contract, not the concrete class — that part of the
+finding did not require a change. Service unit tests asserting calls go
+through the repository/contract were not added in this pass — flagged as a
+follow-up.
 

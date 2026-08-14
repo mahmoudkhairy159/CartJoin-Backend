@@ -20,8 +20,9 @@ use Tests\TestCase;
  *
  * Pins the four compliance fixes from the 027-tenant-audit:
  *  - US2: the dead `dealer-platform/tenants` routes are gone (404, not 500).
- *  - US3: public branch browsing requires + enforces a tenant identifier;
- *    cross-tenant branch access returns 404.
+ *  - US3/BUG-001: public branch browsing resolves its tenant from canonical
+ *    storefront context (never a query selector); cross-tenant branch access
+ *    returns 404 and the endpoint never requires authentication.
  *  - US4: branch update resolves the route {id} via $this->route('id')
  *    instead of request('id'); the update succeeds (no unhandled exception).
  *  - US6: branch admin endpoints use `tenant-branches.*` permission keys.
@@ -217,61 +218,69 @@ class TenantBranchControllerTest extends TestCase
     }
 
     // ------------------------------------------------------------------
-    // US3 — public branch browsing requires + enforces a tenant identifier.
-    // The user-api surface authenticates the customer but still has no
-    // auth-resolved tenant context for the *requested* tenant, so the caller
-    // must supply a validated tenant identifier (closing the cross-tenant
-    // leak where every tenant's branches were returned in bulk).
+    // BUG-001 — public branch browsing resolves its tenant from canonical
+    // storefront context (never a query selector), works for both guests
+    // and authenticated customers, and behaves consistently whether the
+    // tenancy package is enabled or in its default-off emergency-rollback
+    // state.
     // ------------------------------------------------------------------
 
-    public function test_public_branch_index_without_tenant_id_is_rejected(): void
+    public function test_public_branch_index_with_tenancy_disabled_returns_404(): void
     {
-        $user = $this->customerFor($this->createTenant('Cust Tenant', '+2010000080', 'cust@example.test'));
+        // Default repository config (TENANCY_PACKAGE_ENABLED unset): the
+        // context is never initialized, so the endpoint 404s rather than the
+        // pre-fix 422 (never distinguishable from "not found").
+        $this->createTenant('Disabled Tenancy Tenant', '+2010000082', 'disabled-tenancy@example.test');
 
-        $this->actingAs($user, 'user-api')
-            ->getJson('/api/user/v1/tenant-branches')
-            ->assertStatus(422)
-            ->assertJsonPath('statusCode', 422);
+        $this->getJson('/api/user/v1/tenant-branches')
+            ->assertNotFound()
+            ->assertJsonPath('statusCode', 404);
     }
 
-    public function test_public_branch_index_with_invalid_tenant_id_is_rejected(): void
+    public function test_public_branch_index_guest_resolves_tenant_from_header_without_auth(): void
     {
-        $user = $this->customerFor($this->createTenant('Cust Tenant 2', '+2010000081', 'cust2@example.test'));
+        config(['tenancy.enabled' => true]);
+        [$ownTenant, $otherTenant] = $this->twoTenants();
+        $this->createBranch($ownTenant, 'Own Public Branch');
+        $this->createBranch($otherTenant, 'Other Public Branch');
 
-        $this->actingAs($user, 'user-api')
-            ->getJson('/api/user/v1/tenant-branches?tenant_id=999999')
-            ->assertStatus(422)
-            ->assertJsonPath('statusCode', 422);
+        // No auth token at all — guests are never required to authenticate.
+        $response = $this->withHeader('X-Tenant-ID', (string) $ownTenant->id)
+            ->getJson('/api/user/v1/tenant-branches');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+        $this->assertCount(1, $response->json('data'));
+        // Internal tenant_id is never exposed on the public resource.
+        $this->assertArrayNotHasKey('tenant_id', $response->json('data.0'));
     }
 
-    public function test_public_branch_index_returns_only_the_requested_tenants_branches(): void
+    public function test_public_branch_index_scopes_to_authenticated_customers_tenant(): void
     {
+        config(['tenancy.enabled' => true]);
         [$ownTenant, $otherTenant] = $this->twoTenants();
         $this->createBranch($ownTenant, 'Own Public Branch');
         $this->createBranch($otherTenant, 'Other Public Branch');
         $user = $this->customerFor($ownTenant);
 
+        // No header/selector — an authenticated customer's tenant comes
+        // solely from their auth claim.
         $response = $this->actingAs($user, 'user-api')
-            ->getJson('/api/user/v1/tenant-branches?tenant_id='.$ownTenant->id);
+            ->getJson('/api/user/v1/tenant-branches');
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
-        // Only the requested tenant's branch is present — never the other's
-        $tenantIds = collect($response->json('data'))->pluck('tenant_id')->unique();
-        $this->assertCount(1, $tenantIds);
-        $this->assertSame($ownTenant->id, $tenantIds->first());
+        $this->assertCount(1, $response->json('data'));
     }
 
     public function test_public_branch_show_for_cross_tenant_branch_returns_404(): void
     {
+        config(['tenancy.enabled' => true]);
         [$ownTenant, $otherTenant] = $this->twoTenants();
         $otherBranch = $this->createBranch($otherTenant, 'Foreign Branch');
-        $user = $this->customerFor($ownTenant);
 
-        // Requesting otherTenant's branch while declaring ownTenant → 404
-        $response = $this->actingAs($user, 'user-api')->getJson(
-            '/api/user/v1/tenant-branches/'.$otherBranch->id.'?tenant_id='.$ownTenant->id
-        );
+        $response = $this->withHeader('X-Tenant-ID', (string) $ownTenant->id)
+            ->getJson('/api/user/v1/tenant-branches/'.$otherBranch->id);
 
         $response->assertNotFound();
         $response->assertJsonPath('statusCode', 404);
@@ -279,16 +288,16 @@ class TenantBranchControllerTest extends TestCase
 
     public function test_public_branch_show_for_own_tenant_branch_returns_200(): void
     {
+        config(['tenancy.enabled' => true]);
         $tenant = $this->createTenant('Public Show Tenant', '+2010000090', 'pub-show@example.test');
         $branch = $this->createBranch($tenant, 'Public Show Branch');
-        $user = $this->customerFor($tenant);
 
-        $response = $this->actingAs($user, 'user-api')->getJson(
-            '/api/user/v1/tenant-branches/'.$branch->id.'?tenant_id='.$tenant->id
-        );
+        $response = $this->withHeader('X-Tenant-ID', (string) $tenant->id)
+            ->getJson('/api/user/v1/tenant-branches/'.$branch->id);
 
         $response->assertOk();
         $response->assertJsonPath('data.id', $branch->id);
+        $this->assertArrayNotHasKey('tenant_id', $response->json('data'));
     }
 
     // ------------------------------------------------------------------

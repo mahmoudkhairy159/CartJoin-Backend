@@ -8,6 +8,7 @@ use Illuminate\Contracts\Container\BindingResolutionException;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -314,7 +315,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     {
         try {
             return $this->eventRepository->create($data);
-        } catch (\Illuminate\Database\QueryException $e) {
+        } catch (QueryException $e) {
             if ($this->isUniqueConstraintViolation($e)) {
                 return null;
             }
@@ -323,7 +324,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
     }
 
-    protected function isUniqueConstraintViolation(\Illuminate\Database\QueryException $e): bool
+    protected function isUniqueConstraintViolation(QueryException $e): bool
     {
         return in_array((string) $e->getCode(), ['23000', '23505'], true);
     }
@@ -524,7 +525,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 ]);
             }
 
-            $rejected = $payment->fresh();
+            // Eager-load `order` before the afterCommit dispatch: the queued
+            // NotifyBuyerOfManualCaptureRejection listener uses SerializesModels,
+            // which only restores relations that were loaded at serialization
+            // time. A bare fresh() would leave `order` unloaded and force a
+            // post-queue lazy load (or a silent no-op if that load fails).
+            $rejected = $payment->fresh(['order']);
 
             // The rejected object is no longer referenced by the Payment row
             // (proof_path was just cleared) — delete it once the transaction

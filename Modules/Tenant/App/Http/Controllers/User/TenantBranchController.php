@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Http\Controllers\User;
 
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
@@ -27,8 +26,14 @@ class TenantBranchController extends BaseController
 
         Auth::setDefaultDriver($this->guard);
         $this->_config = request('_config');
-        // permissions
-        $this->middleware('auth:'.$this->guard);
+        // BUG-001: this is a public storefront surface (store discovery /
+        // pickup-location browsing). It must not require authentication —
+        // guests resolve their tenant the same way logged-in customers do,
+        // through the canonical StorefrontTenantResolver run by
+        // InitializeCurrentTenant (see ScopedByTenantRequest::resolvedTenantId()).
+        // No auth:user-api middleware here; an authenticated customer's token
+        // is still honored (Auth::guard('user-api')->check() picks it up) but
+        // is never required.
     }
 
     protected function getService(): TenantBranchServiceInterface
@@ -76,31 +81,25 @@ class TenantBranchController extends BaseController
         return ['id', 'tenant_id'];
     }
 
-    protected function indexFilters(Request $request): array
-    {
-        return $request->only([
-            'search',
-            'tenantId',
-            'tenant_id',
-        ]);
-    }
-
     /**
      * Display a listing of the resource.
      *
-     * REQ-027-003: the public surface has no auth-resolved tenant context, so
-     * the caller MUST supply a validated tenant identifier (tenant_id or code).
-     * Only that tenant's branches are ever returned — never every tenant's
-     * branches at once.
+     * BUG-001: the tenant is resolved from canonical storefront context
+     * (guest subdomain/header, or an authenticated customer's claim) — never
+     * from a query selector. Only that tenant's branches are ever returned —
+     * never every tenant's branches at once.
      */
     public function index(ScopedByTenantRequest $request): JsonResponse
     {
         $tenantId = $request->resolvedTenantId();
         if ($tenantId === null) {
+            // BUG-001: an unresolvable tenant is never distinguishable from a
+            // not-found resource on the public surface (never leak selector
+            // validity via a different status code).
             return $this->errorResponse(
-                ['tenant_id' => [__('tenant::app.admin.tenant_branches.validation.tenant-required')]],
-                __('basemodule::app.validation-error-message'),
-                422
+                [],
+                __('basemodule::app.not-found'),
+                404
             );
         }
 
@@ -136,10 +135,11 @@ class TenantBranchController extends BaseController
     {
         $tenantId = $request->resolvedTenantId();
         if ($tenantId === null) {
+            // BUG-001: same 404-only contract as index() — see note above.
             return $this->errorResponse(
-                ['tenant_id' => [__('tenant::app.admin.tenant_branches.validation.tenant-required')]],
-                __('basemodule::app.validation-error-message'),
-                422
+                [],
+                __('basemodule::app.not-found'),
+                404
             );
         }
 

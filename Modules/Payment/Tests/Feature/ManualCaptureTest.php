@@ -8,12 +8,15 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
+use Mockery;
+use Modules\Notification\App\Contracts\NotificationServiceInterface;
 use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Enums\PaymentStatus;
 use Modules\Payment\App\Events\ManualCaptureRejected;
 use Modules\Payment\App\Events\PaymentSucceeded;
+use Modules\Payment\App\Listeners\NotifyBuyerOfManualCaptureRejection;
 use Modules\Payment\App\Models\Payment;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
@@ -115,9 +118,50 @@ class ManualCaptureTest extends TestCase
             1,
         );
 
-        Event::assertDispatched(function (ManualCaptureRejected $event): bool {
-            return $event->reason === 'Wrong amount';
+        Event::assertDispatched(function (ManualCaptureRejected $event) use ($order): bool {
+            return $event->reason === 'Wrong amount'
+                && $event->payment->relationLoaded('order')
+                && $event->payment->order instanceof Order
+                && (int) $event->payment->order->id === (int) $order->id;
         });
+    }
+
+    public function test_rejection_listener_notifies_buyer_when_order_was_not_eager_loaded(): void
+    {
+        $user = User::factory()->create();
+        $order = $this->createOrder('100.00');
+        $order->forceFill(['user_id' => $user->id])->save();
+
+        $payment = $this->createPayment(
+            $order,
+            PaymentGatewayProvider::BANK_TRANSFER,
+            PaymentStatus::PENDING_APPROVAL,
+            'proofs/receipt.jpg',
+        );
+
+        // Simulate a queued SerializesModels restore that only reloads the
+        // Payment row — no relations attached.
+        $restored = Payment::query()->findOrFail($payment->id);
+        $this->assertFalse($restored->relationLoaded('order'));
+
+        $notifications = Mockery::mock(NotificationServiceInterface::class);
+        $notifications->shouldReceive('sendToUser')
+            ->once()
+            ->withArgs(function ($notifiedUser, $title, $message, $channels, $data) use ($user, $order, $payment): bool {
+                return (int) $notifiedUser->id === (int) $user->id
+                    && $channels === ['database']
+                    && (int) $data['order_id'] === (int) $order->id
+                    && (int) $data['payment_id'] === (int) $payment->id
+                    && (int) $data['tenant_id'] === $this->tenantId
+                    && is_string($title)
+                    && is_string($message)
+                    && str_contains($message, 'Unclear receipt');
+            });
+
+        $listener = new NotifyBuyerOfManualCaptureRejection($notifications);
+        $listener->handle(new ManualCaptureRejected($restored, 'Unclear receipt'));
+
+        $this->assertTrue($restored->relationLoaded('order'));
     }
 
     public function test_approve_online_gateway_payment_is_rejected(): void

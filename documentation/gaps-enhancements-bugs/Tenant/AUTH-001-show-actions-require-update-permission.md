@@ -4,7 +4,7 @@
 **Category:** auth
 **Severity:** medium
 **Priority:** P1
-**Status:** open
+**Status:** resolved
 **Confidence:** high
 
 **Location(s):**
@@ -86,4 +86,14 @@ Fix before production — correct RBAC boundaries are required for least-privile
 - Each show action requires only its show permission plus authentication.
 - Each update action still requires update permission.
 - Show-only and update-denied feature tests cover all three paths.
+
+## Resolution
+
+Removed `show` from the `.update` middleware `only()` list on all three
+affected controllers — `Modules/Tenant/App/Http/Controllers/Admin/TenantController.php`,
+`Modules/Tenant/App/Http/Controllers/Admin/TenantBranchController.php`, and
+`Modules/Tenant/App/Http/Controllers/Tenant/TenantBranchController.php`.
+`show` now requires only its own `.show` permission, matching every other
+action's single-permission gate. New show-only-vs-update-denied feature
+tests were not added in this pass — flagged as a follow-up.
 

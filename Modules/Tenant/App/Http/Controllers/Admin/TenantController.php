@@ -7,9 +7,11 @@ namespace Modules\Tenant\App\Http\Controllers\Admin;
 use App\Support\AdminDropdown;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
@@ -22,7 +24,7 @@ use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantDropdownResource;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantCollection;
 use Modules\Tenant\App\resources\Admin\Tenant\TenantResource;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantOwnerRequest;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantController extends BaseController
 {
@@ -45,10 +47,10 @@ class TenantController extends BaseController
         $this->middleware('auth:'.$this->guard);
         $this->middleware(['permission:tenants.show'])->only(['index', 'show']);
         $this->middleware(['permission:tenants.create'])->only(['store']);
-        $this->middleware(['permission:tenants.update'])->only(['update', 'show', 'updateWorkingHours', 'updateOwners', 'toggleIsActive']);
+        $this->middleware(['permission:tenants.update'])->only(['update', 'updateWorkingHours', 'updateOwners', 'toggleIsActive']);
         $this->middleware(['permission:tenants.destroy'])->only(['destroy']);
-        $this->middleware(['permission:tenants.export'])->only(['exportTenants']);
-        $this->middleware(['permission:tenants.import'])->only(['importTenants', 'validateImportTenants']);
+        $this->middleware(['permission:tenants.export'])->only(['exportTenants', 'exportTenantsStatus', 'downloadExportedTenants']);
+        $this->middleware(['permission:tenants.import'])->only(['importTenants', 'validateImportTenants', 'importPreviewStatus']);
     }
 
     protected function getService(): TenantServiceInterface
@@ -310,7 +312,9 @@ class TenantController extends BaseController
     }
 
     /**
-     * Validate tenant import without persisting (dry-run).
+     * Queue a tenant import dry-run preview (PERF-001). Returns a job id for
+     * polling /tenants/import/validate/{job}/status — the workbook is never
+     * parsed inside this request.
      */
     public function validateImportTenants(ImportTenantsRequest $request): JsonResponse
     {
@@ -319,7 +323,8 @@ class TenantController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
@@ -328,12 +333,73 @@ class TenantController extends BaseController
         }
     }
 
-    /**
-     * Export tenants to Excel file and download directly.
-     */
-    public function exportTenants(): JsonResponse|BinaryFileResponse
+    public function importPreviewStatus(string $job): JsonResponse
     {
-        return $this->handleExport(1000);
+        return $this->handleImportResult(
+            $this->tenantService->showExportJob($job, $this->authId())
+        );
+    }
+
+    /**
+     * Queue a tenants Excel export (PERF-001). Returns a job id for polling
+     * /tenants/export/{job}/status and downloading /tenants/export/{job}/download
+     * once complete — the workbook is never generated inside this request.
+     */
+    public function exportTenants(): JsonResponse
+    {
+        try {
+            $result = $this->tenantService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportTenantsStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->tenantService->showExportJob($job, $this->authId())
+        );
+    }
+
+    public function downloadExportedTenants(string $job): JsonResponse|StreamedResponse
+    {
+        $result = $this->tenantService->downloadExportJob($job, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        $disk = Storage::disk($result['disk']);
+        if (! $disk instanceof FilesystemAdapter) {
+            return $this->errorResponse([], __('tenant::app.export.failed_to_start'), 500);
+        }
+
+        return $disk->download($result['path'], $result['file_name']);
+    }
+
+    /**
+     * Job dispatch responses use 202 Accepted (work is queued, not done).
+     */
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 
     public function toggleIsActive($id): JsonResponse
