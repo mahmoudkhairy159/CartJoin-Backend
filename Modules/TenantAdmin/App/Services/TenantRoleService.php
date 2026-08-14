@@ -47,13 +47,12 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
      */
     public function createOne(array $data, ?TenantAdmin $actingAdmin = null): TenantRole
     {
-        if ($actingAdmin !== null) {
-            $this->privilegePolicy->assertCanGrantRolePayload(
-                $actingAdmin,
-                (string) ($data['permission_type'] ?? 'custom'),
-                $data['permissions'] ?? null,
-            );
-        }
+        // Null actingAdmin (Platform Admin) is exempt inside the policy.
+        $this->privilegePolicy->assertCanGrantRolePayload(
+            $actingAdmin,
+            (string) ($data['permission_type'] ?? 'custom'),
+            $data['permissions'] ?? null,
+        );
 
         $data = $this->normalizePermissions($data);
 
@@ -89,13 +88,12 @@ class TenantRoleService extends BaseService implements TenantRoleServiceInterfac
     {
         $this->requireTenantOwnership($id, $tenantId);
 
-        if ($actingAdmin !== null) {
-            $this->privilegePolicy->assertCanGrantRolePayload(
-                $actingAdmin,
-                (string) ($data['permission_type'] ?? 'custom'),
-                $data['permissions'] ?? null,
-            );
-        }
+        // Null actingAdmin (Platform Admin) is exempt inside the policy.
+        $this->privilegePolicy->assertCanGrantRolePayload(
+            $actingAdmin,
+            (string) ($data['permission_type'] ?? 'custom'),
+            $data['permissions'] ?? null,
+        );
 
         $data = $this->normalizePermissions($data);
 

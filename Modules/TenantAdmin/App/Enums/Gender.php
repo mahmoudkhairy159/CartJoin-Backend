@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Enums;
 
+use ValueError;
+
 enum Gender: int
 {
     case MALE = 1;
     case FEMALE = 2;
+
 
     /**
      * Get all enum values as an array.
@@ -65,7 +68,23 @@ enum Gender: int
 
     /**
      * The pre-DATA-002 string value stored in the database-native enum
-     * column. Kept only for the migration's deterministic backfill.
+     * column / accepted by FormRequest validation. Kept for migration
+     * backfill and any remaining string consumers.
      */
-  
+    public function toLegacy(): string
+    {
+        return match ($this) {
+            self::MALE => 'male',
+            self::FEMALE => 'female',
+        };
+    }
+
+    public static function fromLegacy(string $value): self
+    {
+        return match ($value) {
+            'male' => self::MALE,
+            'female' => self::FEMALE,
+            default => throw new ValueError("Invalid gender: {$value}"),
+        };
+    }
 }

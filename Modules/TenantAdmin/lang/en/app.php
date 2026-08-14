@@ -105,4 +105,43 @@ return [
         'job_dispatched' => 'Export job has been dispatched successfully.',
     ],
 
+    'validation' => [
+        'tenant_admin_profile' => [
+            'admin_id' => [
+                'required' => 'Admin ID is required',
+                'exists' => 'The specified admin does not exist',
+            ],
+            'preferred_locale' => [
+                'string' => 'Preferred locale must be a string',
+                'max' => 'Preferred locale cannot exceed 10 characters',
+            ],
+            'bio' => [
+                'string' => 'Bio must be a string',
+                'max' => 'Bio cannot exceed 1000 characters',
+            ],
+            'preferences' => [
+                'array' => 'Preferences must be an array',
+            ],
+            'additional_information' => [
+                'array' => 'Additional information must be an array',
+            ],
+            'date_of_birth' => [
+                'date' => 'Date of birth must be a valid date',
+                'before' => 'Date of birth must be before today',
+            ],
+            'gender' => [
+                'integer' => 'Gender must be a valid integer value (1=male, 2=female, 3=other)',
+                'enum' => 'Gender must be a valid integer value (1=male, 2=female, 3=other)',
+            ],
+            'nationality' => [
+                'string' => 'Nationality must be a string',
+                'max' => 'Nationality cannot exceed 100 characters',
+            ],
+            'national_id' => [
+                'string' => 'National ID must be a string',
+                'max' => 'National ID cannot exceed 50 characters',
+            ],
+        ],
+    ],
+
 ];

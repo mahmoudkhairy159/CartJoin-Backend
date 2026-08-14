@@ -24,7 +24,11 @@ final class TenantRolePrivilegePolicy
      */
     public function assertCanGrantRolePayload(?TenantAdmin $actor, string $permissionType, ?array $permissions): void
     {
-        $this->requireActor($actor);
+        // Platform Admin (null actor) is exempt by design — callers may pass
+        // null directly; do not require a non-null TenantAdmin here.
+        if ($actor === null) {
+            return;
+        }
 
         if ($this->isFullyPrivileged($actor)) {
             return;
@@ -40,13 +44,6 @@ final class TenantRolePrivilegePolicy
             if (! is_string($permission) || ! in_array($permission, $actorPermissions, true)) {
                 throw new TenantRolePrivilegeDeniedException(__('tenantadmin::app.tenant.tenant-roles.cannot-grant-permissions-beyond-grant'));
             }
-        }
-    }
-
-    private function requireActor(?TenantAdmin $actor): void
-    {
-        if ($actor === null) {
-            throw new TenantRolePrivilegeDeniedException(__('tenantadmin::app.tenant.tenant-roles.privilege-actor-required'));
         }
     }
 

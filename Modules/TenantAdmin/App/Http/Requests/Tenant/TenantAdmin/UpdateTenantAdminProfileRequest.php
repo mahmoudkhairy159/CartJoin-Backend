@@ -33,19 +33,20 @@ class UpdateTenantAdminProfileRequest extends BaseFormRequest
     public function messages(): array
     {
         return [
-            'preferred_locale.string' => 'Preferred locale must be a string',
-            'preferred_locale.max' => 'Preferred locale cannot exceed 10 characters',
-            'bio.string' => 'Bio must be a string',
-            'bio.max' => 'Bio cannot exceed 1000 characters',
-            'preferences.array' => 'Preferences must be an array',
-            'additional_information.array' => 'Additional information must be an array',
-            'date_of_birth.date' => 'Date of birth must be a valid date',
-            'date_of_birth.before' => 'Date of birth must be before today',
-            'gender.integer' => 'Gender must be a valid integer value',
-            'nationality.string' => 'Nationality must be a string',
-            'nationality.max' => 'Nationality cannot exceed 100 characters',
-            'national_id.string' => 'National ID must be a string',
-            'national_id.max' => 'National ID cannot exceed 50 characters',
+            'preferred_locale.string' => __('tenantadmin::app.validation.tenant_admin_profile.preferred_locale.string'),
+            'preferred_locale.max' => __('tenantadmin::app.validation.tenant_admin_profile.preferred_locale.max'),
+            'bio.string' => __('tenantadmin::app.validation.tenant_admin_profile.bio.string'),
+            'bio.max' => __('tenantadmin::app.validation.tenant_admin_profile.bio.max'),
+            'preferences.array' => __('tenantadmin::app.validation.tenant_admin_profile.preferences.array'),
+            'additional_information.array' => __('tenantadmin::app.validation.tenant_admin_profile.additional_information.array'),
+            'date_of_birth.date' => __('tenantadmin::app.validation.tenant_admin_profile.date_of_birth.date'),
+            'date_of_birth.before' => __('tenantadmin::app.validation.tenant_admin_profile.date_of_birth.before'),
+            'gender.integer' => __('tenantadmin::app.validation.tenant_admin_profile.gender.integer'),
+            'gender.enum' => __('tenantadmin::app.validation.tenant_admin_profile.gender.enum'),
+            'nationality.string' => __('tenantadmin::app.validation.tenant_admin_profile.nationality.string'),
+            'nationality.max' => __('tenantadmin::app.validation.tenant_admin_profile.nationality.max'),
+            'national_id.string' => __('tenantadmin::app.validation.tenant_admin_profile.national_id.string'),
+            'national_id.max' => __('tenantadmin::app.validation.tenant_admin_profile.national_id.max'),
         ];
     }
 }
