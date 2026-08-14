@@ -4,7 +4,7 @@
 **Category:** test
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open (deferred — see resolution note)
 **Confidence:** high
 
 **Location(s):**
@@ -79,3 +79,7 @@ Fix before production — current tests reinforce rather than detect the most se
 - Provider fixtures are independently sourced and full queue transitions execute.
 - Test setup respects ownership, configured disk, and real foreign keys.
 - Concurrency/terminal/recovery/refund regressions are covered.
+
+## Resolution (2026-08-14)
+
+Not implemented. The existing `Modules/Payment/tests/Feature/WebhookProcessingTest.php` fixtures now actively encode the *old* (pre-fix) Paymob contract (raw-body HMAC, synthetic `type`/top-level `id`) that `BUG-003`'s fix replaced — those tests will fail against the corrected `PaymobGateway` and need rewriting against the real field-concatenation contract, not just re-running. Per repo instruction this session did not run or modify the test suite ("don't run tests without confirmation," "keep existing files intact"); rewriting ~5 test files with new fixtures, concurrency scenarios, and MySQL-engine coverage is substantial, independent work that should be done and reviewed as its own change, ideally with real captured Paymob sandbox payloads rather than more synthetic ones.

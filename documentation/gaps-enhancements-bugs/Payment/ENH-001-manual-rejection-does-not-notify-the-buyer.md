@@ -4,7 +4,7 @@
 **Category:** enh
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -78,3 +78,7 @@ Schedule for next release — the recovery workflow currently has no customer co
 
 - Rejection creates one localized, tenant-correct buyer notification after commit.
 - Delivery is idempotent and contains only safe actionable data.
+
+## Resolution (2026-08-14)
+
+Added `Modules\Payment\App\Listeners\NotifyBuyerOfManualCaptureRejection` (queued, `ShouldQueue`), registered against `ManualCaptureRejected` in `EventServiceProvider`. It resolves the owning customer via `payment->order->user_id`, and sends a localized (`payment::app.notifications.proof-rejected-*`, en+ar) database notification carrying only `tenant_id`/`payment_id`/`order_id` and the rejection reason — no proof path or internal actor data. Because `ManualCaptureRejected` is now dispatched via `DB::afterCommit()` (see BUG-006's resolution), the listener never fires against an uncommitted rejection.

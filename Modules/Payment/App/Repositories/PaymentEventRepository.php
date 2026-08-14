@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
 use Modules\Payment\App\Models\PaymentEvent;
 
-class PaymentEventRepository extends CustomBaseRepository implements PaymentEventRepositoryInterface
+class PaymentEventRepository extends CustomBaseRepository
 {
     public function model(): string
     {
@@ -28,6 +27,11 @@ class PaymentEventRepository extends CustomBaseRepository implements PaymentEven
     public function findByIdempotencyKey(string $idempotencyKey): ?PaymentEvent
     {
         return PaymentEvent::where('idempotency_key', $idempotencyKey)->first();
+    }
+
+    public function findByIdForUpdate(int $id): ?PaymentEvent
+    {
+        return PaymentEvent::where('id', $id)->lockForUpdate()->first();
     }
 
     public function markProcessed(int $id): void

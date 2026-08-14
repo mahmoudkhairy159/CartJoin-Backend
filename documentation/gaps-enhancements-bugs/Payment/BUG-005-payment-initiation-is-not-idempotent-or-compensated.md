@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -85,3 +85,7 @@ Fix before production — repeated customer requests can produce duplicate exter
 - Payment attempts are idempotent and state-guarded.
 - Provider calls occur outside unsafe long-held DB transactions.
 - Every uncertain provider outcome has a durable reconciliation path.
+
+## Resolution (2026-08-14)
+
+`PaymentService::initiate()` now rejects orders whose `payment_status` is already `PAID`/`REFUNDED`/`PARTIAL_REFUND`, and serializes initiation per order with `Cache::lock("payment:initiate:{order_id}")` (released before/without holding a DB transaction across the provider HTTP call). Inside the lock, a still-open `PENDING`/`AWAITING_CONFIRMATION`/`PENDING_APPROVAL` Payment for the order short-circuits with an explicit "already in progress" error instead of spawning a second provider intent. Not addressed: this is a mutual-exclusion guard, not a true client-supplied idempotency-key/outbox design — a caller who legitimately wants to retry after a failed attempt has no dedicated resume path, and Checkout's own inline provider call inside its DB transaction (`CheckoutService.php:72-128`) is unchanged. A full idempotency-key + outbox redesign is a larger follow-up.

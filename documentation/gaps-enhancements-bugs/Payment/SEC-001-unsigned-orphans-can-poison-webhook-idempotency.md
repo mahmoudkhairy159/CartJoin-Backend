@@ -4,7 +4,7 @@
 **Category:** sec
 **Severity:** high
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -85,3 +85,7 @@ Fix immediately — unauthenticated input can suppress the trusted payment autho
 - Only verified events can claim authoritative idempotency keys.
 - Quarantined payloads have isolated keys and a bounded lifecycle.
 - Genuine signed callbacks cannot be acknowledged without being queued or already completed.
+
+## Resolution (2026-08-14)
+
+`PaymentService::handleWebhook()` now resolves the Payment (and therefore the tenant) before any idempotency lookup, quarantines unmatched payloads under a structurally disjoint `orphan:{provider}:{event_id}` key, and only checks/claims the authoritative `{tenant_id}:{provider}:{event_id}` key after signature verification succeeds — so an unsigned orphan can never suppress a later verified event. A concurrent duplicate insert on either namespace is now tolerated (`createEventIdempotently()` catches the unique-constraint race) instead of 500ing. Not addressed: bounded payload size/retention/purge policy for orphan rows — that belongs with `GAP-002`'s reconciliation surface.

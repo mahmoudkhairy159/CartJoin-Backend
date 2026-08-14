@@ -6,10 +6,9 @@ namespace Modules\Payment\App\Repositories;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Models\Payment;
 
-class PaymentRepository extends CustomBaseRepository implements PaymentRepositoryInterface
+class PaymentRepository extends CustomBaseRepository
 {
     public function model(): string
     {
@@ -39,6 +38,11 @@ class PaymentRepository extends CustomBaseRepository implements PaymentRepositor
     public function findByIdGlobal(int $id): Payment
     {
         return Payment::where('id', $id)->firstOrFail();
+    }
+
+    public function findByIdGlobalForUpdate(int $id): Payment
+    {
+        return Payment::where('id', $id)->lockForUpdate()->firstOrFail();
     }
 
     public function listGlobal(array $filters = [], int $perPage = 15): LengthAwarePaginator

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Fix before production — the documented safety net loses a valid class of captu
 
 - Recovery uses the same resolver as ingestion or a persisted payment identity.
 - Every verified event either completes or enters an actionable reconciliation state.
+
+## Resolution (2026-08-14)
+
+`PaymentService::resolvePaymentFromWebhook()` (transaction-ID first, intent-ID second) is now exposed on `PaymentServiceInterface` as `resolvePaymentFromNormalizedWebhook()`. `RetryFailedPaymentWebhooksJob` was rewritten to call it instead of its own transaction-ID-only duplicate, so an event that only ever carried a provider intent reference is now recoverable by the sweeper. Not addressed: no dedicated "permanently unresolvable → reconciliation incident" escalation was added — an event that still can't resolve after the sweeper runs is logged but not escalated; that belongs with `GAP-002`.

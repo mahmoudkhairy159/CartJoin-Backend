@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Fix before production — configuration changes can strand captured money.
 - Historical operations retain a verifiable/refundable credential path.
 - Active provider config is complete and validated.
 - Retirement cannot silently break in-flight transactions.
+
+## Resolution (2026-08-14)
+
+Webhook signature verification (`PaymentService::handleWebhook`) and Refund's gateway lookup (`RefundService`) now resolve the tenant's gateway row via a new `PaymentGatewayRepository::findByProvider()` that does **not** filter on `is_active` — deactivating a gateway for new checkout selection no longer breaks verification/refunds for payments already captured through it. `PaymentGatewayService::deleteForTenant()` now blocks hard-deleting a gateway that has any payment history (any status), directing the caller to deactivate instead — a delete only succeeds for a gateway never used. `createForTenant`/`updateForTenant` now reject an active Paymob gateway missing `api_key`/`integration_id`/`hmac_secret`. Not addressed: credentials are not versioned per-transaction (a credential *rotation*, as opposed to deactivation, still updates the one live row), so a rotated secret could still fail to verify an older in-flight callback signed under the previous secret — a full versioned-credential design is a larger follow-up.

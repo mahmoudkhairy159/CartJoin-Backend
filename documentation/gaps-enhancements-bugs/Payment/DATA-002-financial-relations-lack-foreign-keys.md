@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -74,3 +74,7 @@ Schedule for next release — enforce referential integrity after defining reten
 
 - Order/payment-intent relations are database-enforced.
 - Delete/archive behavior is documented and migration-safe.
+
+## Resolution (2026-08-14)
+
+Added migration `2026_08_14_040200_add_foreign_keys_to_payment_financial_tables.php`: `payment_intents.order_id → orders.id`, `payments.order_id → orders.id`, and `payments.payment_intent_id → payment_intents.id`, all `ON DELETE RESTRICT` — Orders are never hard-deleted by any existing flow, so RESTRICT preserves financial audit history without needing cascade/archive semantics. The migration nulls/deletes any pre-existing orphan rows before adding the constraint so the `ALTER` can't fail on already-broken data.

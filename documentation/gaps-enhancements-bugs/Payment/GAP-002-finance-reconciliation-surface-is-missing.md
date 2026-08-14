@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open (deferred — see resolution note)
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,7 @@ Schedule for next release — production finance needs a supported reconciliatio
 
 - Authorized finance actors can inspect and resolve documented payment exceptions.
 - Every action is tenant-scoped, permissioned, idempotent, redacted, and audited.
+
+## Resolution (2026-08-14)
+
+Not implemented — this is a new API surface (event inspection, export, safe retry/escalation, redaction, ACL keys, routes across both admin and tenant guards), not a bug fix, and several of the other fixes in this pass (BUG-004's durable retry gap, BUG-013's sweeper, SEC-001's orphan retention) explicitly depend on it as their proper long-term home. Per this repo's own Spec-Kit rule, a new module surface like this should go through `/speckit.specify` → `/speckit.plan` → `/speckit.tasks` rather than be built ad hoc inside a bug-fix pass.

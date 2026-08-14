@@ -32,6 +32,7 @@ Route::prefix('v1')->name('tenant-api.')->middleware('auth:tenant-api')->group(f
     Route::controller(PaymentController::class)->prefix('payments')->name('payments.')->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('/{payment}', 'show')->whereNumber('payment')->name('show');
+        Route::get('/{payment}/proof', 'proof')->whereNumber('payment')->name('proof');
 
         Route::post('/{payment}/approve', 'approve')->whereNumber('payment')->name('approve');
         Route::post('/{payment}/reject', 'reject')->whereNumber('payment')->name('reject');

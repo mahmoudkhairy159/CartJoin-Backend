@@ -4,7 +4,7 @@
 **Category:** doc
 **Severity:** low
 **Priority:** P3
-**Status:** open
+**Status:** open (deferred — see resolution note)
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,7 @@ Technical debt — update alongside the functional fixes so operators receive on
 
 - All Payment documents agree on implemented surfaces, HMAC, scheduler, event registration, and known gaps.
 - No section labels implemented Payment as unimplemented.
+
+## Resolution (2026-08-14)
+
+Not implemented. This finding's own recommendation is to reconcile documentation *after* the functional fixes land ("update alongside the functional fixes so operators receive one accurate contract") — this pass changed the exact behaviors the docs need to describe (listener registration, Paymob HMAC algorithm, sweeper resolution, gateway lifecycle), so a documentation-only edit written now would need to describe code that was still being fixed mid-session. `documentation/api-reference.md`, `documentation/modules/payment.md`, and `documentation/workflows/payment-flow.md` still need a pass to: drop the "money tier unimplemented" framing, correct the HMAC description to the field-concatenation algorithm now implemented in `PaymobGateway`, and confirm the event-registration/scheduler claims against the code as it now stands.

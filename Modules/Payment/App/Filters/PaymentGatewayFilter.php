@@ -32,7 +32,15 @@ class PaymentGatewayFilter extends ModelFilter
 
     public function isActive($value)
     {
-        return $this->where('is_active', (bool) $value);
+        // PHP truthiness is not HTTP boolean parsing — "false" and "0" as
+        // query-string values must resolve to false, not (bool) true (BUG-015).
+        $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        if ($parsed === null) {
+            return $this;
+        }
+
+        return $this->where('is_active', $parsed);
     }
 
     public function dateRange($dates): static

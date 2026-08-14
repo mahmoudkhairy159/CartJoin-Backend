@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Repositories;
 
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
 use Modules\Payment\App\Models\PaymentIntent;
 
-class PaymentIntentRepository extends CustomBaseRepository implements PaymentIntentRepositoryInterface
+class PaymentIntentRepository extends CustomBaseRepository
 {
     public function model(): string
     {

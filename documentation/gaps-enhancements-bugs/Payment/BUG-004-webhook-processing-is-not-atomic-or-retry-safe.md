@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,7 @@ Fix before production — queue retries must not corrupt or duplicate payment re
 - Processing is locked, transactional, and idempotent at the event level.
 - Downstream failures remain durably visible and retryable.
 - A processed event cannot redispatch state changes.
+
+## Resolution (2026-08-14)
+
+`PaymentService::processWebhookEvent()` now runs inside `DB::transaction()`, locks the `PaymentEvent` row (`findByIdForUpdate`) and short-circuits if already `processed`, then locks the `Payment` row before transitioning. Domain events (`PaymentSucceeded`/`PaymentFailed`) are now dispatched via `DB::afterCommit()` instead of synchronously mid-transaction. Not addressed: `ConfirmOrderOnPaymentSucceeded`/`FailOrderOnPaymentFailed` still catch-and-log reconciliation failures without a durable retry/incident record — that requires the reconciliation surface tracked in `GAP-002`.

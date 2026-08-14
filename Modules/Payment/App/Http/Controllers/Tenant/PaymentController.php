@@ -11,6 +11,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\ApproveManualCaptureRequest;
 use Modules\Payment\App\Http\Requests\Tenant\Payment\RejectManualCaptureRequest;
@@ -29,7 +31,7 @@ class PaymentController extends Controller
 
         $this->middleware('auth:tenant-api');
         $this->middleware('tenantPermission:payments.show')->only(['index', 'show']);
-        $this->middleware('tenantPermission:payments.capture.confirm')->only(['approve', 'reject']);
+        $this->middleware('tenantPermission:payments.capture.confirm')->only(['approve', 'reject', 'proof']);
     }
 
     /**
@@ -73,6 +75,26 @@ class PaymentController extends Controller
                 $this->paymentService->getPayment($payment, $this->resolvedTenantId())
             )
         );
+    }
+
+    /**
+     * Stream a bank-transfer payment's uploaded proof to an authorized,
+     * same-tenant approver. Never a public URL — bytes only, from the
+     * private disk, gated by the same permission that guards capture
+     * decisions (GAP-001).
+     *
+     * GET /api/tenant/v1/payments/{payment}/proof
+     */
+    public function proof(int $payment): mixed
+    {
+        $file = $this->paymentService->getProofFileForTenant($payment, $this->resolvedTenantId());
+
+        Log::info('Bank-transfer proof accessed by tenant approver.', [
+            'payment_id' => $payment,
+            'tenant_admin_id' => Auth::guard('tenant-api')->id(),
+        ]);
+
+        return Storage::disk($file['disk'])->response($file['path']);
     }
 
     /**

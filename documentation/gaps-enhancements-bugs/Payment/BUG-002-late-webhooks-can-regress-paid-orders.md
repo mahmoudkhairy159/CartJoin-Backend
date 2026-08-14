@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -82,3 +82,7 @@ Fix immediately — this can reverse financial and fulfilment truth after captur
 - Every webhook transition is validated against the locked current state.
 - Stale/regressive callbacks are audited as no-ops.
 - Post-capture reversals use an explicit financial correction workflow.
+
+## Resolution (2026-08-14)
+
+`PaymentService::isTerminal()` now guards `transitionToPaid/Failed/Refunded/Cancelled` against overwriting `PAID`/`REFUNDED`/`PARTIAL_REFUND` — a stale/regressive webhook logs and no-ops instead of mutating state. `transitionToRefunded` additionally requires the payment to already be `PAID`/`PARTIAL_REFUND`. Row locking for the transition itself is covered by BUG-004's fix in `processWebhookEvent`. Reversal after capture still has no dedicated chargeback/correction workflow beyond Refund's existing flow — out of scope here.

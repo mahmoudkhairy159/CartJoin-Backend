@@ -30,6 +30,13 @@ interface PaymentServiceInterface
     public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult;
 
     /**
+     * Resolve a customer's own order (404-safe, tenant + owner scoped) and
+     * initiate payment for it. Keeps order-ownership lookup inside the
+     * service layer instead of the controller (ARCH-001).
+     */
+    public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult;
+
+    /**
      * Get active payment methods for a tenant.
      *
      * @return Collection<int, PaymentGateway>
@@ -53,6 +60,15 @@ interface PaymentServiceInterface
      * Upload proof of payment (bank transfer only).
      */
     public function uploadProof(int $paymentId, int $userId, UploadedFile $file): Payment;
+
+    /**
+     * Resolve the tenant-scoped proof file for streaming to an authorized
+     * approver (GAP-001). Throws (→ 404) when the payment doesn't belong to
+     * the tenant or carries no proof.
+     *
+     * @return array{disk: string, path: string}
+     */
+    public function getProofFileForTenant(int $paymentId, int $tenantId): array;
 
     /**
      * Approve a manual-capture payment.
@@ -103,4 +119,13 @@ interface PaymentServiceInterface
      * Process a recorded webhook event (called by ProcessPaymentWebhookJob).
      */
     public function processWebhookEvent(int $eventId, int $paymentId, array $normalized): void;
+
+    /**
+     * Resolve the Payment a normalized webhook payload refers to, by
+     * provider transaction reference first and payment intent reference
+     * second. Shared by webhook ingestion and the recovery sweeper
+     * (RetryFailedPaymentWebhooksJob) so both use identical resolution
+     * rules (BUG-013).
+     */
+    public function resolvePaymentFromNormalizedWebhook(string $provider, array $normalized): ?Payment;
 }

@@ -4,7 +4,7 @@
 **Category:** api
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -74,3 +74,7 @@ Schedule for next release — correct the customer API contract before clients d
 
 - Collections use their surface-specific resource.
 - Response schemas are documented and regression-tested.
+
+## Resolution (2026-08-14)
+
+`Api\Payment\PaymentCollection` and `Admin\Payment\PaymentCollection` now map `$this->collection` through their sibling `PaymentResource::collection()` instead of returning raw models, so list responses carry the same field allowlist as the detail endpoint. Not addressed: no regression test was added asserting list/detail field-set parity — tracked under `TEST-001`.

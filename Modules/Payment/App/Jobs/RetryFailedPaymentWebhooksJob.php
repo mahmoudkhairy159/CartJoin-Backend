@@ -12,6 +12,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Log;
 use Modules\Payment\App\Contracts\PaymentGatewayInterface;
+use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\Payment;
 use Modules\Payment\App\Models\PaymentEvent;
@@ -48,7 +49,7 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
         $this->onQueue('maintenance');
     }
 
-    public function handle(): void
+    public function handle(PaymentServiceInterface $paymentService): void
     {
         $cutoff = now()->subMinutes(self::MIN_AGE_MINUTES);
 
@@ -59,8 +60,18 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
             ->where('created_at', '<=', $cutoff)
             ->orderBy('id')
             ->limit(self::BATCH_SIZE)
-            ->each(function (PaymentEvent $event): void {
-                $payment = $this->resolvePayment($event);
+            ->each(function (PaymentEvent $event) use ($paymentService): void {
+                $normalized = $this->normalize($event);
+
+                // Resolve through the exact same rules ingestion uses
+                // (transaction ID first, intent ID second) so an event that
+                // only ever carried a provider intent reference is still
+                // recoverable here — not just events resolved by
+                // transaction ID (BUG-013).
+                $payment = $paymentService->resolvePaymentFromNormalizedWebhook(
+                    $event->provider,
+                    $normalized,
+                );
 
                 if (! $payment) {
                     Log::warning('Unprocessed payment event has no resolvable payment.', [
@@ -74,7 +85,7 @@ class RetryFailedPaymentWebhooksJob implements ShouldQueue
                 ProcessPaymentWebhookJob::dispatch(
                     (int) $event->id,
                     (int) $payment->id,
-                    $this->normalize($event),
+                    $normalized,
                     (int) $event->tenant_id,
                 );
             });

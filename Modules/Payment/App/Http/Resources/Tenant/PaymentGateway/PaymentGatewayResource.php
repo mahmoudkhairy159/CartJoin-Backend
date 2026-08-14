@@ -17,11 +17,16 @@ class PaymentGatewayResource extends JsonResource
 {
     public function toArray($request): array
     {
-        $provider = PaymentGatewayProvider::tryFrom((string) $this->provider);
+        // `provider` is cast to PaymentGatewayProvider on the model, so it is
+        // already an enum instance here — casting it to string would TypeError
+        // on PHP's non-stringable backed enums (BUG-011).
+        $provider = $this->provider instanceof PaymentGatewayProvider
+            ? $this->provider
+            : PaymentGatewayProvider::tryFrom((string) $this->provider);
 
         return [
             'id' => $this->id,
-            'provider' => $this->provider,
+            'provider' => $provider?->value,
             'provider_label' => $provider?->label(),
             'label' => $this->label,
             'is_active' => (bool) $this->is_active,

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -75,3 +75,7 @@ Fix before production — the required evidence gate is bypassable.
 
 - Bank-transfer approval requires pending-approval state and existing proof.
 - COD retains its separate cash-collected path.
+
+## Resolution (2026-08-14)
+
+`approveManualCapture()` now consults `$driver->capabilities()->requiresProof`: a proof-requiring gateway (bank transfer) must be in `PENDING_APPROVAL` with a non-empty `proof_path`, or the approval is rejected with `InvalidArgumentException`. COD (`requiresProof = false`) is unaffected and keeps approving from `AWAITING_CONFIRMATION`.

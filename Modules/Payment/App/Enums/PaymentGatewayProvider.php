@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\Payment\App\Enums;
 
+/**
+ * Only providers with a registered "payment-gateway.{value}" driver binding
+ * (see PaymentServiceProvider::registerServices()) may appear here. Stripe
+ * and Tap were previously listed as selectable/persistable with no bound
+ * driver, letting a tenant configure a payment method that crashes on first
+ * use (BUG-009). Add a case only alongside its driver binding.
+ */
 enum PaymentGatewayProvider: string
 {
     case COD = 'cod';
     case BANK_TRANSFER = 'bank_transfer';
     case PAYMOB = 'paymob';
-    case STRIPE = 'stripe';
-    case TAP = 'tap';
     case SYSTEM_CREDIT = 'system_credit';
 
     public function label(): string
@@ -19,8 +24,6 @@ enum PaymentGatewayProvider: string
             self::COD => __('payment::app.gateway-provider.cod'),
             self::BANK_TRANSFER => __('payment::app.gateway-provider.bank-transfer'),
             self::PAYMOB => __('payment::app.gateway-provider.paymob'),
-            self::STRIPE => __('payment::app.gateway-provider.stripe'),
-            self::TAP => __('payment::app.gateway-provider.tap'),
             self::SYSTEM_CREDIT => __('payment::app.gateway-provider.system-credit'),
         };
     }

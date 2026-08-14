@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -73,3 +73,7 @@ Schedule for next release — private financial files need a complete lifecycle.
 
 - No unreachable proof object remains after failure/replacement/rejection beyond policy.
 - Cleanup is scoped, audited, and tested.
+
+## Resolution (2026-08-14)
+
+`uploadProof()` now deletes the newly-stored object if the subsequent DB update throws, and deletes any *previous* proof file once a replacement upload's DB write succeeds. `rejectManualCapture()` now deletes the rejected proof object (via `DB::afterCommit`) after clearing `proof_path`, instead of leaving the object on disk. Not addressed: no automated test was added for these paths — tracked under `TEST-001`.

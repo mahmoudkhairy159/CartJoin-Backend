@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -83,3 +83,7 @@ Fix before production — valid configuration currently creates unusable checkou
 
 - Schema, enum, validation, bindings, and exposed methods have the same provider set.
 - Every selectable provider passes an end-to-end resolution test.
+
+## Resolution (2026-08-14)
+
+Removed the unbound `STRIPE`/`TAP` cases from `PaymentGatewayProvider` (only providers with a registered `payment-gateway.{value}` driver binding may appear there now — COD, bank_transfer, paymob, system_credit). Added migration `2026_08_14_040100_reconcile_payment_gateways_provider_enum.php` narrowing the native `payment_gateways.provider` DB enum to `cod`/`bank_transfer`/`paymob` (dropping `stripe`/`paypal`/`tap`, which no driver ever bound), with a defensive no-op-in-practice orphan guard before the `ALTER`. `selectableValues()` (used by `StorePaymentGatewayRequest`) now reflects the narrowed enum automatically.

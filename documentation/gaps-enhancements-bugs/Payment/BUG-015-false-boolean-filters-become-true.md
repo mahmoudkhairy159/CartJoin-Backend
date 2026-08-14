@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -71,3 +71,7 @@ Schedule for next release — filtering currently returns misleading operational
 ## Acceptance criteria
 
 - Boolean filter semantics are explicit, validated, and covered at HTTP level.
+
+## Resolution (2026-08-14)
+
+`PaymentGatewayFilter::isActive()` and `PaymentEventFilter::processed()` now parse with `filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE)` instead of `(bool)` casting — `"false"`/`"0"` now correctly resolve to `false`. An unrecognized value is ignored (filter not applied) rather than returning 422, since these filters are applied inside `ModelFilter` methods with no access to the request validation pipeline; documenting/enforcing a stricter 422 policy would require moving validation into the FormRequest layer, which is a small but separate follow-up.

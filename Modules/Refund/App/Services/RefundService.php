@@ -663,9 +663,11 @@ class RefundService implements RefundServiceInterface
 
         $driver = $this->container->make("payment-gateway.{$payment->provider->value}");
 
+        // Deliberately NOT scoped to is_active — disabling a gateway for new
+        // checkout selection must not strand refunds on payments already
+        // captured through it (BUG-008 / Payment BUG-008).
         $gateway = PaymentGateway::where('tenant_id', $payment->tenant_id)
             ->where('provider', $payment->provider)
-            ->where('is_active', true)
             ->first();
 
         if (! $gateway) {

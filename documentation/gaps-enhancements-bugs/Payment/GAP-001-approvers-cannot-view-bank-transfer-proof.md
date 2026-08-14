@@ -4,7 +4,7 @@
 **Category:** gap
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -76,3 +76,7 @@ Fix before production — approvers cannot perform the required verification.
 
 - A secure audited proof-read path exists for authorized tenant approvers.
 - Proof remains private and tenant-scoped.
+
+## Resolution (2026-08-14)
+
+Added `GET /api/tenant/v1/payments/{payment}/proof`, gated by the existing `payments.capture.confirm` permission and `PaymentController::resolvedTenantId()` scoping. `PaymentService::getProofFileForTenant()` resolves the payment through the tenant-scoped `findById()` (404 on cross-tenant/missing) and throws when there is no proof on file; the controller streams the private-disk file via `Storage::disk()->response()` (bytes only, never a public URL) and logs the access. Not addressed: no TTL/signed-URL expiry mechanism was added — access is permission-gated per request rather than link-expiring, which was judged sufficient since no public link is ever issued.

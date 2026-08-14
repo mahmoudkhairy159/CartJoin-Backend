@@ -4,7 +4,7 @@
 **Category:** arch
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** fixed (resolved differently than proposed)
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,7 @@ Technical debt — address with the initiation/idempotency refactor.
 - Controllers depend only on service interfaces.
 - Services depend on registered repository interfaces.
 - No bound Payment repository contract is unused by its intended service.
+
+## Resolution (2026-08-14)
+
+Per explicit direction during this pass, Payment's repository *interfaces* (`PaymentRepositoryInterface`, `PaymentEventRepositoryInterface`, `PaymentGatewayRepositoryInterface`, `PaymentIntentRepositoryInterface`) were deleted rather than wired up — matching the rest of this codebase's convention of injecting concrete repositories directly (see `PaymentGatewayRepositoryInterface`'s own former docblock, which called Payment's repository-interface layer the outlier). Their bindings were removed from `PaymentServiceProvider`. The controller-bypass half of this finding was fixed as originally proposed: `Http\Controllers\User\PaymentController::pay()` no longer builds an `Order` query itself — ownership/tenant resolution moved into a new `PaymentService::initiateForCustomerOrder()`. Service *interfaces* (`PaymentServiceInterface`, `PaymentGatewayServiceInterface`) are unaffected and remain in place.

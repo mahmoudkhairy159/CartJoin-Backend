@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -78,3 +78,7 @@ Fix before production — capture authority must be serialized.
 
 - Manual transitions lock or conditionally update the current state.
 - Exactly one terminal event is emitted for a contested transition.
+
+## Resolution (2026-08-14)
+
+Both `approveManualCapture()` and `rejectManualCapture()` now load the Payment with `findByIdGlobalForUpdate()` (`lockForUpdate`) inside their existing `DB::transaction()`, so a concurrent approve/reject serializes on the row instead of both reading the same stale status. `PaymentSucceeded`/`ManualCaptureRejected` dispatch moved to `DB::afterCommit()`.

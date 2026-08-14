@@ -5,11 +5,7 @@ declare(strict_types=1);
 namespace Modules\Payment\App\Providers;
 
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
-use Modules\Payment\App\Contracts\PaymentEventRepositoryInterface;
-use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentGatewayServiceInterface;
-use Modules\Payment\App\Contracts\PaymentIntentRepositoryInterface;
-use Modules\Payment\App\Contracts\PaymentRepositoryInterface;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Gateways\BankTransferGateway;
 use Modules\Payment\App\Gateways\CodGateway;
@@ -75,12 +71,10 @@ class PaymentServiceProvider extends ModuleServiceProvider
 
     protected function registerServices(): void
     {
-        // Repository interfaces
-        $this->app->bind(PaymentRepositoryInterface::class, PaymentRepository::class);
-        $this->app->bind(PaymentGatewayRepositoryInterface::class, PaymentGatewayRepository::class);
-        $this->app->bind(PaymentIntentRepositoryInterface::class, PaymentIntentRepository::class);
-        $this->app->bind(PaymentEventRepositoryInterface::class, PaymentEventRepository::class);
-
+        // Repositories are concrete classes — Payment follows the rest of
+        // the codebase's convention of injecting them directly rather than
+        // through a repository interface (no repository swap ever occurs
+        // in practice, so the interface layer only added indirection).
         // Service interfaces
         $this->app->bind(PaymentServiceInterface::class, PaymentService::class);
         $this->app->bind(PaymentGatewayServiceInterface::class, PaymentGatewayService::class);

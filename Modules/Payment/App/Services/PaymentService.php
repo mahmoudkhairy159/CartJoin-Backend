@@ -10,8 +10,10 @@ use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Order\App\Contracts\PaymentInitiatorInterface;
@@ -30,6 +32,7 @@ use Modules\Payment\App\Events\PaymentSucceeded;
 use Modules\Payment\App\Exceptions\CurrencyMismatchException;
 use Modules\Payment\App\Jobs\ProcessPaymentWebhookJob;
 use Modules\Payment\App\Models\Payment;
+use Modules\Payment\App\Models\PaymentEvent;
 use Modules\Payment\App\Models\PaymentGateway;
 use Modules\Payment\App\Models\PaymentIntent;
 use Modules\Payment\App\Repositories\PaymentEventRepository;
@@ -59,10 +62,48 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     public function initiate(Order $order, ?string $provider = null): PaymentInitiationResult
     {
+        // An order that already reached a settled/reversed payment state must
+        // never accept a new payment attempt — repeat clicks, retried
+        // clients, or a stale UI must not re-charge or re-collect (BUG-005).
+        if (in_array($order->payment_status, [
+            OrderPaymentStatus::PAID,
+            OrderPaymentStatus::REFUNDED,
+            OrderPaymentStatus::PARTIAL_REFUND,
+        ], true)) {
+            throw new \InvalidArgumentException('This order has already been settled and cannot accept a new payment attempt.');
+        }
+
         // Zero-total shortcut — settle immediately via system_credit.
         $externalPaymentDue = $this->externalPaymentDue($order);
         if (bccomp($externalPaymentDue, '0.00', 2) === 0) {
             return $this->initiateZeroTotal($order);
+        }
+
+        // Serialize concurrent initiation for the same order — a double
+        // click or retried client must not both reach the "no open attempt
+        // yet" check and each create their own provider-side intent
+        // (BUG-005). The lock is released before any provider HTTP call
+        // returns, so it never holds up an unrelated request indefinitely;
+        // a caller that can't acquire it within the wait window fails fast
+        // rather than silently duplicating the attempt.
+        return Cache::lock("payment:initiate:{$order->id}", 10)
+            ->block(5, fn () => $this->initiateLocked($order, $provider, $externalPaymentDue));
+    }
+
+    protected function initiateLocked(Order $order, ?string $provider, string $externalPaymentDue): PaymentInitiationResult
+    {
+        // A prior attempt is still open (customer hasn't completed/abandoned
+        // it yet, or a webhook hasn't landed) — surface it instead of
+        // spawning a second provider-side intent.
+        if (Payment::where('order_id', $order->id)
+            ->whereIn('status', [
+                PaymentStatus::PENDING,
+                PaymentStatus::AWAITING_CONFIRMATION,
+                PaymentStatus::PENDING_APPROVAL,
+            ])
+            ->exists()
+        ) {
+            throw new \InvalidArgumentException('A payment attempt for this order is already in progress.');
         }
 
         $tenantId = (int) $order->tenant_id;
@@ -129,6 +170,16 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return $this->gatewayRepository->getActive($tenantId);
     }
 
+    public function initiateForCustomerOrder(int $orderId, int $tenantId, int $userId, ?string $provider = null): PaymentInitiationResult
+    {
+        $order = Order::where('id', $orderId)
+            ->where('tenant_id', $tenantId)
+            ->where('user_id', $userId)
+            ->firstOrFail();
+
+        return $this->initiate($order, $provider);
+    }
+
     public function handleWebhook(string $provider, Request $request): bool
     {
         $providerEnum = PaymentGatewayProvider::tryFrom($provider);
@@ -158,21 +209,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
-        // Idempotency key: "{provider}:{provider_event_id}"
-        $idempotencyKey = "{$provider}:{$normalized['provider_event_id']}";
-
-        if ($this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
-            Log::info('Payment webhook already processed (idempotent).', [
-                'idempotency_key' => $idempotencyKey,
-            ]);
-
-            // A replay is a successful no-op, not a rejection — returning an
-            // error would make the provider retry a already-handled event.
-            return true;
-        }
-
-        // Resolve the payment from the provider-side reference. Tenant
-        // resolution comes from the matched row, never from the payload.
+        // Resolve the payment from the provider-side reference BEFORE any
+        // idempotency lookup. This establishes the trust boundary (tenant)
+        // first, so an untrusted/unmatched payload can never claim the
+        // dedupe identity a later verified event needs (SEC-001).
         $payment = $this->resolvePaymentFromWebhook($provider, $normalized);
 
         if (! $payment) {
@@ -181,18 +221,24 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 'provider_event_id' => $normalized['provider_event_id'],
             ]);
 
-            // Quarantine for audit. The signature is deliberately NOT verified
-            // here: with no matched payment there is no tenant, and therefore
-            // no secret to verify against. The row is inert — it carries no
-            // tenant and drives no state transition.
-            $this->eventRepository->create([
+            // Quarantine under a namespace that is structurally disjoint from
+            // the authoritative dedupe key below ("orphan:" prefix). An
+            // attacker who predicts/replays an event ID can therefore only
+            // ever collide with other orphans, never suppress the real,
+            // signed event that later matches a payment. The signature is
+            // deliberately NOT verified here: with no matched payment there
+            // is no tenant, and therefore no secret to verify against. The
+            // row is inert — it carries no tenant and drives no transition.
+            $orphanKey = "orphan:{$provider}:{$normalized['provider_event_id']}";
+
+            $this->createEventIdempotently([
                 'tenant_id' => null,
                 'provider' => $provider,
                 'event_type' => $normalized['event_type'],
                 'provider_event_id' => $normalized['provider_event_id'],
                 'payload' => $payload,
                 'processed' => false,
-                'idempotency_key' => $idempotencyKey,
+                'idempotency_key' => $orphanKey,
             ]);
 
             return true;
@@ -200,7 +246,10 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
         // Now that the tenant is known, verify the signature against THAT
         // tenant's credentials. Everything below this line is state-changing.
-        $gateway = $this->gatewayRepository->findActiveByProvider(
+        // Deliberately NOT scoped to is_active — a tenant disabling the
+        // gateway for new checkouts must not invalidate verification for a
+        // payment that was already initiated against it (BUG-008).
+        $gateway = $this->gatewayRepository->findByProvider(
             (int) $payment->tenant_id,
             $providerEnum,
         );
@@ -216,8 +265,23 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return false;
         }
 
+        // Authoritative idempotency key is scoped to the verified tenant, so
+        // two tenants' merchant accounts can never collide even if a
+        // provider ever reused an event ID across accounts.
+        $idempotencyKey = "{$payment->tenant_id}:{$provider}:{$normalized['provider_event_id']}";
+
+        if ($this->eventRepository->findByIdempotencyKey($idempotencyKey)) {
+            Log::info('Payment webhook already processed (idempotent).', [
+                'idempotency_key' => $idempotencyKey,
+            ]);
+
+            // A replay is a successful no-op, not a rejection — returning an
+            // error would make the provider retry a already-handled event.
+            return true;
+        }
+
         // Record the event (before processing — on failure it stays processed=false).
-        $event = $this->eventRepository->create([
+        $event = $this->createEventIdempotently([
             'tenant_id' => (int) $payment->tenant_id,
             'provider' => $provider,
             'event_type' => $normalized['event_type'],
@@ -226,6 +290,12 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             'processed' => false,
             'idempotency_key' => $idempotencyKey,
         ]);
+
+        if (! $event) {
+            // Lost the create race to a concurrent identical request — the
+            // other request's dispatch already owns this event.
+            return true;
+        }
 
         // Dispatch the async state transition on the critical queue.
         // The controller acks immediately; the job marks the event processed
@@ -236,9 +306,37 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     }
 
     /**
+     * Create a PaymentEvent row, tolerating a concurrent duplicate insert on
+     * the unique idempotency_key. Two racing requests for the same event
+     * must produce exactly one row and one dispatch, not a 500.
+     */
+    protected function createEventIdempotently(array $data): ?PaymentEvent
+    {
+        try {
+            return $this->eventRepository->create($data);
+        } catch (\Illuminate\Database\QueryException $e) {
+            if ($this->isUniqueConstraintViolation($e)) {
+                return null;
+            }
+
+            throw $e;
+        }
+    }
+
+    protected function isUniqueConstraintViolation(\Illuminate\Database\QueryException $e): bool
+    {
+        return in_array((string) $e->getCode(), ['23000', '23505'], true);
+    }
+
+    /**
      * Locate the Payment a normalized webhook event refers to, by provider
      * transaction reference first and payment intent reference second.
      */
+    public function resolvePaymentFromNormalizedWebhook(string $provider, array $normalized): ?Payment
+    {
+        return $this->resolvePaymentFromWebhook($provider, $normalized);
+    }
+
     protected function resolvePaymentFromWebhook(string $provider, array $normalized): ?Payment
     {
         if (! empty($normalized['provider_transaction_id'])) {
@@ -278,20 +376,53 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             throw new \InvalidArgumentException('Proof upload is only allowed for payments awaiting confirmation.');
         }
 
-        $path = $file->store('payment-proofs', config('payment.proof_disk'));
+        $disk = config('payment.proof_disk');
+        $previousPath = $payment->proof_path;
+        $path = $file->store('payment-proofs', $disk);
 
-        $this->paymentRepository->update([
-            'proof_path' => $path,
-            'status' => PaymentStatus::PENDING_APPROVAL,
-        ], $paymentId);
+        try {
+            $this->paymentRepository->update([
+                'proof_path' => $path,
+                'status' => PaymentStatus::PENDING_APPROVAL,
+            ], $paymentId);
+        } catch (\Throwable $e) {
+            // The DB write failed after the object landed on disk — remove
+            // the now-unreferenced upload rather than leaving it orphaned
+            // (BUG-014).
+            Storage::disk($disk)->delete($path);
+
+            throw $e;
+        }
+
+        // A re-upload replaces the previous evidence; the old object is no
+        // longer referenced by any Payment row, so it must not linger.
+        if ($previousPath && $previousPath !== $path) {
+            Storage::disk($disk)->delete($previousPath);
+        }
 
         return $payment->fresh();
+    }
+
+    public function getProofFileForTenant(int $paymentId, int $tenantId): array
+    {
+        $payment = $this->paymentRepository->findById($paymentId, $tenantId);
+
+        if (empty($payment->proof_path)) {
+            throw new \RuntimeException('This payment has no proof on file.');
+        }
+
+        return [
+            'disk' => config('payment.proof_disk'),
+            'path' => $payment->proof_path,
+        ];
     }
 
     public function approveManualCapture(int $paymentId, string $actorType, int $actorId): Payment
     {
         return DB::transaction(function () use ($paymentId, $actorType, $actorId): Payment {
-            $payment = $this->paymentRepository->findByIdGlobal($paymentId);
+            // Locked for the duration of the transaction so a concurrent
+            // approve/reject cannot read the same stale status (BUG-006).
+            $payment = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
 
             // Reject online gateways — manual capture only applies to manual gateways.
             $driver = $this->resolveDriver($payment->provider);
@@ -309,6 +440,18 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
                 PaymentStatus::PENDING_APPROVAL,
             ], true)) {
                 throw new \InvalidArgumentException('Payment is not in a manually-capturable state.');
+            }
+
+            // A provider that requires proof (bank transfer) may only be
+            // approved once proof has been uploaded — that transition moves
+            // the payment to PENDING_APPROVAL. AWAITING_CONFIRMATION is a
+            // legal approval state only for gateways that never require
+            // proof (COD) (BUG-007).
+            $capabilities = $driver->capabilities();
+            if ($capabilities->requiresProof
+                && ($payment->status !== PaymentStatus::PENDING_APPROVAL || empty($payment->proof_path))
+            ) {
+                throw new \InvalidArgumentException('This payment requires verified proof before it can be approved.');
             }
 
             $this->paymentRepository->update([
@@ -330,8 +473,9 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             $paid = $payment->fresh();
 
             // Fire domain event through the same path as an online capture so
-            // downstream listeners (order confirmation, inventory capture) run.
-            PaymentSucceeded::dispatch($paid);
+            // downstream listeners (order confirmation, inventory capture)
+            // run only once the transaction is durable.
+            DB::afterCommit(fn () => PaymentSucceeded::dispatch($paid));
 
             return $paid;
         });
@@ -340,7 +484,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
     public function rejectManualCapture(int $paymentId, string $reason, string $actorType, int $actorId): Payment
     {
         return DB::transaction(function () use ($paymentId, $reason, $actorType, $actorId): Payment {
-            $payment = $this->paymentRepository->findByIdGlobal($paymentId);
+            $payment = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
 
             // Reject online gateways — manual rejection only applies to manual gateways.
             $driver = $this->resolveDriver($payment->provider);
@@ -382,7 +526,17 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
             $rejected = $payment->fresh();
 
-            ManualCaptureRejected::dispatch($rejected, $reason);
+            // The rejected object is no longer referenced by the Payment row
+            // (proof_path was just cleared) — delete it once the transaction
+            // is durable so a rolled-back rejection can't lose evidence
+            // still needed elsewhere (BUG-014).
+            $previousPath = $payment->getRawOriginal('proof_path');
+            if ($previousPath) {
+                $disk = config('payment.proof_disk');
+                DB::afterCommit(fn () => Storage::disk($disk)->delete($previousPath));
+            }
+
+            DB::afterCommit(fn () => ManualCaptureRejected::dispatch($rejected, $reason));
 
             return $rejected;
         });
@@ -394,33 +548,40 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             return;
         }
 
-        // Idempotency: skip if already settled.
-        $existing = Payment::where('order_id', $order->id)
-            ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
-            ->exists();
+        DB::transaction(function () use ($order): void {
+            // Lock the Order row so concurrent callers for the same order are
+            // serialized — the second transaction blocks here until the
+            // first commits, at which point its own existence check below
+            // observes the already-created settlement (DATA-001).
+            Order::where('id', $order->id)->lockForUpdate()->first();
 
-        if ($existing) {
-            return;
-        }
+            $existing = Payment::where('order_id', $order->id)
+                ->where('provider', PaymentGatewayProvider::SYSTEM_CREDIT)
+                ->first();
 
-        $payment = $this->paymentRepository->create([
-            'tenant_id' => (int) $order->tenant_id,
-            'order_id' => $order->id,
-            'provider' => PaymentGatewayProvider::SYSTEM_CREDIT,
-            'amount' => '0.00',
-            'currency_id' => $order->currency_id,
-            'status' => PaymentStatus::PAID,
-            'paid_at' => now(),
-            'metadata' => ['settled_by' => 'system_credit'],
-        ]);
+            if ($existing) {
+                return;
+            }
 
-        // Update order payment status.
-        $order->update([
-            'payment_status' => OrderPaymentStatus::PAID,
-            'paid_at' => now(),
-        ]);
+            $payment = $this->paymentRepository->create([
+                'tenant_id' => (int) $order->tenant_id,
+                'order_id' => $order->id,
+                'provider' => PaymentGatewayProvider::SYSTEM_CREDIT,
+                'amount' => '0.00',
+                'currency_id' => $order->currency_id,
+                'status' => PaymentStatus::PAID,
+                'paid_at' => now(),
+                'metadata' => ['settled_by' => 'system_credit'],
+            ]);
 
-        DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+            // Update order payment status.
+            $order->update([
+                'payment_status' => OrderPaymentStatus::PAID,
+                'paid_at' => now(),
+            ]);
+
+            DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
+        });
     }
 
     public function listPayments(int $tenantId, array $filters = [], int $perPage = 15): LengthAwarePaginator
@@ -462,11 +623,26 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
      */
     public function processWebhookEvent(int $eventId, int $paymentId, array $normalized): void
     {
-        $payment = $this->paymentRepository->findByIdGlobal($paymentId);
+        DB::transaction(function () use ($eventId, $paymentId, $normalized): void {
+            // Lock the event row first so two concurrent workers processing
+            // the same event (original dispatch racing a sweeper redispatch)
+            // serialize here instead of both mutating Payment/Order (BUG-004).
+            $event = $this->eventRepository->findByIdForUpdate($eventId);
 
-        $this->processWebhookStatus($payment, $normalized['status'], $normalized);
+            if (! $event || $event->processed) {
+                // Already processed (or gone) — nothing left to do. This is
+                // the guard that makes retries/redispatch safe.
+                return;
+            }
 
-        $this->eventRepository->markProcessed($eventId);
+            // Lock the payment row for the same reason, and so a manual
+            // capture racing this webhook cannot read a stale status either.
+            $payment = $this->paymentRepository->findByIdGlobalForUpdate($paymentId);
+
+            $this->processWebhookStatus($payment, $normalized['status'], $normalized);
+
+            $this->eventRepository->markProcessed($eventId);
+        });
     }
 
     // ------------------------------------------------------------------
@@ -699,8 +875,32 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         return true;
     }
 
+    /**
+     * Statuses a webhook-driven transition must never overwrite. Once money
+     * has been captured or reversed, only an explicit refund/chargeback
+     * workflow may change the outcome — not arrival order of provider
+     * callbacks (BUG-002).
+     */
+    protected function isTerminal(PaymentStatus $status): bool
+    {
+        return in_array($status, [
+            PaymentStatus::PAID,
+            PaymentStatus::REFUNDED,
+            PaymentStatus::PARTIAL_REFUND,
+        ], true);
+    }
+
     protected function transitionToPaid(Payment $payment, ?Order $order, array $normalized): void
     {
+        if ($this->isTerminal($payment->status)) {
+            Log::info('Stale/duplicate succeeded webhook ignored — payment already terminal.', [
+                'payment_id' => $payment->id,
+                'current_status' => $payment->status->value,
+            ]);
+
+            return;
+        }
+
         $this->paymentRepository->update([
             'status' => PaymentStatus::PAID,
             'paid_at' => now(),
@@ -722,11 +922,22 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         }
 
         // Fire domain event — listeners wire to Order confirmation + inventory.
-        PaymentSucceeded::dispatch($payment->fresh());
+        // Deferred to after commit so listeners never observe an
+        // in-transaction, not-yet-durable state (BUG-004).
+        DB::afterCommit(fn () => PaymentSucceeded::dispatch($payment->fresh()));
     }
 
     protected function transitionToFailed(Payment $payment, ?Order $order): void
     {
+        if ($this->isTerminal($payment->status)) {
+            Log::info('Stale/regressive failed webhook ignored — payment already terminal.', [
+                'payment_id' => $payment->id,
+                'current_status' => $payment->status->value,
+            ]);
+
+            return;
+        }
+
         $this->paymentRepository->update([
             'status' => PaymentStatus::FAILED,
         ], $payment->id);
@@ -743,7 +954,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ], $payment->payment_intent_id);
         }
 
-        PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.');
+        DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Webhook reported payment failed.'));
     }
 
     protected function transitionToRefunded(
@@ -752,6 +963,19 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
         bool $supportsPartial,
         ?string $refundedAmount,
     ): void {
+        // Refund events are only meaningful against a captured payment.
+        if (! in_array($payment->status, [
+            PaymentStatus::PAID,
+            PaymentStatus::PARTIAL_REFUND,
+        ], true)) {
+            Log::info('Refund webhook ignored — payment was never captured.', [
+                'payment_id' => $payment->id,
+                'current_status' => $payment->status->value,
+            ]);
+
+            return;
+        }
+
         // A gateway that can refund partially may report an amount below the
         // captured total; treating every refund webhook as full would mark a
         // payment fully refunded while it still holds funds. Fall back to the
@@ -780,6 +1004,15 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
 
     protected function transitionToCancelled(Payment $payment, ?Order $order): void
     {
+        if ($this->isTerminal($payment->status)) {
+            Log::info('Stale/regressive cancellation webhook ignored — payment already terminal.', [
+                'payment_id' => $payment->id,
+                'current_status' => $payment->status->value,
+            ]);
+
+            return;
+        }
+
         $this->paymentRepository->update([
             'status' => PaymentStatus::FAILED,
         ], $payment->id);
@@ -796,7 +1029,7 @@ class PaymentService extends BaseService implements PaymentInitiatorInterface, P
             ], $payment->payment_intent_id);
         }
 
-        PaymentFailed::dispatch($payment->fresh(), 'Payment cancelled by provider.');
+        DB::afterCommit(fn () => PaymentFailed::dispatch($payment->fresh(), 'Payment cancelled by provider.'));
     }
 
     /**

@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -74,3 +74,7 @@ Fix before production — the gateway-management read surface is broken.
 
 - Gateway resources serialize enum-cast models without error.
 - Registered resource and HTTP tests pass for every provider.
+
+## Resolution (2026-08-14)
+
+`PaymentGatewayResource::toArray()` now checks `$this->provider instanceof PaymentGatewayProvider` before falling back to `tryFrom((string) $this->provider)`, matching the pattern already used by Payment's other resources, and serializes `provider->value` explicitly instead of the raw (enum) attribute.

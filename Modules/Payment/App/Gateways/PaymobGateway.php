@@ -107,12 +107,27 @@ class PaymobGateway implements PaymentGatewayInterface
 
         $authToken = $authResponse['token'] ?? '';
 
+        // The idempotency key is forwarded as a header so a transport-level
+        // retry of the exact same HTTP call is recognizable server-side if
+        // Paymob's account/API version honors it; it is NOT a substitute for
+        // reconciling against `refund.dispatch_failed` events, since Paymob's
+        // public refund endpoint does not document a request-level
+        // idempotency token (BUG-012 open question).
         $refundResponse = Http::asJson()
-            ->withHeaders(['Authorization' => "Bearer {$authToken}"])
+            ->withHeaders([
+                'Authorization' => "Bearer {$authToken}",
+                'Idempotency-Key' => $idempotencyKey,
+            ])
             ->post('https://egypt.paymob.com/api/acceptance/refunds', [
                 'transaction_id' => $providerTransactionId,
                 'amount_cents' => $cents,
-            ])->json();
+            ])
+            // A non-2xx here means the outcome is genuinely uncertain (may
+            // have already moved money) — it must surface as an exception so
+            // the caller treats it as "needs reconciliation", never as an
+            // ordinary declined refund (BUG-012).
+            ->throw()
+            ->json();
 
         $success = ($refundResponse['success'] ?? false) === true;
 
@@ -122,6 +137,37 @@ class PaymobGateway implements PaymentGatewayInterface
             status: $success ? 'refunded' : 'failed',
         );
     }
+
+    /**
+     * Paymob's documented transaction-callback HMAC field order. The HMAC is
+     * computed over the concatenation of these `obj` fields' string values —
+     * NOT the raw request body (BUG-003). Booleans serialize as the literal
+     * strings "true"/"false"; a missing/null field serializes as "".
+     *
+     * @see https://developers.paymob.com/paymob-docs/developers/webhook-callbacks-and-hmac/hmac/hmac-transaction-callback
+     */
+    protected const HMAC_FIELDS = [
+        'amount_cents',
+        'created_at',
+        'currency',
+        'error_occured',
+        'has_parent_transaction',
+        'id',
+        'integration_id',
+        'is_3d_secure',
+        'is_auth',
+        'is_capture',
+        'is_refunded',
+        'is_standalone_payment',
+        'is_voided',
+        'order.id',
+        'owner',
+        'pending',
+        'source_data.pan',
+        'source_data.sub_type',
+        'source_data.type',
+        'success',
+    ];
 
     public function verifyWebhookSignature(PaymentGateway $gateway, Request $request, string $rawBody): bool
     {
@@ -134,48 +180,80 @@ class PaymobGateway implements PaymentGatewayInterface
             return false;
         }
 
-        $computed = hash_hmac('sha512', $rawBody, $hmacSecret);
+        $obj = $request->json('obj', []);
+        $concatenated = $this->concatenateHmacFields(is_array($obj) ? $obj : []);
+        $computed = hash_hmac('sha512', $concatenated, $hmacSecret);
 
-        return hash_equals($computed, $signature);
+        return hash_equals($computed, strtolower($signature));
+    }
+
+    /**
+     * Build the exact byte sequence Paymob signs: each HMAC_FIELDS value, in
+     * order, concatenated with no separator.
+     */
+    protected function concatenateHmacFields(array $obj): string
+    {
+        $value = '';
+
+        foreach (self::HMAC_FIELDS as $field) {
+            $value .= $this->stringifyHmacField(data_get($obj, $field));
+        }
+
+        return $value;
+    }
+
+    protected function stringifyHmacField(mixed $value): string
+    {
+        if (is_bool($value)) {
+            return $value ? 'true' : 'false';
+        }
+
+        return (string) ($value ?? '');
     }
 
     public function handleWebhook(array $payload): array
     {
-        $type = $payload['type'] ?? '';
+        $obj = $payload['obj'] ?? [];
 
-        // Paymob event types:
-        //   "TRANSACTION.SUCCESS" → payment succeeded
-        //   "TRANSACTION.FAILED"  → payment failed
-        //   "TRANSACTION.REFUND"  → refunded
-        //   "TRANSACTION.VOID"    → voided/cancelled
-        $eventType = match (true) {
-            str_contains($type, 'SUCCESS') => 'payment.succeeded',
-            str_contains($type, 'FAILED') => 'payment.failed',
-            str_contains($type, 'REFUND') => 'payment.refunded',
-            str_contains($type, 'VOID'), str_contains($type, 'CANCEL') => 'payment.cancelled',
+        // Paymob's transaction callback carries outcome as boolean flags on
+        // `obj`, not a synthetic top-level event-type string (BUG-003).
+        $success = (bool) ($obj['success'] ?? false);
+        $pending = (bool) ($obj['pending'] ?? false);
+        $isRefunded = (bool) ($obj['is_refunded'] ?? false);
+        $isVoided = (bool) ($obj['is_voided'] ?? false);
+
+        $status = match (true) {
+            $isRefunded => 'refunded',
+            $isVoided => 'cancelled',
+            $success && ! $pending => 'succeeded',
+            $pending => 'unknown',
+            default => 'failed',
+        };
+
+        $eventType = match ($status) {
+            'succeeded' => 'payment.succeeded',
+            'failed' => 'payment.failed',
+            'refunded' => 'payment.refunded',
+            'cancelled' => 'payment.cancelled',
             default => 'payment.unknown',
         };
 
-        $obj = $payload['obj'] ?? [];
-
         // Paymob reports money in integer cents; the platform stores decimals.
-        $refundedAmount = ($eventType === 'payment.refunded' && isset($obj['amount_cents']))
+        $refundedAmount = ($status === 'refunded' && isset($obj['amount_cents']))
             ? bcdiv((string) $obj['amount_cents'], '100', 2)
             : null;
 
+        // The callback has no separate envelope/event ID — the transaction
+        // ID (obj.id) is the authoritative, unique reference for this event.
+        $transactionId = isset($obj['id']) ? (string) $obj['id'] : '';
+
         return [
             'event_type' => $eventType,
-            'provider_event_id' => (string) ($payload['id'] ?? ''),
-            'provider_transaction_id' => isset($obj['id']) ? (string) $obj['id'] : null,
+            'provider_event_id' => $transactionId,
+            'provider_transaction_id' => $transactionId !== '' ? $transactionId : null,
             'provider_intent_id' => isset($obj['order']['id']) ? (string) $obj['order']['id'] : null,
             'refunded_amount' => $refundedAmount,
-            'status' => match ($eventType) {
-                'payment.succeeded' => 'succeeded',
-                'payment.failed' => 'failed',
-                'payment.refunded' => 'refunded',
-                'payment.cancelled' => 'cancelled',
-                default => 'unknown',
-            },
+            'status' => $status,
         ];
     }
 

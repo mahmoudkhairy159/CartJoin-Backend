@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -78,3 +78,7 @@ Fix immediately — production gateway credential writes are structurally invali
 - Non-null encrypted config writes and reads on MySQL.
 - Storage contains no plaintext and uses a schema-compatible representation.
 - SQLite and production-engine tests exercise the same contract.
+
+## Resolution (2026-08-14)
+
+Added migration `2026_08_14_040000_change_payment_gateways_config_to_text.php`, changing `payment_gateways.config` from `json` to `text` — ciphertext is opaque data, not a structured JSON document, so it belongs in a TEXT column; no model code changes were needed since `setConfigAttribute`/`decryptConfig` already treat it as an opaque encrypted string. Not addressed: no MySQL-backed integration test was added to prove the write actually succeeds against a real MySQL engine (tests still run on SQLite per `phpunit.xml`) — tracked under `TEST-001`.

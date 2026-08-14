@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -86,3 +86,7 @@ Fix immediately — Paymob callbacks are the only trusted online-payment authori
 - Verification matches Paymob's published transaction-callback algorithm.
 - Normalization uses the real callback schema.
 - Captured provider fixtures drive correct success/failure/refund transitions.
+
+## Resolution (2026-08-14)
+
+`PaymobGateway` was rewritten to verify HMAC-SHA512 over the documented ordered `obj` field concatenation (`HMAC_FIELDS`) instead of the raw request body, and `handleWebhook()` now derives outcome from `obj.success/pending/is_refunded/is_voided` and uses `obj.id` as both `provider_event_id` and `provider_transaction_id` instead of an invented top-level envelope. Remaining work: this was implemented from Paymob's publicly documented field order, not verified against a captured sandbox payload — `TEST-001` still needs real Paymob fixtures to close this out with certainty.

@@ -10,7 +10,6 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
 use Illuminate\Support\Facades\Auth;
-use Modules\Order\App\Models\Order;
 use Modules\Payment\App\Contracts\PaymentServiceInterface;
 use Modules\Payment\App\Http\Requests\Api\Payment\InitiateOrderPaymentRequest;
 use Modules\Payment\App\Http\Requests\Api\Payment\UploadPaymentProofRequest;
@@ -99,13 +98,10 @@ class PaymentController extends Controller
      */
     public function pay(InitiateOrderPaymentRequest $request, int $order): JsonResponse
     {
-        $orderModel = Order::where('id', $order)
-            ->where('tenant_id', $this->tenantId($request))
-            ->where('user_id', $this->userId())
-            ->firstOrFail();
-
-        $result = $this->paymentService->initiate(
-            $orderModel,
+        $result = $this->paymentService->initiateForCustomerOrder(
+            $order,
+            $this->tenantId($request),
+            $this->userId(),
             $request->input('payment_gateway'),
         );
 

@@ -7,11 +7,10 @@ namespace Modules\Payment\App\Repositories;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Collection;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
-use Modules\Payment\App\Contracts\PaymentGatewayRepositoryInterface;
 use Modules\Payment\App\Enums\PaymentGatewayProvider;
 use Modules\Payment\App\Models\PaymentGateway;
 
-class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGatewayRepositoryInterface
+class PaymentGatewayRepository extends CustomBaseRepository
 {
     public function model(): string
     {
@@ -79,6 +78,22 @@ class PaymentGatewayRepository extends CustomBaseRepository implements PaymentGa
         return PaymentGateway::where('tenant_id', $tenantId)
             ->where('provider', $provider)
             ->where('is_active', true)
+            ->first();
+    }
+
+    /**
+     * Find a tenant's gateway row for a provider regardless of `is_active`.
+     *
+     * `is_active` only controls whether a provider is offered for NEW
+     * checkout selection. Verifying a webhook or dispatching a refund for an
+     * already-existing payment must keep working after the tenant disables
+     * (but has not deleted) the gateway — otherwise a routine deactivation
+     * strands in-flight captures/refunds (BUG-008).
+     */
+    public function findByProvider(int $tenantId, PaymentGatewayProvider $provider): ?PaymentGateway
+    {
+        return PaymentGateway::where('tenant_id', $tenantId)
+            ->where('provider', $provider)
             ->first();
     }
 }

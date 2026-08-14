@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** medium
 **Priority:** P2
-**Status:** open
+**Status:** open (deferred — see resolution note)
 **Confidence:** high
 
 **Location(s):**
@@ -76,3 +76,7 @@ Technical debt — schedule a controlled schema migration after critical payment
 
 - Payment closed sets follow the project enum/persistence convention.
 - No native DB enum remains for these fields.
+
+## Resolution (2026-08-14)
+
+Not implemented in this pass. This finding's own recommendation ("technical debt — schedule a controlled schema migration after critical payment fixes") calls for a full string→int-backed-enum + tinyInteger migration across `PaymentGatewayProvider`, `PaymentStatus`, and every native-enum column on `payment_gateways`/`payments`/`payment_intents`, with explicit value mapping, rollback, and data validation. That is a distinct, higher-risk schema migration than the other fixes in this pass (BUG-009's enum narrowing left the *set* of values correct but did not change their storage representation) and per this repo's Spec-Kit rule should go through its own spec rather than be folded into this bug-fix pass.

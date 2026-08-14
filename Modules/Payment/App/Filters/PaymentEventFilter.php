@@ -34,7 +34,15 @@ class PaymentEventFilter extends ModelFilter
 
     public function processed($value)
     {
-        return $this->where('processed', (bool) $value);
+        // See PaymentGatewayFilter::isActive() — PHP truthiness is not HTTP
+        // boolean parsing; "false"/"0" must resolve to false (BUG-015).
+        $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+
+        if ($parsed === null) {
+            return $this;
+        }
+
+        return $this->where('processed', $parsed);
     }
 
     public function dateRange($dates): static

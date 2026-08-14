@@ -4,7 +4,7 @@
 **Category:** data
 **Severity:** high
 **Priority:** P1
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -77,3 +77,7 @@ Fix before production — this is an exactly-once financial invariant.
 
 - The database prevents duplicate system-credit settlement for one order.
 - Concurrent/retried callers converge on one row and one reconciliation event.
+
+## Resolution (2026-08-14)
+
+`PaymentService::ensureZeroTotalSettlement()` now wraps the check-then-create in `DB::transaction()` and locks the Order row (`lockForUpdate`) before the existence check — a second concurrent caller blocks until the first commits and then observes the already-created settlement. `PaymentSucceeded` continues to dispatch via `DB::afterCommit()`.

@@ -59,6 +59,11 @@ return [
         'reason-too-long' => 'The rejection reason may not be longer than 1000 characters.',
     ],
 
+    'notifications' => [
+        'proof-rejected-title' => 'Payment proof rejected',
+        'proof-rejected-message' => 'Your payment proof for order :order was rejected: :reason. Please upload a new proof to continue.',
+    ],
+
     'payment' => [
         'initiated' => 'Payment initiated.',
         'invalid-gateway' => 'The selected payment method is not supported.',

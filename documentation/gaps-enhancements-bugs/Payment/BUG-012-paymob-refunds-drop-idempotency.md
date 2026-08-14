@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** high
 **Priority:** P0
-**Status:** open
+**Status:** partially-fixed
 **Confidence:** high
 
 **Location(s):**
@@ -81,3 +81,7 @@ Fix immediately — duplicate external refunds are direct monetary loss.
 
 - One refund allocation cannot move provider funds more than once.
 - Uncertain outcomes remain pending and reconcilable without blind redispatch.
+
+## Resolution (2026-08-14)
+
+`PaymobGateway::refund()` now forwards the caller-supplied `$idempotencyKey` as an `Idempotency-Key` header, and calls `->throw()` on the HTTP response so a non-2xx (transport/provider-rejection uncertainty) surfaces as an exception — `RefundService`'s existing `catch (Throwable)` block already logs these as `refund.dispatch_failed` requiring manual reconciliation, rather than silently flattening them into an ordinary `status: 'failed'` result. Not addressed (open question the finding itself raised): Paymob's public refund endpoint does not document a request-level idempotency token, so the header is best-effort only — it is not a verified guarantee against a double-submit on retry. A durable local dispatch-record (persisted before the HTTP call, checked before any retry) would close this fully and is a larger follow-up.

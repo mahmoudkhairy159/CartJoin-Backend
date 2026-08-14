@@ -4,7 +4,7 @@
 **Category:** bug
 **Severity:** critical
 **Priority:** P0
-**Status:** open
+**Status:** fixed
 **Confidence:** high
 
 **Location(s):**
@@ -85,3 +85,7 @@ Fix immediately — the current event graph breaks the core money-to-fulfilment 
 - Payment's two listeners appear in the effective event map.
 - Successful and failed captures drive the documented Order and inventory transitions end to end.
 - No event consumer runs twice after cache rebuilds.
+
+## Resolution (2026-08-14)
+
+`Modules/Payment/App/Providers/EventServiceProvider.php` now explicitly registers `ConfirmOrderOnPaymentSucceeded` and `FailOrderOnPaymentFailed` in `$listen` and sets `$shouldDiscoverEvents = false`. Clear/rebuild the cached event map (`php artisan event:clear`) after deploying.

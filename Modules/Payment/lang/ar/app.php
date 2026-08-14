@@ -59,6 +59,11 @@ return [
         'reason-too-long' => 'لا يجب أن يتجاوز سبب الرفض 1000 حرف.',
     ],
 
+    'notifications' => [
+        'proof-rejected-title' => 'تم رفض إثبات الدفع',
+        'proof-rejected-message' => 'تم رفض إثبات الدفع الخاص بك للطلب :order للسبب التالي: :reason. يرجى رفع إثبات جديد للمتابعة.',
+    ],
+
     'payment' => [
         'initiated' => 'تم بدء عملية الدفع.',
         'invalid-gateway' => 'طريقة الدفع المحددة غير مدعومة.',
