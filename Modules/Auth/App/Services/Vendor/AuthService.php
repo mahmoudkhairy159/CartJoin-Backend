@@ -15,12 +15,13 @@ use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 class AuthService implements AuthServiceInterface
 {
     /**
-     * REQ-026-003 — shared brute-force lockout threshold, normalized across
-     * every guard to the stricter 3-attempt value (Admin/Vendor previously
-     * locked at 5; Tenant already used 3; User had no lockout at all). Kept as
-     * a named constant so the threshold is the single source of truth.
+     * REQ-026-003 — shared brute-force lockout threshold across every guard.
+     * Kept as a named constant so the threshold is the single source of truth.
      */
-    public const LOGIN_MAX_ATTEMPTS = 3;
+    public const LOGIN_MAX_ATTEMPTS = 5;
+
+    /** Cool-down window after hitting {@see LOGIN_MAX_ATTEMPTS} (matches lang copy). */
+    public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
         private readonly VendorAdminRepository $vendorAdminRepository,
@@ -141,17 +142,23 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.vendor.account.delete-message'), 400);
         }
 
-        if ($vendorAdmin->last_failed_login_at) {
-            $lastFailedLogin = Carbon::parse($vendorAdmin->last_failed_login_at);
-
-            if (
-                $vendorAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
-                ! $vendorAdmin->blocked &&
-                $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
-            ) {
-                throw new Exception(__('auth::app.vendor.login.account-temporarily-blocked'), 429);
-            }
+        if (! $vendorAdmin->last_failed_login_at) {
+            return;
         }
+
+        if ($vendorAdmin->login_attempts < self::LOGIN_MAX_ATTEMPTS) {
+            return;
+        }
+
+        $lastFailedLogin = Carbon::parse($vendorAdmin->last_failed_login_at);
+
+        if ($lastFailedLogin->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES) {
+            throw new Exception(__('auth::app.vendor.login.account-temporarily-blocked'), 429);
+        }
+
+        $vendorAdmin->login_attempts = 0;
+        $vendorAdmin->last_failed_login_at = null;
+        $vendorAdmin->save();
     }
 
     private function handleFailedLogin(?VendorAdmin $vendorAdmin): void
@@ -160,13 +167,10 @@ class AuthService implements AuthServiceInterface
             return;
         }
 
+        // Temporary lockout only — never flip `blocked` here. Permanent blocks
+        // are an admin/security action, not a password-guess side effect.
         $vendorAdmin->increment('login_attempts');
         $vendorAdmin->last_failed_login_at = now();
-
-        if ($vendorAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
-            $vendorAdmin->blocked = 1;
-        }
-
         $vendorAdmin->save();
     }
 }

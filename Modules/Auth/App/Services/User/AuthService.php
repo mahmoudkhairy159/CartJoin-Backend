@@ -22,14 +22,15 @@ use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 class AuthService implements AuthServiceInterface
 {
     /**
-     * REQ-026-003 — shared brute-force lockout threshold, normalized across
-     * every guard to the stricter 3-attempt value (Admin/Vendor previously
-     * locked at 5; Tenant already used 3; this guard — the customer guard —
-     * previously had NO lockout at all). Kept as a named constant so the
-     * threshold is the single source of truth. Uses the existing
-     * `users.login_attempts` / `last_failed_login_at` / `blocked` columns.
+     * REQ-026-003 — shared brute-force lockout threshold across every guard.
+     * Kept as a named constant so the threshold is the single source of truth.
+     * Uses the existing `users.login_attempts` / `last_failed_login_at` /
+     * `blocked` columns.
      */
-    public const LOGIN_MAX_ATTEMPTS = 3;
+    public const LOGIN_MAX_ATTEMPTS = 5;
+
+    /** Cool-down window after hitting {@see LOGIN_MAX_ATTEMPTS} (matches lang copy). */
+    public const LOGIN_LOCKOUT_MINUTES = 2;
 
     private string $guard = 'user-api';
 
@@ -303,26 +304,30 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.user.account.deleted-message'), 400);
         }
 
-        // REQ-026-003 — temporary lockout window after the shared threshold of
-        // consecutive failures. Mirrors the other three guards' behavior so
-        // every customer account now has the same brute-force protection.
-        if ($user->last_failed_login_at) {
-            $lastFailedLogin = Carbon::parse($user->last_failed_login_at);
-
-            if (
-                $user->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
-                $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
-            ) {
-                throw new Exception(__('auth::app.user.login.temporarily_blocked'), 429);
-            }
+        // REQ-026-003 — temporary lockout after consecutive failures. Does not
+        // set `blocked`; that flag remains a permanent admin/security action.
+        if (! $user->last_failed_login_at) {
+            return;
         }
+
+        if ($user->login_attempts < self::LOGIN_MAX_ATTEMPTS) {
+            return;
+        }
+
+        $lastFailedLogin = Carbon::parse($user->last_failed_login_at);
+
+        if ($lastFailedLogin->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES) {
+            throw new Exception(__('auth::app.user.login.temporarily_blocked'), 429);
+        }
+
+        $user->login_attempts = 0;
+        $user->last_failed_login_at = null;
+        $user->save();
     }
 
     /**
-     * Increment the failed-attempt counter and block the account once the
-     * shared threshold (REQ-026-003) is reached. Previously this method only
-     * incremented the counter without ever blocking — the customer guard was
-     * the only one of the four without any brute-force lockout.
+     * Increment the failed-attempt counter for a temporary cool-down lockout.
+     * Does not set `blocked` — that flag is reserved for permanent admin action.
      */
     private function handleFailedLogin(?User $user): void
     {
@@ -332,11 +337,6 @@ class AuthService implements AuthServiceInterface
 
         $user->increment('login_attempts');
         $user->last_failed_login_at = now();
-
-        if ($user->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
-            $user->blocked = 1;
-        }
-
         $user->save();
     }
 

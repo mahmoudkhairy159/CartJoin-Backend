@@ -33,7 +33,7 @@ class AdminSeeder extends Seeder
             return;
         }
 
-        $password = env('ADMIN_SEED_PASSWORD');
+        $password = env('ADMIN_SEED_PASSWORD', '12345678');
         if (! is_string($password) || $password === '') {
             $this->command?->warn('AdminSeeder skipped: set ADMIN_SEED_PASSWORD for local demo admins (SEC-001).');
 

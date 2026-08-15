@@ -45,10 +45,9 @@ Middleware aliases:
 - Login via `{ identity, password }` (`POST /api/admin/v1/auth/login`); `identity`
   is email **or** username.
 - JWT issued — no tenant context.
-- Throttling via `login_attempts`/`last_failed_login_at`/`blocked` (block after
-  3 fails — normalized across all four guards in `026-auth-audit`, formerly 5
-  for admin/vendor; the user guard gained lockout here too). Route-level
-  `throttle:5,1` middleware also guards login/forgot-password/OTP endpoints.
+- Throttling via `login_attempts`/`last_failed_login_at`/`blocked` (temporary
+  lockout after 5 fails for 2 minutes — normalized across all four guards).
+  Login also has `throttle:10,1`; forgot-password/OTP keep `throttle:5,1`.
 - Password reset via email OTP; change-password via old+new; account self-delete deactivates.
 
 ### Tenant Admin
@@ -64,7 +63,8 @@ Middleware aliases:
 - **Vendor-scoped**, not tenant-scoped: `vendor_id` comes from the model's own relation.
   The multi-tenant `tenant_id`-in-payload + `tenant_vendors` approval-at-login flow
   described further below is **planned, not yet built**.
-- JWT issued; throttling mirrors tenant (`>=3` fails/5min → 429; `>=5` → blocked).
+- JWT issued; throttling mirrors tenant (`>=5` fails/2min → 429 temporary;
+  `blocked` is permanent admin/security action only).
 - Password reset via email OTP; change-password; soft-delete (`deleted_by_user_at`).
 
 ### User (User)

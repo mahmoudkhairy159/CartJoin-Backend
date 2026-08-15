@@ -23,7 +23,7 @@ return [
             'invalid_identity_or_password' => 'Invalid identity or password.',
             'account_blocked' => 'Your account has been blocked.',
             'account_inactive' => 'Your account is inactive.',
-            'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 2 minutes.',
             'too_many_attempts' => 'Too many login attempts. Please try again later.',
         ],
         'logout' => [
@@ -75,7 +75,7 @@ return [
             'invalid-credentials' => 'Invalid email or password.',
             'account-blocked' => 'Your account has been blocked.',
             'account-inactive' => 'Your account is inactive.',
-            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 2 minutes.',
         ],
         'profile' => [
             'updated' => 'Profile updated successfully.',
@@ -130,7 +130,7 @@ return [
             'deleted_account' => 'Your account is marked for deletion. To restore it, please contact support.',
             // REQ-026-003 — User guard now locks after repeated failures like
             // the other three guards (previously it had no lockout at all).
-            'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            'temporarily_blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 2 minutes.',
             // SEC-001 — imported accounts must complete password setup (via the
             // forgot-password OTP flow) before they can receive a normal session.
             'password_setup_required' => 'You must set a new password before logging in. Please use the "Forgot password" option to continue.',
@@ -208,7 +208,7 @@ return [
             'invalid-credentials' => 'Invalid email or password.',
             'account-blocked' => 'Your account has been blocked.',
             'account-inactive' => 'Your account is inactive.',
-            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 5 minutes.',
+            'account-temporarily-blocked' => 'Your account is temporarily blocked due to multiple failed login attempts. Please try again after 2 minutes.',
         ],
         'profile' => [
             'updated' => 'Profile updated successfully.',

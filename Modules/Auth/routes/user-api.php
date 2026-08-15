@@ -23,7 +23,8 @@ Route::prefix('v1')->name('user-api.')->group(function () {
         // REQ-026-004 — rate-limit the brute-forceable login endpoint at the
         // route level (per-IP, Laravel's default `throttle:` keying) in
         // addition to the per-model lockout counter.
-        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:5,1')->name('login');
+        // 10/min sits above LOGIN_MAX_ATTEMPTS (5) so account lockout 429 is reachable.
+        Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login');
         Route::post('/token/refresh', [AuthController::class, 'refresh'])->name('refresh-token');
         Route::delete('/logout', [AuthController::class, 'destroy'])->name('logout');
 

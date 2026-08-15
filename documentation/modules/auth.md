@@ -137,17 +137,18 @@ VendorPasswordResetServiceInterface → VendorPasswordResetService
   the Repository layer); forgot-password silently no-ops on unknown identity
   and reset/verify fail with the same "invalid OTP" 400 as a wrong code
   (never a distinct 404).
-- **Brute-force lockout, normalized to 3 attempts (`026-auth-audit`):** all
-  four guards block after 3 consecutive failed logins, governed by a shared
-  `AuthService::LOGIN_MAX_ATTEMPTS` constant. Admin/Vendor came down from 5;
-  Tenant already used 3; the **User (customer) guard gained lockout for the
-  first time** — previously its `handleFailedLogin()` only incremented a
-  counter and never blocked. Throttling keys on per-model
-  `login_attempts` / `last_failed_login_at` / `blocked` columns.
-- **Route-level rate limiting (`026-auth-audit`):** `throttle:5,1` middleware
-  (per-IP, Laravel's default keying) is applied to the login,
-  forgot-password, resend-OTP, and OTP-verify routes in every guard's route
-  file, independent of the per-account lockout.
+- **Brute-force lockout, normalized to 5 attempts (`026-auth-audit`):** all
+  four guards temporarily lock after 5 consecutive failed logins for
+  `LOGIN_LOCKOUT_MINUTES` (2), governed by shared `AuthService::LOGIN_MAX_ATTEMPTS`
+  / `LOGIN_LOCKOUT_MINUTES` constants. The next login during the window returns
+  **429**; after the cool-down the counter auto-clears. Failed passwords never
+  set `blocked = 1` — that flag remains a permanent admin/security action
+  (400 until manually cleared). Throttling keys on per-model `login_attempts` /
+  `last_failed_login_at` columns (and `blocked` only for permanent blocks).
+- **Route-level rate limiting (`026-auth-audit`):** login uses `throttle:10,1`
+  (above the 5-attempt account lockout so the temporary 429 is reachable);
+  forgot-password, resend-OTP, and OTP-verify keep `throttle:5,1` (per-IP),
+  independent of the per-account lockout.
 - **Repository compliance (`026-auth-audit`):** `SocialAuthController::
   callback()` resolves/creates the user via a new
   `AuthService::socialCallbackLogin()` that routes through `UserRepository`
@@ -170,9 +171,10 @@ VendorPasswordResetServiceInterface → VendorPasswordResetService
 `Modules/Auth/tests/Feature` is registered in `phpunit.xml` and covers, per
 guard, the security controls above: `AdminAuthTest`, `TenantAuthTest`,
 `VendorAuthTest`, `UserAuthTest` (enumeration parity on login + forgot-password,
-the 3-attempt lockout — including the new User-guard lockout — the 429
-route-level rate limit, the enumeration-safe reset path, the repository-routed
-vendor reset, the shared threshold constant, and constant-time OTP comparison).
+the 5-attempt temporary lockout returning 429 without flipping `blocked`, the
+429 route-level rate limit, the enumeration-safe reset path, the
+repository-routed vendor reset, the shared threshold constant, and
+constant-time OTP comparison).
 
 ## TODOs
 

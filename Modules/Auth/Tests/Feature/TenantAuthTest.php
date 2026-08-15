@@ -136,26 +136,11 @@ class TenantAuthTest extends TestCase
     }
 
     /**
-     * REQ-026-003 — after 3 consecutive failed logins the account is locked
-     * (this guard already used the 3-attempt threshold; now centralized).
+     * REQ-026-003 — after 5 consecutive failed logins the account is
+     * temporarily locked (429) for LOGIN_LOCKOUT_MINUTES. Failed passwords
+     * must not flip `blocked` (that flag is permanent admin action only).
      */
-    public function test_account_locks_after_three_failed_attempts(): void
-    {
-        for ($i = 0; $i < 3; $i++) {
-            $this->postJson('/api/tenant/v1/auth/login', [
-                'identity' => $this->tenantAdmin->email,
-                'password' => 'wrong-password',
-            ]);
-        }
-
-        $this->assertSame(3, (int) $this->tenantAdmin->fresh()->login_attempts);
-        $this->assertSame(1, (int) $this->tenantAdmin->fresh()->blocked);
-    }
-
-    /**
-     * REQ-026-004 — exceeding the route-level rate limit on login returns 429.
-     */
-    public function test_login_route_is_rate_limited(): void
+    public function test_account_locks_after_five_failed_attempts(): void
     {
         for ($i = 0; $i < 5; $i++) {
             $this->postJson('/api/tenant/v1/auth/login', [
@@ -164,11 +149,36 @@ class TenantAuthTest extends TestCase
             ]);
         }
 
+        $this->assertSame(5, (int) $this->tenantAdmin->fresh()->login_attempts);
+        $this->assertSame(0, (int) $this->tenantAdmin->fresh()->blocked);
+
         $sixth = $this->postJson('/api/tenant/v1/auth/login', [
             'identity' => $this->tenantAdmin->email,
             'password' => 'wrong-password',
         ]);
 
         $sixth->assertStatus(429);
+        $sixth->assertJsonPath('statusCode', 429);
+        $this->assertSame(0, (int) $this->tenantAdmin->fresh()->blocked);
+    }
+
+    /**
+     * REQ-026-004 — exceeding the route-level rate limit on login returns 429.
+     */
+    public function test_login_route_is_rate_limited(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/tenant/v1/auth/login', [
+                'identity' => $this->tenantAdmin->email,
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        $eleventh = $this->postJson('/api/tenant/v1/auth/login', [
+            'identity' => $this->tenantAdmin->email,
+            'password' => 'wrong-password',
+        ]);
+
+        $eleventh->assertStatus(429);
     }
 }

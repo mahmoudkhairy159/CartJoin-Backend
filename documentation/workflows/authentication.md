@@ -67,12 +67,13 @@ sequenceDiagram
 ```
 
 Throttling (`026-auth-audit`, normalized across all four guards):
-`login_attempts >= 3` → 429 (temporarily blocked) and `blocked = 1` set on
-the 3rd failure → 400 until manually unblocked. Admin/Vendor previously
-locked at 5; the User (customer) guard gained lockout for the first time.
-Additionally, every guard's login / forgot-password / resend-OTP /
-OTP-verify route carries `throttle:5,1` middleware (per-IP, independent of
-the per-account lockout).
+`login_attempts >= 5` → **429 temporarily blocked** for 2 minutes
+(`LOGIN_LOCKOUT_MINUTES`), then the counter auto-clears so the actor can
+retry. Failed passwords never set `blocked = 1` — that flag is reserved for
+permanent admin/security blocks (400 until manually unblocked). Login routes
+also carry `throttle:10,1` (per-IP, above the 5-attempt account lockout so the
+temporary 429 is reachable); forgot-password / resend-OTP / OTP-verify keep
+`throttle:5,1`.
 
 ## Tenant Admin Login
 
@@ -115,8 +116,9 @@ sequenceDiagram
 ```
 
 Vendor admin is **vendor-scoped**, not tenant-scoped: the `vendor_id` comes from
-the model's own relation. Throttling mirrors tenant (`login_attempts >= 3`
-within 5 min → 429; `>= 5` → `blocked`). Self-delete sets `deleted_by_user_at`.
+the model's own relation. Throttling mirrors the other guards (`login_attempts
+>= 5` within 2 min → 429 temporary cool-down; `blocked` is permanent
+admin/security action only). Self-delete sets `deleted_by_user_at`.
 
 ## User Login
 

@@ -172,13 +172,15 @@ return [
             'Tax',         // -> Tenant, User
             'Commission',  // -> Tenant
 
-            // ---- Layer 9: cart & wallet ----
+            // ---- Layer 9: cart & loyalty ----
             'Cart',              // -> Tenant, User, Currency
             'Loyalty',           // -> Tenant, User
-            'Wallet',            // -> Tenant, User, Currency (wallet_accounts, ledger, holds)
 
             // ---- Layer 10: order lifecycle ----
             'Order',       // -> Tenant, User, Currency
+            // Wallet FK order_wallet_payments.order_id -> orders (DATA-001);
+            // must run after Order. Core wallet_* tables only need Tenant/User/Currency.
+            'Wallet',            // -> Tenant, User, Currency, Order
             'OrderReturn', // -> Tenant
 
             // ---- Layer 11: post-order / fulfillment ----

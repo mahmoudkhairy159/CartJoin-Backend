@@ -17,7 +17,7 @@ use Tests\TestCase;
  * zero test coverage before this audit. This suite pins the security fixes
  * shipped in `026-auth-audit` so a future refactor cannot silently regress
  * them: account-enumeration parity on login + forgot-password, the normalized
- * 3-attempt lockout, route-level rate limiting, and the enumeration-safe
+ * 5-attempt lockout, route-level rate limiting, and the enumeration-safe
  * reset/verify error mapping.
  */
 class AdminAuthTest extends TestCase
@@ -144,20 +144,30 @@ class AdminAuthTest extends TestCase
     }
 
     /**
-     * REQ-026-003 — after 3 consecutive failed logins the account is locked
-     * (normalized down from the previous 5-attempt threshold for this guard).
+     * REQ-026-003 — after 5 consecutive failed logins the account is
+     * temporarily locked (429) for LOGIN_LOCKOUT_MINUTES. Failed passwords
+     * must not flip `blocked` (that flag is permanent admin action only).
      */
-    public function test_account_locks_after_three_failed_attempts(): void
+    public function test_account_locks_after_five_failed_attempts(): void
     {
-        for ($i = 0; $i < 3; $i++) {
+        for ($i = 0; $i < 5; $i++) {
             $this->postJson('/api/admin/v1/auth/login', [
                 'identity' => $this->admin->email,
                 'password' => 'wrong-password',
             ]);
         }
 
-        $this->assertSame(3, (int) $this->admin->fresh()->login_attempts);
-        $this->assertSame(1, (int) $this->admin->fresh()->blocked);
+        $this->assertSame(5, (int) $this->admin->fresh()->login_attempts);
+        $this->assertSame(0, (int) $this->admin->fresh()->blocked);
+
+        $sixth = $this->postJson('/api/admin/v1/auth/login', [
+            'identity' => $this->admin->email,
+            'password' => 'wrong-password',
+        ]);
+
+        $sixth->assertStatus(429);
+        $sixth->assertJsonPath('statusCode', 429);
+        $this->assertSame(0, (int) $this->admin->fresh()->blocked);
     }
 
     /**
@@ -166,20 +176,20 @@ class AdminAuthTest extends TestCase
      */
     public function test_login_route_is_rate_limited(): void
     {
-        // `throttle:5,1` allows 5 requests/minute; the 6th is rejected with 429.
-        for ($i = 0; $i < 5; $i++) {
+        // `throttle:10,1` allows 10 requests/minute; the 11th is rejected with 429.
+        for ($i = 0; $i < 10; $i++) {
             $this->postJson('/api/admin/v1/auth/login', [
                 'identity' => $this->admin->email,
                 'password' => 'wrong-password',
             ]);
         }
 
-        $sixth = $this->postJson('/api/admin/v1/auth/login', [
+        $eleventh = $this->postJson('/api/admin/v1/auth/login', [
             'identity' => $this->admin->email,
             'password' => 'wrong-password',
         ]);
 
-        $sixth->assertStatus(429);
+        $eleventh->assertStatus(429);
     }
 
     /**

@@ -131,28 +131,11 @@ class UserAuthTest extends TestCase
     }
 
     /**
-     * REQ-026-003 — the headline fix for this guard: after 3 consecutive
-     * failed logins the customer account is now LOCKED (previously this guard
-     * had no lockout at all — `handleFailedLogin()` only incremented a
-     * counter and never blocked).
+     * REQ-026-003 — after 5 consecutive failed logins the customer account is
+     * temporarily locked (429) for LOGIN_LOCKOUT_MINUTES. Failed passwords
+     * must not flip `blocked` (that flag is permanent admin action only).
      */
-    public function test_account_locks_after_three_failed_attempts(): void
-    {
-        for ($i = 0; $i < 3; $i++) {
-            $this->postJson('/api/user/v1/auth/login', [
-                'identity' => $this->user->email,
-                'password' => 'wrong-password',
-            ]);
-        }
-
-        $this->assertSame(3, (int) $this->user->fresh()->login_attempts);
-        $this->assertSame(1, (int) $this->user->fresh()->blocked);
-    }
-
-    /**
-     * REQ-026-004 — exceeding the route-level rate limit on login returns 429.
-     */
-    public function test_login_route_is_rate_limited(): void
+    public function test_account_locks_after_five_failed_attempts(): void
     {
         for ($i = 0; $i < 5; $i++) {
             $this->postJson('/api/user/v1/auth/login', [
@@ -161,12 +144,37 @@ class UserAuthTest extends TestCase
             ]);
         }
 
+        $this->assertSame(5, (int) $this->user->fresh()->login_attempts);
+        $this->assertSame(0, (int) $this->user->fresh()->blocked);
+
         $sixth = $this->postJson('/api/user/v1/auth/login', [
             'identity' => $this->user->email,
             'password' => 'wrong-password',
         ]);
 
         $sixth->assertStatus(429);
+        $sixth->assertJsonPath('statusCode', 429);
+        $this->assertSame(0, (int) $this->user->fresh()->blocked);
+    }
+
+    /**
+     * REQ-026-004 — exceeding the route-level rate limit on login returns 429.
+     */
+    public function test_login_route_is_rate_limited(): void
+    {
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/user/v1/auth/login', [
+                'identity' => $this->user->email,
+                'password' => 'wrong-password',
+            ]);
+        }
+
+        $eleventh = $this->postJson('/api/user/v1/auth/login', [
+            'identity' => $this->user->email,
+            'password' => 'wrong-password',
+        ]);
+
+        $eleventh->assertStatus(429);
     }
 
     /**
@@ -221,14 +229,16 @@ class UserAuthTest extends TestCase
     }
 
     /**
-     * REQ-026-003 — the shared lockout threshold is 3 for every guard
-     * (Admin/Vendor previously locked at 5; this asserts the normalization is
-     * expressed through the named constant each AuthService exposes).
+     * REQ-026-003 — the shared lockout threshold is 5 for every guard
+     * (expressed through the named constant each AuthService exposes).
      */
-    public function test_lockout_threshold_is_normalized_to_three_across_guards(): void
+    public function test_lockout_threshold_is_normalized_to_five_across_guards(): void
     {
-        $this->assertSame(3, UserAuthService::LOGIN_MAX_ATTEMPTS);
-        $this->assertSame(3, AdminAuthService::LOGIN_MAX_ATTEMPTS);
-        $this->assertSame(3, VendorAuthService::LOGIN_MAX_ATTEMPTS);
+        $this->assertSame(5, UserAuthService::LOGIN_MAX_ATTEMPTS);
+        $this->assertSame(5, AdminAuthService::LOGIN_MAX_ATTEMPTS);
+        $this->assertSame(5, VendorAuthService::LOGIN_MAX_ATTEMPTS);
+        $this->assertSame(2, UserAuthService::LOGIN_LOCKOUT_MINUTES);
+        $this->assertSame(2, AdminAuthService::LOGIN_LOCKOUT_MINUTES);
+        $this->assertSame(2, VendorAuthService::LOGIN_LOCKOUT_MINUTES);
     }
 }

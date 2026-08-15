@@ -20,12 +20,13 @@ class AuthService implements AuthServiceInterface
     use UploadFileTrait;
 
     /**
-     * REQ-026-003 — shared brute-force lockout threshold, normalized across
-     * every guard to the stricter 3-attempt value (this guard already locked
-     * at 3; Admin/Vendor previously locked at 5; User had no lockout at all).
+     * REQ-026-003 — shared brute-force lockout threshold across every guard.
      * Kept as a named constant so the threshold is the single source of truth.
      */
-    public const LOGIN_MAX_ATTEMPTS = 3;
+    public const LOGIN_MAX_ATTEMPTS = 5;
+
+    /** Cool-down window after hitting {@see LOGIN_MAX_ATTEMPTS} (matches lang copy). */
+    public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
         private readonly TenantAdminRepository $tenantAdminRepository,
@@ -156,20 +157,28 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.tenant.account.delete-message'), 400);
         }
 
+        if (! $tenantAdmin->last_failed_login_at) {
+            return;
+        }
+
+        if ($tenantAdmin->login_attempts < self::LOGIN_MAX_ATTEMPTS) {
+            return;
+        }
+
         $lastFailedLogin = Carbon::parse($tenantAdmin->last_failed_login_at);
 
-        if (
-            $tenantAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
-            ! $tenantAdmin->blocked &&
-            $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 5
-        ) {
+        if ($lastFailedLogin->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES) {
             throw new Exception(__('auth::app.tenant.login.account-temporarily-blocked'), 429);
         }
+
+        $tenantAdmin->login_attempts = 0;
+        $tenantAdmin->last_failed_login_at = null;
+        $tenantAdmin->save();
     }
 
     /**
-     * Increment the failed-attempt counter and block the account once the
-     * shared threshold (REQ-026-003) is reached.
+     * Increment the failed-attempt counter for a temporary cool-down lockout.
+     * Does not set `blocked` — that flag is reserved for permanent admin action.
      */
     private function handleFailedLogin(?TenantAdmin $tenantAdmin): void
     {
@@ -179,11 +188,6 @@ class AuthService implements AuthServiceInterface
 
         $tenantAdmin->increment('login_attempts');
         $tenantAdmin->last_failed_login_at = now();
-
-        if ($tenantAdmin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
-            $tenantAdmin->blocked = 1;
-        }
-
         $tenantAdmin->save();
     }
 }

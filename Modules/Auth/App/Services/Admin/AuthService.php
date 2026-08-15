@@ -15,12 +15,13 @@ use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
 class AuthService implements AuthServiceInterface
 {
     /**
-     * REQ-026-003 — shared brute-force lockout threshold, normalized across
-     * every guard to the stricter 3-attempt value (Admin/Vendor previously
-     * locked at 5; Tenant already used 3; User had no lockout at all). Kept as
-     * a named constant so the threshold is the single source of truth.
+     * REQ-026-003 — shared brute-force lockout threshold across every guard.
+     * Kept as a named constant so the threshold is the single source of truth.
      */
-    public const LOGIN_MAX_ATTEMPTS = 3;
+    public const LOGIN_MAX_ATTEMPTS = 5;
+
+    /** Cool-down window after hitting {@see LOGIN_MAX_ATTEMPTS} (matches lang copy). */
+    public const LOGIN_LOCKOUT_MINUTES = 2;
 
     public function __construct(
         private readonly AdminRepository $adminRepository,
@@ -48,12 +49,12 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.admin.login.invalid_identity_or_password'), 401);
         }
 
-        if ($admin) {
-            $admin->last_login_at = now();
-            $admin->save();
-        }
-
         $this->validateAdminIsActive($admin);
+
+        $admin->last_login_at = now();
+        $admin->login_attempts = 0;
+        $admin->last_failed_login_at = null;
+        $admin->save();
 
         return [
             'admin' => $admin,
@@ -146,31 +147,37 @@ class AuthService implements AuthServiceInterface
             throw new Exception(__('auth::app.admin.login.account_blocked'), 400);
         }
 
-        if ($admin->last_failed_login_at) {
-            $lastFailedLogin = Carbon::parse($admin->last_failed_login_at);
-
-            if (
-                $admin->login_attempts >= self::LOGIN_MAX_ATTEMPTS &&
-                ! $admin->blocked &&
-                $lastFailedLogin->diffInRealMinutes(Carbon::now()) < 1
-            ) {
-                throw new Exception(__('auth::app.admin.login.temporarily_blocked'), 429);
-            }
+        if (! $admin->last_failed_login_at) {
+            return;
         }
+
+        if ($admin->login_attempts < self::LOGIN_MAX_ATTEMPTS) {
+            return;
+        }
+
+        $lastFailedLogin = Carbon::parse($admin->last_failed_login_at);
+
+        if ($lastFailedLogin->diffInRealMinutes(Carbon::now()) < self::LOGIN_LOCKOUT_MINUTES) {
+            throw new Exception(__('auth::app.admin.login.temporarily_blocked'), 429);
+        }
+
+        // Cool-down expired — clear the temporary lockout counter.
+        $admin->login_attempts = 0;
+        $admin->last_failed_login_at = null;
+        $admin->save();
     }
 
     private function handleFailedLogin(?Admin $admin): void
     {
-        if ($admin) {
-            $admin->increment('login_attempts');
-            $admin->last_failed_login_at = now();
-
-            if ($admin->login_attempts >= self::LOGIN_MAX_ATTEMPTS) {
-                $admin->blocked = 1;
-            }
-
-            $admin->save();
+        if (! $admin) {
+            return;
         }
+
+        // Temporary lockout only — never flip `blocked` here. Permanent blocks
+        // are an admin/security action, not a password-guess side effect.
+        $admin->increment('login_attempts');
+        $admin->last_failed_login_at = now();
+        $admin->save();
     }
 
     /** @throws Exception */
