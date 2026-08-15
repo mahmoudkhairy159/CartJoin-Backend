@@ -11,9 +11,12 @@ use Illuminate\Support\Facades\Hash;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Repositories\AdminRepository;
 use Modules\Auth\App\Contracts\Admin\AuthServiceInterface;
+use Modules\Auth\App\Traits\IssuesJwtSessions;
 
 class AuthService implements AuthServiceInterface
 {
+    use IssuesJwtSessions;
+
     /**
      * REQ-026-003 — shared brute-force lockout threshold across every guard.
      * Kept as a named constant so the threshold is the single source of truth.
@@ -59,7 +62,8 @@ class AuthService implements AuthServiceInterface
         return [
             'admin' => $admin,
             'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
+            'expires_in_minutes' => $this->accessTokenMinutes(),
+            'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
         ];
     }
 
@@ -108,12 +112,14 @@ class AuthService implements AuthServiceInterface
         return (bool) $this->adminRepository->updatePassword($admin->id, $data['password']);
     }
 
+    /**
+     * SEC-011 — accepts a token past `exp` but inside the refresh window, and
+     * re-checks the `tkv` revocation stamp that `auth:admin-api` would have
+     * enforced had this route still been behind it.
+     */
     public function refreshToken(): array
     {
-        return [
-            'token' => auth($this->guard)->refresh(),
-            'expires_in_minutes' => auth()->factory()->getTTL(),
-        ];
+        return $this->refreshSession($this->guard);
     }
 
     public function setFcmToken(array $data): mixed

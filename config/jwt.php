@@ -92,7 +92,10 @@ return [
     |
     */
 
-    'ttl' => (int) env('JWT_TTL', (60 * 24) * 30),
+    // SEC-011 — one hour. The access token is short lived and renewed against
+    // 'refresh_ttl' below; a 30-day access token could not be revoked from the
+    // client and stayed useful to an attacker for a month.
+    'ttl' => (int) env('JWT_TTL', 60),
 
     /*
     |--------------------------------------------------------------------------
@@ -111,6 +114,8 @@ return [
     |
     */
 
+    // SEC-011 — fourteen days. Must exceed 'ttl': this is the window in which
+    // an expired access token can still be exchanged for a new one.
     'refresh_ttl' => (int) env('JWT_REFRESH_TTL', 20160),
 
     /*

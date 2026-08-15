@@ -15,12 +15,15 @@ use Illuminate\Support\Str;
 use Laravel\Socialite\Contracts\User as SocialiteUser;
 use Laravel\Socialite\Facades\Socialite;
 use Modules\Auth\App\Contracts\User\AuthServiceInterface;
+use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\User\App\Models\User;
 use Modules\User\App\Repositories\UserRepository;
 use PHPOpenSourceSaver\JWTAuth\Facades\JWTAuth;
 
 class AuthService implements AuthServiceInterface
 {
+    use IssuesJwtSessions;
+
     /**
      * REQ-026-003 — shared brute-force lockout threshold across every guard.
      * Kept as a named constant so the threshold is the single source of truth.
@@ -120,7 +123,8 @@ class AuthService implements AuthServiceInterface
         return [
             'user' => $user,
             'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
+            'expires_in_minutes' => $this->accessTokenMinutes(),
+            'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
         ];
     }
 
@@ -134,12 +138,14 @@ class AuthService implements AuthServiceInterface
         auth()->guard($this->guard)->logout();
     }
 
+    /**
+     * SEC-011 — accepts a token past `exp` but inside the refresh window, and
+     * re-checks the `tkv` revocation stamp that `auth:user-api` would have
+     * enforced had this route still been behind it.
+     */
     public function refreshToken(): array
     {
-        return [
-            'token' => Auth::refresh(),
-            'expires_in_minutes' => Auth::factory()->getTTL(),
-        ];
+        return $this->refreshSession('user-api');
     }
 
     /**
@@ -246,7 +252,8 @@ class AuthService implements AuthServiceInterface
         return [
             'user' => $user,
             'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
+            'expires_in_minutes' => $this->accessTokenMinutes(),
+            'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
         ];
     }
 

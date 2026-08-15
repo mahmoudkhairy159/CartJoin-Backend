@@ -25,7 +25,12 @@ class AuthController extends Controller
     ) {
 
         Auth::setDefaultDriver($this->guard);
-        $this->middleware('auth:'.$this->guard)->only(['refresh', 'destroy', 'me', 'setFcmToken', 'deleteAccount']);
+        // SEC-011 — `refresh` is deliberately outside the auth middleware:
+        // the access token is short lived, so renewal must accept a token
+        // that is past `exp` but still inside the refresh window, which
+        // `auth:<guard>` rejects. The revocation (`tkv`) check that
+        // middleware performs is re-applied in AuthService::refreshToken().
+        $this->middleware('auth:'.$this->guard)->only(['destroy', 'me', 'setFcmToken', 'deleteAccount']);
     }
 
     /** User login */

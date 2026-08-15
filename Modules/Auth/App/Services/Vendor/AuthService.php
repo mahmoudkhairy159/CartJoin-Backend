@@ -9,11 +9,14 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Vendor\AuthServiceInterface;
+use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Repositories\VendorAdminRepository;
 
 class AuthService implements AuthServiceInterface
 {
+    use IssuesJwtSessions;
+
     /**
      * REQ-026-003 — shared brute-force lockout threshold across every guard.
      * Kept as a named constant so the threshold is the single source of truth.
@@ -65,7 +68,8 @@ class AuthService implements AuthServiceInterface
         return [
             'vendor_admin' => $vendorAdmin,
             'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
+            'expires_in_minutes' => $this->accessTokenMinutes(),
+            'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
         ];
     }
 
@@ -105,12 +109,14 @@ class AuthService implements AuthServiceInterface
         Auth::guard($this->guard)->logout();
     }
 
+    /**
+     * SEC-011 — accepts a token past `exp` but inside the refresh window, and
+     * re-checks the `tkv` revocation stamp that `auth:vendor-api` would have
+     * enforced had this route still been behind it.
+     */
     public function refreshToken(): array
     {
-        return [
-            'token' => Auth::guard($this->guard)->refresh(),
-            'expires_in_minutes' => Auth::factory()->getTTL(),
-        ];
+        return $this->refreshSession($this->guard);
     }
 
     public function setFcmToken(array $data): mixed

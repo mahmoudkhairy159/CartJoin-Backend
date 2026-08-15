@@ -10,12 +10,15 @@ use Exception;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Modules\Auth\App\Contracts\Tenant\AuthServiceInterface;
+use Modules\Auth\App\Traits\IssuesJwtSessions;
 use Modules\Auth\App\Traits\ResolvesTenantAuthContext;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 
 class AuthService implements AuthServiceInterface
 {
+    use IssuesJwtSessions;
+
     use ResolvesTenantAuthContext;
     use UploadFileTrait;
 
@@ -72,7 +75,8 @@ class AuthService implements AuthServiceInterface
         return [
             'tenant_admin' => $tenantAdmin,
             'token' => $jwtToken,
-            'expires_in_minutes' => Auth::factory()->getTTL(),
+            'expires_in_minutes' => $this->accessTokenMinutes(),
+            'refresh_expires_in_minutes' => $this->refreshWindowMinutes(),
         ];
     }
 
@@ -122,12 +126,14 @@ class AuthService implements AuthServiceInterface
         auth()->guard($this->guard)->logout();
     }
 
+    /**
+     * SEC-011 — accepts a token past `exp` but inside the refresh window, and
+     * re-checks the `tkv` revocation stamp that `auth:tenant-api` would have
+     * enforced had this route still been behind it.
+     */
     public function refreshToken(): array
     {
-        return [
-            'token' => auth($this->guard)->refresh(),
-            'expires_in_minutes' => Auth::factory()->getTTL(),
-        ];
+        return $this->refreshSession($this->guard);
     }
 
     public function setFcmToken(array $data): mixed
