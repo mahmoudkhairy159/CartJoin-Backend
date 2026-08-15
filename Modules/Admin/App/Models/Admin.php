@@ -21,7 +21,9 @@ class Admin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
-    use HasTokenVersion;
+    use HasTokenVersion {
+        tokenVersionRevokingAttributes as baseTokenVersionRevokingAttributes;
+    }
     use Notifiable;
     use TracksUserActionsTrait;
     use UploadFileTrait;
@@ -94,7 +96,7 @@ class Admin extends Authenticatable implements JWTSubject
      */
     protected function tokenVersionRevokingAttributes(): array
     {
-        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+        return [...$this->baseTokenVersionRevokingAttributes(), 'role_id'];
     }
 
     /**

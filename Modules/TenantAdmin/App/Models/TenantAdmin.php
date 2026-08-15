@@ -26,9 +26,11 @@ use PHPOpenSourceSaver\JWTAuth\Contracts\JWTSubject;
 class TenantAdmin extends Authenticatable implements JWTSubject
 {
     use BelongsToCurrentTenant;
+    use HasTokenVersion {
+        tokenVersionRevokingAttributes as baseTokenVersionRevokingAttributes;
+    }
     use Filterable,
         HasFactory,
-        HasTokenVersion,
         Notifiable,
         TracksUserActionsTrait,
         UploadFileTrait;
@@ -86,7 +88,7 @@ class TenantAdmin extends Authenticatable implements JWTSubject
      */
     protected function tokenVersionRevokingAttributes(): array
     {
-        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+        return [...$this->baseTokenVersionRevokingAttributes(), 'role_id'];
     }
 
     protected static function boot(): void

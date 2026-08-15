@@ -24,7 +24,9 @@ class VendorAdmin extends Authenticatable implements JWTSubject
 {
     use Filterable;
     use HasFactory;
-    use HasTokenVersion;
+    use HasTokenVersion {
+        tokenVersionRevokingAttributes as baseTokenVersionRevokingAttributes;
+    }
     use Notifiable;
 
     protected $table = 'vendor_admins';
@@ -95,7 +97,7 @@ class VendorAdmin extends Authenticatable implements JWTSubject
      */
     protected function tokenVersionRevokingAttributes(): array
     {
-        return [...parent::tokenVersionRevokingAttributes(), 'role_id'];
+        return [...$this->baseTokenVersionRevokingAttributes(), 'role_id'];
     }
 
     public function setPasswordAttribute($value)
