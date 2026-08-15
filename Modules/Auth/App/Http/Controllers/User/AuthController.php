@@ -43,6 +43,10 @@ class AuthController extends Controller
                 'user' => new UserResource($loginData['user']),
                 'token' => $loginData['token'],
                 'expires_in_minutes' => $loginData['expires_in_minutes'],
+                // SEC-011 — clients need the refresh window to tell an
+                // expired access token (renew it) apart from a dead
+                // session (sign in again).
+                'refresh_expires_in_minutes' => $loginData['refresh_expires_in_minutes'],
             ], __('auth::app.user.login.success'), 200);
         } catch (Exception $e) {
             return match ($e->getCode()) {
