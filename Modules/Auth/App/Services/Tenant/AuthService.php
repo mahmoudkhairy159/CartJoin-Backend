@@ -18,7 +18,6 @@ use Modules\TenantAdmin\App\Repositories\TenantAdminRepository;
 class AuthService implements AuthServiceInterface
 {
     use IssuesJwtSessions;
-
     use ResolvesTenantAuthContext;
     use UploadFileTrait;
 

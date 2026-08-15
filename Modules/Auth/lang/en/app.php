@@ -43,6 +43,7 @@ return [
         ],
         'token' => [
             'refresh_success' => 'Token refreshed successfully.',
+            'refresh_failed' => 'Unable to refresh the session. Please sign in again.',
         ],
         'otp' => [
             'already_sent_otp_code' => 'An OTP code has already been sent to your email.',
@@ -89,6 +90,7 @@ return [
         ],
         'token' => [
             'refreshed' => 'Token refreshed successfully.',
+            'refresh_failed' => 'Unable to refresh the session. Please sign in again.',
             'test-generated' => 'Test token generated successfully.',
         ],
         'fcm-token' => [
@@ -222,6 +224,7 @@ return [
         ],
         'token' => [
             'refreshed' => 'Token refreshed successfully.',
+            'refresh_failed' => 'Unable to refresh the session. Please sign in again.',
         ],
         'fcm-token' => [
             'updated-successfully' => 'FCM token updated successfully.',

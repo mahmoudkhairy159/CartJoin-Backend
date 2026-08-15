@@ -123,6 +123,13 @@ class AuthController extends Controller
                 200
             );
         } catch (Exception $e) {
+            // SEC-011 — an unusable or revoked token is a 401, not a server
+            // fault: the client distinguishes "renew failed, sign in again"
+            // from "the backend is broken, retry" purely by status.
+            if ($e->getCode() === 401) {
+                return $this->errorResponse([], __('auth::app.admin.token.refresh_failed'), 401);
+            }
+
             return $this->errorResponse([], __('basemodule::app.something-went-wrong'), 500);
         }
     }
