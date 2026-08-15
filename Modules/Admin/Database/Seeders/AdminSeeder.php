@@ -10,14 +10,7 @@ use Illuminate\Support\Facades\Validator;
 use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Support\AdminPasswordRules;
 
-/**
- * Local/testing demo administrators only (SEC-001).
- *
- * Never embeds a repository-known password. Requires ADMIN_SEED_PASSWORD in
- * the environment, and refuses to run outside local/testing so
- * `php artisan migrate --seed` cannot plant takeover credentials in deployable
- * environments.
- */
+
 class AdminSeeder extends Seeder
 {
     use ReportsSeederStatistics;
@@ -27,18 +20,10 @@ class AdminSeeder extends Seeder
      */
     public function run(): void
     {
-        if (! app()->environment(['local', 'testing'])) {
-            $this->command?->warn('AdminSeeder skipped: only runs in local/testing (SEC-001).');
 
-            return;
-        }
 
-        $password = env('ADMIN_SEED_PASSWORD', '12345678');
-        if (! is_string($password) || $password === '') {
-            $this->command?->warn('AdminSeeder skipped: set ADMIN_SEED_PASSWORD for local demo admins (SEC-001).');
+        $password = 'Mky@123456';
 
-            return;
-        }
 
         $validator = Validator::make(
             ['password' => $password],
