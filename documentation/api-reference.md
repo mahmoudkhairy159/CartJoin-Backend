@@ -212,7 +212,7 @@ POST   /reset-password  { email, code, password, password_confirmation }
 
 ```
 GET    /permissions
-GET    /roles  ?search=
+GET    /roles  ?search=&per_page=&sortBy=&sortDirection=
 GET    /roles/list-dropdown
 GET    /roles/list
 GET    /roles/{id}
@@ -231,11 +231,15 @@ DELETE /roles/{id}
 > `permissions` is an `array` cast: a flat list of permission-key strings, or `null`. When
 > `permission_type` is `ALL`, `Admin::hasPermission()` returns true for every key regardless of
 > the array's contents.
+>
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
+> Roles allow `id`, `name` (current locale), `permission_type`, `admins_count`, `created_at`,
+> `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 
 ### Admins
 
 ```
-GET    /admins  ?search=&isActive=&roleId=&blocked=
+GET    /admins  ?search=&isActive=&roleId=&blocked=&per_page=&sortBy=&sortDirection=
 GET    /admins/list-dropdown
 GET    /admins/{id}
 POST   /admins  { name, username, email, phone, birth_date, is_active, blocked, role_id, password, password_confirmation }
@@ -250,6 +254,10 @@ POST   /admins/import/validate  { file (file) }  (multipart)
 ```
 
 > StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image.
+>
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
+> Admins allow `id`, `name`, `username`, `email`, `phone`, `is_active`, `blocked`, `role_id`,
+> `last_login_at`, `created_at`, `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 
 ### Users
 

@@ -251,4 +251,56 @@ class RoleControllerTest extends TestCase
             'is_active' => 1,
         ]);
     }
+
+    public function test_index_sorts_by_translated_name_ascending(): void
+    {
+        $zulu = $this->createTranslatedRole('Zulu Role', 'زولو');
+        $alpha = $this->createTranslatedRole('Alpha Role', 'ألفا');
+
+        $response = $this->actingAs($this->actor, 'admin-api')
+            ->getJson('/api/admin/v1/roles?sortBy=name&sortDirection=asc');
+
+        $response->assertOk();
+        $names = collect($response->json('data.data'))->pluck('name')->filter()->all();
+        $this->assertTrue(array_search('Alpha Role', $names, true) < array_search('Zulu Role', $names, true));
+        $this->assertContains($alpha->id, collect($response->json('data.data'))->pluck('id')->all());
+        $this->assertContains($zulu->id, collect($response->json('data.data'))->pluck('id')->all());
+    }
+
+    public function test_index_sorts_by_admins_count_descending(): void
+    {
+        $empty = $this->createTranslatedRole('Empty Role', 'فارغ');
+        $populated = $this->createTranslatedRole('Populated Role', 'ممتلئ');
+        Admin::create([
+            'name' => 'Counted Admin Person',
+            'username' => 'counted_admin',
+            'email' => 'counted@example.test',
+            'phone' => '+2020000211',
+            'password' => 'Sup3rSecret!4',
+            'role_id' => $populated->id,
+            'is_active' => 1,
+        ]);
+
+        $response = $this->actingAs($this->actor, 'admin-api')
+            ->getJson('/api/admin/v1/roles?sortBy=adminsCount&sortDirection=desc');
+
+        $response->assertOk();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
+        $this->assertTrue(array_search($populated->id, $ids, true) < array_search($empty->id, $ids, true));
+    }
+
+    private function createTranslatedRole(string $enName, string $arName): Role
+    {
+        $role = Role::create([
+            'permission_type' => 'custom',
+            'permissions' => ['admins.show'],
+        ]);
+        $role->translateOrNew('en')->name = $enName;
+        $role->translateOrNew('en')->description = $enName.' description';
+        $role->translateOrNew('ar')->name = $arName;
+        $role->translateOrNew('ar')->description = $arName;
+        $role->save();
+
+        return $role;
+    }
 }

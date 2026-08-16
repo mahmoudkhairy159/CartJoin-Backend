@@ -10,6 +10,7 @@ use Exception;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -66,6 +67,60 @@ abstract class BaseController extends Controller
         return [];
     }
 
+    /**
+     * Columns clients may pass as sortBy on this list.
+     * Override in the resource controller to add domain columns.
+     * Unknown or disallowed values fall back to created_at.
+     *
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return ['id', 'created_at', 'updated_at'];
+    }
+
+    /**
+     * Resolve a whitelisted sort column from the query string.
+     * Accepts sortBy / sort_by in camelCase or snake_case.
+     */
+    protected function indexSortBy(Request $request): ?string
+    {
+        $raw = $request->query('sortBy', $request->query('sort_by'));
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        $column = $this->normalizeSortColumn($raw);
+        if ($column === null) {
+            return null;
+        }
+
+        return in_array($column, $this->indexSortableColumns(), true) ? $column : null;
+    }
+
+    /**
+     * Resolve sort direction from the query string.
+     * Accepts sortDirection / sort_direction; anything other than asc/desc becomes desc.
+     */
+    protected function indexSortDirection(Request $request): string
+    {
+        $raw = $request->query('sortDirection', $request->query('sort_direction', 'desc'));
+        $direction = is_string($raw) ? strtolower($raw) : 'desc';
+
+        return in_array($direction, ['asc', 'desc'], true) ? $direction : 'desc';
+    }
+
+    protected function normalizeSortColumn(string $sortBy): ?string
+    {
+        $column = Str::snake($sortBy);
+
+        if ($column === '' || preg_match('/^[a-z][a-z0-9_]*$/', $column) !== 1) {
+            return null;
+        }
+
+        return $column;
+    }
+
     protected function showWith(): array
     {
         return ['tenant'];
@@ -115,6 +170,8 @@ abstract class BaseController extends Controller
                 filters: $this->indexFilters($request),
                 with: $this->indexWith(),
                 selected: $this->indexSelected(),
+                sortBy: $this->indexSortBy($request),
+                sortDirection: $this->indexSortDirection($request),
                 withCount: $this->indexWithCount(),
                 perPage: (int) $request->get('per_page', 10),
             );

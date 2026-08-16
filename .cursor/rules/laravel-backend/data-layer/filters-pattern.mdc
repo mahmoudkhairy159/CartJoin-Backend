@@ -415,10 +415,21 @@ return $query->get();
 
 ### With Sorting
 
+Do **not** read `sort_by` inside the filter or repository and pass it straight
+to `orderBy`. `BaseController::handleIndex` already forwards allowlisted
+`sortBy` / `sortDirection` (aliases `sort_by` / `sort_direction`) into
+`getAll()`. Resource controllers only override `indexSortableColumns()`:
+
 ```php
-$query = $this->model->filter($filters);
-$query->orderBy(request('sort_by', 'created_at'), request('sort_direction', 'desc'));
-return $query->paginate($perPage);
+protected function indexSortableColumns(): array
+{
+    return [...parent::indexSortableColumns(), 'name', 'is_active'];
+}
+```
+
+```http
+GET /api/admin/v1/admins?sortBy=name&sortDirection=asc&per_page=15
+GET /api/admin/v1/admins?sort_by=is_active&sort_direction=desc
 ```
 
 ## Testing Filters

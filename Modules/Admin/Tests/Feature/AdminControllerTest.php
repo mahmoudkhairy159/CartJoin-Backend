@@ -633,4 +633,97 @@ class AdminControllerTest extends TestCase
         $r->assertJsonPath('statusCode', 403);
         $this->assertSame(1, (int) Admin::find($this->superAdmin->id)->is_active);
     }
+
+    public function test_index_sorts_by_name_ascending(): void
+    {
+        $this->createAdmin([
+            'name' => 'Zulu Admin Person',
+            'username' => 'zulu_admin',
+            'email' => 'zulu@example.test',
+            'phone' => '+2011000001',
+        ]);
+        $this->createAdmin([
+            'name' => 'Alpha Admin Person',
+            'username' => 'alpha_admin',
+            'email' => 'alpha@example.test',
+            'phone' => '+2011000002',
+        ]);
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/admins?sortBy=name&sortDirection=asc');
+
+        $response->assertOk();
+        $names = collect($response->json('data.data'))->pluck('name')->all();
+        $sorted = $names;
+        sort($sorted, SORT_STRING);
+        $this->assertSame($sorted, $names);
+    }
+
+    public function test_index_sorts_by_created_at_descending_by_default(): void
+    {
+        $older = $this->createAdmin([
+            'name' => 'Older Admin Person',
+            'username' => 'older_admin',
+            'email' => 'older@example.test',
+            'phone' => '+2011000003',
+        ]);
+        $newer = $this->createAdmin([
+            'name' => 'Newer Admin Person',
+            'username' => 'newer_admin',
+            'email' => 'newer@example.test',
+            'phone' => '+2011000004',
+        ]);
+        $older->forceFill(['created_at' => now()->subMinutes(10)])->save();
+        $newer->forceFill(['created_at' => now()->subMinute()])->save();
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/admins');
+
+        $response->assertOk();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
+        $this->assertTrue(array_search($newer->id, $ids, true) < array_search($older->id, $ids, true));
+    }
+
+    public function test_index_accepts_camel_case_sort_column(): void
+    {
+        $inactive = $this->createAdmin([
+            'name' => 'Inactive Admin Person',
+            'username' => 'inactive_admin',
+            'email' => 'inactive@example.test',
+            'phone' => '+2011000005',
+            'is_active' => 0,
+        ]);
+        $active = $this->createAdmin([
+            'name' => 'Active Admin Person',
+            'username' => 'active_listed_admin',
+            'email' => 'active-listed@example.test',
+            'phone' => '+2011000006',
+            'is_active' => 1,
+        ]);
+
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/admins?sortBy=isActive&sortDirection=asc');
+
+        $response->assertOk();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
+        $this->assertTrue(array_search($inactive->id, $ids, true) < array_search($active->id, $ids, true));
+    }
+
+    public function test_index_ignores_disallowed_sort_column(): void
+    {
+        $response = $this->actingAs($this->superAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/admins?sortBy=password&sortDirection=asc');
+
+        $response->assertOk();
+        $response->assertJsonPath('success', true);
+    }
+
+    private function createAdmin(array $overrides = []): Admin
+    {
+        return Admin::create(array_merge([
+            'password' => 'Sup3rSecret!9',
+            'role_id' => $this->role->id,
+            'is_active' => 1,
+        ], $overrides));
+    }
 }

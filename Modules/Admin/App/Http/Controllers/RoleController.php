@@ -85,6 +85,19 @@ class RoleController extends BaseController
     }
 
     /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'name',
+            'permission_type',
+            'admins_count',
+        ];
+    }
+
+    /**
      * {@inheritdoc}
      */
     protected function showWithCount(): array

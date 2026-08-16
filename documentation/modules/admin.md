@@ -208,6 +208,18 @@ All Eloquent filters are applied through eloquentfilter:
   `roleName`, `isActive`, `blocked`.
 - `RolesFilter` — `search` via `whereTranslationLike('name', ...)`.
 
+List sorting is separate from filters. `BaseController::handleIndex` reads
+`sortBy` / `sortDirection` (aliases `sort_by` / `sort_direction`) and forwards
+them to `getAll` after allowlisting:
+
+- **Admins** — `id`, `name`, `username`, `email`, `phone`, `is_active`,
+  `blocked`, `role_id`, `last_login_at`, `created_at`, `updated_at`.
+- **Roles** — `id`, `name` (current-locale translation), `permission_type`,
+  `admins_count`, `created_at`, `updated_at`.
+
+Default order is `created_at desc` (plus `id` as a stable tie-breaker). Unknown
+columns and invalid directions are ignored rather than 422.
+
 ## Form Requests
 
 All extend `Modules\BaseModule\App\Http\Requests\BaseFormRequest` (unified 422
@@ -273,7 +285,7 @@ Dry-run: POST /admins/import/validate → AdminsImportPreview → returns stats,
 GET   /api/admin/v1/permissions
 
 # Roles
-GET   /api/admin/v1/roles
+GET   /api/admin/v1/roles              ?search=&per_page=&sortBy=&sortDirection=
 GET   /api/admin/v1/roles/list-dropdown
 GET   /api/admin/v1/roles/list
 GET   /api/admin/v1/roles/{id}
@@ -282,7 +294,7 @@ PUT   /api/admin/v1/roles/{id}
 DELETE /api/admin/v1/roles/{id}        # super-admin role (Role::SUPER_ADMIN_ID = 1) is protected — enforced by RoleService::deleteOne()
 
 # Admins
-GET   /api/admin/v1/admins
+GET   /api/admin/v1/admins             ?search=&isActive=&roleId=&blocked=&per_page=&sortBy=&sortDirection=
 GET   /api/admin/v1/admins/list-dropdown
 GET   /api/admin/v1/admins/{id}
 POST  /api/admin/v1/admins

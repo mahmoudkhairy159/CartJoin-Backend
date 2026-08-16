@@ -87,11 +87,16 @@ Ensure the module has: `Providers/`, `Http/Controllers/`, `Http/Requests/`,
 - Implement the three required abstract methods: `getService()`,
   `resourceClass()`, `collectionClass()`. Override the hooks as needed:
   `indexFilters`, `indexWith`/`showWith`, `indexWithCount`/`showWithCount`,
-  and the `createdMessage`/`updatedMessage`/`deletedMessage`/`notFoundMessage`
+  `indexSortableColumns`, and the
+  `createdMessage`/`updatedMessage`/`deletedMessage`/`notFoundMessage`
   localization keys.
 - Action methods (`index`/`store`/`show`/`update`/`destroy`) become one-line
   delegations to `handleIndex`/`handleStore`/`handleShow`/`handleUpdate`/
   `handleDestroy`. Write custom endpoints (dropdowns, bulk actions) by hand.
+  List sorting is already wired: override `indexSortableColumns()` with the
+  extra columns clients may pass as `sortBy` (camelCase or snake_case). The
+  query also accepts `sortDirection=asc|desc` (aliases `sort_by` /
+  `sort_direction`). Unknown columns and invalid directions are ignored.
 - `BaseController` already uses `ApiResponseTrait` — do not re-`use` it.
 - Register route model binding in `RouteServiceProvider` if needed
 - See `AdminController` / `RoleController` for the exact pattern.

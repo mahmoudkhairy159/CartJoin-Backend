@@ -72,6 +72,24 @@ class AdminController extends BaseController
         return ['role'];
     }
 
+    /**
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'name',
+            'username',
+            'email',
+            'phone',
+            'is_active',
+            'blocked',
+            'role_id',
+            'last_login_at',
+        ];
+    }
+
     protected function showWith(): array
     {
         return ['role'];

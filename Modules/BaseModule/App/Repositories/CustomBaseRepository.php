@@ -10,6 +10,7 @@ use App\Scopes\ActiveScope;
 use App\Services\Tenancy\CentralTenantService;
 use App\Traits\UploadFileTrait;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Prettus\Repository\Eloquent\BaseRepository;
@@ -204,16 +205,82 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Apply orderBy to a query, defaulting to created_at desc.
+     *
+     * $sortBy must already be allowlisted by the controller. This method still
+     * rejects non-identifier values so a stray caller cannot inject SQL.
      */
     protected function applySorting(Builder $query, ?string $sortBy, string $sortDirection): void
     {
-        if ($sortBy) {
-            $query->orderBy($sortBy, $sortDirection);
+        $direction = strtolower($sortDirection) === 'asc' ? 'asc' : 'desc';
+        $model = $query->getModel();
+
+        if (! is_string($sortBy) || $sortBy === '' || preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', $sortBy) !== 1) {
+            $this->applyDefaultSorting($query, $model, $direction);
 
             return;
         }
 
-        $query->orderBy('created_at', $sortDirection);
+        $translated = property_exists($model, 'translatedAttributes')
+            ? (array) $model->translatedAttributes
+            : [];
+        if (in_array($sortBy, $translated, true) && method_exists($model, 'translations')) {
+            $this->applyTranslatedSorting($query, $model, $sortBy, $direction);
+            $this->applyStableIdTiebreaker($query, $model, $sortBy, $direction);
+
+            return;
+        }
+
+        if (str_ends_with($sortBy, '_count')) {
+            $query->orderBy($sortBy, $direction);
+            $this->applyStableIdTiebreaker($query, $model, $sortBy, $direction);
+
+            return;
+        }
+
+        $query->orderBy($model->qualifyColumn($sortBy), $direction);
+        $this->applyStableIdTiebreaker($query, $model, $sortBy, $direction);
+    }
+
+    protected function applyDefaultSorting(Builder $query, Model $model, string $direction): void
+    {
+        $query->orderBy($model->qualifyColumn('created_at'), $direction);
+        $this->applyStableIdTiebreaker($query, $model, 'created_at', $direction);
+    }
+
+    /**
+     * Keep pagination stable when several rows share the same sort value.
+     */
+    protected function applyStableIdTiebreaker(Builder $query, Model $model, string $sortBy, string $direction): void
+    {
+        if ($sortBy === $model->getKeyName()) {
+            return;
+        }
+
+        $query->orderBy($model->qualifyColumn($model->getKeyName()), $direction);
+    }
+
+    /**
+     * Sort a translatable attribute via a correlated subquery so withCount()
+     * select clauses are not replaced by a translations join.
+     */
+    protected function applyTranslatedSorting(Builder $query, Model $model, string $column, string $direction): void
+    {
+        $relation = $model->translations();
+        $translationModel = $relation->getRelated();
+        $translationTable = $translationModel->getTable();
+        $foreignKey = $relation->getForeignKeyName();
+
+        $query->orderBy(
+            $translationModel->newQuery()
+                ->select($translationTable.'.'.$column)
+                ->whereColumn(
+                    $translationTable.'.'.$foreignKey,
+                    $model->qualifyColumn($model->getKeyName())
+                )
+                ->where($translationTable.'.locale', app()->getLocale())
+                ->limit(1),
+            $direction
+        );
     }
 
     /**

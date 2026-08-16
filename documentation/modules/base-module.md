@@ -141,10 +141,12 @@ protected function collectionClass(): string;           // paginated ResourceCol
 
 | Hook | Default | Override example |
 |---|---|---|
-| `indexFilters(Request)` | `$request->all()` | `$request->only(['search','is_active'])` |
-| `indexWith()` / `showWith()` | `[]` | `['role']` |
+| `indexFilters(Request)` | `$request->only(['search','status','blocked','tenantId',...])` | `$request->only(['search','isActive','roleId'])` |
+| `indexWith()` / `showWith()` | `['tenant']` | `['role']` |
 | `indexSelected()` / `showSelected()` | `[]` | `['id','name','image']` |
 | `indexWithCount()` / `showWithCount()` | `[]` | `['admins']` |
+| `indexSortableColumns()` | `['id','created_at','updated_at']` | add `'name','is_active','admins_count'` |
+| `indexSortBy(Request)` / `indexSortDirection(Request)` | reads `sortBy`/`sort_by` and `sortDirection`/`sort_direction`; unknown columns fall back to `created_at`, invalid direction falls back to `desc` | rarely override |
 | `createdMessage()` / `updatedMessage()` / `deletedMessage()` | `basemodule::app.{created,updated,deleted}-successfully` | `__('admin::app.admins.created-successfully')` |
 | `notFoundMessage()` | `basemodule::app.not-found` | `__('admin::app.admins.not-found')` |
 | `exportFilters(Request)` | `$request->all()` | whitelist specific keys |
@@ -212,7 +214,7 @@ abstract class CustomBaseRepository extends BaseRepository
 
 | Method | Behavior |
 |---|---|
-| `getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount): Builder` | `$model->filter($filters)` (eloquentfilter) + `with`/`withCount`/`select` + sorting. Returns an **unexecuted** Builder so the service can `->paginate()` or `->get()`. |
+| `getAll($filters, $with, $selected, $sortBy, $sortDirection, $withCount): Builder` | `$model->filter($filters)` (eloquentfilter) + `with`/`withCount`/`select` + sorting. Returns an **unexecuted** Builder so the service can `->paginate()` or `->get()`. `handleIndex` forwards `sortBy`/`sortDirection` from the query string after allowlisting against `indexSortableColumns()`. Translatable attributes are ordered via a correlated subquery so `withCount` is preserved. Disallowed or missing `sortBy` defaults to `created_at` plus an `id` tie-breaker. |
 | `getOneById($id, $with, $selected, $withCount): ?Model` | single record by PK |
 | `createOne(array $data)` | transaction; resolves each entry in `fileFields()` from the request before insert |
 | `updateOne(array $data, $id)` | transaction; for each file field, deletes the old file (if any) and stores the replacement |
