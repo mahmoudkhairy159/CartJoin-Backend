@@ -51,7 +51,7 @@ class UserController extends Controller
             ];
             $withCount = [];
             $selected = [];
-            $user = $this->userService->findOneById($id, $with, $selected, withCount: $withCount);
+            $user = $this->userService->findOneById((int) $id, $with, $selected, withCount: $withCount);
             $this->userService->updateUserLastLoginAt($user);
             if (! $user->is_active) {
                 return $this->errorResponse(

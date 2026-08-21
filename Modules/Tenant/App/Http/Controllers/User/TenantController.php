@@ -95,10 +95,10 @@ class TenantController extends BaseController
     /**
      * Show details of a specific Tenant.
      */
-    public function show($id): JsonResponse
+    public function show(int|string $id): JsonResponse
     {
         try {
-            $data = $this->tenantService->findOneById($id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
+            $data = $this->tenantService->findOneById((int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
                     [],

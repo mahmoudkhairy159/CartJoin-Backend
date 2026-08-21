@@ -26,12 +26,13 @@ table and field definitions.
 
 ### Tenant tables
 `tenants`, `tenant_translations`, `tenant_admins`, `tenant_branches`,
-`branch_addresses`, `tenant_branch_translations`,
+`branch_addresses`, `branch_address_translations`, `tenant_branch_translations`,
 `tenant_roles`, `tenant_role_translations`, `tenant_role_admin`,
 `tenant_notification_settings`, `tenant_o_t_ps`, `working_hours`, `working_hour_slots`
 
 > A `TenantBranch` no longer carries its own address columns — physical address
-> (`address`, `latitude`, `longitude`, area refs) lives in `branch_addresses`,
+> (`latitude`, `longitude`, area refs) lives in `branch_addresses` — with its
+> translatable `address` and `label` in `branch_address_translations` —
 > joined to `tenant_branches` **1:1** on `branch_id` (unique). `tenant_branches`
 > itself keeps only `phone`, `email`, and the created/updated-by morphs.
 
@@ -229,7 +230,7 @@ Run in this sequence to satisfy all foreign key constraints:
 3.  categories → category_translations
 4.  brands → brand_translations
 5.  attribute_groups → attributes → attribute_values
-6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_working_hours → branch_vendor_access
+6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_address_translations → branch_working_hours → branch_vendor_access
 7.  vendors → vendor_translations → vendor_admins → vendor_admin_otps
     → vendor_roles → vendor_admin_invites → vendor_admin_profiles
     → vendor_admin_addresses → tenant_vendors → vendor_documents

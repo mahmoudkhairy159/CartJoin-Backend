@@ -95,11 +95,24 @@ trait ProcessesTenantBranchImportRows
             $translations[$locale] = ['name' => $name];
         }
 
+        // `address` and `label` are translatable. A workbook may carry either
+        // per-locale columns (`address_en`, `label_ar`) or a single `address` /
+        // `label` column, which is then applied to every locale — the same
+        // fallback the branch name already uses.
+        $addressTranslations = [];
+
+        foreach ($supportedLocales as $locale) {
+            $addressTranslations[$locale] = [
+                'address' => $this->trimValue($row->get('address_'.$locale) ?? $row->get('address', '')),
+                'label' => $this->trimValue($row->get('label_'.$locale) ?? $row->get('label', '')),
+            ];
+        }
+
         return [
             'translations' => $translations,
             'tenant_id' => $this->parseTenantId($row->get('tenant_id')),
             'address' => [
-                'address' => $this->trimValue($row->get('address')),
+                'translations' => $addressTranslations,
                 'latitude' => $this->trimValue($row->get('latitude')),
                 'longitude' => $this->trimValue($row->get('longitude')),
             ],
@@ -175,8 +188,19 @@ trait ProcessesTenantBranchImportRows
 
         $rules = $this->buildValidationRules($existingBranch, $data['tenant_id']);
 
+        // Validate one representative locale per translatable field — the
+        // import applies the same fallback to every locale, so if the first
+        // one is valid they all are.
+        $addressTranslations = $data['address']['translations'] ?? [];
+        $firstAddressLocale = $addressTranslations === [] ? null : array_key_first($addressTranslations);
+
         $flatData = array_merge($data, [
             'name' => $data['translations'][array_key_first($data['translations'])]['name'] ?? '',
+            'address' => array_merge($data['address'], [
+                'address' => $firstAddressLocale === null
+                    ? ''
+                    : ($addressTranslations[$firstAddressLocale]['address'] ?? ''),
+            ]),
         ]);
 
         $validator = Validator::make($flatData, $rules);
@@ -315,14 +339,24 @@ trait ProcessesTenantBranchImportRows
      */
     private function upsertBranchAddress(TenantBranch $branch, array $address): void
     {
+        $attributes = [
+            'tenant_id' => $branch->tenant_id,
+            'latitude' => $address['latitude'] !== '' ? $address['latitude'] : null,
+            'longitude' => $address['longitude'] !== '' ? $address['longitude'] : null,
+        ];
+
+        // Astrotomic's fill() consumes locale keys, so the translations ride
+        // in the same attribute array as the plain columns.
+        foreach ($address['translations'] ?? [] as $locale => $translation) {
+            $attributes[$locale] = [
+                'address' => $translation['address'] ?: null,
+                'label' => $translation['label'] ?: null,
+            ];
+        }
+
         BranchAddress::updateOrCreate(
             ['branch_id' => $branch->id],
-            [
-                'tenant_id' => $branch->tenant_id,
-                'address' => $address['address'] ?: null,
-                'latitude' => $address['latitude'] !== '' ? $address['latitude'] : null,
-                'longitude' => $address['longitude'] !== '' ? $address['longitude'] : null,
-            ]
+            $attributes
         );
     }
 

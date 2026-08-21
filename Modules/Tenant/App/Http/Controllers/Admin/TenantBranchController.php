@@ -66,7 +66,7 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'address', 'createdBy', 'updatedBy', 'translations'];
+        return ['tenant', 'address', 'address.translations', 'createdBy', 'updatedBy', 'translations'];
     }
 
     protected function indexWithCount(): array
@@ -95,7 +95,7 @@ class TenantBranchController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'address', 'createdBy', 'updatedBy', 'translations'];
+        return ['tenant', 'address', 'address.translations', 'createdBy', 'updatedBy', 'translations'];
     }
 
     protected function showSelected(): array
@@ -189,10 +189,10 @@ class TenantBranchController extends BaseController
     /**
      * Show the specified resource.
      */
-    public function show($id): JsonResponse
+    public function show(int|string $id): JsonResponse
     {
         try {
-            $data = $this->branchService->findOneById($id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
+            $data = $this->branchService->findOneById((int) $id, $this->showWith(), $this->showSelected(), withCount: $this->showWithCount());
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -207,11 +207,11 @@ class TenantBranchController extends BaseController
         }
     }
 
-    public function update(UpdateTenantBranchRequest $request, $id): JsonResponse
+    public function update(UpdateTenantBranchRequest $request, int|string $id): JsonResponse
     {
         try {
 
-            $this->branchService->updateOne($request->validated(), $id);
+            $this->branchService->updateOne($request->validated(), (int) $id);
 
             return $this->messageResponse(
                 __('tenant::app.admin.tenant_branches.updated-successfully'),
@@ -234,10 +234,10 @@ class TenantBranchController extends BaseController
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy($id): JsonResponse
+    public function destroy(int|string $id): JsonResponse
     {
         try {
-            $deleted = $this->branchService->deleteOne($id);
+            $deleted = $this->branchService->deleteOne((int) $id);
 
             if (! $deleted) {
                 return $this->messageResponse(

@@ -7,10 +7,13 @@ namespace Modules\Tenant\App\Http\Requests\Tenant\TenantBranch;
 use App\Contracts\Tenancy\TenantContextInterface;
 use Illuminate\Support\Facades\DB;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Tenant\App\Http\Requests\Concerns\ValidatesBranchAddress;
 use Modules\Tenant\App\Models\TenantBranch;
 
 class UpdateTenantBranchRequest extends BaseFormRequest
 {
+    use ValidatesBranchAddress;
+
     /**
      * Get the validation rules that apply to the request.
      */
@@ -55,10 +58,7 @@ class UpdateTenantBranchRequest extends BaseFormRequest
             ];
         }
 
-        $rules['address'] = ['required', 'array'];
-        $rules['address.address'] = ['required', 'string', 'max:5000'];
-        $rules['address.latitude'] = ['required', 'numeric', 'between:-90,90'];
-        $rules['address.longitude'] = ['required', 'numeric', 'between:-180,180'];
+        $rules = array_merge($rules, $this->branchAddressRules());
         $rules['phone'] = ['nullable', 'regex:/^\+\d{10,15}$/', 'max:255'];
         $rules['email'] = ['nullable', 'email', 'max:255'];
 

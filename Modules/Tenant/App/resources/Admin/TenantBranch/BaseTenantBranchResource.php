@@ -23,9 +23,11 @@ class BaseTenantBranchResource extends JsonResource
             }),
             'phone' => $this->phone,
             'email' => $this->email,
-            'translations' => $this->whenLoaded('translations', function () {
-                return $this->translations;
-            }),
+            // Locale-keyed map — `{"en": {"name": …, "slug": …}, "ar": {…}}` —
+            // the same shape the detail resource emits and the same shape the
+            // write payload accepts, so a list row round-trips into an edit
+            // form without reshaping.
+            'translations' => $this->getTranslationsArray(),
             'created_by' => $this->whenLoaded('createdBy', function () {
                 return $this->createdBy ? [
                     'id' => $this->createdBy->id,

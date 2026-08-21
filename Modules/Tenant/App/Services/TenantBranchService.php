@@ -57,11 +57,16 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     // request, so an address row can never escape its tenant.
 
     /**
-     * Keys pulled out of the validated payload and written to branch_addresses.
+     * Non-translatable keys pulled out of the validated payload and written to
+     * branch_addresses.
+     *
+     * `address` and `label` are absent: they are translatable and arrive under
+     * a locale key (`address.en.address`), which {@see extractAddressData}
+     * whitelists separately.
      */
     private function addressFields(): array
     {
-        return ['type', 'label', 'phone', 'address', 'latitude', 'longitude', 'city_id', 'state_id', 'country_id', 'postal_code'];
+        return ['type', 'phone', 'latitude', 'longitude', 'city_id', 'state_id', 'country_id', 'postal_code'];
     }
 
     /**
@@ -121,6 +126,11 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
     /**
      * Pull the `address` sub-array out of the payload, returning the remaining
      * branch-only data by reference and the address data by value.
+     *
+     * Two kinds of key survive the whitelist: the non-translatable columns in
+     * {@see addressFields()}, and one sub-array per supported locale carrying
+     * the translatable `address`/`label`. Astrotomic's `fill()` consumes the
+     * locale keys, so both go into the same array.
      */
     private function extractAddressData(array &$data): array
     {
@@ -128,7 +138,17 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
 
         unset($data['address']);
 
-        return array_intersect_key($nested, array_flip($this->addressFields()));
+        $allowed = array_merge($this->addressFields(), $this->supportedLocales());
+
+        return array_intersect_key($nested, array_flip($allowed));
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function supportedLocales(): array
+    {
+        return array_values(core()->getSupportedLanguagesKeys());
     }
 
     // ------------------------------------------------------------------

@@ -1,10 +1,18 @@
 {
   "info": {
-    "_postman_id": "b0c5d0c5-c1c5-499a-ac08-a85f4d49ff67",
     "name": "Admin APIs",
     "description": "Guard: admin-api  |  Base URL: {{adminUrl}}/v1  (resolves to /api/admin/v1/...)\n\nSources: Modules/Auth, Modules/Admin, Modules/Core, Modules/Notification,\nModules/Tenant (+TenantBranch), Modules/TenantAdmin, Modules/User, Modules/Area,\nModules/Currency (global ISO 4217 currency catalog), Modules/ContactMessage,\nModules/SupportTicket, Modules/Faqs (tenant-scoped FAQ content),\nModules/Tax (tenant-scoped tax rates),\nModules/Brand (tenant-scoped product brands),\nModules/Category (tenant-scoped, self-referencing product categories),\nModules/Product (cross-tenant catalog moderation — admin is global),\nModules/FlashSale (cross-tenant read + status moderation),\nModules/Banner (cross-tenant banner moderation),\nModules/Inventory (cross-tenant balance oversight — read-only),\nModules/Settings (typed platform registry, any tenant's settings + export/import,\nfeature flags).\n\nAuth: bearer token via {{adminToken}}.\n\nField notes: login uses `identity` (email or username); reset/verify use `code` (not otp);\nFCM uses `token`/`device_id`. Translatable models accept `{locale}.name` per supported locale\n(en, ar). Import endpoints accept a multipart `file`.\n\nCommerce oversight on this surface (mostly read-only, cross-tenant): Order, Payment,\nRefund, OrderReturn, Shipping (shipments), ShippingProvider (global catalog CRUD),\nSettlementPayout (settlements/payouts), Commission, Coupon (full CRUD + moderation),\nReview (moderation), Loyalty/Wallet/GiftCard (aggregate oversight), Webhook (block/unblock),\nPriceList, AuditLog, Reports, Seo (read), Cms (read + moderate), Storefront (read),\nSearch (query log). Cart, Wishlist and product Prices have NO admin surface — they live\nunder tenant/user/vendor surfaces. Product exposes cross-tenant moderation routes here.",
-    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
-    "_exporter_id": "12184491"
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{adminToken}}",
+        "type": "string"
+      }
+    ]
   },
   "item": [
     {
@@ -12,34 +20,6 @@
       "item": [
         {
           "name": "Login",
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "exec": [
-                  "console.log(\"Environment:\", pm.environment.name);\r",
-                  "\r",
-                  "const responseBody = pm.response.json();\r",
-                  "\r",
-                  "console.log(\"Response:\", responseBody);\r",
-                  "\r",
-                  "if (!responseBody?.data?.token) {\r",
-                  "    console.error(\"TOKEN NOT FOUND\");\r",
-                  "} else {\r",
-                  "    pm.environment.set(\"adminToken\", responseBody.data.token);\r",
-                  "\r",
-                  "    console.log(\r",
-                  "        \"Saved adminToken:\",\r",
-                  "        pm.environment.get(\"adminToken\")\r",
-                  "    );\r",
-                  "}"
-                ],
-                "type": "text/javascript",
-                "packages": {},
-                "requests": {}
-              }
-            }
-          ],
           "request": {
             "method": "POST",
             "header": [
@@ -72,8 +52,7 @@
                 "login"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Logout",
@@ -96,8 +75,7 @@
                 "logout"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Refresh Token",
@@ -120,8 +98,7 @@
                 "refresh-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Info",
@@ -144,8 +121,7 @@
                 "get-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Info",
@@ -181,8 +157,7 @@
                 "update-info"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FCM Token",
@@ -218,8 +193,7 @@
                 "update-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FCM Token",
@@ -242,8 +216,7 @@
                 "get-fcm-token"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Change Password",
@@ -279,8 +252,7 @@
                 "change-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Account",
@@ -303,8 +275,7 @@
                 "account"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Forgot Password",
@@ -339,8 +310,7 @@
                 "forgot-password"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend OTP Code",
@@ -375,8 +345,7 @@
                 "resend-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify OTP Code",
@@ -411,8 +380,7 @@
                 "verify-otp-code"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset Password",
@@ -447,8 +415,7 @@
                 "reset-password"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -475,8 +442,7 @@
                 "permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Roles",
@@ -505,8 +471,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Roles Dropdown",
@@ -529,8 +494,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Roles (no pagination)",
@@ -553,8 +517,7 @@
                 "list"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Role",
@@ -583,8 +546,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Role",
@@ -619,8 +581,7 @@
                 "roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Role",
@@ -662,8 +623,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Role",
@@ -692,8 +652,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -742,8 +701,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Admins Dropdown",
@@ -766,8 +724,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Admin",
@@ -796,8 +753,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Admin",
@@ -832,8 +788,7 @@
                 "admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Admin",
@@ -875,8 +830,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Admin",
@@ -905,8 +859,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Admin",
@@ -936,8 +889,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reactivate Admin",
@@ -967,8 +919,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Admin Status",
@@ -998,8 +949,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Admins",
@@ -1022,8 +972,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Admins",
@@ -1041,7 +990,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1056,8 +1005,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Admins",
@@ -1075,7 +1023,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1091,8 +1039,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image."
@@ -1132,8 +1079,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Users Dropdown",
@@ -1156,8 +1102,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Users",
@@ -1187,8 +1132,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get User",
@@ -1217,8 +1161,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create User",
@@ -1253,8 +1196,7 @@
                 "users"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update User",
@@ -1296,8 +1238,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete User",
@@ -1326,8 +1267,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle User Active",
@@ -1357,8 +1297,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Restore User Account",
@@ -1388,8 +1327,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Users",
@@ -1412,8 +1350,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Users",
@@ -1431,7 +1368,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1446,8 +1383,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Users",
@@ -1465,7 +1401,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1481,8 +1417,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreUserRequest requires tenant_id. Password is strong-regex (min 8, upper/lower/digit/symbol)."
@@ -1522,8 +1457,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenants Dropdown",
@@ -1546,8 +1480,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant",
@@ -1576,8 +1509,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant",
@@ -1612,8 +1544,7 @@
                 "tenants"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant",
@@ -1655,8 +1586,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant",
@@ -1685,8 +1615,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Tenant Active",
@@ -1716,8 +1645,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Working Hours",
@@ -1760,8 +1688,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Owners",
@@ -1804,8 +1731,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenants",
@@ -1828,8 +1754,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenants",
@@ -1847,7 +1772,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1862,8 +1787,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Tenants",
@@ -1881,7 +1805,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -1897,8 +1821,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreTenantRequest: {locale}.name (required), code, type (TenantTypeEnum), is_active, email, phone (+), image. type is integer per TenantTypeEnum."
@@ -1938,8 +1861,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Admins Dropdown",
@@ -1962,8 +1884,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant's Admins",
@@ -1993,8 +1914,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Admin",
@@ -2023,8 +1943,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant Admin",
@@ -2059,8 +1978,7 @@
                 "tenant-admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Admin",
@@ -2102,8 +2020,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant Admin",
@@ -2132,8 +2049,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Tenant Admin",
@@ -2163,8 +2079,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Restore Tenant Admin Account",
@@ -2194,8 +2109,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Admins",
@@ -2218,8 +2132,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Admins",
@@ -2237,7 +2150,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2252,8 +2165,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Tenant Admins",
@@ -2271,7 +2183,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2287,8 +2199,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2315,8 +2226,7 @@
                 "tenant-permissions"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tenant Roles",
@@ -2338,8 +2248,7 @@
                 "tenant-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Tenant Roles (no pagination)",
@@ -2362,8 +2271,7 @@
                 "all"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant Role",
@@ -2392,8 +2300,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tenant Role",
@@ -2428,8 +2335,7 @@
                 "tenant-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Role",
@@ -2471,8 +2377,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tenant Role",
@@ -2501,8 +2406,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -2529,8 +2433,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Branches Dropdown",
@@ -2553,8 +2456,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Branches by Tenant",
@@ -2584,8 +2486,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Branch",
@@ -2614,8 +2515,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Branch",
@@ -2633,7 +2533,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"en\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2650,8 +2550,7 @@
                 "tenant-branches"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Branch",
@@ -2669,7 +2568,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en.name\": \"\",\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"address\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0\n  }\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"address\": {\n    \"en\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2693,8 +2592,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Branch",
@@ -2723,8 +2621,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Branches",
@@ -2747,8 +2644,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Branches",
@@ -2766,7 +2662,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2781,8 +2677,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Branches",
@@ -2800,7 +2695,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -2816,10 +2711,10 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
-      ]
+      ],
+      "description": "StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), {locale}.label (nullable, max 255), latitude (-90..90), longitude (-180..180) }, phone (+digits, 10-15), email. BranchAddress.address and .label are TRANSLATABLE (branch_address_translations) as of 2026-08-21 — they arrive nested per locale under `address`, and responses carry both the current-locale `address`/`label` values and a locale-keyed `address.translations` map. Branch `translations` is likewise a locale-keyed map ({\"en\":{\"name\":…,\"slug\":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route."
     },
     {
       "name": "Currencies",
@@ -2871,8 +2766,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Currencies Dropdown",
@@ -2895,8 +2789,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Currency",
@@ -2925,8 +2818,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Currency",
@@ -2961,8 +2853,7 @@
                 "currencies"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Currency",
@@ -3004,8 +2895,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Currency",
@@ -3034,8 +2924,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Activate Currency",
@@ -3065,8 +2954,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Deactivate Currency",
@@ -3096,8 +2984,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row."
@@ -3148,8 +3035,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Countries Dropdown",
@@ -3185,8 +3071,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Country",
@@ -3216,8 +3101,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Country",
@@ -3253,8 +3137,7 @@
                 "countries"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Country",
@@ -3297,8 +3180,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Country Active",
@@ -3329,8 +3211,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Countries",
@@ -3371,8 +3252,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Country",
@@ -3402,8 +3282,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List States",
@@ -3453,8 +3332,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "States Dropdown",
@@ -3495,8 +3373,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "States by Country",
@@ -3527,8 +3404,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get State",
@@ -3558,8 +3434,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create State",
@@ -3595,8 +3470,7 @@
                 "states"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update State",
@@ -3639,8 +3513,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle State Active",
@@ -3671,8 +3544,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export States",
@@ -3713,8 +3585,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete State",
@@ -3744,8 +3615,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Cities",
@@ -3795,8 +3665,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities Dropdown",
@@ -3842,8 +3711,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by Country",
@@ -3874,8 +3742,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Cities by State",
@@ -3906,8 +3773,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get City",
@@ -3937,8 +3803,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create City",
@@ -3974,8 +3839,7 @@
                 "cities"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update City",
@@ -4018,8 +3882,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle City Active",
@@ -4050,8 +3913,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Cities",
@@ -4097,8 +3959,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete City",
@@ -4128,8 +3989,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-wide geography reference data — global, NOT tenant-scoped (no tenant_id column, by design). Full CRUD on the admin surface.\n\nPermissions (config/acl.php): {countries,states,cities}.{show,create,update,destroy,export}.\nshow also gates list-dropdown; update also gates toggle-is-active. countries.export was missing\nfrom the catalog until 023-area-audit — the route always carried the middleware, so it denied\nevery admin unconditionally.\n\nStore/Update bodies are nested per supported locale ({\"en\":{\"name\":\"\"},\"ar\":{\"name\":\"\"}}) —\nname is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code\nis unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.\ncountry_id/state_id must exist. Update requests carry the same rule set as store.\n\nAdmin reads bypass App\\Scopes\\ActiveScope, so inactive rows ARE visible here (unlike the\ntenant/vendor/user surfaces). List filters map to the EloquentFilter methods: search (translated\nname LIKE), isActive, code, countryId, stateId. Export streams an xlsx via BaseExportFile and\naccepts the same filters; it returns a 400 JSON envelope when the filtered set is empty."
@@ -4157,8 +4017,7 @@
                 "configs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Configs",
@@ -4193,8 +4052,7 @@
                 "configs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tenant Terms",
@@ -4217,8 +4075,7 @@
                 "tenant-terms"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Client Terms",
@@ -4241,8 +4098,7 @@
                 "client-terms"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Tags",
@@ -4264,8 +4120,7 @@
                 "tags"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Tags Dropdown",
@@ -4288,8 +4143,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tag",
@@ -4318,8 +4172,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tag",
@@ -4354,8 +4207,7 @@
                 "tags"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tag",
@@ -4397,8 +4249,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tag",
@@ -4427,8 +4278,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Colors",
@@ -4450,8 +4300,7 @@
                 "colors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Colors Dropdown",
@@ -4474,8 +4323,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Color",
@@ -4504,8 +4352,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Color",
@@ -4540,8 +4387,7 @@
                 "colors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Color",
@@ -4583,8 +4429,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Color",
@@ -4613,8 +4458,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Core is platform-wide reference data — Colors, Tags and CoreConfig are NOT tenant-scoped.\nConfigs: UpdateCoreConfigRequest validates keys dynamically against config(core_config) —\nsend only the keys you want to change. Permissions: configs.show (index), configs.update (PUT).\ntenant-terms / client-terms are unauthenticated (no guard) and return the localized\nprivacy_policy / terms_of_services / cancellation_policy trio for the current locale.\n\nTags: NOT translatable — StoreTagRequest takes a plain `name` (unique on tags.name) plus\nis_active (in:1,0). created_by/updated_by are stamped from auth. Permissions: tags.{show,create,update,destroy}.\n\nColors: translatable via {locale}.title (required per supported locale: en, ar) plus `code`\n(the swatch value, e.g. #000000). Permissions: colors.{show,create,update,destroy}."
@@ -4669,8 +4513,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Contact Message",
@@ -4699,8 +4542,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Contact Status",
@@ -4743,8 +4585,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Contact Message",
@@ -4773,8 +4614,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Contact Messages Report",
@@ -4797,8 +4637,7 @@
                 "contact-messages"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Contact Messages Report",
@@ -4822,8 +4661,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status is an int-backed tinyInteger enum (ContactMessageStatus): 1=new, 2=in_review, 3=replied, 4=closed. updated_by stamped from auth on update-status."
@@ -4898,8 +4736,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Support Tickets",
@@ -4922,8 +4759,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Support Ticket",
@@ -4952,8 +4788,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Support Ticket",
@@ -4995,8 +4830,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Patch Support Ticket",
@@ -5038,8 +4872,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status/priority are int-backed tinyInteger enums. SupportTicketStatus: 1=submitted, 2=reviewing, 3=resolved, 4=rejected. SupportTicketPriority: 1=low, 2=normal, 3=high, 4=urgent. reviewed_by/reviewed_at stamped when response or status is supplied. PATCH is a verb alias of the same PUT update (identical UpdateSupportTicketRequest)."
@@ -5089,8 +4922,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "FAQ Categories Dropdown",
@@ -5113,8 +4945,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reorder FAQs",
@@ -5150,8 +4981,7 @@
                 "reorder"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export FAQs",
@@ -5174,8 +5004,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ",
@@ -5204,8 +5033,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create FAQ",
@@ -5240,8 +5068,7 @@
                 "faqs"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FAQ",
@@ -5283,8 +5110,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle FAQ Active",
@@ -5314,8 +5140,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete FAQ",
@@ -5344,8 +5169,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List FAQ Categories",
@@ -5384,8 +5208,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get FAQ Category",
@@ -5414,8 +5237,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create FAQ Category",
@@ -5450,8 +5272,7 @@
                 "faq-categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update FAQ Category",
@@ -5493,8 +5314,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle FAQ Category Active",
@@ -5524,8 +5344,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export FAQ Categories",
@@ -5548,8 +5367,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete FAQ Category",
@@ -5578,8 +5396,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "FAQs are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreFaqRequest/StoreFaqCategoryRequest). {locale}.question + {locale}.answer required per supported locale (en, ar). is_active is tinyInteger (0/1). reorder accepts an ordered ids array and rewrites sort_order. toggleIsActive flips is_active. faq_category_id is nullable."
@@ -5629,8 +5446,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Brands Dropdown",
@@ -5670,8 +5486,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Brands",
@@ -5694,8 +5509,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Brand",
@@ -5724,8 +5538,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Brand",
@@ -5775,7 +5588,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5789,8 +5602,7 @@
                 "brands"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Brand",
@@ -5836,7 +5648,7 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -5857,8 +5669,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Brand Active",
@@ -5888,8 +5699,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Brand",
@@ -5918,8 +5728,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Brands are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreBrandRequest). {locale}.name required per supported locale (en, ar); {locale}.description optional. slug auto-generated by eloquent-sluggable. image is a multipart file upload (logo). website_url nullable URL. is_active is tinyInteger (0/1). toggleIsActive flips is_active."
@@ -5975,8 +5784,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Categories Dropdown",
@@ -6022,8 +5830,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Category Tree",
@@ -6036,7 +5843,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/category/categories/tree?tenant_id=1",
+              "raw": "{{adminUrl}}/v1/category/categories/tree",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -6049,12 +5856,12 @@
               "query": [
                 {
                   "key": "tenant_id",
-                  "value": "1"
+                  "value": "1",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Categories",
@@ -6078,8 +5885,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Category",
@@ -6109,8 +5915,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Category",
@@ -6184,12 +5989,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -6204,8 +6009,7 @@
                 "categories"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Category",
@@ -6275,12 +6079,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "icon",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -6302,8 +6106,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Category Active",
@@ -6334,8 +6137,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Category",
@@ -6365,8 +6167,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Categories are tenant-scoped and self-referencing (parent_id, adjacency list). Admin is global — tenant_id must be supplied on create (StoreCategoryRequest). {locale}.name + {locale}.slug required per supported locale (en, ar), unique per (tenant, locale, slug); {locale}.meta_title/meta_description/description optional. parent_id nullable, must reference an existing category (and not itself on update). image/icon are multipart file uploads. is_active is tinyInteger (0/1). toggleIsActive flips is_active. tree returns the nested subtree (any depth) for ?tenant_id=..."
@@ -6416,8 +6217,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Taxes Dropdown",
@@ -6440,8 +6240,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Taxes",
@@ -6464,8 +6263,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tax",
@@ -6494,8 +6292,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Tax",
@@ -6530,8 +6327,7 @@
                 "taxes"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tax",
@@ -6573,8 +6369,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Tax Active",
@@ -6604,8 +6399,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Tax",
@@ -6634,8 +6428,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Taxes are tenant-scoped. Admin is global — tenant_id must be supplied on create (StoreTaxRequest). {locale}.name required per supported locale (en, ar). code is unique (max 50, e.g. VAT, GST, SALES_US). rate is decimal(8,4) percentage (0-100). country_id is nullable FK to countries. is_active is tinyInteger (0/1). toggleIsActive flips is_active. Export streams an xlsx via the TaxesExport (BaseExportFile)."
@@ -6711,8 +6504,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Product",
@@ -6742,8 +6534,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Product",
@@ -6779,8 +6570,7 @@
                 "products"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Product",
@@ -6823,8 +6613,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Product",
@@ -6854,8 +6643,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant catalog moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreProductRequest admin variant). type ∈ ProductType (1=simple, 2=variable). status ∈ ProductStatus (1=draft, 2=active, 3=inactive, 4=archived, 5=under_review). weight_unit ∈ WeightUnit (1=g, 2=kg, 3=lb). Permissions: catalog.products.show (index/show), catalog.products.destroy (delete). Variants, images, attributes and pricing have NO admin surface — they live under tenant-api / vendor-api / user-api."
@@ -6905,8 +6693,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Flash Sale",
@@ -6935,8 +6722,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Flash Sale",
@@ -6978,8 +6764,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant read + status moderation only (no create/destroy on the admin surface). UpdateFlashSaleRequest: status ∈ FlashSaleStatus (1=draft, 2=active, 3=ended, 4=cancelled), starts_at/ends_at nullable dates (ends > starts), name/description/slug are translatable arrays keyed by locale. image is multipart (jpeg/png/webp, max 5MB). Permissions: flash-sales.show, flash-sales.update. Flash sale PRODUCT items have NO admin surface — they are tenant-managed."
@@ -7034,8 +6819,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Banner",
@@ -7064,8 +6848,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Banner",
@@ -7153,12 +6936,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "mobile_image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -7172,8 +6955,7 @@
                 "banners"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Banner",
@@ -7261,12 +7043,12 @@
                 {
                   "key": "image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "mobile_image",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -7287,8 +7069,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Banner Active",
@@ -7318,8 +7099,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Banner",
@@ -7348,8 +7128,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant moderation. Admin is global — tenant_id MUST be supplied on create/update (StoreBannerRequest admin variant). Multipart: {locale}.title required per supported locale (en, ar); {locale}.subtitle/description optional. image + mobile_image are multipart files. link_url nullable URL; link_target ∈ _self|_blank|_parent|_top. placement ∈ BannerPlacement (1=homepage_hero, 2=homepage_promo, 3=category_top, 4=product_page_side, 5=popup, 6=sidebar_sticky). is_active tinyInteger (0/1). starts_at/ends_at nullable dates. Permissions: banners.{show,create,update,destroy}."
@@ -7424,8 +7203,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Coupon",
@@ -7460,8 +7238,7 @@
                 "coupons"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Coupon",
@@ -7490,8 +7267,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Coupon",
@@ -7533,8 +7309,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Coupon",
@@ -7563,8 +7338,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Coupon Redemptions",
@@ -7631,8 +7405,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Coupons",
@@ -7702,8 +7475,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant coupon management (REQ-042-001/007). The admin guard is unscoped, so tenant_id IS\nbody-sourced here: required on create, optional on update (reassigns the coupon — product/category\nrestrictions are then validated against that tenant).\n\nGuard admin-api. Permissions: coupons.show (index/show), coupons.create, coupons.update,\ncoupons.destroy, coupons.redemptions.show, coupons.export.\n\ntype is a STRING enum (CouponType): percentage | fixed | free_shipping — documented exception to\nthe int-backed convention, matching the coupons.type column. value: required numeric min 0, and\n<= 100 when type=percentage (422 otherwise). code: max 64, regex ^[A-Za-z0-9_-]+$, uppercased\nserver-side, unique per tenant. {locale}.name required per supported locale (en, ar).\nis_active (required) / is_stackable / first_order_only: in:0,1. starts_at/ends_at nullable dates\n(ends after starts). usage_limit_global/usage_limit_per_user: integer min 1.\nmin_order_amount/max_discount_amount: nullable numeric min 0.\n\nList filters (camelCase, whitelisted in CouponController): search (code/name/slug), tenantId,\ntype, isActive, active (is_active=1 AND window live now), firstOrderOnly, valueRange[min,max],\ndateRange[from,to]; per_page default 10. Export accepts the same set PLUS expired (window closed)\nand streams an xlsx (throttled 10/min), returning a 400 JSON envelope when the set is empty.\n\nDELETE is refused 422 when the coupon has any redemptions (financial history). Redemption status:\npending | confirmed | released (string enum; released does not count against usage caps)."
@@ -7778,8 +7550,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Review",
@@ -7808,8 +7579,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Hide Review (platform takedown)",
@@ -7838,8 +7608,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant abuse-pattern oversight over product reviews — read-mostly by design: moderation\ndecisions belong to the tenant; the platform only takes content down marketplace-wide.\n\nGuard admin-api. Permissions: reviews.show (index/show), reviews.reject (destroy — the takedown).\n\nstatus is an int-backed tinyInteger enum (ReviewStatus): 1 = Pending, 2 = Approved,\n3 = Rejected, 4 = Hidden. DELETE is a platform-level takedown: it hides the review from every\nstorefront (status -> hidden) without deleting the underlying data.\n\nList filters (camelCase, via ReviewFilter): search (title/body/author name/email), status,\ntenantId, productId, userId, rating (1-5), isVerifiedPurchase (bool), dateRange[from,to];\nper_page default 15. Show loads images + responses."
@@ -7900,8 +7669,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show SEO Redirect",
@@ -7931,8 +7699,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List SEO Meta Overrides",
@@ -7992,8 +7759,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only cross-tenant oversight of tenant SEO data — mutations are the tenant's responsibility\nand live on the tenant surface; the admin surface only reads.\n\nGuard admin-api. Permissions: seo.redirects.show (redirect index/show), seo.meta.show (meta index).\n\nRedirect type is int-backed but carries real HTTP codes (recorded convention exception):\n301 = Moved Permanently, 302 = Found. Meta entityType (SeoEntityType): 1 = Product,\n2 = Category, 3 = Page, 4 = Brand. noindex is boolean.\n\nFilters (camelCase): redirects — search (from_path/to_path), tenantId, type, isActive,\ndateRange[from,to]; meta — search (title/canonical_url), tenantId, entityType, entityId,\nnoindex, dateRange[from,to]. per_page default 15 on both lists."
@@ -8012,7 +7778,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/storefront/settings?tenant_id=1",
+              "raw": "{{adminUrl}}/v1/storefront/settings",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -8024,12 +7790,12 @@
               "query": [
                 {
                   "key": "tenant_id",
-                  "value": "1"
+                  "value": "1",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only platform-admin oversight of any tenant's storefront settings (REQ-073-001). The tenant\nis selected via the required ?tenant_id= query param — a sanctioned Principle-I exception for the\nplatform-admin surface (matching Banner / Settings). Missing or non-positive tenant_id returns 422.\n\nGuard admin-api. Permission: storefront.settings.show. No write routes exist on this surface.\n\nResponse carries announcement bar (enabled/text/url), maintenance mode + message, cookie consent,\nfooter copyright, social_links, custom_css, favicon/logo/og-default image URLs and the home_config\nsection block."
@@ -8080,8 +7846,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant search analytics: what customers searched across every tenant's storefront,\noptionally narrowed to one tenant (REQ-037-005). Useful for spotting dead-end queries worth\nimproving indexing or merchandising for.\n\nGuard admin-api. Permission: search-query-log.show.\n\nFilters (camelCase, whitelisted in SearchController): tenantId, zeroResultsOnly (bool — filters\nto result_count = 0), dateRange[from,to] (must be an array); per_page default 15."
@@ -8156,8 +7921,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Audit Log",
@@ -8186,8 +7950,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Audit Logs",
@@ -8252,8 +8015,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant activity/audit trail (spatie-activitylog-style table with nullable tenant_id —\nplatform events carry NULL, so the table is never auto-scoped; admin is global).\n\nGuard admin-api. Permissions: audit-logs.show (index/show), audit-logs.export.\n\nFilters (camelCase, via AuditLogFilter): search (description/log_name/event/subject_type),\ntenantId, event, subjectType + subjectId (what was acted on), causerType + causerId (who acted),\ndateRange[from,to]. A snake_case tenant_id query param is explicitly stripped by the controller —\nuse camelCase tenantId. per_page default 15; rows come back with subject + causer preloaded.\n\nExport is a JSON collection (NOT an xlsx), capped at 10000 rows and sharing the list filters.\nThe show route constrains {id} to numeric ids."
@@ -8305,8 +8067,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Queue Report Export",
@@ -8353,8 +8114,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Report Export Status",
@@ -8384,8 +8144,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-wide commerce report snapshots. The admin surface passes no tenant/vendor scope, so every\nreport aggregates all tenants.\n\nGuard admin-api. Permissions: reports.show (run), reports.export (queue export); export-status is\nauth-only (no separate permission key).\n\nRegistered {type} values (ReportsServiceProvider generators): revenue, orders, inventory,\ncoupons, payments, shipping, products, users.\n\nperiod = granularity: daily | weekly | monthly (default daily; anything else is 422). from/to:\nYYYY-MM-DD dates (default from = today, to = from; from > to is 422).\n\nA run returns the stored EXACT snapshot for that (type, granularity, window) — there is no match\nit responds {available: false, reason: \"not_yet_available\"} instead of computing live. Export\nenqueues ExportReportJob on the `exports` queue and returns {job_id}; poll exports/{jobId} —\nstatus is cached for 24h, and an unknown jobId or another actor's job is a 404."
@@ -8428,8 +8187,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cached platform dashboard widgets (Modules/Dashboard). Guard admin-api; permission dashboard.show.\n\nAdmin widget keys (DashboardService KEYS[admin-api]): overview, payment_health,\nvendor_approvals, support — any other {key} is a 404. period (WidgetRequest): today | 7d | 30d,\ndefault today.\n\noverview carries platform-wide revenue, orders, tenants, vendors, failed_payments,\npending_vendor_approvals and open_support_tickets for the period; the other keys slice their\nmatching metric. Responses are cached (config dashboard.cache_ttl_seconds, default 300s) and\ninclude key/period/available/data/generated_at/cache_ttl_seconds."
@@ -8485,8 +8243,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get CMS Page",
@@ -8516,8 +8273,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Moderate CMS Page (force archive)",
@@ -8548,8 +8304,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Navigation Menus",
@@ -8604,8 +8359,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Navigation Menu",
@@ -8635,8 +8389,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Moderate Navigation Menu (deactivate)",
@@ -8667,8 +8420,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Content Blocks",
@@ -8723,8 +8475,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Content Block",
@@ -8754,8 +8505,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Moderate Content Block (deactivate)",
@@ -8786,8 +8536,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform moderation surface for tenant-owned CMS content (REQ-043-005): cross-tenant reads plus\none moderate action per entity. There is deliberately NO create/update/delete here — the platform\nnever authors a tenant's pages, menus, or blocks; it can only take policy-violating content off\nthe public surface. Guard admin-api; permissions cms-pages.{show,moderate},\ncontent-blocks.{show,moderate}, navigation-menus.{show,moderate}.\n\nmoderate takes NO request body. On pages it forces status to archived regardless of the current\nstate, bypassing tenant transition rules (the tenant can restore archived → draft to revise);\nCmsPageStatus: 1=draft, 2=published, 3=archived. On content blocks and navigation menus it\nflips is_active to 0 — idempotent, moderating an already-inactive record is a no-op.\nContentBlockType (list filter): 1=html, 2=text, 3=markdown.\n\nFilters per entity (camelCase, tenantId is a filter — admin is global): pages search/status/\ntenantId/dateRange; menus search/location/isActive/tenantId/dateRange; blocks search/type/\nisActive/tenantId/dateRange. per_page defaults to 10."
@@ -8867,8 +8616,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Commission",
@@ -8897,8 +8645,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Commission Reports",
@@ -8911,7 +8658,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/commissions/reports?tenant_id=1",
+              "raw": "{{adminUrl}}/v1/commissions/reports",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -8923,7 +8670,8 @@
               "query": [
                 {
                   "key": "tenant_id",
-                  "value": "1"
+                  "value": "1",
+                  "disabled": false
                 },
                 {
                   "key": "from",
@@ -8937,8 +8685,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Commission Adjustments",
@@ -9032,8 +8779,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Commission Adjustment",
@@ -9068,8 +8814,7 @@
                 "commission-adjustments"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform view over per-order-item commission records plus permissioned cross-tenant adjustments\n(Modules/Commission). Every adjustment is audit-logged via the actor morph (actor stamped from\nauth — never sent). Guard admin-api; permissions commission.show (commissions + adjustments\nlists/show), commission.report (reports), commission.adjust (create adjustment).\n\nCommission status filter (CommissionStatus): 1=pending, 2=available, 3=settled, 4=reversed;\nresolutionSource is a short STRING (product_rule, category_rule, vendor_rule, tenant_rule,\nvendor_contract, platform_default, config_default). amountRange/dateRange take [from, to] arrays.\n\nreports REQUIRES tenant_id in v1 — omitting it returns only a message (cross-tenant aggregation\nis not supported); from/to are optional dates. Response: by_vendor, by_category, take_rate,\nclawback_ratio.\n\nStoreCommissionAdjustmentRequest: tenant_id/vendor_id/currency_id required; amount a decimal\nSTRING (max 2dp, non-zero); type int limited to manual types — 3=correction, 4=goodwill,\n5=manual (1=refund and 2=return are system-only and rejected); reason is REQUIRED for those\nthree types (max 2000); order/order_item/order_item_commission ids and metadata optional."
@@ -9098,8 +8843,7 @@
                 "overview"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Loyalty Reconciliation",
@@ -9129,8 +8873,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Loyalty Risk Alerts",
@@ -9170,8 +8913,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only platform oversight of tenant loyalty programs (Modules/Loyalty) — liabilities,\nreconciliation, and fraud/abuse risk alerts. No writes exist on the admin surface. Guard\nadmin-api; per-route permissions: loyalty.programs.show-all (overview), loyalty.reconcile\n(reconciliation), loyalty.risk-monitor (risk-alerts).\n\noverview returns per-tenant point liability (outstanding/reserved/available/negative) for every\ntenant that has a loyalty program — it reads no filter params. reconciliation re-checks each\ntenant's ledger and returns {tenants_checked, mismatches, results}; optional tenant_id (note:\nsnake_case) narrows it. risk-alerts pages loyalty_risk_alerts with tenant_id, status\n(LoyaltyRiskAlertStatus: 1=open, 2=investigating, 3=resolved, 4=dismissed) and per_page\n(default 15)."
@@ -9212,8 +8954,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Wallet Reconciliation Cases",
@@ -9253,8 +8994,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Wallet Reconciliation Case",
@@ -9284,8 +9024,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Freeze Wallet Account",
@@ -9329,8 +9068,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unfreeze Wallet Account",
@@ -9374,8 +9112,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-admin store-credit wallet surface (Modules/Wallet, T056/T057): aggregate liability\noversight plus compliance freeze/unfreeze. Nothing else is exposed here — credits/debits/\nadjustments live on the tenant surface. Guard admin-api; permissions wallet.overview.show,\nwallet.reconciliation.show, wallet.accounts.compliance-freeze, wallet.accounts.compliance-unfreeze.\n\noverview aggregates wallet_accounts (optionally narrowed by tenant_id / currency_id):\ntotal_posted_liability, total_held, total_available, account counts, open reconciliation cases.\nCase filters: status (1=open, 2=investigating, 3=resolved, 4=dismissed), severity (1=low,\n2=medium, 3=high, 4=critical), per_page clamped 1-100. {case} and {account} are UUID public ids,\nNOT integer primary keys (whereUuid on the routes).\n\nfreeze/unfreeze take tenant_id (required — the platform admin names the owning tenant),\nreason_code (required, max 64) and note (max 2000); the acting admin is recorded as the actor.\nFreeze is only valid from ACTIVE, unfreeze only from FROZEN (422 state conflict otherwise)."
@@ -9445,8 +9182,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Webhook Deliveries",
@@ -9511,8 +9247,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Webhook Delivery",
@@ -9547,8 +9282,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Block Webhook",
@@ -9591,8 +9325,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unblock Webhook",
@@ -9622,8 +9355,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant oversight of tenant webhook subscriptions and their delivery history\n(Modules/Webhook). Subscription CRUD/rotation stays on the tenant surface — the platform can\nonly inspect and block. Guard admin-api; permissions webhook-deliveries.show (all three GETs),\nwebhooks.block, webhooks.unblock.\n\nWebhook filters: search (url LIKE), tenantId, isActive, event (JSON-contains one subscribed\nevent key), blocked=1 (blocked_at set), disabled=1 (disabled_at set), dateRange. Delivery\nfilters: search (event_type LIKE), status — int 1=pending, 2=delivered, 3=failed, 4=exhausted,\n5=cancelled, or an uppercase name like FAILED — tenantId, tenantWebhookId, eventType, deliveryId\n(public UUID). {delivery} in the detail route may be the numeric id OR the UUID public_id.\n\nblock takes a required reason (max 500) and PROHIBITS tenant_id in the body; it sets is_active=0\nplus blocked_at/blocked_by_admin_id/block_reason. unblock takes no body and clears the block\nstampers only — it does NOT re-activate the subscription; the tenant flips is_active back itself."
@@ -9708,8 +9440,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Order",
@@ -9738,8 +9469,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only cross-tenant order book oversight (Modules/Order). Admin is global — tenantId is a\nfilter, not a fixed scope. Guard admin-api + permission orders.show (route group).\n\nList eager-loads user, items, statusHistory; show additionally loads addresses and notes.\nFilters (OrderFilter, camelCase keys): search (order_number, coupon_code, buyer name/email/phone,\ntenant name/code), status, paymentStatus, shippingStatus, tenantId, userId, currencyId, couponId,\nvendorId (orders carrying at least one item of that vendor — ownership derives via\norder_items.product -> products.vendor_id), amountRange + dateRange (two-element arrays:\namountRange[0]=10.00&amountRange[1]=500.00, dateRange[0]=2026-01-01&dateRange[1]=2026-12-31).\n\nNOTE: these enums are STRING-backed, not integers — status: pending | confirmed | processing |\nshipped | delivered | cancelled | refund_requested | refunded; paymentStatus: pending |\nawaiting_confirmation | pending_approval | paid | failed | refunded | partial_refund;\nshippingStatus: pending | processing | shipped | delivered | returned.\n\nper_page is NOT read on this surface — the admin index always paginates at the service default\n(15); only the standard ?page= works. All writes (status transitions, cancel) live on the\ntenant-api / user-api surfaces."
@@ -9824,8 +9554,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Payment",
@@ -9854,8 +9583,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only cross-tenant payment transaction oversight (Modules/Payment). Guard admin-api +\npermission payments.transactions.show. Admin is genuinely global here — narrowing uses the\ntenantId filter, never a header.\n\nFilters (PaymentFilter): search (provider, provider_transaction_id), status, tenantId, orderId,\nuserId (resolved through the order — payment rows carry no user_id), paymentIntentId, provider,\ncurrencyId, amountRange, dateRange (two-element arrays). per_page read (default 15).\n\nstatus is STRING-backed: pending | awaiting_confirmation | pending_approval | paid | failed |\nrefunded | partial_refund. provider values are gateway codes (cod, bank_transfer, paymob,\nsystem_credit). Gateways, intents and webhook handling have NO admin surface."
@@ -9910,8 +9638,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Refund",
@@ -9940,8 +9667,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only, cross-tenant refund visibility (Modules/Refund). Guard admin-api + permission\nrefunds.show. Admin is global — tenantId is a filter, not a fixed scope. Refund execution\n(approve/reject, gateway calls) lives on the tenant surface.\n\nFilters (RefundFilter — deliberately narrow, no search/dateRange): status (int: 1 = Pending,\n2 = Manual Pending, 3 = Succeeded, 4 = Failed), orderId, paymentId, tenantId. per_page read\n(default 15). Show eager-loads items + statusHistory; unknown id returns 404.\n\nRefundDestination exists on the model (1 = original payment method, 2 = wallet store credit)\nbut is not a list filter."
@@ -10011,8 +9737,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Return",
@@ -10041,8 +9766,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only, cross-tenant RMA oversight (Modules/OrderReturn). Guard admin-api + permission\nreturns.show. A return is a tenant commercial decision — the platform observes; every write\npath (approve, reject, receive, restock) lives on the tenant surface. Admin is global —\ntenantId is a filter, not a fixed scope.\n\nFilters (ReturnRequestFilter): search (return_number, reason, notes), status, tenantId, orderId,\nuserId, refundMethod, dateRange (two-element array). per_page read (default 15).\n\nstatus is int-backed (ReturnStatus): 1 = Pending, 2 = Approved, 3 = Rejected, 4 = Received,\n5 = Restocked, 6 = Refunded, 7 = Exchanged. refundMethod (ReturnRefundMethod): 1 = original\npayment, 2 = store credit, 3 = exchange. Show eager-loads items, shipments, statusHistory."
@@ -10107,8 +9831,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Shipment",
@@ -10137,8 +9860,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Read-only cross-tenant shipment oversight (Modules/Shipping). Guard admin-api; intended\npermission key shipments.show (Modules/Shipping config/acl.php) — note the controller applies\nit via an adminPermission: alias that is not registered in bootstrap/app.php (flagged in the\nmodule audit; route-level guard may need fixing before relying on the permission check).\n\nFilters (ShipmentFilter): search (carrier, tracking_number), status, tenantId, orderId,\nvendorId, dateRange (two-element array). per_page read (default 10 via the shared\nBaseController::handleIndex). List eager-loads tenant, shippingMethod, vendor, events.\n\nstatus is int-backed (ShipmentStatus): 1 = Pending, 2 = Picked, 3 = Packed, 4 = Dispatched,\n5 = In Transit, 6 = Delivered, 7 = Returned. Labels, rates and zones are tenant/vendor-managed\nwith no admin surface."
@@ -10193,8 +9915,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Shipping Provider",
@@ -10223,8 +9944,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Shipping Provider",
@@ -10259,8 +9979,7 @@
                 "shipping-providers"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Shipping Provider",
@@ -10302,8 +10021,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Shipping Provider",
@@ -10332,8 +10050,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-level carrier catalog (Modules/ShippingProvider) — global, NOT tenant-scoped (tenants\nlink to providers through tenant_shipping_providers, managed on the tenant surface). Full CRUD\non the admin surface. Guard admin-api + permissions shipping-providers.{show,create,update,destroy}.\n\nStoreShippingProviderRequest: code (required, string, max 64, globally unique), name (required,\nstring, max 255), status (sometimes, int in:0,1), supports_labels / supports_tracking (sometimes,\nboolean). Update carries the same rules with every field optional and code unique-ignore-self.\nCreate returns 201, update/delete return message envelopes.\n\nList filters are whitelisted by the controller to search (code, name), supportsLabels,\nsupportsTracking, dateRange. per_page read (default 10). NOTE: the filter class also defines a\nstatus method, but the controller whitelist does not forward it — status filtering is dead on\nthis index. Provider credentials, rate quotes and labels have NO admin surface."
@@ -10413,8 +10130,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Payouts",
@@ -10503,8 +10219,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Hold Payout",
@@ -10547,8 +10262,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Release Payout",
@@ -10578,8 +10292,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Vendor money reconciliation on the admin surface (Modules/SettlementPayout). Guard admin-api;\npermissions: settlements.show-all (list settlements), payouts.reconcile (list payouts),\npayouts.hold (hold AND release). No settlement generation or approval is exposed here — those\nlive on the tenant surface. Admin is global — tenantId/vendorId are filters, not scopes.\n\nSettlement filters (SettlementFilter): search (tenant name/code), status, tenantId, vendorId,\ncurrencyId, settlementNumber, periodFrom, periodTo, dateRange. Ordered by period_end desc;\neager-loads lines. status (SettlementStatus): 1 = Generating, 2 = Closed, 3 = Approved,\n4 = Payout Pending, 5 = Paid, 6 = Disputed, 7 = Failed.\n\nPayout filters (PayoutFilter): search (provider, provider_reference), status, tenantId,\nvendorId, settlementId, currencyId, payoutNumber, transferReference, plus two reconciliation\nhelpers — staleProcessing (hours: payouts stuck in PROCESSING longer than N hours) and\npaidMissingEvidence (flag: pass 1 — paid payouts with no transfer_reference), amountRange,\ndateRange. Ordered by created_at desc; eager-loads settlement. status (PayoutStatus):\n1 = Pending, 2 = Processing, 3 = Held, 4 = Paid, 5 = Failed, 6 = Cancelled. per_page read on\nboth lists (default 15).\n\nHold: reason is required (string, 3-2000). Allowed only from PENDING or PROCESSING — anything\nelse returns 422 invalid-transition; writes hold_reason/held_at/held_by (morph to the admin)\nand records a HELD payout_event. Release takes no body and is allowed only from HELD, moving\nthe payout back to PENDING. Unknown payout id returns 404."
@@ -10644,8 +10357,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show Price List",
@@ -10674,8 +10386,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List User Groups",
@@ -10724,8 +10435,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Show User Group",
@@ -10754,8 +10464,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant read-only oversight of tenant pricing structures (Modules/PriceList). All\ncreate/update/delete lives on the tenant surface; the platform admin only inspects. Guard\nadmin-api + permissions price_lists.show / user_groups.show (applied in the controller\nconstructors). Admin is global — tenantId is a filter the admin may pass, not a stamp from auth.\n\nPriceList filters (PriceListFilter): search (list name or tenant name/code), tenantId,\nuserGroupId, currencyId, isActive (0/1), dateRange. List eager-loads tenant + currency with an\nitems count; show adds the full items relation. per_page read (default 10).\n\nUserGroup filters (UserGroupFilter): search (name, description, tenant name/code), tenantId,\nisDefault (0/1), dateRange. List/show eager-load tenant with a users count."
@@ -10792,8 +10501,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Admins Export",
@@ -10824,8 +10532,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Admins Import Validation Status",
@@ -10857,8 +10564,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Users Export Status",
@@ -10889,8 +10595,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Users Export",
@@ -10921,8 +10626,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Users Import Validation Status",
@@ -10954,8 +10658,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Tenants Export Status",
@@ -10986,8 +10689,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Tenants Export",
@@ -11018,8 +10720,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Tenants Import Validation Status",
@@ -11051,8 +10752,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Tenant Branches Export Status",
@@ -11083,8 +10783,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Tenant Branches Export",
@@ -11115,8 +10814,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Tenant Branches Import Validation Status",
@@ -11148,8 +10846,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Vendors Export Status",
@@ -11180,8 +10877,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Vendors Export",
@@ -11212,8 +10908,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Check Vendors Import Validation Status",
@@ -11245,8 +10940,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches and\nvendors. Long-running work never executes in-request: the POST endpoint dispatches a queued\njob on the exports queue and returns 202 Accepted with { job_id, status: \"QUEUED\",\nestimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx\nfrom .../export/{job}/download. Replace :job with the job_id (a UUID public id).\n\nFeeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors\nfolders): POST admins/export + admins/import/validate; POST users/export +\nusers/import/validate; POST tenants/export + tenants/import/validate; POST\ntenant-branches/export + tenant-branches/import/validate; POST vendors/export +\nvendors/import/validate. Import-validate (preview) jobs poll the import validate status route;\nthey have no download — the completed status carries the preview payload instead.\n\nStatus payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count\n(export) or preview (import validation) once COMPLETED, or error once FAILED. status is one of\nQUEUED, PROCESSING, COMPLETED, FAILED, EXPIRED. Jobs are requester-scoped — an admin can only\nread jobs they dispatched — and missing/unowned/unfinished/expired jobs return a 404 JSON\nenvelope, never a file leak. Completed workbooks expire; the download 404s after expiry.\n\nPermissions (guard admin-api): admins.export / admins.import, users.export / users.import,\ntenants.export / tenants.import, tenant-branches.export / tenant-branches.import,\nvendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also\ndispatch queued jobs but expose NO polling routes on the admin surface."
@@ -11297,8 +10991,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-tenant read-only balance oversight. Admin sees across tenants — tenantId is a filter, not a fixed scope. lowStock filters to balances at/below their threshold. Permission: inventory.balances.show. Locations, adjustments, and movements have NO admin surface — they are tenant/vendor-managed."
@@ -11326,8 +11019,7 @@
                 "import-templates"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Download Import Template",
@@ -11356,8 +11048,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ]
     },
@@ -11375,7 +11066,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/notifications?per_page=15",
+              "raw": "{{adminUrl}}/v1/notifications",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -11411,12 +11102,12 @@
                 },
                 {
                   "key": "per_page",
-                  "value": "15"
+                  "value": "15",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Notification",
@@ -11445,8 +11136,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Notification",
@@ -11488,8 +11178,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Notification",
@@ -11518,8 +11207,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark as Read",
@@ -11549,8 +11237,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Mark All as Read",
@@ -11586,8 +11273,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Statistics Overview",
@@ -11611,8 +11297,7 @@
                 "overview"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Send Notification",
@@ -11648,8 +11333,7 @@
                 "send-notification"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Resend Notification",
@@ -11692,8 +11376,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Notifications",
@@ -11706,7 +11389,7 @@
               }
             ],
             "url": {
-              "raw": "{{adminUrl}}/v1/me/notifications?per_page=15",
+              "raw": "{{adminUrl}}/v1/me/notifications",
               "host": [
                 "{{adminUrl}}"
               ],
@@ -11718,12 +11401,12 @@
               "query": [
                 {
                   "key": "per_page",
-                  "value": "15"
+                  "value": "15",
+                  "disabled": false
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Mark as Read",
@@ -11754,8 +11437,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "My Mark All as Read",
@@ -11779,8 +11461,7 @@
                 "mark-all-as-read"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Multi-channel messaging (database/email/sms/fcm). Permissions: notifications.show (index/show/statistics), notifications.update (update/mark-as-read/mark-all-as-read), notifications.destroy (delete), notifications.send, notifications.resend. The `/me/notifications/*` routes are the admin's OWN inbox — recipient-scoped by (user_id, user_type) and auth-only, no permission key. List is pinned to channel=database (email/sms/fcm rows are delivery artefacts of the same message, not separate list entries). send-notification: user_type is a NotificationUserType int (1=customer, 2=tenant_admin, 3=admin, 4=vendor_admin); omit user_ids to broadcast to every user of that type. translations is a locale-keyed map ({en:{title,message}}), and title/message fall back to the request locale's translation. statistics/overview returns {total,sent,pending,failed,read,unread} from ONE aggregate query. Resend only accepts notifications with status failed|pending — anything else returns 422. The debug-only POST /notifications/test endpoint has been removed."
@@ -11820,8 +11501,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Vendors Dropdown",
@@ -11844,8 +11524,7 @@
                 "list-dropdown"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor",
@@ -11874,8 +11553,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor",
@@ -11910,8 +11588,7 @@
                 "vendors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor",
@@ -11953,8 +11630,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor",
@@ -11983,8 +11659,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Vendor Active",
@@ -12014,8 +11689,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Vendors",
@@ -12038,8 +11712,7 @@
                 "export"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Vendors",
@@ -12057,7 +11730,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -12072,8 +11745,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Vendors",
@@ -12091,7 +11763,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -12107,8 +11779,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorRequest: {locale}.name (required), slug/email unique, phone (+), logo (multipart). Slug auto-generated from name when omitted."
@@ -12168,8 +11839,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Vendor Admins by Vendor",
@@ -12226,8 +11896,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Admin",
@@ -12256,8 +11925,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Admin",
@@ -12292,8 +11960,7 @@
                 "vendor-admins"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Admin",
@@ -12335,8 +12002,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Admin",
@@ -12365,8 +12031,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Toggle Vendor Admin Active",
@@ -12396,8 +12061,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Restore Vendor Admin Account",
@@ -12427,8 +12091,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Vendor Admins",
@@ -12478,8 +12141,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Vendor Admins",
@@ -12497,7 +12159,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "chunk_size",
@@ -12522,8 +12184,7 @@
                 "import"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Validate Import Vendor Admins",
@@ -12541,7 +12202,7 @@
                 {
                   "key": "file",
                   "type": "file",
-                  "value": null
+                  "src": []
                 },
                 {
                   "key": "chunk_size",
@@ -12567,8 +12228,7 @@
                 "validate"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform management of vendor staff accounts (Modules/VendorAdmin) — the admin is cross-vendor\nby design, so vendor_id is taken from the request body on writes here (unlike the vendor portal,\nwhich resolves it from the JWT). Guard admin-api; permissions vendor-admins.{show,create,update,\ndestroy,export,import} (restore-account + toggle-is-active ride the update key).\n\nStoreVendorAdminRequest/UpdateVendorAdminRequest: vendor_id (required, exists) — role_id must\nbelong to the SAME vendor (TENANCY-002); name min 3; email unique on vendor_admins; password\nstrong regex (min 8, upper/lower/digit/symbol) + password_confirmation (required on store,\noptional on update); is_active/is_owner tinyInteger 0/1. Nested profile.* (gender int:\n1=Male, 2=Female) and address.* (type: 1=Home, 2=Work, 3=Office, 4=Other; address.address is\nrequired whenever an address object is sent). No username/birth_date/blocked columns exist.\n\nList filters map to VendorAdminFilter: search (name/email/vendor name), vendorId, roleId,\nisActive, isOwner (+per_page, default 10). Export (POST) accepts the same filters. Import is\nmultipart: file (xlsx/xls/csv, max 10MB) + chunk_size (10-1000, default 500) + override\n('true'/'false', default true) — the import pipeline enforces the same password policy."
@@ -12603,8 +12263,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "All Vendor Roles (no pagination)",
@@ -12634,8 +12293,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Role",
@@ -12664,8 +12322,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Role",
@@ -12700,8 +12357,7 @@
                 "vendor-roles"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Role",
@@ -12743,8 +12399,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Role",
@@ -12773,8 +12428,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "List Vendor Permissions",
@@ -12796,8 +12450,7 @@
                 "vendor-permissions"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has\nNO name/description columns — a role is just a permission_type plus a permissions JSON payload\n(with created_by/updated_by stamped from auth). Guard admin-api; permissions\nvendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission\nkey) and returns the flattened vendor ACL catalog the permissions array is validated against.\n\nStoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific\nvendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),\npermissions required when custom and every entry must be a key from VendorAclPermissionKeys\n(e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its\nvendor. /all skips pagination and narrows by permissionType only; the paginated index currently\nforwards no filter keys (nothing from VendorRoleFilter is whitelisted on it)."
@@ -12847,8 +12500,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Onboard Vendor onto Tenant",
@@ -12883,8 +12535,7 @@
                 "tenant-vendors"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Tenant-Vendor",
@@ -12913,8 +12564,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Approve Vendor",
@@ -12957,8 +12607,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Suspend Vendor",
@@ -13001,8 +12650,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reject Vendor",
@@ -13045,8 +12693,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reset to Pending",
@@ -13089,8 +12736,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Commission",
@@ -13133,8 +12779,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "status is an int enum: 1=pending, 2=approved, 3=suspended, 4=rejected. Transitions are state-machine-guarded (422 invalid-transition). Onboarding defaults to pending; duplicate (tenant_id, vendor_id) → 422."
@@ -13184,8 +12829,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Upload Vendor Document",
@@ -13218,7 +12862,7 @@
                 {
                   "key": "path",
                   "type": "file",
-                  "value": null
+                  "src": []
                 }
               ]
             },
@@ -13232,8 +12876,7 @@
                 "vendor-documents"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Document",
@@ -13262,8 +12905,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Document",
@@ -13305,8 +12947,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Document",
@@ -13335,8 +12976,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Approve Vendor Document",
@@ -13379,8 +13019,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reject Vendor Document",
@@ -13423,8 +13062,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorDocumentRequest: vendor_id, type (VendorDocumentType enum: trade_license|tax_certificate|bank_statement|identity_document|other), path (file: pdf/jpg/jpeg/png/webp, max 15MB), status? (pending|approved|rejected). File upload handled in service."
@@ -13479,8 +13117,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Payout Account",
@@ -13515,8 +13152,7 @@
                 "vendor-payout-accounts"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Payout Account",
@@ -13545,8 +13181,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Payout Account",
@@ -13588,8 +13223,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Payout Account",
@@ -13618,8 +13252,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Verify Payout Account",
@@ -13649,8 +13282,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Unverify Payout Account",
@@ -13680,8 +13312,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorPayoutAccountRequest: vendor_id, tenant_id, provider, external_account_reference, is_verified?. UNIQUE(vendor_id, tenant_id) → 422 duplicate-account (incl. race). external_account_reference masked in lists, full on single show."
@@ -13736,8 +13367,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Create Vendor Address",
@@ -13772,8 +13402,7 @@
                 "vendor-addresses"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Vendor Address",
@@ -13815,8 +13444,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Delete Vendor Address",
@@ -13845,8 +13473,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Get Vendor Address",
@@ -13875,8 +13502,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "StoreVendorAddressRequest: vendor_id, tenant_id?, type (VendorAddressType int: 1=legal|2=warehouse|3=office|4=returns), area refs, address lines, phone."
@@ -13917,8 +13543,7 @@
                 "presigned-upload"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Generate Presigned Upload (batch)",
@@ -13953,8 +13578,7 @@
                 "presigned-upload"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Mints presigned S3 PUT URLs. Guard auth:admin-api AND permission:uploads.generate (REQ-022-005)\n— a caller without the grant gets the standard ApiResponseTrait 403 shape.\n\nupload_group_uuid: required, must be a valid UUID (groups the files of one logical upload).\nmodel: required, must be one of ModelRegistry::getSupportedModels() — Admin, User, Tenant,\nTenantAdmin, TenantOwner, SupportTicket, CoreConfig. An unsupported model returns 400.\nfile_name/file_type are required_without:files; files[] is required_without:file_name\n(max PresignedUploadConstants::MAX_BATCH_SIZE). file_type must be an allowed image MIME type.\n\nResponse: upload_url, s3_key, expires_at, file_name, file_type (single) or\n{files[], expires_at, count} (batch). A batch shares ONE expiry across every URL, and\nexpires_at is exactly the deadline the URL is signed for. PUT the raw bytes to upload_url\nwith the same Content-Type, then persist the returned s3_key on your entity."
@@ -13983,8 +13607,7 @@
                 "platform"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Platform Settings",
@@ -14020,8 +13643,7 @@
                 "platform"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,\ndefault_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,\ndefault_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,\npayment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,\nmax_products_per_vendor.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
@@ -14057,8 +13679,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Update Tenant Settings",
@@ -14101,8 +13722,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Export Tenant Settings",
@@ -14133,8 +13753,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Settings (inline payload)",
@@ -14178,8 +13797,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Import Tenant Settings (clone another tenant)",
@@ -14223,8 +13841,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,\nshipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,\nvendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only\npayment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).\nlogo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
@@ -14252,8 +13869,7 @@
                 "gift-card-overview"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Reconciliation Exceptions",
@@ -14275,8 +13891,7 @@
                 "gift-card-reconciliation"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Security Alerts",
@@ -14298,8 +13913,7 @@
                 "gift-card-security-alerts"
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Platform-wide aggregate and masked oversight; no bearer-code access."
@@ -14348,8 +13962,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Shipping Carrier Webhook",
@@ -14392,8 +14005,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "UNAUTHENTICATED inbound receivers (Modules/Payment/routes/webhook.php and\nModules/ShippingProvider/routes/webhook.php) — the driver-verified HMAC signature is the\ntrust boundary, NOT a JWT, so these do NOT use the collection bearer token. The platform\ncalls them; they are documented here for ops/debugging and firewall configuration.\n\n{provider} is the provider `code` that resolves the driver through its named container\nbinding (payment-gateway.{code} / carrier.{code}). Payment providers match [a-z0-9_]+ and\nare rate-limited (throttle:500,1) because signature verification costs a DB read per call;\nshipping carriers match [a-z0-9-]+. Body shape is gateway-specific — the example is\nillustrative only. Only ONLINE gateways receive webhooks (manual gateways like COD/bank\ntransfer are confirmed via the authenticated tenant payments approve/reject endpoints)."
@@ -14422,8 +14034,7 @@
                 "feature-flags"
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Flip Flag (platform-wide)",
@@ -14466,8 +14077,7 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         },
         {
           "name": "Flip Flag (single tenant override)",
@@ -14510,21 +14120,10 @@
                 }
               ]
             }
-          },
-          "response": []
+          }
         }
       ],
       "description": "Boolean feature flags (REQ-032-005). Registered keys: vendor_self_onboarding, guest_wishlist,\nproduct_reviews, loyalty_program — an unregistered key is 422, and evaluates as OFF internally\n(a typo must never enable a gated feature).\n\nEvaluation order in FeatureFlagService::isEnabled(key, tenantId): tenant override row →\nplatform-wide row (tenant_id NULL) → the registry default. Omit tenant_id in the body to set\nthe platform-wide default; include it to set one tenant's override.\n\nExactly one platform-wide row can exist per key. The unique(tenant_id, key) index cannot\nenforce that (SQL treats NULLs as distinct), so the repository does.\n\nBoolean only in v1 — no percentage rollouts. Admin-only surface: flags are a platform rollout\ncontrol, not something a tenant flips for itself.\n\nPermissions: settings.feature-flags.show / settings.feature-flags.manage."
     }
-  ],
-  "auth": {
-    "type": "bearer",
-    "bearer": [
-      {
-        "key": "token",
-        "value": "{{adminToken}}",
-        "type": "string"
-      }
-    ]
-  }
+  ]
 }

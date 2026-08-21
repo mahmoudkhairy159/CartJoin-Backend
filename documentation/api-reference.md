@@ -333,13 +333,21 @@ GET    /tenant-branches
 GET    /tenant-branches/list-dropdown
 GET    /tenant-branches/tenant/{tenantId}
 GET    /tenant-branches/{id}
-POST   /tenant-branches  { {locale}.name, tenant_id, address{ address, latitude, longitude }, phone, email }
-PUT    /tenant-branches/{id}  { {locale}.name, tenant_id, address{ address, latitude, longitude } }
+POST   /tenant-branches  { {locale}.name, tenant_id, address{ {locale}.address, {locale}.label, latitude, longitude }, phone, email }
+PUT    /tenant-branches/{id}  { {locale}.name, address{ {locale}.address, {locale}.label, latitude, longitude }, phone, email }
 DELETE /tenant-branches/{id}
 POST   /tenant-branches/export
 POST   /tenant-branches/import  { file (file) }  (multipart)
 POST   /tenant-branches/import/validate  { file (file) }  (multipart)
 ```
+
+> **Branch address is translatable (2026-08-21).** `BranchAddress.address` and
+> `BranchAddress.label` moved to `branch_address_translations`. Writes take them
+> nested per locale under `address`; reads return the current-locale `address`
+> and `label` plus a locale-keyed `address.translations` map. `tenant_id` is
+> create-only — `UpdateTenantBranchRequest` has no rule for it and ignores it.
+> `translations` on a branch (and on its address) is a **locale-keyed object**,
+> `{"en": {...}, "ar": {...}}`, not a list.
 
 ### Currencies
 
@@ -1428,12 +1436,19 @@ POST   /me/update-owners  { owner_ids[] }
 ```
 GET    /tenant-branches
 GET    /tenant-branches/{id}
-POST   /tenant-branches  { {locale}.name, tenant_id, address{ address, latitude, longitude }, phone, email }
-PUT    /tenant-branches/{id}  { {locale}.name, tenant_id, address{ address, latitude, longitude } }
+POST   /tenant-branches  { {locale}.name, tenant_id, address{ {locale}.address, {locale}.label, latitude, longitude }, phone, email }
+PUT    /tenant-branches/{id}  { {locale}.name, address{ {locale}.address, {locale}.label, latitude, longitude }, phone, email }
 DELETE /tenant-branches/{id}
 ```
 
-> StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{address,latitude,longitude}, phone, email.
+> StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{ {locale}.address, {locale}.label, latitude, longitude }, phone, email.
+> **Branch address is translatable (2026-08-21).** `BranchAddress.address` and
+> `BranchAddress.label` moved to `branch_address_translations`. Writes take them
+> nested per locale under `address`; reads return the current-locale `address`
+> and `label` plus a locale-keyed `address.translations` map. `tenant_id` is
+> create-only — `UpdateTenantBranchRequest` has no rule for it and ignores it.
+> `translations` on a branch (and on its address) is a **locale-keyed object**,
+> `{"en": {...}, "ar": {...}}`, not a list.
 
 ### Tenant Admins (staff)
 

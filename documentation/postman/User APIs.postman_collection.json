@@ -5609,7 +5609,7 @@
           }
         }
       ],
-      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
+      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nTenant branches: a branch address is translatable as of 2026-08-21. `address.address` and\n`address.label` resolve for the request locale, and `address.translations` carries the\nlocale-keyed map. Branch `translations` is also a locale-keyed map, not a list.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
     }
   ]
 }

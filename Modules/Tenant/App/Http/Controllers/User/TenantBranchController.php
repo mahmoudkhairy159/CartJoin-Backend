@@ -53,12 +53,12 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'address', 'translations'];
+        return ['tenant', 'address', 'address.translations', 'translations'];
     }
 
     protected function showWith(): array
     {
-        return ['tenant', 'address', 'translations'];
+        return ['tenant', 'address', 'address.translations', 'translations'];
     }
 
     protected function indexWithCount(): array
@@ -117,7 +117,7 @@ class TenantBranchController extends BaseController
             );
             $perPage = (int) $request->get('per_page', 10);
             $data = $this->branchService->getByTenantId(
-                $tenantId,
+                (int) $tenantId,
                 $filters,
                 $this->indexWith(),
                 $this->indexSelected(),
@@ -138,7 +138,7 @@ class TenantBranchController extends BaseController
      * different tenant resolves to null and is reported as 404 (never 403,
      * which would leak that the branch exists).
      */
-    public function show($id, ScopedByTenantRequest $request): JsonResponse
+    public function show(int|string $id, ScopedByTenantRequest $request): JsonResponse
     {
         $tenantId = $request->resolvedTenantId();
         if ($tenantId === null) {
@@ -152,7 +152,7 @@ class TenantBranchController extends BaseController
 
         try {
             $data = $this->branchService->findOneByTenantId(
-                $tenantId,
+                (int) $tenantId,
                 (int) $id,
                 $this->showWith(),
                 $this->showSelected(),

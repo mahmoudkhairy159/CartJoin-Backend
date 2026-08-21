@@ -26,7 +26,8 @@ to vendor admins when inventory or fulfillment is delegated by tenant-vendor pol
 |---|---|---|
 | `Modules\Tenant\App\Models\TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` (physical address is a 1:1 `BranchAddress`) |
 | `Modules\Tenant\App\Models\TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `Modules\Tenant\App\Models\BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `label`, `phone`, `address`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude` |
+| `Modules\Tenant\App\Models\BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address`, `label` |
+| `Modules\Tenant\App\Models\BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address`, `label` |
 | `Modules\Tenant\App\Models\BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 
 ## Database Tables
@@ -73,9 +74,7 @@ Unique: `(tenant_branch_id, locale)`
 | `tenant_id` | bigint unsigned | FK → tenants, cascade |
 | `branch_id` | bigint unsigned | FK → tenant_branches, cascade |
 | `type` | tinyint | `BranchAddressType` enum; default `STORE` |
-| `label` | varchar | nullable |
 | `phone` | varchar | nullable |
-| `address` | varchar | — |
 | `latitude` | decimal(10,7) | nullable |
 | `longitude` | decimal(10,7) | nullable |
 | `city_id` | bigint unsigned | nullable; soft ref (no FK) |
@@ -86,6 +85,29 @@ Unique: `(tenant_branch_id, locale)`
 | `updated_at` | timestamp | — |
 
 Indexes: `INDEX(tenant_id, branch_id)`, `UNIQUE(branch_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `INDEX(country_id)`. The `UNIQUE(branch_id)` enforces the 1:1 relation with `tenant_branches`.
+
+---
+
+> **Translatable.** `address` and `label` are **not** columns on this table —
+> they live in `branch_address_translations`, one row per locale. Reads resolve
+> them for the request locale via Astrotomic; writes accept them nested under a
+> locale key (`address.en.address`).
+---
+
+### `branch_address_translations`
+
+Per-locale text for a branch address. Added 2026-08-21; `address` and `label`
+moved here out of `branch_addresses`.
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `branch_address_id` | bigint unsigned | FK → branch_addresses, cascade |
+| `locale` | varchar | index |
+| `address` | varchar(5000) | nullable |
+| `label` | varchar | nullable |
+
+Unique: `(branch_address_id, locale)`. No timestamps.
 
 ---
 

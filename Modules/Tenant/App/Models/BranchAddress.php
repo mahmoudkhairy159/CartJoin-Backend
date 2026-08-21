@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
+use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -16,17 +17,28 @@ class BranchAddress extends Model
 {
     use BelongsToCurrentTenant;
     use Filterable,
-        HasFactory;
+        HasFactory,
+        Translatable;
 
     protected $table = 'branch_addresses';
+
+    /**
+     * Translatable attributes.
+     *
+     * `address` and `label` are the only free-text, human-language fields on
+     * an address. `phone`, `postal_code`, the coordinates and the geo foreign
+     * keys are language-independent and stay on the base table.
+     */
+    public $translatedAttributes = [
+        'address',
+        'label',
+    ];
 
     protected $fillable = [
         'tenant_id',
         'branch_id',
         'type',
-        'label',
         'phone',
-        'address',
         'latitude',
         'longitude',
         'city_id',

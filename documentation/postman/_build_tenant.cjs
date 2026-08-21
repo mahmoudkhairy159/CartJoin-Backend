@@ -90,10 +90,10 @@ const collection = {
     folder('Tenant Branches', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
-      item('Create Branch', req('POST', 'tenant-branches', { body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 }, phone: '', email: '' } })),
-      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 } } })),
+      item('Create Branch', req('POST', 'tenant-branches', { body: { en: { name: '' }, ar: { name: '' }, tenant_id: '1', address: { en: { address: '', label: '' }, ar: { address: '', label: '' }, latitude: 0, longitude: 0 }, phone: '', email: '' } })),
+      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { en: { name: '' }, ar: { name: '' }, address: { en: { address: '', label: '' }, ar: { address: '', label: '' }, latitude: 0, longitude: 0 }, phone: '', email: '' } })),
       item('Delete Branch', req('DELETE', 'tenant-branches/:id', { v: { id: '1' } }))
-    ], 'StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id, address{address,latitude,longitude}, phone, email.'),
+    ], 'StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), {locale}.label (nullable, max 255), latitude (-90..90), longitude (-180..180) }, phone (+digits, 10-15), email. BranchAddress.address and .label are TRANSLATABLE (branch_address_translations) as of 2026-08-21 — they arrive nested per locale under `address`, and responses carry both the current-locale `address`/`label` values and a locale-keyed `address.translations` map. Branch `translations` is likewise a locale-keyed map ({"en":{"name":…,"slug":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route.'),
     folder('Tenant Admins (staff)', [
       item('List Tenant Admins', req('GET', 'tenant-admins', { query: [['search', '', true], ['isActive', '', true]] })),
       item('Get Tenant Admin', req('GET', 'tenant-admins/:id', { v: { id: '1' } })),

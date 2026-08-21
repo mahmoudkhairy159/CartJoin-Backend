@@ -20,6 +20,8 @@ class BaseTenantBranchResource extends JsonResource
             'address' => $this->whenLoaded('address', function () {
                 return new BranchAddressResource($this->address);
             }),
+            // Locale-keyed map, matching the write payload shape.
+            'translations' => $this->getTranslationsArray(),
             'phone' => $this->phone,
             'email' => $this->email,
             'tenant' => $this->whenLoaded('tenant', function () {

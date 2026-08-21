@@ -17,16 +17,22 @@ class TenantBranchesExport extends BaseExportFile
     {
         $repository = app(TenantBranchRepository::class);
 
-        return $repository->getAll($this->filters, ['tenant', 'address'])
+        // `address.translations` is eager-loaded so the per-locale columns
+        // below do not issue one query per exported row.
+        return $repository->getAll($this->filters, ['tenant', 'address', 'address.translations'])
             ->orderBy('id', 'desc');
     }
 
     /**
      * Define headings for the export.
+     *
+     * The address columns are emitted once per locale (`address_en`,
+     * `label_ar`, …) using exactly the header names the importer reads back,
+     * so an exported workbook re-imports without editing.
      */
     public function headings(): array
     {
-        return [
+        $headings = [
             'ID',
             'Tenant ID',
             'Tenant Name',
@@ -34,14 +40,21 @@ class TenantBranchesExport extends BaseExportFile
             'Tenant Phone',
             'Branch Name',
             'Branch Slug',
-            'Branch Address',
+        ];
+
+        foreach ($this->locales() as $locale) {
+            $headings[] = 'address_'.$locale;
+            $headings[] = 'label_'.$locale;
+        }
+
+        return array_merge($headings, [
             'Branch Latitude',
             'Branch Longitude',
             'Branch Phone',
             'Branch Email',
             'Created At',
             'Updated At',
-        ];
+        ]);
     }
 
     /**
@@ -49,7 +62,10 @@ class TenantBranchesExport extends BaseExportFile
      */
     public function map($tenantBranch): array
     {
-        return [
+        $address = $tenantBranch->address;
+        $translations = $address?->getTranslationsArray() ?? [];
+
+        $row = [
             $tenantBranch->id,
             $tenantBranch->tenant_id,
             $tenantBranch->name,
@@ -57,13 +73,28 @@ class TenantBranchesExport extends BaseExportFile
             $tenantBranch->tenant?->phone ?? 'N/A',
             $tenantBranch->name,
             $tenantBranch->slug,
-            $tenantBranch->address?->address ?? 'N/A',
-            $tenantBranch->address?->latitude ?? 'N/A',
-            $tenantBranch->address?->longitude ?? 'N/A',
+        ];
+
+        foreach ($this->locales() as $locale) {
+            $row[] = $translations[$locale]['address'] ?? 'N/A';
+            $row[] = $translations[$locale]['label'] ?? 'N/A';
+        }
+
+        return array_merge($row, [
+            $address?->latitude ?? 'N/A',
+            $address?->longitude ?? 'N/A',
             $tenantBranch->phone ?? 'N/A',
             $tenantBranch->email ?? 'N/A',
             $this->formatDateTime($tenantBranch->created_at),
             $this->formatDateTime($tenantBranch->updated_at),
-        ];
+        ]);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function locales(): array
+    {
+        return array_values(core()->getSupportedLanguagesKeys());
     }
 }

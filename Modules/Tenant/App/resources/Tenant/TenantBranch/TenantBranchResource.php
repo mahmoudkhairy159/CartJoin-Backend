@@ -30,6 +30,8 @@ class TenantBranchResource extends JsonResource
                     'image_url' => $this->tenant->image_url,
                 ];
             }),
+            // Locale-keyed map, matching the write payload shape.
+            'translations' => $this->getTranslationsArray(),
             'phone' => $this->phone,
             'email' => $this->email,
             'created_at' => $this->created_at,

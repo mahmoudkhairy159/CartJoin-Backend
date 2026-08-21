@@ -102,7 +102,7 @@ class UserController extends BaseController
         return $this->handleIndex($request);
     }
 
-    public function indexTenantUsers($tenantId)
+    public function indexTenantUsers(int|string $tenantId): JsonResponse
     {
         try {
             $with = $this->indexWith();
@@ -110,7 +110,7 @@ class UserController extends BaseController
             $selected = $this->indexSelected();
             $filters = $this->indexFilters(request());
             $perPage = request()->get('per_page', 10);
-            $data = $this->userService->getAllTenantUsers($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+            $data = $this->userService->getAllTenantUsers((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new UserCollection($data));
         } catch (\Exception $e) {
@@ -126,10 +126,10 @@ class UserController extends BaseController
     /**
      * Show the specified resource.
      */
-    public function show($id): JsonResponse
+    public function show(int|string $id): JsonResponse
     {
         try {
-            $data = $this->userService->findOneById($id, $this->showWith(), [], withCount: []);
+            $data = $this->userService->findOneById((int) $id, $this->showWith(), [], withCount: []);
             if (! $data) {
                 return $this->errorResponse(
                     [],
@@ -147,12 +147,12 @@ class UserController extends BaseController
     /**
      * Show the specified resource.
      */
-    public function update(UpdateUserRequest $request, $id): JsonResponse
+    public function update(UpdateUserRequest $request, int|string $id): JsonResponse
     {
         try {
-            $this->userService->findOneById($id);
+            $this->userService->findOneById((int) $id);
 
-            $this->userService->updateOne($request->validated(), $id);
+            $this->userService->updateOne($request->validated(), (int) $id);
 
             return $this->messageResponse(
                 __('user::app.users.updated-successfully'),
@@ -172,10 +172,10 @@ class UserController extends BaseController
         }
     }
 
-    public function toggleIsActive($id)
+    public function toggleIsActive(int|string $id)
     {
         try {
-            $isActive = $this->userService->toggleIsActive($id);
+            $isActive = $this->userService->toggleIsActive((int) $id);
 
             if (! $isActive) {
                 return $this->messageResponse(
@@ -198,11 +198,11 @@ class UserController extends BaseController
     /**
      * Remove the specified resource from storage.
      */
-    public function destroy($id): JsonResponse
+    public function destroy(int|string $id): JsonResponse
     {
         try {
-            $this->userService->findOneById($id);
-            $deleted = $this->userService->deleteOne($id);
+            $this->userService->findOneById((int) $id);
+            $deleted = $this->userService->deleteOne((int) $id);
 
             if (! $deleted) {
                 return $this->messageResponse(

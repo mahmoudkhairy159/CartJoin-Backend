@@ -169,13 +169,13 @@ const collection = {
       item('Tenant Branches Dropdown', req('GET', 'tenant-branches/list-dropdown')),
       item('Branches by Tenant', req('GET', 'tenant-branches/tenant/:tenantId', { v: { tenantId: '1' } })),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
-      item('Create Branch', req('POST', 'tenant-branches', { body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 }, phone: '', email: '' } })),
-      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { 'en.name': '', tenant_id: '1', address: { address: '', latitude: 0, longitude: 0 } } })),
+      item('Create Branch', req('POST', 'tenant-branches', { body: { en: { name: '' }, ar: { name: '' }, tenant_id: '1', address: { en: { address: '', label: '' }, ar: { address: '', label: '' }, latitude: 0, longitude: 0 }, phone: '', email: '' } })),
+      item('Update Branch', req('PUT', 'tenant-branches/:id', { v: { id: '1' }, body: { en: { name: '' }, ar: { name: '' }, address: { en: { address: '', label: '' }, ar: { address: '', label: '' }, latitude: 0, longitude: 0 }, phone: '', email: '' } })),
       item('Delete Branch', req('DELETE', 'tenant-branches/:id', { v: { id: '1' } })),
       item('Export Tenant Branches', req('POST', 'tenant-branches/export')),
       item('Import Tenant Branches', req('POST', 'tenant-branches/import', { formdata: importFile })),
       item('Validate Import Branches', req('POST', 'tenant-branches/import/validate', { formdata: importFile }))
-    ]),
+    ], 'StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), {locale}.label (nullable, max 255), latitude (-90..90), longitude (-180..180) }, phone (+digits, 10-15), email. BranchAddress.address and .label are TRANSLATABLE (branch_address_translations) as of 2026-08-21 — they arrive nested per locale under `address`, and responses carry both the current-locale `address`/`label` values and a locale-keyed `address.translations` map. Branch `translations` is likewise a locale-keyed map ({"en":{"name":…,"slug":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route.'),
     folder('Currencies', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true], ['isActive', '', true], ['createdBy', '', true], ['updatedBy', '', true]] })),
       item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),

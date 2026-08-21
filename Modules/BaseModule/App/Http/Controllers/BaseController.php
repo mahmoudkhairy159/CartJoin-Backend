@@ -187,11 +187,11 @@ abstract class BaseController extends Controller
     /**
      * Single record. Concrete controllers delegate from their show() method.
      */
-    protected function handleShow(int $id): JsonResponse
+    protected function handleShow(int|string $id): JsonResponse
     {
         try {
             $data = $this->getService()->findOneById(
-                $id,
+                (int) $id,
                 $this->showWith(),
                 $this->showSelected(),
                 $this->showWithCount(),
@@ -222,10 +222,10 @@ abstract class BaseController extends Controller
     /**
      * Update. Concrete controllers delegate from their typed update() method.
      */
-    protected function handleUpdate(Request $request, int $id): JsonResponse
+    protected function handleUpdate(Request $request, int|string $id): JsonResponse
     {
         try {
-            $this->getService()->updateOne($request->validated(), $id);
+            $this->getService()->updateOne($request->validated(), (int) $id);
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (Exception $e) {
@@ -236,10 +236,10 @@ abstract class BaseController extends Controller
     /**
      * Delete. Concrete controllers delegate from their destroy() method.
      */
-    protected function handleDestroy(int $id): JsonResponse
+    protected function handleDestroy(int|string $id): JsonResponse
     {
         try {
-            $this->getService()->deleteOne($id);
+            $this->getService()->deleteOne((int) $id);
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (Exception $e) {
