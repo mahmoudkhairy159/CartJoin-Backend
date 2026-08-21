@@ -298,7 +298,7 @@ recorded auth correction (`frontend-implementation-plan.md:330-332`). Nested key
    answer "what is in category X", and leave assignment to the tenant surface.
 8. **Sorting is limited to three columns.** `BaseController::indexSortableColumns()` defaults to
    `['id', 'created_at', 'updated_at']` (`BaseController.php:77-80`) and `ProductController` does
-   **not** override it. `sortBy` accepts camelCase or snake_case (`sortBy`/`sort_by`,
+   **not** override it. `sortBy` accepts camelCase or snake_case (`sortBy`/`sortBy`,
    `:86-99`) and `sortDirection` accepts `asc`/`desc` with anything else coerced to `desc`
    (`:105-111`). **A non-whitelisted `sortBy` (e.g. `sku`, `name`, `status`) is silently ignored and
    the list falls back to `created_at`** (`CustomBaseRepository.php:212-215` region /

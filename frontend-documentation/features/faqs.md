@@ -164,8 +164,8 @@ Constraint 8), `FaqCreatePayload` / `FaqUpdatePayload`, `FaqCategoryCreatePayloa
 
 ### FAQ list query and response
 
-Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sort_by`,
-`sortDirection` / `sort_direction`, plus the whitelisted filters `search`, `isActive`, `tenantId`,
+Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sortBy`,
+`sortDirection` / `sortDirection`, plus the whitelisted filters `search`, `isActive`, `tenantId`,
 `faqCategoryId`, `dateRange` (`FaqController.php:56-60`). **All five are implemented**
 (`FaqFilter.php:11-55`) — see Constraint 3.
 

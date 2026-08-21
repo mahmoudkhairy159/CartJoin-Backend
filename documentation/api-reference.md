@@ -232,7 +232,7 @@ DELETE /roles/{id}
 > `permission_type` is `ALL`, `Admin::hasPermission()` returns true for every key regardless of
 > the array's contents.
 >
-> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sortBy` / `sortDirection`).
 > Roles allow `id`, `name` (current locale), `permission_type`, `admins_count`, `created_at`,
 > `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 
@@ -255,7 +255,7 @@ POST   /admins/import/validate  { file (file) }  (multipart)
 
 > StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image.
 >
-> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sortBy` / `sortDirection`).
 > Admins allow `id`, `name`, `username`, `email`, `phone`, `is_active`, `blocked`, `role_id`,
 > `last_login_at`, `created_at`, `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 

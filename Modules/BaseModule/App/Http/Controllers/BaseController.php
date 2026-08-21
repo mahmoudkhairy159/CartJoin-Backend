@@ -81,11 +81,11 @@ abstract class BaseController extends Controller
 
     /**
      * Resolve a whitelisted sort column from the query string.
-     * Accepts sortBy / sort_by in camelCase or snake_case.
+     * Accepts sortBy / sortBy in camelCase or snake_case.
      */
     protected function indexSortBy(Request $request): ?string
     {
-        $raw = $request->query('sortBy', $request->query('sort_by'));
+        $raw = $request->query('sortBy', $request->query('sortBy'));
         if (! is_string($raw) || $raw === '') {
             return null;
         }
@@ -100,11 +100,11 @@ abstract class BaseController extends Controller
 
     /**
      * Resolve sort direction from the query string.
-     * Accepts sortDirection / sort_direction; anything other than asc/desc becomes desc.
+     * Accepts sortDirection / sortDirection; anything other than asc/desc becomes desc.
      */
     protected function indexSortDirection(Request $request): string
     {
-        $raw = $request->query('sortDirection', $request->query('sort_direction', 'desc'));
+        $raw = $request->query('sortDirection', $request->query('sortDirection', 'desc'));
         $direction = is_string($raw) ? strtolower($raw) : 'desc';
 
         return in_array($direction, ['asc', 'desc'], true) ? $direction : 'desc';

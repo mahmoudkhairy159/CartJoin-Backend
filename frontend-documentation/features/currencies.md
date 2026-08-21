@@ -239,8 +239,8 @@ is no request class and no validated field (`CurrencyController.php:144-172`). S
    `isActive=1` / `isActive=0`; **`isActive=0` correctly filters to inactive** because `"0"` is
    falsy in PHP — but `isActive=false` as a literal string would be truthy and match **active**
    rows. Serialize the numeric form only (`frontend-implementation-plan.md:559`).
-7. **Sorting exists and is whitelisted to three columns.** `handleIndex()` reads `sortBy`/`sort_by`
-   and `sortDirection`/`sort_direction` (`BaseController.php:86-111`), and `CurrencyController`
+7. **Sorting exists and is whitelisted to three columns.** `handleIndex()` reads `sortBy`/`sortBy`
+   and `sortDirection`/`sortDirection` (`BaseController.php:86-111`), and `CurrencyController`
    does not override `indexSortableColumns()`, so the allowed set is the base default
    `['id', 'created_at', 'updated_at']` (`BaseController.php:77-80`). Anything else — including
    `code` or `name` — is silently ignored and falls back to `created_at desc`

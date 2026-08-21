@@ -171,7 +171,7 @@ of one field is a 422. There is no `sometimes` on those three.
 ### List query and response
 
 Query: `page`, `per_page` (snake_case, default **10** — `BaseController.php:176`), `sortBy` /
-`sort_by`, `sortDirection` / `sort_direction` (Constraint 6), plus exactly the five filter keys the
+`sortBy`, `sortDirection` / `sortDirection` (Constraint 6), plus exactly the five filter keys the
 controller whitelists (`TaxController.php:60-63`): `search`, `isActive`, `tenantId`, `countryId`,
 `dateRange`. All five are implemented in `TaxFilter` (`TaxFilter.php:14-60`).
 
@@ -323,7 +323,7 @@ add per-tenant slug-collision checks. The only cross-record rule here is the `un
    **`updated_at` is not selected**, so it serialises as `null` in list rows while being real on
    show.
 6. **Server-side sorting EXISTS**, unlike `admins.md`'s OPEN-1 (admins.md:290-291).
-   `BaseController` reads `sortBy`/`sort_by` and `sortDirection`/`sort_direction`
+   `BaseController` reads `sortBy`/`sortBy` and `sortDirection`/`sortDirection`
    (`BaseController.php:86-111`); `TaxController` does not override `indexSortableColumns()`, so
    the allowlist is the default **`id`, `created_at`, `updated_at`** only
    (`BaseController.php:77-80`). **`code`, `rate` and `name` are NOT sortable** and degrade to

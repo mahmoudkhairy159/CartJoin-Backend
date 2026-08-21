@@ -370,7 +370,7 @@ indexed (`product_ids.0`) — the mapper must handle both.
    counts at all. Do not render a "restrictions" column on the list.
 8. **Sorting is limited to `id`, `created_at`, `updated_at`.**
    `BaseController::indexSortableColumns()` (`BaseController.php:77-80`) is not overridden by
-   `CouponController`. `sortBy`/`sort_by` and `sortDirection`/`sort_direction` are accepted
+   `CouponController`. `sortBy`/`sortBy` and `sortDirection`/`sortDirection` are accepted
    (`:86-111`); a non-whitelisted value is **silently ignored** and the list falls back to
    `created_at` (`CustomBaseRepository.php:212-244`). `used_count`, `ends_at` and `value` — the
    three columns most worth sorting a coupon list by — are **not sortable**. The redemption history

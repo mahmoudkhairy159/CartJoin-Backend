@@ -154,8 +154,8 @@ uniqueness checks against the new tenant.
 
 ### List query and response
 
-Query: `page`, `per_page` (snake_case, default 10), plus `sortBy`/`sort_by` and
-`sortDirection`/`sort_direction` (see Constraints §4), plus the filters actually reachable from
+Query: `page`, `per_page` (snake_case, default 10), plus `sortBy`/`sortBy` and
+`sortDirection`/`sortDirection` (see Constraints §4), plus the filters actually reachable from
 `GET /users` — **`search`, `blocked`, `tenantId`, `verified`, `createdBetween`, `createdBy`,
 `updatedBy`** (camelCase; `BaseController::indexFilters()`, not overridden by `UserController`).
 **`isActive` is not reachable on this endpoint at all** despite `UserFilter` implementing it — see
@@ -237,7 +237,7 @@ Import file: `ImportUsersRequest` — extension `xlsx`/`xls`/`csv`, max `10240` 
    `/users/export`, not the list's own query param names.
 5. **`GET /users` supports server-side sorting — Admins/Roles do not.** `UserController::index()`
    delegates to `BaseController::handleIndex()` (`UserController.php:100-103`), which reads
-   `sortBy`/`sort_by` and `sortDirection`/`sort_direction`, snake-cases and whitelists the column
+   `sortBy`/`sortBy` and `sortDirection`/`sortDirection`, snake-cases and whitelists the column
    against `indexSortableColumns()` (default `['id', 'created_at', 'updated_at']`, not overridden),
    and falls back to `created_at desc` with an `id` tiebreaker for anything unrecognized
    (`BaseController.php:77-122`, `CustomBaseRepository.php:212-248`). `GET

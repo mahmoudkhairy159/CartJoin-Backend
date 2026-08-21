@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel-Multitenancy-Ecommerce-Single-DB'),
+    'name' => env('APP_NAME', 'CartJoin '),
 
     /*
     |--------------------------------------------------------------------------

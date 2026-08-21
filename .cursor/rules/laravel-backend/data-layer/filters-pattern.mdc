@@ -415,9 +415,9 @@ return $query->get();
 
 ### With Sorting
 
-Do **not** read `sort_by` inside the filter or repository and pass it straight
+Do **not** read `sortBy` inside the filter or repository and pass it straight
 to `orderBy`. `BaseController::handleIndex` already forwards allowlisted
-`sortBy` / `sortDirection` (aliases `sort_by` / `sort_direction`) into
+`sortBy` / `sortDirection` (aliases `sortBy` / `sortDirection`) into
 `getAll()`. Resource controllers only override `indexSortableColumns()`:
 
 ```php
@@ -429,7 +429,7 @@ protected function indexSortableColumns(): array
 
 ```http
 GET /api/admin/v1/admins?sortBy=name&sortDirection=asc&per_page=15
-GET /api/admin/v1/admins?sort_by=is_active&sort_direction=desc
+GET /api/admin/v1/admins?sortBy=is_active&sortDirection=desc
 ```
 
 ## Testing Filters

@@ -180,7 +180,7 @@ and vice versa (`CustomBaseRepository.php:109-119` loops the `fileFields()` map)
 ### List query and response
 
 Query: `page`, `per_page` (snake_case, default **10** — `BaseController.php:176`), `sortBy` /
-`sort_by`, `sortDirection` / `sort_direction` (Constraint 9), plus exactly the five filter keys the
+`sortBy`, `sortDirection` / `sortDirection` (Constraint 9), plus exactly the five filter keys the
 controller whitelists (`CategoryController.php:57-60`): `search`, `isActive`, `tenantId`,
 `parentId`, `dateRange`. All five are implemented in `CategoryFilter` (`CategoryFilter.php:11-54`).
 
@@ -392,7 +392,7 @@ and it does **not** produce a 422 — see Constraint 1.
    `description` still arrive on list rows because they come from the eager-loaded translations,
    not the narrowed parent select.
 9. **Server-side sorting EXISTS**, unlike `admins.md`'s OPEN-1 (admins.md:290-291).
-   `BaseController` reads `sortBy`/`sort_by` and `sortDirection`/`sort_direction`
+   `BaseController` reads `sortBy`/`sortBy` and `sortDirection`/`sortDirection`
    (`BaseController.php:86-111`); `CategoryController` does not override
    `indexSortableColumns()`, so the allowlist is the default **`id`, `created_at`, `updated_at`**
    only (`BaseController.php:77-80`). `sort_order` and `name` are **not** sortable and degrade to

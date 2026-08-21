@@ -148,8 +148,8 @@ Treat `undefined` as success and **re-fetch** the entity to observe the new stat
 ### List query
 
 Common to all three (`BaseController::handleIndex`, `BaseController.php:166-185`):
-`page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy`/`sort_by` +
-`sortDirection`/`sort_direction` (`BaseController.php:86-111`). None of the three controllers
+`page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy`/`sortBy` +
+`sortDirection`/`sortDirection` (`BaseController.php:86-111`). None of the three controllers
 overrides `indexSortableColumns()`, so the sortable whitelist is the base default **`id`,
 `created_at`, `updated_at` only** (`BaseController.php:77-80`) — an out-of-whitelist `sortBy` is
 silently dropped to `null`, not rejected. Do not offer a "sort by title/status/key/location"

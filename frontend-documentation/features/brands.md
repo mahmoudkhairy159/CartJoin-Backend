@@ -158,7 +158,7 @@ Translatable fields are sent as `{locale}.field` **top-level objects**, one per 
 ### List query and response
 
 Query: `page`, `per_page` (snake_case, default **10** — `BaseController.php:176`), `sortBy` /
-`sort_by`, `sortDirection` / `sort_direction` (Constraint 7), plus exactly the five filter keys the
+`sortBy`, `sortDirection` / `sortDirection` (Constraint 7), plus exactly the five filter keys the
 controller whitelists (`BrandController.php:57-61`): `search`, `isActive`, `tenantId`,
 `websiteUrl`, `dateRange`. All are implemented in `BrandFilter` (`BrandFilter.php:11-56`) — unlike
 `vendor-documents.md`'s dead `search`, every whitelisted key here does something.
@@ -302,7 +302,7 @@ inert — Constraint 12.
    created_at` — note **`updated_at` is not selected on index**, so `updated_at` serializes as
    `null` in list rows while being a real timestamp on show).
 7. **Server-side sorting EXISTS here** — unlike `admins.md`'s OPEN-1 (admins.md:290-291).
-   `BaseController` reads `sortBy`/`sort_by` and `sortDirection`/`sort_direction`
+   `BaseController` reads `sortBy`/`sortBy` and `sortDirection`/`sortDirection`
    (`BaseController.php:86-111`), and Brand does not override `indexSortableColumns()`, so the
    allowlist is the default **`id`, `created_at`, `updated_at`** only
    (`BaseController.php:77-80`). Anything else — including `sort_order` and `name` — falls back to

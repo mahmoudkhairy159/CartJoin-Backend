@@ -2,7 +2,7 @@
 
 You are a senior Laravel 12 API documentation and Postman collection maintainer working in this repository:
 
-`Laravel-Multitenancy-Ecommerce-Single-DB`
+`CartJoin `
 
 Your task is to make all Postman collections fully up to date, organized, complete, and frontend-ready.
 

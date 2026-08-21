@@ -8,7 +8,7 @@
 ## Identity
 
 - **Name**: Laravel Multitenancy E-Commerce (Single DB)
-- **Repo**: `mahmoudkhairy159/Laravel-Multitenancy-Ecommerce-Single-DB`
+- **Repo**: `mahmoudkhairy159/CartJoin `
 - **Type**: Modular monolith — a multitenant e-commerce **marketplace** SaaS
   platform where multiple independent businesses (tenants) operate storefronts on
   one shared database. Vendors are global organizations approved onto multiple

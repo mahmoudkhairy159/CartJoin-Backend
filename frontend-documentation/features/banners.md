@@ -303,7 +303,7 @@ identical except that `tenant_id` exists only on create.
    list; a show call is only needed on deep-link or after a mutation.
 8. **Sorting is limited to `id`, `created_at`, `updated_at`.**
    `BaseController::indexSortableColumns()` (`BaseController.php:77-80`) is not overridden.
-   `sortBy`/`sort_by` and `sortDirection`/`sort_direction` are accepted (`:86-111`); a
+   `sortBy`/`sortBy` and `sortDirection`/`sortDirection` are accepted (`:86-111`); a
    non-whitelisted value is **silently ignored** and the list falls back to `created_at`
    (`CustomBaseRepository.php:212-244`). **`sort_order` — the column that actually governs banner
    display order — is not sortable**, which is a real usability gap for this feature specifically.

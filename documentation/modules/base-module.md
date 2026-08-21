@@ -146,7 +146,7 @@ protected function collectionClass(): string;           // paginated ResourceCol
 | `indexSelected()` / `showSelected()` | `[]` | `['id','name','image']` |
 | `indexWithCount()` / `showWithCount()` | `[]` | `['admins']` |
 | `indexSortableColumns()` | `['id','created_at','updated_at']` | add `'name','is_active','admins_count'` |
-| `indexSortBy(Request)` / `indexSortDirection(Request)` | reads `sortBy`/`sort_by` and `sortDirection`/`sort_direction`; unknown columns fall back to `created_at`, invalid direction falls back to `desc` | rarely override |
+| `indexSortBy(Request)` / `indexSortDirection(Request)` | reads `sortBy`/`sortBy` and `sortDirection`/`sortDirection`; unknown columns fall back to `created_at`, invalid direction falls back to `desc` | rarely override |
 | `createdMessage()` / `updatedMessage()` / `deletedMessage()` | `basemodule::app.{created,updated,deleted}-successfully` | `__('admin::app.admins.created-successfully')` |
 | `notFoundMessage()` | `basemodule::app.not-found` | `__('admin::app.admins.not-found')` |
 | `exportFilters(Request)` | `$request->all()` | whitelist specific keys |

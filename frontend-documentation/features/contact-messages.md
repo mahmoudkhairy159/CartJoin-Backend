@@ -131,8 +131,8 @@ Constraint 7 before rendering it.
 
 ### List query and response
 
-Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sort_by`,
-`sortDirection` / `sort_direction`, plus the whitelisted filters
+Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sortBy`,
+`sortDirection` / `sortDirection`, plus the whitelisted filters
 `search`, `status`, `userId`, `tenantId`, `assignedToId`, `dateRange`
 (`ContactMessageController.php:51-54`). **All six are implemented** in the filter class
 (`ContactMessageFilter.php:11-48`) — see Constraint 3, this feature is the exception to the

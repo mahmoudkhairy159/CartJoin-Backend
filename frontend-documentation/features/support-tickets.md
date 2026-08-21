@@ -137,8 +137,8 @@ hardcode `1`/`3` in a template.
 
 ### List query and response
 
-Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sort_by`,
-`sortDirection` / `sort_direction`, plus the ten whitelisted filters
+Query: `page`, `per_page` (**default 10**, `BaseController.php:176`), `sortBy` / `sortBy`,
+`sortDirection` / `sortDirection`, plus the ten whitelisted filters
 `search`, `status`, `priority`, `tenantId`, `creatorType`, `creatorId`, `assignedType`,
 `assignedId`, `reviewedBy`, `dateRange` (`SupportTicketController.php:52-66`). **All ten are
 implemented** in the filter class (`SupportTicketFilter.php:11-66`) — see Constraint 3.

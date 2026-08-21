@@ -243,7 +243,7 @@ persisted silently.
    failure yields `null`, not an exception (`UploadFileTrait.php:60-64`) — render a placeholder.
 7. **Sorting is limited to `id`, `created_at`, `updated_at`.**
    `BaseController::indexSortableColumns()` (`BaseController.php:77-80`) is not overridden by
-   `FlashSaleController`. `sortBy`/`sort_by` and `sortDirection`/`sort_direction` are both accepted
+   `FlashSaleController`. `sortBy`/`sortBy` and `sortDirection`/`sortDirection` are both accepted
    (`:86-111`); a non-whitelisted value is **silently ignored** and the list falls back to
    `created_at` (`CustomBaseRepository.php:212-244`). Sorting by `starts_at` or `ends_at` — the two
    columns an operator most wants to sort a campaign list by — is **not available**. Mark only the

@@ -128,8 +128,8 @@ check. A branch can never move between tenants through this endpoint.
 Query: `page`, `per_page` (default 10) plus the filters the admin controller forwards
 (`TenantBranchController::indexFilters`, lines 97-107): `search`, `tenantId`, `tenant_id`,
 `createdBetween`, `createdBy`, `updatedBy`. **Only `search` and `tenantId` actually filter
-anything** — see Constraint 4. `sortBy`/`sortDirection` (or snake_case `sort_by`/
-`sort_direction`) are also accepted — see Constraint 2, a real difference from Admins/Roles.
+anything** — see Constraint 4. `sortBy`/`sortDirection` (or snake_case `sortBy`/
+`sortDirection`) are also accepted — see Constraint 2, a real difference from Admins/Roles.
 
 List row and detail (`TenantBranchResource` / `BaseTenantBranchResource`, both files are
 byte-for-byte identical field lists — `TenantBranchResource.php:16-53`,
@@ -192,7 +192,7 @@ one of `'true'|'false'|'1'|'0'|1|0` (default true via `filter_var`, `getOverride
 2. **Server-side sorting exists here, unlike Admins/Roles.** `TenantBranchController` does
    not override `indexSortableColumns()`, so the `BaseController` default whitelist applies:
    `id`, `created_at`, `updated_at` (`BaseController.php:77-80`). Accepted as `sortBy`/
-   `sortDirection` or snake_case `sort_by`/`sort_direction`; an unrecognized or unwhitelisted
+   `sortDirection` or snake_case `sortBy`/`sortDirection`; an unrecognized or unwhitelisted
    column silently falls back to the default sort rather than erroring
    (`BaseController.php:86-99`). Do not assume "no sort" the way admins.md's OPEN-1 does —
    verify per-controller.
