@@ -165,7 +165,7 @@ class TenantBranchController extends BaseController
     /**
      * Display branches scoped to a single tenant.
      */
-    public function getByTenantId(Request $request, $tenantId)
+    public function getByTenantId(Request $request, int|string $tenantId): JsonResponse
     {
         try {
             $with = $this->indexWith();
@@ -173,7 +173,7 @@ class TenantBranchController extends BaseController
             $selected = $this->indexSelected();
             $filters = $this->indexFilters($request);
             $perPage = $request->get('per_page', 10);
-            $data = $this->branchService->getByTenantId($tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
+            $data = $this->branchService->getByTenantId((int) $tenantId, $filters, $with, $selected, withCount: $withCount, perPage: $perPage);
 
             return $this->successResponse(new TenantBranchCollection($data));
         } catch (\Exception $e) {
