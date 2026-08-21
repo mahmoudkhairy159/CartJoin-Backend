@@ -7,7 +7,6 @@ namespace Modules\Tenant\App\Models;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Modules\Tenant\App\Enums\BranchAddressType;
@@ -17,7 +16,6 @@ class BranchAddress extends Model
 {
     use BelongsToCurrentTenant;
     use Filterable,
-        HasFactory,
         Translatable;
 
     protected $table = 'branch_addresses';

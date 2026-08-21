@@ -14,13 +14,6 @@ class TenantDatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $seeders = [
-            // TenantSeeder::class,
-        ];
-        $this->call($seeders);
 
-        $this->seedStatistics('TenantDatabaseSeeder', [
-            'Child seeder classes invoked' => count($seeders),
-        ]);
     }
 }

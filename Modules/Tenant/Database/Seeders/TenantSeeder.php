@@ -8,7 +8,6 @@ use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Models\WorkingHourSlot;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
-use Modules\Tenant\App\Models\TenantBranch;
 
 class TenantSeeder extends Seeder
 {
@@ -34,17 +33,6 @@ class TenantSeeder extends Seeder
                         'phone' => '+20 100 111 0002',
                     ],
                 ],
-                'branches' => [
-                    [
-                        'name:en' => 'Northstar Cairo Storefront',
-                        'name:ar' => 'واجهة نورث ستار القاهرة',
-                        'address' => 'New Cairo, Cairo',
-                        'latitude' => 30.0131,
-                        'longitude' => 31.4913,
-                        'phone' => '+20 100 111 0003',
-                        'email' => 'cairo@northstar-seed.test',
-                    ],
-                ],
             ],
             [
                 'code' => 'TEN002',
@@ -63,17 +51,6 @@ class TenantSeeder extends Seeder
                         'phone' => '+20 100 222 0002',
                     ],
                 ],
-                'branches' => [
-                    [
-                        'name:en' => 'Riverlane Alexandria Office',
-                        'name:ar' => 'مكتب ريفر لين الإسكندرية',
-                        'address' => 'Smouha, Alexandria',
-                        'latitude' => 31.2156,
-                        'longitude' => 29.9553,
-                        'phone' => '+20 100 222 0003',
-                        'email' => 'alex@riverlane-seed.test',
-                    ],
-                ],
             ],
             [
                 'code' => 'TEN003',
@@ -90,17 +67,6 @@ class TenantSeeder extends Seeder
                         'title' => 'Customer Success Manager',
                         'email' => 'success@palmbasket-seed.test',
                         'phone' => '+20 100 333 0002',
-                    ],
-                ],
-                'branches' => [
-                    [
-                        'name:en' => 'Palm Basket Giza Office',
-                        'name:ar' => 'مكتب بالم باسكت الجيزة',
-                        'address' => 'Dokki, Giza',
-                        'latitude' => 30.0384,
-                        'longitude' => 31.2123,
-                        'phone' => '+20 100 333 0003',
-                        'email' => 'giza@palmbasket-seed.test',
                     ],
                 ],
             ],
@@ -126,34 +92,15 @@ class TenantSeeder extends Seeder
 
             $this->createWorkingHours($tenant);
 
-            foreach ($tenantData['branches'] as $branchData) {
-                $branch = TenantBranch::create([
-                    'tenant_id' => $tenant->id,
-                    'phone' => $branchData['phone'],
-                    'email' => $branchData['email'],
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-
-                $branch->translateOrNew('en')->name = $branchData['name:en'];
-                $branch->translateOrNew('ar')->name = $branchData['name:ar'];
-                $branch->save();
-
-                // Physical address is a separate 1:1 row (branch_addresses).
-                $branch->address()->create([
-                    'tenant_id' => $tenant->id,
-                    'address' => $branchData['address'],
-                    'latitude' => $branchData['latitude'],
-                    'longitude' => $branchData['longitude'],
-                ]);
-            }
+            // Branches and their addresses are seeded by TenantBranchSeeder,
+            // which runs next. They were inlined here until the branch address
+            // became translatable (2026-08-21) — keeping two places that build
+            // the same rows meant one of them was always about to go stale.
         }
 
         $this->seedStatistics('TenantSeeder', [
             'Tenants in definition' => count($tenants),
-            'Branch records created' => collect($tenants)->sum(fn (array $tenant) => count($tenant['branches'])),
             'Tenants in database' => Tenant::count(),
-            'Tenant branches in database' => TenantBranch::count(),
         ]);
     }
 

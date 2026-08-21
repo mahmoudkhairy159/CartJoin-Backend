@@ -7,7 +7,6 @@ namespace Modules\Tenant\App\Models;
 use App\Models\Concerns\BelongsToCurrentTenant;
 use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
@@ -16,7 +15,7 @@ use Modules\Tenant\App\Filters\TenantBranchFilter;
 class TenantBranch extends Model
 {
     use BelongsToCurrentTenant;
-    use Filterable, HasFactory, TracksUserActionsTrait, Translatable;
+    use Filterable, TracksUserActionsTrait, Translatable;
 
     protected $table = 'tenant_branches';
 
