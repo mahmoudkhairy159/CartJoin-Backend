@@ -25,8 +25,7 @@ class BaseTenantResource extends JsonResource
             'slug' => $this->slug,
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
-            'users_count' => $this->users_count,
-
+            'users_count' => $this->when(isset($this->users_count), $this->users_count),
         ];
     }
 }

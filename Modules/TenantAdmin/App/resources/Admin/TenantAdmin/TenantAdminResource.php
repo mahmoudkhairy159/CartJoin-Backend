@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\resources\Admin\TenantAdmin;
 
 use Illuminate\Http\Resources\Json\JsonResource;
-use Modules\TenantAdmin\App\resources\Admin\TenantAdminAddress\TenantAdminAddressResource;
-use Modules\TenantAdmin\App\resources\Admin\TenantAdminProfile\TenantAdminProfileResource;
-use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
+use Illuminate\Support\Str;
+use Modules\Tenant\App\resources\Admin\Tenant\BaseTenantResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantAdminAddress\BaseTenantAdminAddressResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantAdminProfile\BaseTenantAdminProfileResource;
+use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRoleResource;
 
 class TenantAdminResource extends JsonResource
 {
@@ -30,6 +32,7 @@ class TenantAdminResource extends JsonResource
             'phone_verified_at' => $this->phone_verified_at,
             'is_active' => $this->is_active,
             'blocked' => $this->blocked,
+            'is_owner' => $this->is_owner,
             'deleted_by_user_at' => $this->deleted_by_user_at,
             'last_login_at' => $this->last_login_at,
             'last_failed_login_at' => $this->last_failed_login_at,
@@ -37,15 +40,31 @@ class TenantAdminResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
             'profile' => $this->whenLoaded('profile', function () {
-                return new TenantAdminProfileResource($this->profile);
+                return new BaseTenantAdminProfileResource($this->profile);
             }),
             'address' => $this->whenLoaded('address', function () {
-                return new TenantAdminAddressResource($this->address);
+                return new BaseTenantAdminAddressResource($this->address);
             }),
             'role' => $this->whenLoaded('role', function () {
-                return new TenantRoleResource($this->role);
+                return new BaseTenantRoleResource($this->role);
             }),
-
+            'tenant' => $this->whenLoaded('tenant', function () {
+                return new BaseTenantResource($this->tenant);
+            }),
+            'created_by' => $this->whenLoaded('createdBy', function () {
+                return $this->createdBy ? [
+                    'id' => $this->createdBy->id,
+                    'name' => $this->createdBy->name,
+                    'type' => Str::snake(class_basename($this->createdBy)),
+                ] : null;
+            }),
+            'updated_by' => $this->whenLoaded('updatedBy', function () {
+                return $this->updatedBy ? [
+                    'id' => $this->updatedBy->id,
+                    'name' => $this->updatedBy->name,
+                    'type' => Str::snake(class_basename($this->updatedBy)),
+                ] : null;
+            }),
         ];
     }
 }

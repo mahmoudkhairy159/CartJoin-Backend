@@ -23,9 +23,9 @@ class TenantRoleResource extends JsonResource
             'created_at' => $this->created_at,
             'updated_at' => $this->updated_at,
 
-            // Translations
-            'translations' => $this->translations,
-
+            'translations' => $this->whenLoaded('translations', function () {
+                return $this->translations;
+            }),
         ];
     }
 }

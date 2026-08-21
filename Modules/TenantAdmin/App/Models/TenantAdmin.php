@@ -9,6 +9,7 @@ use App\Traits\HasTokenVersion;
 use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
@@ -122,12 +123,12 @@ class TenantAdmin extends Authenticatable implements JWTSubject
 
     // ── Relations ──────────────────────────────────────────────────────────────
 
-    public function tenant()
+    public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
     }
 
-    public function role()
+    public function role(): BelongsTo
     {
         return $this->belongsTo(TenantRole::class, 'role_id');
     }

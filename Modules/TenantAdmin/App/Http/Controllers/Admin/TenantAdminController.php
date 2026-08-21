@@ -63,7 +63,7 @@ class TenantAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role'];
+        return ['role','tenant'];
     }
 
     protected function indexSelected(): array

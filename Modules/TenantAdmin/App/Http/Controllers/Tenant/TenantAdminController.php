@@ -72,27 +72,65 @@ class TenantAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role'];
+        return [
+            'role.translations' => $this->currentLocaleTranslations(),
+        ];
     }
 
     protected function indexSelected(): array
     {
-        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
+        return [
+            'id',
+            'tenant_id',
+            'role_id',
+            'name',
+            'username',
+            'email',
+            'phone',
+            'birth_date',
+            'image',
+            'is_active',
+            'blocked',
+            'is_owner',
+            'deleted_by_user_at',
+            'last_login_at',
+            'created_at',
+            'updated_at',
+        ];
     }
 
     protected function showWith(): array
     {
-        return ['role', 'tenant', 'address'];
+        return [
+            'role.translations' => $this->currentLocaleTranslations(),
+            'tenant.translations' => $this->currentLocaleTranslations(),
+            'profile',
+            'address',
+            'createdBy',
+            'updatedBy',
+        ];
     }
 
     protected function showSelected(): array
     {
-        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
+        return [];
     }
 
     protected function showWithCount(): array
     {
-        return ['role', 'tenant', 'address'];
+        return [];
+    }
+
+    /**
+     * Constrain nested translation eager-loads to the active locale.
+     */
+    private function currentLocaleTranslations(): \Closure
+    {
+        $locale = app()->getLocale();
+
+        return static function ($query) use ($locale): void {
+            $query->where('locale', $locale);
+        };
     }
 
     protected function createdMessage(): string

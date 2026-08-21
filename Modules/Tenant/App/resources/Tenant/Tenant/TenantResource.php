@@ -7,7 +7,7 @@ namespace Modules\Tenant\App\resources\Tenant\Tenant;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Illuminate\Support\Str;
 use Modules\Core\App\resources\Tenant\WorkingHour\WorkingHourResource;
-use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\BaseTenantAdminResource;
 
 class TenantResource extends JsonResource
 {
@@ -44,10 +44,10 @@ class TenantResource extends JsonResource
                 return WorkingHourResource::collection($this->dayOff);
             }),
             'owners' => $this->whenLoaded('owners', function () {
-                return TenantAdminResource::collection($this->owners);
+                return BaseTenantAdminResource::collection($this->owners);
             }),
             'tenant_admins' => $this->whenLoaded('tenantAdmins', function () {
-                return TenantAdminResource::collection($this->tenantAdmins);
+                return BaseTenantAdminResource::collection($this->tenantAdmins);
             }),
 
             // Audit fields

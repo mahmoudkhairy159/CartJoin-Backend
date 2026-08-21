@@ -18,8 +18,7 @@ class BaseTenantRoleResource extends JsonResource
             'name' => $this->name,
             'description' => $this->description,
             'permission_type' => $this->permission_type,
-            'permissions' => $this->permissions,
-            'admins_count' => $this->tenant_admins_count,
+            'admins_count' => $this->when(isset($this->tenant_admins_count), $this->tenant_admins_count),
         ];
     }
 }

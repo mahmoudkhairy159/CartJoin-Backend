@@ -6,7 +6,7 @@ namespace Modules\Tenant\App\resources\User\Tenant;
 
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\Core\App\resources\User\WorkingHour\WorkingHourResource;
-use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\TenantAdminResource;
+use Modules\TenantAdmin\App\resources\Tenant\TenantAdmin\BaseTenantAdminResource;
 
 class TenantResource extends JsonResource
 {
@@ -42,7 +42,7 @@ class TenantResource extends JsonResource
                 return WorkingHourResource::collection($this->dayOff);
             }),
             'owners' => $this->whenLoaded('owners', function () {
-                return TenantAdminResource::collection($this->owners);
+                return BaseTenantAdminResource::collection($this->owners);
             }),
 
         ];

@@ -18,7 +18,7 @@ class TenantAdminCollection extends ResourceCollection
     public function toArray($request)
     {
         return [
-            'data' => TenantAdminResource::collection($this->collection),
+            'data' => BaseTenantAdminResource::collection($this->collection),
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),
