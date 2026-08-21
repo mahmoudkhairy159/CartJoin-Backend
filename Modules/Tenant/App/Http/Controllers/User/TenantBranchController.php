@@ -53,32 +53,39 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'address'];
+        return ['tenant', 'address', 'translations'];
     }
 
     protected function showWith(): array
     {
-        return ['tenant', 'address'];
+        return ['tenant', 'address', 'translations'];
     }
 
     protected function indexWithCount(): array
     {
-        return ['tenant'];
+        return [];
     }
 
     protected function indexSelected(): array
     {
-        return ['id', 'tenant_id'];
+        return [
+            'id',
+            'tenant_id',
+            'phone',
+            'email',
+            'created_at',
+            'updated_at',
+        ];
     }
 
     protected function showWithCount(): array
     {
-        return ['tenant'];
+        return [];
     }
 
     protected function showSelected(): array
     {
-        return ['id', 'tenant_id'];
+        return [];
     }
 
     /**

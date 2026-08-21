@@ -55,33 +55,44 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['address', 'createdBy', 'updatedBy'];
+        return ['address', 'createdBy', 'updatedBy', 'translations'];
     }
 
     protected function indexWithCount(): array
     {
-        return ['createdBy', 'updatedBy'];
+        // MorphTo withCount mutates the parent model table to laravel_reserved_N.
+        return [];
     }
 
     protected function indexSelected(): array
     {
-        return ['id', 'tenant_id'];
-
+        return [
+            'id',
+            'tenant_id',
+            'phone',
+            'email',
+            'created_by_id',
+            'created_by_type',
+            'updated_by_id',
+            'updated_by_type',
+            'created_at',
+            'updated_at',
+        ];
     }
 
     protected function showWith(): array
     {
-        return ['address', 'createdBy', 'updatedBy'];
+        return ['address', 'createdBy', 'updatedBy', 'translations'];
     }
 
     protected function showSelected(): array
     {
-        return ['id', 'tenant_id'];
+        return [];
     }
 
     protected function showWithCount(): array
     {
-        return ['createdBy', 'updatedBy'];
+        return [];
     }
 
     /**

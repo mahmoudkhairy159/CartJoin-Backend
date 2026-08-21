@@ -187,19 +187,22 @@ abstract class CustomBaseRepository extends BaseRepository
 
     /**
      * Apply with(), withCount(), and select() to a query builder.
+     *
+     * Select must run before withCount so aggregate subselects are appended
+     * instead of being wiped by a later select().
      */
     protected function applyQueryOptions(Builder $query, array $with, array $selected, array $withCount): void
     {
+        if (! empty($selected)) {
+            $query->select($selected);
+        }
+
         if (! empty($with)) {
             $query->with($with);
         }
 
         if (! empty($withCount)) {
             $query->withCount($withCount);
-        }
-
-        if (! empty($selected)) {
-            $query->select($selected);
         }
     }
 
@@ -237,13 +240,13 @@ abstract class CustomBaseRepository extends BaseRepository
             return;
         }
 
-        $query->orderBy($model->qualifyColumn($sortBy), $direction);
+        $query->orderBy($this->qualifyOrderColumn($query, $model, $sortBy), $direction);
         $this->applyStableIdTiebreaker($query, $model, $sortBy, $direction);
     }
 
     protected function applyDefaultSorting(Builder $query, Model $model, string $direction): void
     {
-        $query->orderBy($model->qualifyColumn('created_at'), $direction);
+        $query->orderBy($this->qualifyOrderColumn($query, $model, 'created_at'), $direction);
         $this->applyStableIdTiebreaker($query, $model, 'created_at', $direction);
     }
 
@@ -256,7 +259,24 @@ abstract class CustomBaseRepository extends BaseRepository
             return;
         }
 
-        $query->orderBy($model->qualifyColumn($model->getKeyName()), $direction);
+        $query->orderBy($this->qualifyOrderColumn($query, $model, $model->getKeyName()), $direction);
+    }
+
+    /**
+     * Qualify an order column from the query FROM clause, not the model table.
+     *
+     * MorphTo withCount can mutate the shared model table to laravel_reserved_N;
+     * ordering via qualifyColumn() would then reference a non-existent alias.
+     */
+    protected function qualifyOrderColumn(Builder $query, Model $model, string $column): string
+    {
+        $from = $query->getQuery()->from;
+
+        if (is_string($from) && $from !== '' && ! str_contains($from, ' ')) {
+            return $from.'.'.$column;
+        }
+
+        return $model->qualifyColumn($column);
     }
 
     /**
