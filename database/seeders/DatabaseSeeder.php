@@ -19,6 +19,7 @@ use Modules\Area\database\seeders\CountrySeeder;
 use Modules\Area\database\seeders\StateSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
+use Modules\Currency\Database\Seeders\CurrencySeeder;
 use Modules\Tenant\database\seeders\TenantSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminRoleSeeder;
@@ -48,6 +49,7 @@ class DatabaseSeeder extends Seeder
 
         $this->call([
             CoreConfigSeeder::class,
+            CurrencySeeder::class,
             CountrySeeder::class,
             StateSeeder::class,
             CitySeeder::class,

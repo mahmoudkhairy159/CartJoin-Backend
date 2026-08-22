@@ -100,6 +100,15 @@ Models/Currency, Models/CurrencyTranslation   ← Translatable + Filterable + Ha
 | `2026_06_20_004001_create_currency_translations_table.php` | `currency_translations` | Astrotomic-translatable translation rows |
 | `2026_08_22_120000_add_currency_id_to_countries_table.php` | `countries` | Nullable `currency_id` FK → currencies (`restrictOnDelete`); lives in Currency because Area migrates first |
 
+## Seeders
+
+| Seeder | Notes |
+|---|---|
+| `CurrencySeeder` | Builds unique ISO codes from `database/data/countries.json` (`currency`, `currency_name`, `currency_symbol`); `updateOrCreate` by `code`; USD-relative rates for common MENA/global codes |
+| `CurrencyDatabaseSeeder` | Calls `CurrencySeeder` |
+
+`DatabaseSeeder` runs `CurrencySeeder` **before** `CountrySeeder` so countries can resolve `currency_id`.
+
 ## Database Tables
 
 ### `currencies`
