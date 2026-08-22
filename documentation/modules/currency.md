@@ -104,7 +104,7 @@ Models/Currency, Models/CurrencyTranslation   ← Translatable + Filterable + Ha
 
 | Seeder | Notes |
 |---|---|
-| `CurrencySeeder` | Builds unique ISO codes from `database/data/countries.json` (`currency`, `currency_name`, `currency_symbol`); `updateOrCreate` by `code`; USD-relative rates for common MENA/global codes |
+| `CurrencySeeder` | Reads `database/data/currencies.json`; each row has `translations.en` + `translations.ar`; persists both via `translateOrNew()` |
 | `CurrencyDatabaseSeeder` | Calls `CurrencySeeder` |
 
 `DatabaseSeeder` runs `CurrencySeeder` **before** `CountrySeeder` so countries can resolve `currency_id`.

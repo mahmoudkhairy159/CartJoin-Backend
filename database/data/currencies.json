@@ -1,0 +1,1562 @@
+[
+    {
+        "code": "AAD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Antarctican Dollar",
+            "ar": "دولار أنتاركتيكا"
+        }
+    },
+    {
+        "code": "AED",
+        "symbol": "إ.د",
+        "exchange_rate": "3.672500",
+        "is_active": 1,
+        "translations": {
+            "en": "UAE Dirham",
+            "ar": "درهم إماراتي"
+        }
+    },
+    {
+        "code": "AFN",
+        "symbol": "؋",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Afghan Afghani",
+            "ar": "أفغاني"
+        }
+    },
+    {
+        "code": "ALL",
+        "symbol": "Lek",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Albanian Lek",
+            "ar": "ليك ألباني"
+        }
+    },
+    {
+        "code": "AMD",
+        "symbol": "֏",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Armenian Dram",
+            "ar": "درام أرميني"
+        }
+    },
+    {
+        "code": "ANG",
+        "symbol": "ƒ",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Netherlands Antillean Guilder",
+            "ar": "غيلدر أنتيل هولندية"
+        }
+    },
+    {
+        "code": "AOA",
+        "symbol": "Kz",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Angolan Kwanza",
+            "ar": "كوانزا أنغولي"
+        }
+    },
+    {
+        "code": "ARS",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Argentine Peso",
+            "ar": "بيزو أرجنتيني"
+        }
+    },
+    {
+        "code": "AUD",
+        "symbol": "$",
+        "exchange_rate": "1.520000",
+        "is_active": 1,
+        "translations": {
+            "en": "Australian Dollar",
+            "ar": "دولار أسترالي"
+        }
+    },
+    {
+        "code": "AWG",
+        "symbol": "ƒ",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Aruban Florin",
+            "ar": "فلورين أروبي"
+        }
+    },
+    {
+        "code": "AZN",
+        "symbol": "m",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Azerbaijani Manat",
+            "ar": "مانات أذربيجاني"
+        }
+    },
+    {
+        "code": "BAM",
+        "symbol": "KM",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bosnia And Herzegovina Convertible Mark",
+            "ar": "مارك البوسنة والهرسك القابل للتحويل"
+        }
+    },
+    {
+        "code": "BBD",
+        "symbol": "Bds$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Barbadian Dollar",
+            "ar": "دولار بربادوسي"
+        }
+    },
+    {
+        "code": "BDT",
+        "symbol": "৳",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bangladeshi Taka",
+            "ar": "تاكا بنغلاديشي"
+        }
+    },
+    {
+        "code": "BGN",
+        "symbol": "Лв.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bulgarian Lev",
+            "ar": "ليف بلغاري"
+        }
+    },
+    {
+        "code": "BHD",
+        "symbol": ".د.ب",
+        "exchange_rate": "0.377000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bahraini Dinar",
+            "ar": "دينار بحريني"
+        }
+    },
+    {
+        "code": "BIF",
+        "symbol": "FBu",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Burundian Franc",
+            "ar": "فرنك بوروندي"
+        }
+    },
+    {
+        "code": "BMD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bermudian Dollar",
+            "ar": "دولار برمودي"
+        }
+    },
+    {
+        "code": "BND",
+        "symbol": "B$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Brunei Dollar",
+            "ar": "دولار بروناي"
+        }
+    },
+    {
+        "code": "BOB",
+        "symbol": "Bs.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bolivian Boliviano",
+            "ar": "بوليفيانو بوليفي"
+        }
+    },
+    {
+        "code": "BRL",
+        "symbol": "R$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Brazilian Real",
+            "ar": "ريال برازيلي"
+        }
+    },
+    {
+        "code": "BSD",
+        "symbol": "B$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bahamian Dollar",
+            "ar": "دولار بهامي"
+        }
+    },
+    {
+        "code": "BTN",
+        "symbol": "Nu.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bhutanese Ngultrum",
+            "ar": "نغولتروم بوتاني"
+        }
+    },
+    {
+        "code": "BWP",
+        "symbol": "P",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Botswana Pula",
+            "ar": "بولا بتسواني"
+        }
+    },
+    {
+        "code": "BYN",
+        "symbol": "Br",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Belarusian Ruble",
+            "ar": "روبل بيلاروسي"
+        }
+    },
+    {
+        "code": "BZD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Belize Dollar",
+            "ar": "دولار بليزي"
+        }
+    },
+    {
+        "code": "CAD",
+        "symbol": "$",
+        "exchange_rate": "1.360000",
+        "is_active": 1,
+        "translations": {
+            "en": "Canadian Dollar",
+            "ar": "دولار كندي"
+        }
+    },
+    {
+        "code": "CDF",
+        "symbol": "FC",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Congolese Franc",
+            "ar": "فرنك كونغولي"
+        }
+    },
+    {
+        "code": "CHF",
+        "symbol": "CHf",
+        "exchange_rate": "0.880000",
+        "is_active": 1,
+        "translations": {
+            "en": "Swiss Franc",
+            "ar": "فرنك سويسري"
+        }
+    },
+    {
+        "code": "CLP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Chilean Peso",
+            "ar": "بيزو تشيلي"
+        }
+    },
+    {
+        "code": "CNY",
+        "symbol": "¥",
+        "exchange_rate": "7.200000",
+        "is_active": 1,
+        "translations": {
+            "en": "Chinese Yuan",
+            "ar": "يوان صيني"
+        }
+    },
+    {
+        "code": "COP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Colombian Peso",
+            "ar": "بيزو كولومبي"
+        }
+    },
+    {
+        "code": "CRC",
+        "symbol": "₡",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Costa Rican Colón",
+            "ar": "كولون كوستاريكي"
+        }
+    },
+    {
+        "code": "CUP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cuban Peso",
+            "ar": "بيزو كوبي"
+        }
+    },
+    {
+        "code": "CVE",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cape Verdean Escudo",
+            "ar": "إسكودو الرأس الأخضر"
+        }
+    },
+    {
+        "code": "CZK",
+        "symbol": "Kč",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Czech Koruna",
+            "ar": "كرونة تشيكية"
+        }
+    },
+    {
+        "code": "DJF",
+        "symbol": "Fdj",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Djiboutian Franc",
+            "ar": "فرنك جيبوتي"
+        }
+    },
+    {
+        "code": "DKK",
+        "symbol": "Kr.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Danish Krone",
+            "ar": "كرونة دنماركية"
+        }
+    },
+    {
+        "code": "DOP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Dominican Peso",
+            "ar": "بيزو دومينيكاني"
+        }
+    },
+    {
+        "code": "DZD",
+        "symbol": "دج",
+        "exchange_rate": "134.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Algerian Dinar",
+            "ar": "دينار جزائري"
+        }
+    },
+    {
+        "code": "EGP",
+        "symbol": "ج.م",
+        "exchange_rate": "47.600000",
+        "is_active": 1,
+        "translations": {
+            "en": "Egyptian Pound",
+            "ar": "جنيه مصري"
+        }
+    },
+    {
+        "code": "ERN",
+        "symbol": "Nfk",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Eritrean Nakfa",
+            "ar": "ناكفا إريتري"
+        }
+    },
+    {
+        "code": "ETB",
+        "symbol": "Nkf",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Ethiopian Birr",
+            "ar": "بير إثيوبي"
+        }
+    },
+    {
+        "code": "EUR",
+        "symbol": "€",
+        "exchange_rate": "0.920000",
+        "is_active": 1,
+        "translations": {
+            "en": "Euro",
+            "ar": "يورو"
+        }
+    },
+    {
+        "code": "FJD",
+        "symbol": "FJ$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Fijian Dollar",
+            "ar": "دولار فيجي"
+        }
+    },
+    {
+        "code": "FKP",
+        "symbol": "£",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Falkland Islands Pound",
+            "ar": "جنيه جزر فوكلاند"
+        }
+    },
+    {
+        "code": "GBP",
+        "symbol": "£",
+        "exchange_rate": "0.790000",
+        "is_active": 1,
+        "translations": {
+            "en": "British Pound",
+            "ar": "جنيه إسترليني"
+        }
+    },
+    {
+        "code": "GEL",
+        "symbol": "ლ",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Georgian Lari",
+            "ar": "لاري جورجي"
+        }
+    },
+    {
+        "code": "GHS",
+        "symbol": "GH₵",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Ghanaian Cedi",
+            "ar": "سيدي غاني"
+        }
+    },
+    {
+        "code": "GIP",
+        "symbol": "£",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Gibraltar Pound",
+            "ar": "جنيه جبل طارق"
+        }
+    },
+    {
+        "code": "GMD",
+        "symbol": "D",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Gambian Dalasi",
+            "ar": "دالاسي غامبي"
+        }
+    },
+    {
+        "code": "GNF",
+        "symbol": "FG",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Guinean Franc",
+            "ar": "فرنك غيني"
+        }
+    },
+    {
+        "code": "GTQ",
+        "symbol": "Q",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Guatemalan Quetzal",
+            "ar": "كتزال غواتيمالي"
+        }
+    },
+    {
+        "code": "GYD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Guyanese Dollar",
+            "ar": "دولار غياني"
+        }
+    },
+    {
+        "code": "HKD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Hong Kong Dollar",
+            "ar": "دولار هونغ كونغ"
+        }
+    },
+    {
+        "code": "HNL",
+        "symbol": "L",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Honduran Lempira",
+            "ar": "لمبيرة هندوراسية"
+        }
+    },
+    {
+        "code": "HRK",
+        "symbol": "kn",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Croatian Kuna",
+            "ar": "كونا كرواتية"
+        }
+    },
+    {
+        "code": "HTG",
+        "symbol": "G",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Haitian Gourde",
+            "ar": "جورد هايتي"
+        }
+    },
+    {
+        "code": "HUF",
+        "symbol": "Ft",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Hungarian Forint",
+            "ar": "فورنت مجري"
+        }
+    },
+    {
+        "code": "IDR",
+        "symbol": "Rp",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Indonesian Rupiah",
+            "ar": "روبية إندونيسية"
+        }
+    },
+    {
+        "code": "ILS",
+        "symbol": "₪",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Israeli New Shekel",
+            "ar": "شيكل إسرائيلي جديد"
+        }
+    },
+    {
+        "code": "INR",
+        "symbol": "₹",
+        "exchange_rate": "83.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Indian Rupee",
+            "ar": "روبية هندية"
+        }
+    },
+    {
+        "code": "IQD",
+        "symbol": "د.ع",
+        "exchange_rate": "1310.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Iraqi Dinar",
+            "ar": "دينار عراقي"
+        }
+    },
+    {
+        "code": "IRR",
+        "symbol": "﷼",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Iranian Rial",
+            "ar": "ريال إيراني"
+        }
+    },
+    {
+        "code": "ISK",
+        "symbol": "kr",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Icelandic Króna",
+            "ar": "كرونة آيسلندية"
+        }
+    },
+    {
+        "code": "JMD",
+        "symbol": "J$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Jamaican Dollar",
+            "ar": "دولار جامايكي"
+        }
+    },
+    {
+        "code": "JOD",
+        "symbol": "ا.د",
+        "exchange_rate": "0.709000",
+        "is_active": 1,
+        "translations": {
+            "en": "Jordanian Dinar",
+            "ar": "دينار أردني"
+        }
+    },
+    {
+        "code": "JPY",
+        "symbol": "¥",
+        "exchange_rate": "150.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Japanese Yen",
+            "ar": "ين ياباني"
+        }
+    },
+    {
+        "code": "KES",
+        "symbol": "KSh",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Kenyan Shilling",
+            "ar": "شلن كيني"
+        }
+    },
+    {
+        "code": "KGS",
+        "symbol": "лв",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Kyrgyzstani Som",
+            "ar": "سوم قيرغيزستاني"
+        }
+    },
+    {
+        "code": "KHR",
+        "symbol": "KHR",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cambodian Riel",
+            "ar": "ريال كمبودي"
+        }
+    },
+    {
+        "code": "KMF",
+        "symbol": "CF",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Comorian Franc",
+            "ar": "فرنك جزر القمر"
+        }
+    },
+    {
+        "code": "KPW",
+        "symbol": "₩",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "North Korean Won",
+            "ar": "وون كوري شمالي"
+        }
+    },
+    {
+        "code": "KRW",
+        "symbol": "₩",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Won",
+            "ar": "وون كوري جنوبي"
+        }
+    },
+    {
+        "code": "KWD",
+        "symbol": "ك.د",
+        "exchange_rate": "0.307500",
+        "is_active": 1,
+        "translations": {
+            "en": "Kuwaiti Dinar",
+            "ar": "دينار كويتي"
+        }
+    },
+    {
+        "code": "KYD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cayman Islands Dollar",
+            "ar": "دولار جزر كايمان"
+        }
+    },
+    {
+        "code": "KZT",
+        "symbol": "лв",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Kazakhstani Tenge",
+            "ar": "تنغي كازاخستاني"
+        }
+    },
+    {
+        "code": "LAK",
+        "symbol": "₭",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Lao Kip",
+            "ar": "كيب لاوسي"
+        }
+    },
+    {
+        "code": "LBP",
+        "symbol": "£",
+        "exchange_rate": "89500.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Lebanese Pound",
+            "ar": "ليرة لبنانية"
+        }
+    },
+    {
+        "code": "LKR",
+        "symbol": "Rs",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Sri Lankan Rupee",
+            "ar": "روبية سريلانكية"
+        }
+    },
+    {
+        "code": "LRD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Liberian Dollar",
+            "ar": "دولار ليبيري"
+        }
+    },
+    {
+        "code": "LSL",
+        "symbol": "L",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Lesotho Loti",
+            "ar": "لوتي ليسوتو"
+        }
+    },
+    {
+        "code": "LYD",
+        "symbol": "د.ل",
+        "exchange_rate": "4.800000",
+        "is_active": 1,
+        "translations": {
+            "en": "Libyan Dinar",
+            "ar": "دينار ليبي"
+        }
+    },
+    {
+        "code": "MAD",
+        "symbol": "DH",
+        "exchange_rate": "10.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Moroccan Dirham",
+            "ar": "درهم مغربي"
+        }
+    },
+    {
+        "code": "MDL",
+        "symbol": "L",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Moldovan Leu",
+            "ar": "ليو مولدوفي"
+        }
+    },
+    {
+        "code": "MGA",
+        "symbol": "Ar",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Malagasy Ariary",
+            "ar": "أرياري مدغشقري"
+        }
+    },
+    {
+        "code": "MKD",
+        "symbol": "ден",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Denar",
+            "ar": "دينار مقدوني"
+        }
+    },
+    {
+        "code": "MMK",
+        "symbol": "K",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Burmese Kyat",
+            "ar": "كيات ميانماري"
+        }
+    },
+    {
+        "code": "MNT",
+        "symbol": "₮",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Mongolian Tögrög",
+            "ar": "توغروغ منغولي"
+        }
+    },
+    {
+        "code": "MOP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Macanese Pataca",
+            "ar": "باتاكا ماكاوية"
+        }
+    },
+    {
+        "code": "MRO",
+        "symbol": "MRU",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Mauritanian Ouguiya",
+            "ar": "أوقية موريتانية"
+        }
+    },
+    {
+        "code": "MUR",
+        "symbol": "₨",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Mauritian Rupee",
+            "ar": "روبية موريشيوسية"
+        }
+    },
+    {
+        "code": "MVR",
+        "symbol": "Rf",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Maldivian Rufiyaa",
+            "ar": "روفيا مالديفية"
+        }
+    },
+    {
+        "code": "MWK",
+        "symbol": "MK",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Malawian Kwacha",
+            "ar": "كواشا ملاوية"
+        }
+    },
+    {
+        "code": "MXN",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Mexican Peso",
+            "ar": "بيزو مكسيكي"
+        }
+    },
+    {
+        "code": "MYR",
+        "symbol": "RM",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Malaysian Ringgit",
+            "ar": "رينغيت ماليزي"
+        }
+    },
+    {
+        "code": "MZN",
+        "symbol": "MT",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Mozambican Metical",
+            "ar": "متكال موزمبيقي"
+        }
+    },
+    {
+        "code": "NAD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Namibian Dollar",
+            "ar": "دولار ناميبي"
+        }
+    },
+    {
+        "code": "NGN",
+        "symbol": "₦",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Nigerian Naira",
+            "ar": "نيرة نيجيرية"
+        }
+    },
+    {
+        "code": "NIO",
+        "symbol": "C$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Nicaraguan Córdoba",
+            "ar": "كوردوبا نيكاراغوية"
+        }
+    },
+    {
+        "code": "NOK",
+        "symbol": "kr",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Norwegian Krone",
+            "ar": "كرونة نرويجية"
+        }
+    },
+    {
+        "code": "NPR",
+        "symbol": "₨",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Nepalese Rupee",
+            "ar": "روبية نيبالية"
+        }
+    },
+    {
+        "code": "NZD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cook Islands Dollar",
+            "ar": "دولار نيوزيلندي"
+        }
+    },
+    {
+        "code": "OMR",
+        "symbol": ".ع.ر",
+        "exchange_rate": "0.385000",
+        "is_active": 1,
+        "translations": {
+            "en": "Omani Rial",
+            "ar": "ريال عماني"
+        }
+    },
+    {
+        "code": "PAB",
+        "symbol": "B\/.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Panamanian Balboa",
+            "ar": "بالبوا بنمي"
+        }
+    },
+    {
+        "code": "PEN",
+        "symbol": "S\/.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Peruvian Sol",
+            "ar": "سول بيروفي"
+        }
+    },
+    {
+        "code": "PGK",
+        "symbol": "K",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Papua New Guinean Kina",
+            "ar": "كينا بابوا غينيا الجديدة"
+        }
+    },
+    {
+        "code": "PHP",
+        "symbol": "₱",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Philippine Peso",
+            "ar": "بيزو فلبيني"
+        }
+    },
+    {
+        "code": "PKR",
+        "symbol": "₨",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Pakistani Rupee",
+            "ar": "روبية باكستانية"
+        }
+    },
+    {
+        "code": "PLN",
+        "symbol": "zł",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Polish Złoty",
+            "ar": "زلوتي بولندي"
+        }
+    },
+    {
+        "code": "PYG",
+        "symbol": "₲",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Paraguayan Guarani",
+            "ar": "غواراني باراغواي"
+        }
+    },
+    {
+        "code": "QAR",
+        "symbol": "ق.ر",
+        "exchange_rate": "3.640000",
+        "is_active": 1,
+        "translations": {
+            "en": "Qatari Riyal",
+            "ar": "ريال قطري"
+        }
+    },
+    {
+        "code": "RON",
+        "symbol": "lei",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Romanian Leu",
+            "ar": "ليو روماني"
+        }
+    },
+    {
+        "code": "RSD",
+        "symbol": "din",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Serbian Dinar",
+            "ar": "دينار صربي"
+        }
+    },
+    {
+        "code": "RUB",
+        "symbol": "₽",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Russian Ruble",
+            "ar": "روبل روسي"
+        }
+    },
+    {
+        "code": "RWF",
+        "symbol": "FRw",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Rwandan Franc",
+            "ar": "فرنك رواندي"
+        }
+    },
+    {
+        "code": "SAR",
+        "symbol": "﷼",
+        "exchange_rate": "3.750000",
+        "is_active": 1,
+        "translations": {
+            "en": "Saudi Riyal",
+            "ar": "ريال سعودي"
+        }
+    },
+    {
+        "code": "SBD",
+        "symbol": "Si$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Solomon Islands Dollar",
+            "ar": "دولار جزر سليمان"
+        }
+    },
+    {
+        "code": "SCR",
+        "symbol": "SRe",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Seychellois Rupee",
+            "ar": "روبية سيشيلية"
+        }
+    },
+    {
+        "code": "SDG",
+        "symbol": ".س.ج",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Sudanese Pound",
+            "ar": "جنيه سوداني"
+        }
+    },
+    {
+        "code": "SEK",
+        "symbol": "kr",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Swedish Krona",
+            "ar": "كرونة سويدية"
+        }
+    },
+    {
+        "code": "SGD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Singapore Dollar",
+            "ar": "دولار سنغافوري"
+        }
+    },
+    {
+        "code": "SHP",
+        "symbol": "£",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Saint Helena Pound",
+            "ar": "جنيه سانت هيلينا"
+        }
+    },
+    {
+        "code": "SLL",
+        "symbol": "Le",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Sierra Leonean Leone",
+            "ar": "ليون سيراليوني"
+        }
+    },
+    {
+        "code": "SOS",
+        "symbol": "Sh.so.",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Somali Shilling",
+            "ar": "شلن صومالي"
+        }
+    },
+    {
+        "code": "SRD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Surinamese Dollar",
+            "ar": "دولار سورينامي"
+        }
+    },
+    {
+        "code": "SSP",
+        "symbol": "£",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "South Sudanese Pound",
+            "ar": "جنيه جنوب سوداني"
+        }
+    },
+    {
+        "code": "STD",
+        "symbol": "Db",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Dobra",
+            "ar": "دوبرا ساو تومي وبرينسيبي"
+        }
+    },
+    {
+        "code": "SYP",
+        "symbol": "LS",
+        "exchange_rate": "13000.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Syrian Pound",
+            "ar": "ليرة سورية"
+        }
+    },
+    {
+        "code": "SZL",
+        "symbol": "E",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Lilangeni",
+            "ar": "ليلانغيني سوازيلندي"
+        }
+    },
+    {
+        "code": "THB",
+        "symbol": "฿",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Thai Baht",
+            "ar": "بات تايلاندي"
+        }
+    },
+    {
+        "code": "TJS",
+        "symbol": "SM",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Tajikistani Somoni",
+            "ar": "سوموني طاجيكستاني"
+        }
+    },
+    {
+        "code": "TMT",
+        "symbol": "T",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Turkmenistan Manat",
+            "ar": "مانات تركمانستاني"
+        }
+    },
+    {
+        "code": "TND",
+        "symbol": "ت.د",
+        "exchange_rate": "3.100000",
+        "is_active": 1,
+        "translations": {
+            "en": "Tunisian Dinar",
+            "ar": "دينار تونسي"
+        }
+    },
+    {
+        "code": "TOP",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Tongan Paʻanga",
+            "ar": "بانغا تونغي"
+        }
+    },
+    {
+        "code": "TRY",
+        "symbol": "₺",
+        "exchange_rate": "32.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Turkish Lira",
+            "ar": "ليرة تركية"
+        }
+    },
+    {
+        "code": "TTD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Trinidad And Tobago Dollar",
+            "ar": "دولار ترينيداد وتوباغو"
+        }
+    },
+    {
+        "code": "TWD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "New Taiwan Dollar",
+            "ar": "دولار تايواني جديد"
+        }
+    },
+    {
+        "code": "TZS",
+        "symbol": "TSh",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Tanzanian Shilling",
+            "ar": "شلن تنزاني"
+        }
+    },
+    {
+        "code": "UAH",
+        "symbol": "₴",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Ukrainian Hryvnia",
+            "ar": "هريفنيا أوكرانية"
+        }
+    },
+    {
+        "code": "UGX",
+        "symbol": "USh",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Ugandan Shilling",
+            "ar": "شلن أوغندي"
+        }
+    },
+    {
+        "code": "USD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "US Dollar",
+            "ar": "دولار أمريكي"
+        }
+    },
+    {
+        "code": "UYU",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Uruguayan Peso",
+            "ar": "بيزو أوروغواي"
+        }
+    },
+    {
+        "code": "UZS",
+        "symbol": "лв",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Uzbekistani Soʻm",
+            "ar": "سوم أوزبكستاني"
+        }
+    },
+    {
+        "code": "VES",
+        "symbol": "Bs",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Bolívar",
+            "ar": "بوليفار فنزويلي"
+        }
+    },
+    {
+        "code": "VND",
+        "symbol": "₫",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Vietnamese đồng",
+            "ar": "دونغ فيتنامي"
+        }
+    },
+    {
+        "code": "VUV",
+        "symbol": "VT",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Vanuatu Vatu",
+            "ar": "فاتو فانواتو"
+        }
+    },
+    {
+        "code": "WST",
+        "symbol": "SAT",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Samoan Tālā",
+            "ar": "تالا ساموي"
+        }
+    },
+    {
+        "code": "XAF",
+        "symbol": "FCFA",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Central African Cfa Franc",
+            "ar": "فرنك وسط أفريقي"
+        }
+    },
+    {
+        "code": "XCD",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "East Caribbean Dollar",
+            "ar": "دولار شرق الكاريبي"
+        }
+    },
+    {
+        "code": "XOF",
+        "symbol": "CFA",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "West African Cfa Franc",
+            "ar": "فرنك غرب أفريقي"
+        }
+    },
+    {
+        "code": "XPF",
+        "symbol": "₣",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Cfp Franc",
+            "ar": "فرنك سي إف بي"
+        }
+    },
+    {
+        "code": "YER",
+        "symbol": "﷼",
+        "exchange_rate": "250.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Yemeni Rial",
+            "ar": "ريال يمني"
+        }
+    },
+    {
+        "code": "ZAR",
+        "symbol": "R",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "South African Rand",
+            "ar": "راند جنوب أفريقي"
+        }
+    },
+    {
+        "code": "ZMW",
+        "symbol": "ZK",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Zambian Kwacha",
+            "ar": "كواشا زامبية"
+        }
+    },
+    {
+        "code": "ZWL",
+        "symbol": "$",
+        "exchange_rate": "1.000000",
+        "is_active": 1,
+        "translations": {
+            "en": "Zimbabwe Dollar",
+            "ar": "دولار زيمبابوي"
+        }
+    }
+]
