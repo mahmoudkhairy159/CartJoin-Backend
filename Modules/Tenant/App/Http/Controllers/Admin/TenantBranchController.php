@@ -66,7 +66,17 @@ class TenantBranchController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['tenant', 'address', 'address.translations', 'createdBy', 'updatedBy', 'translations'];
+        return [
+            'tenant',
+            'address',
+            'address.translations',
+            'address.city',
+            'address.state',
+            'address.country',
+            'createdBy',
+            'updatedBy',
+            'translations',
+        ];
     }
 
     protected function indexWithCount(): array
@@ -95,7 +105,17 @@ class TenantBranchController extends BaseController
 
     protected function showWith(): array
     {
-        return ['tenant', 'address', 'address.translations', 'createdBy', 'updatedBy', 'translations'];
+        return [
+            'tenant',
+            'address',
+            'address.translations',
+            'address.city',
+            'address.state',
+            'address.country',
+            'createdBy',
+            'updatedBy',
+            'translations',
+        ];
     }
 
     protected function showSelected(): array

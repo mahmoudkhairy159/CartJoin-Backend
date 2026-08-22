@@ -4,25 +4,30 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Http\Requests\Concerns;
 
+use Illuminate\Validation\Rule;
+use Modules\Tenant\App\Enums\BranchAddressType;
+
 /**
  * The nested `address` rules shared by the admin and tenant branch requests.
  *
- * `address` and `label` are translatable and arrive per locale
- * (`address.en.address`); the coordinates are language-independent and stay
- * flat on the `address` object:
+ * `address` is translatable and arrives per locale (`address.en.address`); the
+ * remaining columns are language-independent and stay flat on the `address`
+ * object:
  *
  * ```json
  * "address": {
- *   "en": { "address": "12 Nile St", "label": "Main Store" },
- *   "ar": { "address": "١٢ شارع النيل", "label": "المتجر الرئيسي" },
+ *   "en": { "address": "12 Nile St" },
+ *   "ar": { "address": "١٢ شارع النيل" },
+ *   "type": 1,
+ *   "phone": "+201000000000",
  *   "latitude": 30.0444,
- *   "longitude": 31.2357
+ *   "longitude": 31.2357,
+ *   "city_id": 1,
+ *   "state_id": 1,
+ *   "country_id": 1,
+ *   "postal_code": "11511"
  * }
  * ```
- *
- * The remaining address columns (`type`, `phone`, `postal_code`, `city_id`,
- * `state_id`, `country_id`) are deliberately not accepted from either surface —
- * they are populated by other flows and are read-only here.
  */
 trait ValidatesBranchAddress
 {
@@ -33,14 +38,19 @@ trait ValidatesBranchAddress
     {
         $rules = [
             'address' => ['required', 'array'],
+            'address.type' => ['nullable', 'integer', Rule::in(BranchAddressType::getValues())],
+            'address.phone' => ['nullable', 'string', 'max:255'],
             'address.latitude' => ['required', 'numeric', 'between:-90,90'],
             'address.longitude' => ['required', 'numeric', 'between:-180,180'],
+            'address.city_id' => ['nullable', 'integer', 'exists:cities,id'],
+            'address.state_id' => ['nullable', 'integer', 'exists:states,id'],
+            'address.country_id' => ['nullable', 'integer', 'exists:countries,id'],
+            'address.postal_code' => ['nullable', 'string', 'max:255'],
         ];
 
         foreach (core()->getSupportedLanguagesKeys() as $locale) {
             $rules['address.'.$locale] = ['required', 'array'];
             $rules['address.'.$locale.'.address'] = ['required', 'string', 'max:5000'];
-            $rules['address.'.$locale.'.label'] = ['nullable', 'string', 'max:255'];
         }
 
         return $rules;

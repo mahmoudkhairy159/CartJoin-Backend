@@ -95,16 +95,15 @@ trait ProcessesTenantBranchImportRows
             $translations[$locale] = ['name' => $name];
         }
 
-        // `address` and `label` are translatable. A workbook may carry either
-        // per-locale columns (`address_en`, `label_ar`) or a single `address` /
-        // `label` column, which is then applied to every locale — the same
-        // fallback the branch name already uses.
+        // `address` is translatable. A workbook may carry either per-locale
+        // columns (`address_en`) or a single `address` column, which is then
+        // applied to every locale — the same fallback the branch name already
+        // uses.
         $addressTranslations = [];
 
         foreach ($supportedLocales as $locale) {
             $addressTranslations[$locale] = [
                 'address' => $this->trimValue($row->get('address_'.$locale) ?? $row->get('address', '')),
-                'label' => $this->trimValue($row->get('label_'.$locale) ?? $row->get('label', '')),
             ];
         }
 
@@ -113,8 +112,14 @@ trait ProcessesTenantBranchImportRows
             'tenant_id' => $this->parseTenantId($row->get('tenant_id')),
             'address' => [
                 'translations' => $addressTranslations,
+                'type' => $this->trimValue($row->get('type') ?? $row->get('address_type', '')),
+                'phone' => $this->trimValue($row->get('address_phone', '')),
                 'latitude' => $this->trimValue($row->get('latitude')),
                 'longitude' => $this->trimValue($row->get('longitude')),
+                'city_id' => $this->trimValue($row->get('city_id', '')),
+                'state_id' => $this->trimValue($row->get('state_id', '')),
+                'country_id' => $this->trimValue($row->get('country_id', '')),
+                'postal_code' => $this->trimValue($row->get('postal_code', '')),
             ],
             'phone' => $this->normalizePhone($row->get('phone')),
             'email' => $this->normalizeEmail($row->get('email', '')),
@@ -345,12 +350,17 @@ trait ProcessesTenantBranchImportRows
             'longitude' => $address['longitude'] !== '' ? $address['longitude'] : null,
         ];
 
+        foreach (['type', 'phone', 'city_id', 'state_id', 'country_id', 'postal_code'] as $field) {
+            if (array_key_exists($field, $address) && $address[$field] !== '') {
+                $attributes[$field] = $address[$field];
+            }
+        }
+
         // Astrotomic's fill() consumes locale keys, so the translations ride
         // in the same attribute array as the plain columns.
         foreach ($address['translations'] ?? [] as $locale => $translation) {
             $attributes[$locale] = [
                 'address' => $translation['address'] ?: null,
-                'label' => $translation['label'] ?: null,
             ];
         }
 

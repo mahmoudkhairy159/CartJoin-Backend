@@ -9,6 +9,9 @@ use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\State;
 use Modules\Tenant\App\Enums\BranchAddressType;
 use Modules\Tenant\App\Filters\BranchAddressFilter;
 
@@ -23,13 +26,12 @@ class BranchAddress extends Model
     /**
      * Translatable attributes.
      *
-     * `address` and `label` are the only free-text, human-language fields on
-     * an address. `phone`, `postal_code`, the coordinates and the geo foreign
-     * keys are language-independent and stay on the base table.
+     * `address` is the only free-text, human-language field. `phone`,
+     * `postal_code`, the coordinates and the geo foreign keys are
+     * language-independent and stay on the base table.
      */
     public $translatedAttributes = [
         'address',
-        'label',
     ];
 
     protected $fillable = [
@@ -64,5 +66,20 @@ class BranchAddress extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(TenantBranch::class, 'branch_id');
+    }
+
+    public function city(): BelongsTo
+    {
+        return $this->belongsTo(City::class);
+    }
+
+    public function state(): BelongsTo
+    {
+        return $this->belongsTo(State::class);
+    }
+
+    public function country(): BelongsTo
+    {
+        return $this->belongsTo(Country::class);
     }
 }

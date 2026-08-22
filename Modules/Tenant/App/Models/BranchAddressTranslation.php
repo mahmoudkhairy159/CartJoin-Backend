@@ -11,8 +11,7 @@ use Illuminate\Database\Eloquent\Model;
  * Per-locale text for a branch address.
  *
  * Unlike `TenantBranchTranslation` this model is **not** sluggable — an address
- * is never addressed by slug, and `label` is a display name rather than an
- * identifier.
+ * is never addressed by slug.
  */
 class BranchAddressTranslation extends Model
 {
@@ -27,7 +26,6 @@ class BranchAddressTranslation extends Model
         'branch_address_id',
         'locale',
         'address',
-        'label',
     ];
 
     public $timestamps = false;

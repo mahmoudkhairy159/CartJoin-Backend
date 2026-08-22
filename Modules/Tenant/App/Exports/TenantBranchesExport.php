@@ -26,9 +26,9 @@ class TenantBranchesExport extends BaseExportFile
     /**
      * Define headings for the export.
      *
-     * The address columns are emitted once per locale (`address_en`,
-     * `label_ar`, …) using exactly the header names the importer reads back,
-     * so an exported workbook re-imports without editing.
+     * The address columns are emitted once per locale (`address_en`, …) using
+     * exactly the header names the importer reads back, so an exported
+     * workbook re-imports without editing.
      */
     public function headings(): array
     {
@@ -44,12 +44,17 @@ class TenantBranchesExport extends BaseExportFile
 
         foreach ($this->locales() as $locale) {
             $headings[] = 'address_'.$locale;
-            $headings[] = 'label_'.$locale;
         }
 
         return array_merge($headings, [
             'Branch Latitude',
             'Branch Longitude',
+            'Address Type',
+            'Address Phone',
+            'City ID',
+            'State ID',
+            'Country ID',
+            'Postal Code',
             'Branch Phone',
             'Branch Email',
             'Created At',
@@ -77,12 +82,17 @@ class TenantBranchesExport extends BaseExportFile
 
         foreach ($this->locales() as $locale) {
             $row[] = $translations[$locale]['address'] ?? 'N/A';
-            $row[] = $translations[$locale]['label'] ?? 'N/A';
         }
 
         return array_merge($row, [
             $address?->latitude ?? 'N/A',
             $address?->longitude ?? 'N/A',
+            $address?->type?->value ?? 'N/A',
+            $address?->phone ?? 'N/A',
+            $address?->city_id ?? 'N/A',
+            $address?->state_id ?? 'N/A',
+            $address?->country_id ?? 'N/A',
+            $address?->postal_code ?? 'N/A',
             $tenantBranch->phone ?? 'N/A',
             $tenantBranch->email ?? 'N/A',
             $this->formatDateTime($tenantBranch->created_at),

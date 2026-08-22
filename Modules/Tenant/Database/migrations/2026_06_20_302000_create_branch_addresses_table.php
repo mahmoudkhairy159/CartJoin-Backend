@@ -14,9 +14,7 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignId('branch_id')->constrained('tenant_branches')->cascadeOnDelete();
             $table->tinyInteger('type')->default(BranchAddressType::STORE->value);
-            $table->string('label')->nullable();
             $table->string('phone')->nullable();
-            $table->string('address');
             $table->decimal('latitude', 10, 7)->nullable();
             $table->decimal('longitude', 10, 7)->nullable();
             $table->unsignedBigInteger('city_id')->nullable();

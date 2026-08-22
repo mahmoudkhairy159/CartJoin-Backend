@@ -60,9 +60,9 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      * Non-translatable keys pulled out of the validated payload and written to
      * branch_addresses.
      *
-     * `address` and `label` are absent: they are translatable and arrive under
-     * a locale key (`address.en.address`), which {@see extractAddressData}
-     * whitelists separately.
+     * `address` is absent: it is translatable and arrives under a locale key
+     * (`address.en.address`), which {@see extractAddressData} whitelists
+     * separately.
      */
     private function addressFields(): array
     {
@@ -90,7 +90,13 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 $addressData
             ));
 
-            return $branch->fresh(['address']);
+            return $branch->fresh([
+                'address',
+                'address.translations',
+                'address.city',
+                'address.state',
+                'address.country',
+            ]);
         });
     }
 
@@ -129,8 +135,8 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
      *
      * Two kinds of key survive the whitelist: the non-translatable columns in
      * {@see addressFields()}, and one sub-array per supported locale carrying
-     * the translatable `address`/`label`. Astrotomic's `fill()` consumes the
-     * locale keys, so both go into the same array.
+     * the translatable `address`. Astrotomic's `fill()` consumes the locale
+     * keys, so both go into the same array.
      */
     private function extractAddressData(array &$data): array
     {
