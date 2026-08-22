@@ -2545,7 +2545,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"en\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"tenant_id\": \"1\",\n  \"address\": {\n    \"en\": {\n      \"address\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\"\n    },\n    \"type\": 1,\n    \"phone\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0,\n    \"city_id\": null,\n    \"state_id\": null,\n    \"country_id\": null,\n    \"postal_code\": \"\"\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2580,7 +2580,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"address\": {\n    \"en\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\",\n      \"label\": \"\"\n    },\n    \"latitude\": 0,\n    \"longitude\": 0\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"address\": {\n    \"en\": {\n      \"address\": \"\"\n    },\n    \"ar\": {\n      \"address\": \"\"\n    },\n    \"type\": 1,\n    \"phone\": \"\",\n    \"latitude\": 0,\n    \"longitude\": 0,\n    \"city_id\": null,\n    \"state_id\": null,\n    \"country_id\": null,\n    \"postal_code\": \"\"\n  },\n  \"phone\": \"\",\n  \"email\": \"\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -2726,7 +2726,7 @@
           }
         }
       ],
-      "description": "StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), {locale}.label (nullable, max 255), latitude (-90..90), longitude (-180..180) }, phone (+digits, 10-15), email. BranchAddress.address and .label are TRANSLATABLE (branch_address_translations) as of 2026-08-21 — they arrive nested per locale under `address`, and responses carry both the current-locale `address`/`label` values and a locale-keyed `address.translations` map. Branch `translations` is likewise a locale-keyed map ({\"en\":{\"name\":…,\"slug\":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route."
+      "description": "StoreTenantBranchRequest: {locale}.name (unique per tenant), tenant_id (create only — immutable afterwards, and not accepted by UpdateTenantBranchRequest), address{ {locale}.address (required, max 5000), type (nullable, BranchAddressType 1–4), phone, latitude (-90..90), longitude (-180..180), city_id, state_id, country_id, postal_code }, phone (+digits, 10-15), email. BranchAddress.address is TRANSLATABLE (branch_address_translations) — nested per locale under `address`. The former `label` field was removed. Responses include current-locale `address`, locale-keyed `address.translations`, and when loaded nested `city`/`state`/`country`. Branch `translations` is a locale-keyed map ({\"en\":{\"name\":…,\"slug\":…}}), NOT a list. Branches have no is_active state and no toggle-is-active route."
     },
     {
       "name": "Currencies",

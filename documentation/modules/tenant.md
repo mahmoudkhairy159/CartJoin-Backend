@@ -30,8 +30,8 @@ Tenant owners are TenantAdmins with `is_owner = true`.
 | `TenantAdminFcmToken` | `tenant_admin_fcm_tokens` | `tenant_admin_id`, `token`, `device_id`, `device_type`, `is_active`, `expires_at` |
 | `TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email` (physical address is a 1:1 `BranchAddress`) |
 | `TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address`, `label` |
-| `BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address`, `label` |
+| `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address` only |
+| `BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address` |
 | `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 | `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id`, `timezone`, `tax_mode`, `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `allow_guest_checkout`, `marketplace_mode`, `vendor_marketplace_enabled`, `low_stock_threshold`, `return_window_days`, `vendor_product_auto_publish` |
 
@@ -279,16 +279,18 @@ Indexes: `INDEX(tenant_id, branch_id)`, `INDEX(city_id)`, `INDEX(state_id)`, `IN
 
 ---
 
-> **Translatable.** `address` and `label` are **not** columns on this table —
-> they live in `branch_address_translations`, one row per locale. Reads resolve
-> them for the request locale via Astrotomic; writes accept them nested under a
-> locale key (`address.en.address`).
+> **Translatable.** `address` is **not** a column on this table — it lives in
+> `branch_address_translations`, one row per locale. Reads resolve it for the
+> request locale via Astrotomic; writes accept it nested under a locale key
+> (`address.en.address`). The former `label` column was removed.
+>
+> Relations: `city()`, `state()`, `country()` (Area soft refs). List/show
+> endpoints eager-load `address.city`, `address.state`, `address.country`.
 ---
 
 ### `branch_address_translations`
 
-Per-locale text for a branch address. Added 2026-08-21; `address` and `label`
-moved here out of `branch_addresses`.
+Per-locale text for a branch address. Only `address` is language-dependent.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -296,7 +298,6 @@ moved here out of `branch_addresses`.
 | `branch_address_id` | bigint unsigned | FK → branch_addresses, cascade |
 | `locale` | varchar | index |
 | `address` | varchar(5000) | nullable |
-| `label` | varchar | nullable |
 
 Unique: `(branch_address_id, locale)`. No timestamps.
 

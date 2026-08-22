@@ -26,8 +26,8 @@ to vendor admins when inventory or fulfillment is delegated by tenant-vendor pol
 |---|---|---|
 | `Modules\Tenant\App\Models\TenantBranch` | `tenant_branches` | `tenant_id`, `phone`, `email`, `created_by_id/type`, `updated_by_id/type` (physical address is a 1:1 `BranchAddress`) |
 | `Modules\Tenant\App\Models\TenantBranchTranslation` | `tenant_branch_translations` | `tenant_branch_id`, `locale`, `name`, `slug` |
-| `Modules\Tenant\App\Models\BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address`, `label` |
-| `Modules\Tenant\App\Models\BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address`, `label` |
+| `Modules\Tenant\App\Models\BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address` only |
+| `Modules\Tenant\App\Models\BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address` |
 | `Modules\Tenant\App\Models\BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
 
 ## Database Tables
@@ -88,16 +88,18 @@ Indexes: `INDEX(tenant_id, branch_id)`, `UNIQUE(branch_id)`, `INDEX(city_id)`, `
 
 ---
 
-> **Translatable.** `address` and `label` are **not** columns on this table —
-> they live in `branch_address_translations`, one row per locale. Reads resolve
-> them for the request locale via Astrotomic; writes accept them nested under a
-> locale key (`address.en.address`).
+> **Translatable.** `address` is **not** a column on this table — it lives in
+> `branch_address_translations`, one row per locale. Reads resolve it for the
+> request locale via Astrotomic; writes accept it nested under a locale key
+> (`address.en.address`). The former `label` column was removed.
+>
+> Relations: `city()`, `state()`, `country()` (Area soft refs). List/show
+> endpoints eager-load `address.city`, `address.state`, `address.country`.
 ---
 
 ### `branch_address_translations`
 
-Per-locale text for a branch address. Added 2026-08-21; `address` and `label`
-moved here out of `branch_addresses`.
+Per-locale text for a branch address. Only `address` is language-dependent.
 
 | Column | Type | Notes |
 |---|---|---|
@@ -105,7 +107,6 @@ moved here out of `branch_addresses`.
 | `branch_address_id` | bigint unsigned | FK → branch_addresses, cascade |
 | `locale` | varchar | index |
 | `address` | varchar(5000) | nullable |
-| `label` | varchar | nullable |
 
 Unique: `(branch_address_id, locale)`. No timestamps.
 

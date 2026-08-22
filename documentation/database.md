@@ -31,9 +31,10 @@ table and field definitions.
 `tenant_notification_settings`, `tenant_o_t_ps`, `working_hours`, `working_hour_slots`
 
 > A `TenantBranch` no longer carries its own address columns — physical address
-> (`latitude`, `longitude`, area refs) lives in `branch_addresses` — with its
-> translatable `address` and `label` in `branch_address_translations` —
-> joined to `tenant_branches` **1:1** on `branch_id` (unique). `tenant_branches`
+> (`type`, `phone`, `latitude`, `longitude`, area refs, `postal_code`) lives in
+> `branch_addresses` — with its translatable `address` in
+> `branch_address_translations` — joined to `tenant_branches` **1:1** on
+> `branch_id` (unique). The former `label` field was removed. `tenant_branches`
 > itself keeps only `phone`, `email`, and the created/updated-by morphs.
 
 **Planned extension:** `tenant_settings` — commerce config per tenant

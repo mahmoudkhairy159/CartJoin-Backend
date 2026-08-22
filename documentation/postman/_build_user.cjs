@@ -527,9 +527,10 @@ const collection = {
       'localized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.',
       'Colors expose a translatable title per locale plus a code swatch.',
       '',
-      'Tenant branches: a branch address is translatable as of 2026-08-21. `address.address` and',
-      '`address.label` resolve for the request locale, and `address.translations` carries the',
-      'locale-keyed map. Branch `translations` is also a locale-keyed map, not a list.',
+      'Tenant branches: `address.address` resolves for the request locale;',
+      '`address.translations` is the locale-keyed map; nested `city` / `state` /',
+      '`country` are included when eager-loaded. The former `address.label` field',
+      'was removed. Branch `translations` is also a locale-keyed map, not a list.',
       '',
       'NOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required).'
     ].join('\n'))
