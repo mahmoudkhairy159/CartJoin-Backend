@@ -11,6 +11,7 @@ use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\StoreTenantRoleRequest;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantRole\UpdateTenantRoleRequest;
+use Modules\TenantAdmin\App\resources\Admin\TenantRole\BaseTenantRoleResource;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantRole\TenantRoleResource;
 
@@ -88,13 +89,13 @@ class TenantRoleController extends BaseController
     public function getAllWithoutPagination(): JsonResponse
     {
         try {
-            $filters = request()->only(['search']);
+            $filters = request()->only(['search', 'tenantId']);
             $with = [];
             $selected = [];
             $withCount = ['tenantAdmins'];
             $data = $this->tenantRoleService->getAllWithoutPagination($filters, $with, $selected, withCount: $withCount);
 
-            return $this->successResponse(TenantRoleResource::collection($data));
+            return $this->successResponse(BaseTenantRoleResource::collection($data));
         } catch (\Exception $e) {
             return $this->internalServerErrorResponse($e);
         }

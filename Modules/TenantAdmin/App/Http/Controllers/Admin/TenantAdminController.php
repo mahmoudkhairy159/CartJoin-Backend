@@ -63,13 +63,26 @@ class TenantAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role','tenant'];
+        return ['role', 'tenant'];
     }
 
     protected function indexSelected(): array
     {
         // 'status' removed — column does not exist; is_active replaces it.
-        return ['id', 'tenant_id', 'birth_date', 'role_id', 'name', 'email', 'image', 'is_active', 'blocked'];
+        return [
+            'id',
+            'tenant_id',
+            'role_id',
+            'name',
+            'email',
+            'image',
+            'is_active',
+            'blocked',
+            'is_owner',
+            'deleted_by_user_at',
+            'created_at',
+            'updated_at',
+        ];
     }
 
     protected function showWith(): array

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -23,8 +25,8 @@ use Tests\TestCase;
  * no ownership check; and `role_id` was validated platform-wide. These tests
  * pin the closed isolation.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Admin-guard coverage also pins tenant scoping and the lean resource contract
+ * for the unpaged role-picker endpoint.
  */
 class TenantRoleControllerTest extends TestCase
 {
@@ -39,6 +41,8 @@ class TenantRoleControllerTest extends TestCase
     private TenantRole $roleB;
 
     private TenantAdmin $adminA;
+
+    private Admin $platformAdmin;
 
     protected function setUp(): void
     {
@@ -71,6 +75,20 @@ class TenantRoleControllerTest extends TestCase
             'password' => 'Sup3rSecret!1',
             'is_active' => 1,
         ]);
+
+        $platformRole = Role::create([
+            'permission_type' => 'all',
+            'permissions' => null,
+        ]);
+        $this->platformAdmin = Admin::create([
+            'name' => 'Platform Tenant Role Operator',
+            'username' => 'platform_tenant_role_operator',
+            'email' => 'platform.tenant-roles@example.test',
+            'phone' => '+2000000901',
+            'password' => 'Sup3rSecret!1',
+            'role_id' => $platformRole->id,
+            'is_active' => 1,
+        ]);
     }
 
     /**
@@ -98,6 +116,28 @@ class TenantRoleControllerTest extends TestCase
         $response->assertOk();
         $ids = collect($response->json('data'))->pluck('id')->all();
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-tenant role must not appear in dropdown');
+    }
+
+    public function test_admin_unpaged_roles_are_tenant_scoped_and_use_the_base_resource(): void
+    {
+        $response = $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenant-roles/all?tenantId='.$this->tenantA->id);
+
+        $response->assertOk();
+        $rows = $response->json('data');
+        $ids = collect($rows)->pluck('id')->all();
+
+        $this->assertSame([$this->roleA->id], $ids);
+        $this->assertEqualsCanonicalizing([
+            'id',
+            'name',
+            'description',
+            'permission_type',
+            'admins_count',
+        ], array_keys($rows[0]));
+        $this->assertArrayNotHasKey('created_at', $rows[0]);
+        $this->assertArrayNotHasKey('updated_at', $rows[0]);
+        $this->assertArrayNotHasKey('translations', $rows[0]);
     }
 
     /**

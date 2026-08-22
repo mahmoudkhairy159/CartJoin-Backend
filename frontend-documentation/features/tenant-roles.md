@@ -45,7 +45,7 @@ Base: `/api/admin/v1` · Guard: `admin-api` (JWT bearer) · Route source of trut
 | ----------------------------- | -------- | -------------------- | ----------------------- | ------------------------------------ |
 | Tenant permission catalogue   | `GET`    | `/tenant-permissions` | auth only               | `TenantPermissionsApiService.catalogue()` |
 | List tenant roles             | `GET`    | `/tenant-roles`       | `tenant-roles.show`     | `TenantRolesApiService.list(query)`  |
-| Tenant role list (unpaged)    | `GET`    | `/tenant-roles/all`   | `tenant-roles.show`     | `TenantRolesApiService.listAll(search?)` |
+| Tenant role list (unpaged)    | `GET`    | `/tenant-roles/all`   | `tenant-roles.show`     | `TenantRolesApiService.listAll(search?, tenantId?)` |
 | Show tenant role              | `GET`    | `/tenant-roles/{id}`  | `tenant-roles.show`     | `TenantRolesApiService.show(id)`     |
 | Create tenant role            | `POST`   | `/tenant-roles`       | `tenant-roles.create`   | `TenantRolesApiService.create(payload)` |
 | Update tenant role            | `PUT`    | `/tenant-roles/{id}`  | `tenant-roles.update`   | `TenantRolesApiService.update(id, payload)` |
@@ -56,14 +56,10 @@ Base: `/api/admin/v1` · Guard: `admin-api` (JWT bearer) · Route source of trut
   endpoint on this surface is `/tenant-roles/all`, and it **is** gated by `tenant-roles.show`
   (`TenantRoleController.php:32`) — not auth-only. An operator picking a role for a Tenant Admin
   form must hold `tenant-roles.show`; there is no permission-light picker route here.
-- **`/tenant-roles/all` is NOT tenant-scoped.** `TenantRoleController::getAllWithoutPagination()`
-  reads only `request()->only(['search'])` (`TenantRoleController.php:91`) — no `tenantId` filter
-  is applied, unlike the paginated `index()`. Calling it returns every tenant's roles mixed
-  together with no owning-tenant filter available. **Do not use this endpoint to populate a
-  tenant-scoped role picker** (e.g. the role field on a Tenant Admin create form) — use
-  `GET /tenant-roles?tenantId=<id>&per_page=<n>` instead, which does respect `tenantId`
-  (see Endpoints constraint below). This is a real gap relative to the platform Roles /
-  Tenant Admins pattern, not a documentation simplification.
+- **`/tenant-roles/all` accepts `search` and `tenantId`.** For a tenant-scoped role picker, send
+  `tenantId`; `TenantRoleFilter::tenantId()` then limits the unpaged result to that tenant. The
+  endpoint returns `BaseTenantRoleResource` rows and therefore omits timestamps, translations,
+  and the full permissions payload.
 - **`GET /tenant-roles` supports `?tenantId=`, inherited, not hand-rolled.**
   `TenantRoleController` does not override `BaseController::indexFilters()`, so it inherits the
   default filter whitelist — `search, status, blocked, tenantId, verified, createdBetween,
@@ -73,6 +69,8 @@ Base: `/api/admin/v1` · Guard: `admin-api` (JWT bearer) · Route source of trut
   are functional on this list.
 - **No export endpoint** — mirrors platform Roles (FR-044 equivalent); no roles screen offers
   export.
+- List sorting accepts `sortBy` / `sortDirection` and the snake_case aliases `sort_by` /
+  `sort_direction`. This controller inherits the `id`, `created_at`, `updated_at` allowlist.
 - Tenant roles never send multipart.
 
 ## Screens
@@ -135,7 +133,6 @@ translations trimmed, blank descriptions become `null`, permission keys de-dupli
 ```jsonc
 { "id": 12, "name": "Branch Manager", "description": "…",
   "permission_type": 2,                 // INT on read
-  "permissions": ["…"],                 // null for an ALL role
   "admins_count": 3 }                   // tenant_admins_count, aliased
 ```
 
@@ -147,6 +144,10 @@ translations trimmed, blank descriptions become `null`, permission keys de-dupli
 > UI rule), the frontend cannot get it from this resource — it must either request the detail
 > resource per row (also lacking `tenant_id` — see below) or the backend must add the field. This
 > is a real gap, not a simplification; flagged in Known Limitations.
+
+**Unpaged picker rows** (`GET /tenant-roles/all?tenantId=7`) use the same base fields shown above.
+They intentionally omit `created_at`, `updated_at`, `translations`, and `permissions`; use the
+detail endpoint when those fields are required.
 
 **Detail** (`GET /tenant-roles/{id}` → `TenantRoleDetail`, per `TenantRoleResource`): the above
 plus `created_at`, `updated_at`, and `translations[]`. **Also has no `tenant_id`**
@@ -348,9 +349,9 @@ a new consumer of that shared control, not introduced by this feature.
 - `tenant-roles-api.service.spec.ts` (to be written, mirroring `roles-api.service.spec.ts`) should
   assert: path/verb per endpoint against the route file; `permission_type` string-on-write vs
   int-on-read; an All payload omits `permissions`; `tenant_id` is sent on create and never on
-  update; `listAll()` (`/tenant-roles/all`) sends **no** `tenantId` param even when a tenant filter
-  is active in the list UI (Endpoints constraint) — a regression here would silently reintroduce a
-  cross-tenant leak; a 500 (not 400) on delete-in-use is surfaced through the generic error path
+  update; `listAll()` (`/tenant-roles/all`) forwards `tenantId` for tenant-scoped pickers and
+  parses the lean base-resource shape; omitting `tenantId` remains the deliberate cross-tenant
+  Platform Admin view; a 500 (not 400) on delete-in-use is surfaced through the generic error path
   and never parsed for a count.
 - `tenant-permissions-api.service.spec.ts` should mirror `permissions-api.service.spec.ts`
   (keyed-object parsing, session caching, cache clearing after error).
@@ -358,11 +359,9 @@ a new consumer of that shared control, not introduced by this feature.
   tenant filter round-trips through the URL; the create form's `tenant_id` field disappears on
   edit; the cross-tenant name-collision 422 renders as an ordinary field error with no special
   "different tenant" messaging (the backend gives no signal to distinguish it — Constraint #4).
-- No admin-api feature tests for `/tenant-roles` or `/tenant-permissions` exist in
-  `Modules/TenantAdmin/Tests/Feature/` as of this audit (only `TenantRoleControllerTest.php`,
-  which exercises `/api/tenant/v1/tenant-roles`, the self-service surface) — the 500-on-delete-
-  in-use and unscoped-uniqueness behaviors documented here are read directly from source, not
-  confirmed by an executed test on this surface.
+- `Modules/TenantAdmin/Tests/Feature/TenantRoleControllerTest.php` covers the admin-api
+  `/tenant-roles/all?tenantId=…` scoping and base-resource field contract as well as the existing
+  tenant-api isolation scenarios.
 
 ## Known Limitations and Open Questions
 
@@ -373,10 +372,6 @@ a new consumer of that shared control, not introduced by this feature.
 - **GAP-B — list and detail resources omit `tenant_id`.** Neither `BaseTenantRoleResource` nor
   `TenantRoleResource` expose `tenant_id` or a `tenant` relation, so a cross-tenant list cannot
   render its required "owning tenant" column (plan.md §5.2) without a backend Resource change.
-- **GAP-C — `/tenant-roles/all` ignores `tenantId`.** Cannot be used as a tenant-scoped role
-  picker (e.g. for a Tenant Admin form) as-is; the frontend must fall back to the paginated
-  `GET /tenant-roles?tenantId=…` for that purpose. Flagged for a possible backend fix to add
-  `tenantId` support to `getAllWithoutPagination()`.
 - **GAP-D — name uniqueness is not tenant-scoped.** Constraint #4. Two tenants cannot share a role
   name in the same locale; this is very likely an unintended consequence of copying the platform
   Roles uniqueness rule without adding a `tenant_id` predicate, since the whole point of the

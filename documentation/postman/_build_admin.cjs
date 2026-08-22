@@ -158,7 +158,7 @@ const collection = {
     folder('Tenant Permissions & Roles', [
       item('List Tenant Permissions', req('GET', 'tenant-permissions')),
       item('List Tenant Roles', req('GET', 'tenant-roles')),
-      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all')),
+      item('All Tenant Roles (no pagination)', req('GET', 'tenant-roles/all', { query: [['search', '', true], ['tenantId', '1', true]] })),
       item('Get Tenant Role', req('GET', 'tenant-roles/:id', { v: { id: '1' } })),
       item('Create Tenant Role', req('POST', 'tenant-roles', { body: { 'en.name': '', 'en.description': '', permission_type: 'custom', permissions: [] } })),
       item('Update Tenant Role', req('PUT', 'tenant-roles/:id', { v: { id: '1' }, body: { 'en.name': '', permission_type: 'all', permissions: [] } })),

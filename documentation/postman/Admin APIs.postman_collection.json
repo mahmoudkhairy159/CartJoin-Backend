@@ -2269,6 +2269,18 @@
                 "v1",
                 "tenant-roles",
                 "all"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "tenantId",
+                  "value": "1",
+                  "disabled": true
+                }
               ]
             }
           }

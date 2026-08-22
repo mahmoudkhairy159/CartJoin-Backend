@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Modules\Admin\App\Models\Admin;
+use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\TenantAdmin\App\Models\TenantRole;
@@ -26,8 +28,8 @@ use Tests\TestCase;
  * incorrectly rejected if their email/phone/username matched an unrelated
  * admin in a different tenant.
  *
- * NOTE: per the human override in `prompt.md`, this test file is **written but
- * not executed** — it exists for a later human run.
+ * Admin-guard coverage also pins the lean list payload and snake_case sorting
+ * aliases used by the Platform Admin dashboard.
  */
 class TenantAdminControllerTest extends TestCase
 {
@@ -40,6 +42,8 @@ class TenantAdminControllerTest extends TestCase
     private TenantRole $roleA;
 
     private TenantAdmin $adminA;
+
+    private Admin $platformAdmin;
 
     protected function setUp(): void
     {
@@ -68,6 +72,20 @@ class TenantAdminControllerTest extends TestCase
             'email' => 'admin.a@example.test',
             'phone' => '+2000000001',
             'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $platformRole = Role::create([
+            'permission_type' => 'all',
+            'permissions' => null,
+        ]);
+        $this->platformAdmin = Admin::create([
+            'name' => 'Platform Tenant Admin Operator',
+            'username' => 'platform_tenant_admin_operator',
+            'email' => 'platform.tenant-admins@example.test',
+            'phone' => '+2000000900',
+            'password' => 'Sup3rSecret!1',
+            'role_id' => $platformRole->id,
             'is_active' => 1,
         ]);
     }
@@ -147,6 +165,65 @@ class TenantAdminControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
+    }
+
+    public function test_admin_index_returns_the_deliberate_list_field_set(): void
+    {
+        $deletedAt = now()->subMinute();
+        $this->adminA->forceFill([
+            'is_owner' => 1,
+            'deleted_by_user_at' => $deletedAt,
+        ])->save();
+
+        $response = $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenant-admins?tenantId='.$this->tenantA->id.'&deletedByUser=1');
+
+        $response->assertOk();
+        $row = collect($response->json('data.data'))->firstWhere('id', $this->adminA->id);
+
+        $this->assertNotNull($row);
+        $this->assertEqualsCanonicalizing([
+            'id',
+            'tenant_id',
+            'role_id',
+            'name',
+            'email',
+            'image_url',
+            'is_active',
+            'blocked',
+            'is_owner',
+            'deleted_by_user_at',
+            'created_at',
+            'updated_at',
+            'role',
+            'tenant',
+        ], array_keys($row));
+        $this->assertNotNull($row['deleted_by_user_at']);
+        $this->assertArrayNotHasKey('username', $row);
+        $this->assertArrayNotHasKey('phone', $row);
+        $this->assertArrayNotHasKey('birth_date', $row);
+    }
+
+    public function test_admin_index_accepts_snake_case_sort_fallbacks(): void
+    {
+        $secondAdmin = TenantAdmin::create([
+            'tenant_id' => $this->tenantA->id,
+            'role_id' => $this->roleA->id,
+            'name' => 'Second Tenant A Admin',
+            'username' => 'second_tenant_a_admin',
+            'email' => 'second.admin.a@example.test',
+            'phone' => '+2000000090',
+            'password' => 'Sup3rSecret!1',
+            'is_active' => 1,
+        ]);
+
+        $response = $this->actingAs($this->platformAdmin, 'admin-api')
+            ->getJson('/api/admin/v1/tenant-admins?tenantId='.$this->tenantA->id.'&sort_by=id&sort_direction=asc');
+
+        $response->assertOk();
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
+
+        $this->assertSame([$this->adminA->id, $secondAdmin->id], $ids);
     }
 
     /**

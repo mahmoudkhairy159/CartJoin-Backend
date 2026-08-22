@@ -209,7 +209,7 @@ All Eloquent filters are applied through eloquentfilter:
 - `RolesFilter` — `search` via `whereTranslationLike('name', ...)`.
 
 List sorting is separate from filters. `BaseController::handleIndex` reads
-`sortBy` / `sortDirection` (aliases `sortBy` / `sortDirection`) and forwards
+`sortBy` / `sortDirection` (aliases `sort_by` / `sort_direction`) and forwards
 them to `getAll` after allowlisting:
 
 - **Admins** — `id`, `name`, `username`, `email`, `phone`, `is_active`,

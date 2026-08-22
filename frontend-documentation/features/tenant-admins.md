@@ -69,8 +69,8 @@ covers the same need and stays URL-shareable per §5.2 — documented for comple
 
 ## Models
 
-`TenantAdmin` (detail and list use the **same resource shape**, unlike Admins — see Constraint
-§3), `TenantAdminListItem`/`TenantAdmin` (list rows are sparse — see Constraint §3),
+`TenantAdminListItem` (the lean `BaseTenantAdminResource` list shape) and `TenantAdmin` (the full
+detail shape),
 `TenantAdminCreatePayload` / `TenantAdminUpdatePayload` / `ImportTenantAdminsPayload` (writes),
 `TenantAdminListQuery` (filters), `TenantAdminAddress` (nested 1:1, `address` object on
 create/update and on detail), `TenantRole` (role picker source — same shape as the platform
@@ -143,27 +143,17 @@ whitelists (camelCase): `search` (name/phone/email/role.name LIKE — **not user
 `roleId`, `isActive` (`1`|`0`), `blocked` (`1`|`0`), `deletedByUser` (`1`|`0` — filters on
 `deleted_by_user_at` IS NOT NULL / IS NULL). Source:
 `TenantAdminController::indexFilters()` (`TenantAdminController.php:58-62`),
-`TenantAdminFilter.php:9-57`. There is no sort parameter for this list either (mirrors roles.md
-OPEN-1).
+`TenantAdminFilter.php:9-57`. Sorting accepts `sortBy` / `sortDirection` or the snake_case aliases
+`sort_by` / `sort_direction`; this controller inherits the allowlist `id`, `created_at`, and
+`updated_at` from `BaseController`.
 
-**List row fields are severely restricted — read this before building the table.**
-`TenantAdminController::indexSelected()` (`TenantAdminController.php:69-73`) selects only:
-`id, tenant_id, birth_date, role_id, name, email, image, is_active, blocked`. But the **same**
-`TenantAdminResource` (no separate `Base…Resource`) renders every field regardless
-(`TenantAdminResource.php:19-49`), including `username`, `phone`, `email_verified_at`,
-`phone_verified_at`, `deleted_by_user_at`, `last_login_at`, `last_failed_login_at`,
-`login_attempts`, `created_at`, and `updated_at`. **Every one of those un-selected columns comes
-back `null` on the list** (Eloquent returns `null` for an attribute that was never selected) —
-this is a stricter, wider version of admins.md's D-1: there, four fields were missing from a
-dedicated list resource; here, ten fields are silently nulled by an unselected-column read, not by
-a smaller resource. Do not render `created_at`, `updated_at`, `phone`, or `username` from the list
-response — they will show as blank/`null` even though the field exists in the TypeScript model. Use
-the detail screen (`showWith()`/`showSelected()`, unrestricted) for those.
-
-List row (`Paginated<TenantAdmin>`): usable fields are `id`, `tenant_id`, `role_id`, `name`,
-`email`, `image_url`, `birth_date`, `is_active`, `blocked`, plus nested `role` (from
-`indexWith(): ['role']`, `TenantAdminController.php:64-67`). `address`/`profile` are never
-eager-loaded on the list and render as absent keys.
+List rows deliberately use `BaseTenantAdminResource`, backed by a matching selected-column set.
+Each row contains `id`, `tenant_id`, `role_id`, `name`, `email`, `image_url`, `is_active`,
+`blocked`, `is_owner`, `deleted_by_user_at`, `created_at`, `updated_at`, plus the loaded `role` and
+`tenant` summaries. `username`, `phone`, and `birth_date` are absent: username and phone are
+detail-only for privacy, while birth date is not part of the list contract. The row action menu
+must use `deleted_by_user_at` to choose Restore versus Deactivate. `address` and `profile` are not
+eager-loaded on the list and remain absent.
 
 **Detail** (`GET /tenant-admins/{id}`, `showWith(): ['role', 'address']`,
 `TenantAdminController.php:75-78`): full `TenantAdminResource` with real values for every field,
@@ -237,12 +227,11 @@ Import file: `mimes:xlsx,xls,csv`, `max:10240` KB (same as Admins); `chunk_size`
    gated by `tenant-admins.update` (`TenantAdminController.php:37`). A blocked/deactivated admin
    and a self-deleted admin are two independent states, each with its own action; do not merge
    their UI.
-4. **The list resource is not restricted by a separate `Base…Resource`; it is restricted by
-   unselected SQL columns.** `TenantAdminController::indexSelected()` omits `username`, `phone`,
-   `created_at`, `updated_at`, and every verification/audit timestamp; the same
-   `TenantAdminResource` still declares those keys, so they arrive as `null` rather than being
-   absent. Never treat a `null` `created_at`/`phone` on a list row as "no data" — refetch the
-   detail record instead.
+4. **List and detail resources are intentionally different.** The list uses
+   `BaseTenantAdminResource`: `username`, `phone`, and `birth_date` are absent, while
+   `deleted_by_user_at`, `is_owner`, `created_at`, and `updated_at` are loaded and emitted.
+   `TenantAdminResource` keeps username, phone, birth date, verification fields, and sign-in
+   history for `GET /tenant-admins/{id}` only.
 5. **`profile` never loads on either surface of this feature.** Neither `indexWith()` (`['role']`)
    nor `showWith()` (`['role', 'address']`) includes `profile`, so `TenantAdminResource.profile` is
    always the Laravel "missing" marker. This is by design — profile/gender belong to the tenant
@@ -271,18 +260,10 @@ Import file: `mimes:xlsx,xls,csv`, `max:10240` KB (same as Admins); `chunk_size`
    (auth-only), `TenantAdminController.php:35` includes `listDropdown` in the
    `permission:tenant-admins.show` group. An operator who can create but cannot list tenant admins
    cannot use this dropdown.
-10. **The role picker (`GET /tenant-roles/all`, `TenantRoleController::getAllWithoutPagination()`)
-    does not filter by tenant.** Its filters array is hardcoded to `['search']`
-    (`TenantRoleController.php:88-101`); `tenantId` is silently dropped even though it is a valid
-    filter on the *paginated* `GET /tenant-roles` list (`indexFilters()` inherits the
-    `BaseController` default, which includes `tenantId`, and `TenantRoleFilter::tenantId()` does
-    apply it — `TenantRoleFilter.php:23-26`). **Use `GET /tenant-roles?tenantId={id}&per_page=100`
-    for the role picker, never `GET /tenant-roles/all`**, or the create/edit form will offer roles
-    belonging to every tenant, and the server-side `role_id` ↔ `tenant_id` correlation check
-    (Validation Rules) will then reject most of what it lists. Both routes require
-    `tenant-roles.show` — an operator with `tenant-admins.create` but not `tenant-roles.show`
-    cannot populate the picker at all (no auth-only dropdown exists for tenant roles, unlike
-    Admins' `/roles/list-dropdown`).
+10. **The role picker is `GET /tenant-roles/all?tenantId={id}`.** The unpaged endpoint accepts
+    `tenantId`, applies `TenantRoleFilter::tenantId()`, and returns the lean base-role shape without
+    timestamps or translations. It still requires `tenant-roles.show`; an operator with
+    `tenant-admins.create` but not `tenant-roles.show` cannot populate the picker.
 11. **`username` has no server-side auto-generation.** Do not port Admins' "omit on blank → server
     generates one" behavior; `StoreTenantAdminRequest` simply allows `username` to be
     `nullable`, so leaving it blank persists `null`, not a generated value.
@@ -321,7 +302,7 @@ state (Constraint 6 makes this state unreachable for this feature).
 | --------------------- | -------- |
 | Tenant Admin list     | loading · error + retry · ready: table (identity cell = avatar/initials + name, email, role, active chip, blocked chip, owning-tenant column per plan.md §5.2, actions) · filtered-empty (search/tenantId/roleId/isActive/blocked/deletedByUser active → clear filters) · plain empty (→ create when permitted) · out-of-range page recovery · toolbar: export + import + create, each gated; "All tenants" badge when `tenantId` is unset (§5.2) |
 | Tenant Admin form     | loading (edit) · error + retry · not-found · ready: `<app-tenant-select>` drives the role picker's `tenantId` filter (Constraint 10), avatar picker (15000 KB ceiling, not 5000), optional address sub-form, password optional on edit · unsaved-changes confirm |
-| Tenant Admin detail   | loading · error + retry · not-found · ready: identity header (full fields — this is the only place `phone`/`username`/`created_at`/`updated_at` are trustworthy per Constraint 4), owning tenant, role, address block, sign-in history section; `profile` never renders (Constraint 5) |
+| Tenant Admin detail   | loading · error + retry · not-found · ready: identity header (full fields, including detail-only `phone`/`username`/`birth_date`), owning tenant, role, address block, sign-in history section; `profile` never renders (Constraint 5) |
 | Export button          | **cannot reach a "ready/download" phase** for this feature (Constraint 6) — realistic phases are `starting` → dispatched-confirmation (job id shown, no polling) · zero-match `400` message · 429 cooldown. Do not wire the shared `export-job.service.ts` polling state machine here without a status route to poll — see Known Limitations |
 | Import dialog          | file rejected locally (extension/size) · **validate is synchronous** — the defensive preview renders directly from the dispatch response, no polling phase (Constraint 8) · real import dispatch confirmation ("processing in the background", no status route) · dispatch failure surfaced |
 
@@ -357,12 +338,12 @@ the repo at documentation time). When written, tests should assert, at minimum:
   touches `is_active`; export dispatch is parsed as `200` with `data.job_id`/`data.estimated_count`
   and the service does **not** attempt to start polling (no status endpoint exists); import-validate
   response is parsed as an immediate preview, not a job handle.
-- `tenant-admin-list.component.spec.ts`: list rows never render `phone`/`username`/`created_at`
-  from the list payload (Constraint 4) — the columns that show them must be fed from a
-  supplementary detail fetch or omitted; owning-tenant column present per plan.md §5.2; the
-  deactivate action confirms and refetches rather than optimistically flipping a switch (Constraint 1).
-- `tenant-admin-form.component.spec.ts`: role picker requests `GET /tenant-roles?tenantId=…`, never
-  `GET /tenant-roles/all` (Constraint 10); avatar rejected above 15000 KB, not 5000 KB; `address`
+- `tenant-admin-list.component.spec.ts`: list rows include `deleted_by_user_at`, `is_owner`, and
+  timestamps but never `phone`/`username`/`birth_date`; the row action switches to Restore when
+  `deleted_by_user_at` is non-null; owning-tenant column present per plan.md §5.2; the deactivate
+  action confirms and refetches rather than optimistically flipping a switch (Constraint 1).
+- `tenant-admin-form.component.spec.ts`: role picker requests
+  `GET /tenant-roles/all?tenantId=…` (Constraint 10); avatar rejected above 15000 KB, not 5000 KB; `address`
   sub-form omitted entirely (not sent as `{}`) when the operator leaves every address field blank.
 
 ## Known Limitations and Open Questions
@@ -376,10 +357,6 @@ the repo at documentation time). When written, tests should assert, at minimum:
   an async-job feature), or the frontend must ship a reduced UX that tells the operator the export
   was queued with no in-app way to retrieve it. This should be raised with the backend team before
   building the export button.
-- **Role picker/tenant correlation is easy to get wrong** (Constraint 10) — `GET /tenant-roles/all`
-  looks like the natural "give me a flat list for a dropdown" endpoint (it mirrors roles.md's
-  `/roles/list`) but silently ignores `tenantId`. This is worth a backend fix (accept `tenantId` in
-  `getAllWithoutPagination()`) rather than working around it forever on the frontend.
 - **The single toggle-only deactivate action is a UX risk** (Constraint 1) — recommend, as a
   backend follow-up, splitting `/deactivate` into idempotent `/deactivate` and `/reactivate`
   routes the way the Admin module already does, rather than shipping a "confirm, then refetch"

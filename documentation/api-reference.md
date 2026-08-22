@@ -232,7 +232,7 @@ DELETE /roles/{id}
 > `permission_type` is `ALL`, `Admin::hasPermission()` returns true for every key regardless of
 > the array's contents.
 >
-> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sortBy` / `sortDirection`).
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
 > Roles allow `id`, `name` (current locale), `permission_type`, `admins_count`, `created_at`,
 > `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 
@@ -255,7 +255,7 @@ POST   /admins/import/validate  { file (file) }  (multipart)
 
 > StoreAdminRequest: name, username, email, phone (+), birth_date, is_active, blocked, role_id, password, password_confirmation, image (multipart). Update is multipart when uploading image.
 >
-> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sortBy` / `sortDirection`).
+> List sort: `sortBy` / `sortDirection` (`asc`|`desc`; aliases `sort_by` / `sort_direction`).
 > Admins allow `id`, `name`, `username`, `email`, `phone`, `is_active`, `blocked`, `role_id`,
 > `last_login_at`, `created_at`, `updated_at`. Default `created_at desc`. Unknown columns are ignored.
 
@@ -300,7 +300,7 @@ POST   /tenants/import/validate  { file (file) }  (multipart)
 ### Tenant Admins
 
 ```
-GET    /tenant-admins  ?search=&isActive=
+GET    /tenant-admins  ?search=&tenantId=&roleId=&isActive=&blocked=&deletedByUser=&per_page=&sortBy=&sortDirection=
 GET    /tenant-admins/list-dropdown
 GET    /tenant-admins/tenant/{tenantId}
 GET    /tenant-admins/{id}
@@ -314,17 +314,29 @@ POST   /tenant-admins/import  { file (file) }  (multipart)
 POST   /tenant-admins/import/validate  { file (file) }  (multipart)
 ```
 
+> Admin list rows contain `id`, `tenant_id`, `role_id`, `name`, `email`, `image_url`,
+> `is_active`, `blocked`, `is_owner`, `deleted_by_user_at`, `created_at`, `updated_at`, and the
+> loaded `role`/`tenant` summaries. `username`, `phone`, and `birth_date` are detail-only and are
+> absent from list rows. `deletedByUser=1|0` filters the same `deleted_by_user_at` field used by
+> the Restore action. Sorting accepts `sortBy` / `sortDirection` and the snake_case aliases
+> `sort_by` / `sort_direction`; this controller allowlists `id`, `created_at`, and `updated_at`.
+
 ### Tenant Permissions & Roles
 
 ```
 GET    /tenant-permissions
 GET    /tenant-roles
-GET    /tenant-roles/all
+GET    /tenant-roles/all  ?search=&tenantId=
 GET    /tenant-roles/{id}
 POST   /tenant-roles  { {locale}.name, {locale}.description, permission_type, permissions[] }
 PUT    /tenant-roles/{id}  { {locale}.name, permission_type, permissions[] }
 DELETE /tenant-roles/{id}
 ```
+
+> `/tenant-roles/all` applies `tenantId` through `TenantRoleFilter::tenantId()` and returns the
+> lean `BaseTenantRoleResource` collection (`id`, `name`, `description`, `permission_type`, and
+> conditional `admins_count`). It omits timestamps and translations and remains gated by
+> `tenant-roles.show`.
 
 ### Tenant Branches
 
