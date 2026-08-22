@@ -392,13 +392,13 @@ POST   /currencies/{id}/deactivate
 ### Geo / Areas
 
 ```
-GET    /area/countries  ?search=&isActive=&code=&per_page=
-GET    /area/countries/list-dropdown  ?search=&isActive=
+GET    /area/countries  ?search=&isActive=&currencyId=&per_page=
+GET    /area/countries/list-dropdown  ?search=&isActive=&currencyId=
 GET    /area/countries/{country}
-POST   /area/countries  { en{ name }, ar{ name }, code, phone_code, longitude, latitude, is_active }
-PUT    /area/countries/{country}  { en{ name }, ar{ name }, code, phone_code, longitude, latitude, is_active }
+POST   /area/countries  { en{ name }, ar{ name }, code, phone_code, currency_id, longitude, latitude, is_active }
+PUT    /area/countries/{country}  { en{ name }, ar{ name }, code, phone_code, currency_id, longitude, latitude, is_active }
 PATCH  /area/countries/{id}/toggle-is-active
-GET    /area/countries/export  ?search=&isActive=&code=
+GET    /area/countries/export  ?search=&isActive=&currencyId=
 DELETE /area/countries/{country}
 GET    /area/states  ?search=&isActive=&code=&countryId=&per_page=
 GET    /area/states/list-dropdown  ?search=&isActive=&countryId=
@@ -431,12 +431,15 @@ DELETE /area/cities/{city}
 > Store/Update bodies are nested per supported locale ({"en":{"name":""},"ar":{"name":""}}) —
 > name is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code
 > is unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.
+> countries.currency_id is optional (nullable|exists:currencies,id). List/show eager-load
+> currency and return currency_id plus nested currency (BaseCurrencyResource) or null.
 > country_id/state_id must exist. Update requests carry the same rule set as store.
 > 
 > Admin reads bypass App\Scopes\ActiveScope, so inactive rows ARE visible here (unlike the
-> tenant/vendor/user surfaces). List filters map to the EloquentFilter methods: search (translated
-> name LIKE), isActive, code, countryId, stateId. Export streams an xlsx via BaseExportFile and
-> accepts the same filters; it returns a 400 JSON envelope when the filtered set is empty.
+> tenant/vendor/user surfaces). Country filters: search (translated name LIKE), isActive,
+> currencyId. State/city filters: search, isActive, code (states), countryId, stateId.
+> Export streams an xlsx via BaseExportFile and accepts the same filters; it returns a 400
+> JSON envelope when the filtered set is empty. Countries export includes a Currency Code column.
 
 ### Core (Dashboard, Config, Tags, Colors)
 
@@ -1563,7 +1566,7 @@ POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 ### Geo / Areas (read)
 
 ```
-GET    /area/countries  ?per_page=
+GET    /area/countries  ?currencyId=&per_page=
 GET    /area/countries/{id}
 GET    /area/states  ?country_id=&per_page=
 GET    /area/states/country/{country_id}
@@ -1574,7 +1577,7 @@ GET    /area/cities/state/{state_id}
 GET    /area/cities/{id}
 ```
 
-> Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\Scopes\ActiveScope). Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate.
+> Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\Scopes\ActiveScope). Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate.
 
 ### Currencies (read-only)
 
@@ -3574,7 +3577,7 @@ GET    /gift-cards/{publicId}
 ```
 GET    /tenant-branches
 GET    /tenant-branches/{id}
-GET    /area/countries  ?per_page=
+GET    /area/countries  ?currencyId=&per_page=
 GET    /area/countries/{id}
 GET    /area/states  ?country_id=&per_page=
 GET    /area/states/country/{country_id}
@@ -3742,7 +3745,7 @@ POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 ### Geo / Areas (read-only)
 
 ```
-GET    /area/countries  ?per_page=
+GET    /area/countries  ?currencyId=&per_page=
 GET    /area/countries/{id}
 GET    /area/states  ?country_id=&per_page=
 GET    /area/states/country/{country_id}
@@ -3753,7 +3756,7 @@ GET    /area/cities/state/{state_id}
 GET    /area/cities/{id}
 ```
 
-> Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate.
+> Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate.
 
 ### Currencies (read-only)
 
