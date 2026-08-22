@@ -89,6 +89,11 @@ class TenantRoleControllerTest extends TestCase
             'role_id' => $platformRole->id,
             'is_active' => 1,
         ]);
+
+        // See TenantAdminControllerTest::setUp() — tenancy enforcement is
+        // opt-in per test file, and without it the tenant-api cases below are
+        // meaningless (positives 404, isolation negatives pass vacuously).
+        config(['tenancy.enabled' => true]);
     }
 
     /**
@@ -100,7 +105,9 @@ class TenantRoleControllerTest extends TestCase
             ->getJson('/api/tenant/v1/tenant-roles');
 
         $response->assertOk();
-        $ids = collect($response->json('data'))->pluck('id')->all();
+        // Paginated collections nest as `data.data` + `data.pagination`; reading
+        // `data` alone yields the wrapper, so every id plucks to null.
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
         $this->assertContains($this->roleA->id, $ids, 'Own role should be visible');
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-tenant role must not appear');
     }
@@ -114,7 +121,12 @@ class TenantRoleControllerTest extends TestCase
             ->getJson('/api/tenant/v1/tenant-roles/list-dropdown');
 
         $response->assertOk();
-        $ids = collect($response->json('data'))->pluck('id')->all();
+        // Same `data.data` nesting as the paginated index. Reading `data` here
+        // made the isolation assertion pass vacuously — every plucked id was
+        // null, so of course the foreign role was "absent". Assert the positive
+        // case too, so the test can actually fail.
+        $ids = collect($response->json('data.data'))->pluck('id')->all();
+        $this->assertContains($this->roleA->id, $ids, 'Own role should be visible in dropdown');
         $this->assertNotContains($this->roleB->id, $ids, 'Foreign-tenant role must not appear in dropdown');
     }
 

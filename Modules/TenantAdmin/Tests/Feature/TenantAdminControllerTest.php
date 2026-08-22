@@ -88,6 +88,17 @@ class TenantAdminControllerTest extends TestCase
             'role_id' => $platformRole->id,
             'is_active' => 1,
         ]);
+
+        // `tenancy.enabled` defaults to false, which makes InitializeCurrentTenant
+        // short-circuit before it ever resolves a tenant. Every tenant-api test
+        // below then runs with a null TenantContext: the positive cases 404 or
+        // fail role_id correlation, and — worse — the isolation cases pass for
+        // the wrong reason, because nothing resolves rather than because scoping
+        // works. Opt in per-file, matching TenantBranchControllerTest; enabling
+        // it globally would break ShadowModeParityTest, which asserts the
+        // default is off. Admin-api tests are unaffected: the PLATFORM_ADMIN
+        // surface returns before the flag is read.
+        config(['tenancy.enabled' => true]);
     }
 
     /**

@@ -1,11 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\Tenant\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
-use Modules\Core\App\Models\WorkingHour;
-use Modules\Core\App\Models\WorkingHourSlot;
+use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
+use Modules\Core\App\Enums\WeekDay;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
 
@@ -13,7 +15,7 @@ class TenantSeeder extends Seeder
 {
     use ReportsSeederStatistics;
 
-    public function run()
+    public function run(): void
     {
         $tenants = [
             [
@@ -104,44 +106,25 @@ class TenantSeeder extends Seeder
         ]);
     }
 
-    private function createWorkingHours($workable)
+    /**
+     * Seed a full week of working hours matching UpdateWorkingHoursRequest shape.
+     * Sun–Thu + Sat open; Friday closed. Saturday uses shorter hours.
+     */
+    private function createWorkingHours(Tenant $tenant): void
     {
-        $weeklySchedule = [
-            1 => true,
-            2 => true,
-            3 => true,
-            4 => true,
-            5 => true,
-            6 => false,
-            7 => true,
+        $weekdaySlot = [['from' => '09:00', 'to' => '17:00']];
+        $saturdaySlot = [['from' => '10:00', 'to' => '14:00']];
+
+        $workingDays = [
+            ['day' => WeekDay::Sunday->value, 'is_open' => 1, 'slots' => $weekdaySlot],
+            ['day' => WeekDay::Monday->value, 'is_open' => 1, 'slots' => $weekdaySlot],
+            ['day' => WeekDay::Tuesday->value, 'is_open' => 1, 'slots' => $weekdaySlot],
+            ['day' => WeekDay::Wednesday->value, 'is_open' => 1, 'slots' => $weekdaySlot],
+            ['day' => WeekDay::Thursday->value, 'is_open' => 1, 'slots' => $weekdaySlot],
+            ['day' => WeekDay::Friday->value, 'is_open' => 0, 'slots' => []],
+            ['day' => WeekDay::Saturday->value, 'is_open' => 1, 'slots' => $saturdaySlot],
         ];
 
-        foreach ($weeklySchedule as $day => $isOpen) {
-            $workingHour = WorkingHour::updateOrCreate(
-                [
-                    'workable_type' => get_class($workable),
-                    'workable_id' => $workable->id,
-                    'day' => $day,
-                ],
-                [
-                    'is_open' => $isOpen,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]
-            );
-
-            if ($isOpen) {
-                $startTime = $day == 7 ? '10:00:00' : '09:00:00';
-                $endTime = $day == 7 ? '14:00:00' : '17:00:00';
-
-                WorkingHourSlot::create([
-                    'working_hour_id' => $workingHour->id,
-                    'start_time' => $startTime,
-                    'end_time' => $endTime,
-                    'created_at' => now(),
-                    'updated_at' => now(),
-                ]);
-            }
-        }
+        app(WorkingHoursServiceInterface::class)->createOrUpdate($tenant, $workingDays);
     }
 }
