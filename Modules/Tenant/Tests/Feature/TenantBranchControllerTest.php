@@ -10,6 +10,7 @@ use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\Tenant\App\Models\TenantBranch;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Modules\User\App\Models\User;
 use Tests\TestCase;
 
@@ -53,6 +54,8 @@ class TenantBranchControllerTest extends TestCase
             'role_id' => $this->role->id,
             'is_active' => 1,
         ]);
+
+        config(['tenancy.enabled' => true]);
     }
 
     // ------------------------------------------------------------------
@@ -93,14 +96,16 @@ class TenantBranchControllerTest extends TestCase
     public function test_admin_branch_index_with_permission_returns_200(): void
     {
         $tenant = $this->createTenant('Branch Tenant', '+2010000010', 'branch@example.test');
+        $branch = $this->createBranch($tenant, 'Listed Branch');
 
         $response = $this->actingAs($this->superAdmin, 'admin-api')
             ->getJson('/api/admin/v1/tenant-branches');
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
-        // tenant_id is selected on the index (confirmed no cross-tenant leak)
-        $this->assertSame($tenant->id, $response->json('data.0.tenant_id'));
+        // The collection owns a nested data + pagination envelope.
+        $this->assertSame($branch->id, $response->json('data.data.0.id'));
+        $this->assertSame($tenant->id, $response->json('data.data.0.tenant_id'));
     }
 
     public function test_admin_branch_store_creates_branch_and_returns_201(): void
@@ -111,8 +116,10 @@ class TenantBranchControllerTest extends TestCase
             ->postJson('/api/admin/v1/tenant-branches', [
                 'tenant_id' => $tenant->id,
                 'en' => ['name' => 'Main Branch'],
+                'ar' => ['name' => 'الفرع الرئيسي'],
                 'address' => [
-                    'address' => '123 Main St',
+                    'en' => ['address' => '123 Main St'],
+                    'ar' => ['address' => '١٢٣ الشارع الرئيسي'],
                     'latitude' => 30.0444,
                     'longitude' => 31.2357,
                 ],
@@ -145,8 +152,10 @@ class TenantBranchControllerTest extends TestCase
         $response = $this->actingAs($this->superAdmin, 'admin-api')
             ->putJson('/api/admin/v1/tenant-branches/'.$branch->id, [
                 'en' => ['name' => 'Renamed Branch'],
+                'ar' => ['name' => 'الفرع بالاسم الجديد'],
                 'address' => [
-                    'address' => '456 New Rd',
+                    'en' => ['address' => '456 New Rd'],
+                    'ar' => ['address' => '٤٥٦ الطريق الجديد'],
                     'latitude' => 30.05,
                     'longitude' => 31.24,
                 ],
@@ -194,9 +203,10 @@ class TenantBranchControllerTest extends TestCase
         $own = $this->actingAs($admin, 'tenant-api')
             ->putJson('/api/tenant/v1/tenant-branches/'.$ownBranch->id, [
                 'en' => ['name' => 'Renamed Own'],
-                'tenant_id' => $ownTenant->id,
+                'ar' => ['name' => 'الفرع الخاص بالاسم الجديد'],
                 'address' => [
-                    'address' => 'Own Rd',
+                    'en' => ['address' => 'Own Rd'],
+                    'ar' => ['address' => 'طريق الفرع الخاص'],
                     'latitude' => 30.0,
                     'longitude' => 31.0,
                 ],
@@ -207,9 +217,10 @@ class TenantBranchControllerTest extends TestCase
         $cross = $this->actingAs($admin, 'tenant-api')
             ->putJson('/api/tenant/v1/tenant-branches/'.$otherBranch->id, [
                 'en' => ['name' => 'Hijacked'],
-                'tenant_id' => $ownTenant->id,
+                'ar' => ['name' => 'محاولة استيلاء'],
                 'address' => [
-                    'address' => 'Hijack Rd',
+                    'en' => ['address' => 'Hijack Rd'],
+                    'ar' => ['address' => 'طريق محاولة الاستيلاء'],
                     'latitude' => 30.0,
                     'longitude' => 31.0,
                 ],
@@ -227,6 +238,8 @@ class TenantBranchControllerTest extends TestCase
 
     public function test_public_branch_index_with_tenancy_disabled_returns_404(): void
     {
+        config(['tenancy.enabled' => false]);
+
         // Default repository config (TENANCY_PACKAGE_ENABLED unset): the
         // context is never initialized, so the endpoint 404s rather than the
         // pre-fix 422 (never distinguishable from "not found").
@@ -241,8 +254,8 @@ class TenantBranchControllerTest extends TestCase
     {
         config(['tenancy.enabled' => true]);
         [$ownTenant, $otherTenant] = $this->twoTenants();
-        $this->createBranch($ownTenant, 'Own Public Branch');
-        $this->createBranch($otherTenant, 'Other Public Branch');
+        $ownBranch = $this->createBranch($ownTenant, 'Own Public Branch');
+        $otherBranch = $this->createBranch($otherTenant, 'Other Public Branch');
 
         // No auth token at all — guests are never required to authenticate.
         $response = $this->withHeader('X-Tenant-ID', (string) $ownTenant->id)
@@ -250,17 +263,20 @@ class TenantBranchControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
-        $this->assertCount(1, $response->json('data'));
+        $rows = $response->json('data.data');
+        $this->assertCount(1, $rows);
+        $this->assertSame([$ownBranch->id], collect($rows)->pluck('id')->all());
+        $this->assertNotContains($otherBranch->id, collect($rows)->pluck('id')->all());
         // Internal tenant_id is never exposed on the public resource.
-        $this->assertArrayNotHasKey('tenant_id', $response->json('data.0'));
+        $this->assertArrayNotHasKey('tenant_id', $rows[0]);
     }
 
     public function test_public_branch_index_scopes_to_authenticated_customers_tenant(): void
     {
         config(['tenancy.enabled' => true]);
         [$ownTenant, $otherTenant] = $this->twoTenants();
-        $this->createBranch($ownTenant, 'Own Public Branch');
-        $this->createBranch($otherTenant, 'Other Public Branch');
+        $ownBranch = $this->createBranch($ownTenant, 'Own Public Branch');
+        $otherBranch = $this->createBranch($otherTenant, 'Other Public Branch');
         $user = $this->customerFor($ownTenant);
 
         // No header/selector — an authenticated customer's tenant comes
@@ -270,7 +286,10 @@ class TenantBranchControllerTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('success', true);
-        $this->assertCount(1, $response->json('data'));
+        $rows = $response->json('data.data');
+        $this->assertCount(1, $rows);
+        $this->assertSame([$ownBranch->id], collect($rows)->pluck('id')->all());
+        $this->assertNotContains($otherBranch->id, collect($rows)->pluck('id')->all());
     }
 
     public function test_public_branch_show_for_cross_tenant_branch_returns_404(): void
@@ -338,8 +357,15 @@ class TenantBranchControllerTest extends TestCase
 
     private function tenantAdminFor(Tenant $tenant): TenantAdmin
     {
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+            'permissions' => null,
+        ]);
+
         return TenantAdmin::create([
             'tenant_id' => $tenant->id,
+            'role_id' => $role->id,
             'name' => 'Tenant Admin '.$tenant->id,
             'username' => 'tenant_admin_'.$tenant->id,
             'email' => 'admin-'.$tenant->id.'@example.test',

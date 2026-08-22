@@ -86,7 +86,14 @@ class TenantController extends BaseController
 
     protected function showWith(): array
     {
-        return [];
+        // TenantResource already exposes working hours and owners behind
+        // whenLoaded(), but nothing was ever eager-loaded — so the platform
+        // dashboard's trading-hours and owners editors had to run "blind",
+        // replacing the whole set without showing the operator what was there.
+        // Loading them here is what makes those screens pre-fillable.
+        // `workingHours.slots` is nested because WorkingHourResource reads each
+        // slot's start/end time; without it every day lazy-loads its own slots.
+        return ['workingHours.slots', 'owners'];
     }
 
     protected function showSelected(): array
@@ -181,15 +188,7 @@ class TenantController extends BaseController
 
             return $this->successResponse(new TenantResource($data));
         } catch (\Exception $e) {
-            if ($e instanceof ModelNotFoundException) {
-                return $this->errorResponse(
-                    [$e->getMessage()],
-                    __('basemodule::app.not-found'),
-                    404
-                );
-            }
-
-            return $this->internalServerErrorResponse($e);
+            return $this->handleNotFoundException($e);
         }
     }
 

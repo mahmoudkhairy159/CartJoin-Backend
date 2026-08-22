@@ -9,6 +9,7 @@ use Modules\Admin\App\Models\Admin;
 use Modules\Admin\App\Models\Role;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
+use Modules\TenantAdmin\App\Models\TenantRole;
 use Tests\TestCase;
 
 /**
@@ -52,6 +53,8 @@ class TenantControllerTest extends TestCase
             'role_id' => $this->role->id,
             'is_active' => 1,
         ]);
+
+        config(['tenancy.enabled' => true]);
     }
 
     /**
@@ -100,6 +103,7 @@ class TenantControllerTest extends TestCase
         $response = $this->actingAs($this->superAdmin, 'admin-api')
             ->postJson('/api/admin/v1/tenants', [
                 'en' => ['name' => 'Newly Created Tenant'],
+                'ar' => ['name' => 'مستأجر جديد'],
                 'type' => 1,
                 'is_active' => 1,
                 'email' => 'new@example.test',
@@ -198,6 +202,7 @@ class TenantControllerTest extends TestCase
 
         $response = $this->actingAs($admin, 'tenant-api')->putJson('/api/tenant/v1/me', [
             'en' => ['name' => 'Renamed Tenant'],
+            'ar' => ['name' => 'المستأجر بالاسم الجديد'],
             'phone' => '+2010000006',
         ]);
 
@@ -223,8 +228,15 @@ class TenantControllerTest extends TestCase
 
     private function tenantAdminFor(Tenant $tenant): TenantAdmin
     {
+        $role = TenantRole::create([
+            'tenant_id' => $tenant->id,
+            'permission_type' => TenantRole::PERMISSION_TYPE_ALL,
+            'permissions' => null,
+        ]);
+
         return TenantAdmin::create([
             'tenant_id' => $tenant->id,
+            'role_id' => $role->id,
             'name' => 'Tenant Admin '.$tenant->id,
             'username' => 'tenant_admin_'.$tenant->id,
             'email' => 'admin-'.$tenant->id.'@example.test',

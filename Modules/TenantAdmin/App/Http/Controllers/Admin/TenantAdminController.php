@@ -91,7 +91,20 @@ class TenantAdminController extends BaseController
 
     protected function showWith(): array
     {
-        return ['role', 'address'];
+        // TenantAdminResource declares profile/tenant/createdBy/updatedBy behind
+        // whenLoaded(), but only role and address were eager-loaded — so those
+        // four keys were silently absent from every show response and the
+        // dashboard could not render owning-tenant or audit attribution.
+        // Translations are nested because TenantRole and Tenant are both
+        // Astrotomic translatables and the resources read their translated name.
+        return [
+            'role.translations',
+            'tenant.translations',
+            'profile',
+            'address',
+            'createdBy',
+            'updatedBy',
+        ];
     }
 
     protected function createdMessage(): string
