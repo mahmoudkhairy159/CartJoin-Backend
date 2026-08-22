@@ -13,7 +13,8 @@ return new class extends Migration
     {
         Schema::create('system_notifications', function (Blueprint $table) {
             $table->id();
-            $table->foreignId('topic_id')->nullable()->constrained('notification_topics')->nullOnDelete()->index();
+            // Never chain ->index() after ->constrained(); it names the FK "1" and fails on MySQL.
+            $table->foreignId('topic_id')->nullable()->constrained('notification_topics')->nullOnDelete();
             $table->nullableMorphs('user');
             $table->string('type')->default('custom')->index();
             $table->string('target')->nullable()->index();
@@ -26,10 +27,8 @@ return new class extends Migration
             $table->timestamp('read_at')->nullable()->index();
             $table->timestamps();
 
-            // Indexes
             $table->index(['user_id', 'user_type']);
             $table->index(['status', 'channel']);
-            $table->index(['topic_id']);
             $table->index(['is_broadcast', 'status']);
         });
     }
