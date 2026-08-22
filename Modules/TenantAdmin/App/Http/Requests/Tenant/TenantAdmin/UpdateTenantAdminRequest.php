@@ -37,7 +37,6 @@ class UpdateTenantAdminRequest extends BaseFormRequest
             'blocked' => ['nullable', 'in:0,1'],
             'address' => ['nullable', 'array'],
             'address.type' => ['nullable', 'integer', 'in:1,2,3,4'],
-            'address.label' => ['nullable', 'string', 'max:255'],
             'address.phone' => ['nullable', 'string', 'max:255'],
             'address.address' => ['required_with:address', 'string', 'max:5000'],
             'address.latitude' => ['nullable', 'numeric', 'between:-90,90'],

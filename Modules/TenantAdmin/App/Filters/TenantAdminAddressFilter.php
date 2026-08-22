@@ -12,7 +12,6 @@ class TenantAdminAddressFilter extends ModelFilter
     {
         return $this->where(function ($q) use ($search) {
             $q->whereLike('address', "%$search%")
-                ->orWhereLike('label', "%$search%")
                 ->orWhereLike('postal_code', "%$search%")
                 ->orWhereHas('admin', function ($q) use ($search) {
                     $q->whereLike('name', "%$search%")

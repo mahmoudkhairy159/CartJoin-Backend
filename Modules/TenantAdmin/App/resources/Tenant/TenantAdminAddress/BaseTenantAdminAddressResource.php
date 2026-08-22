@@ -17,7 +17,6 @@ class BaseTenantAdminAddressResource extends JsonResource
         return [
             'id' => $this->id,
             'type' => $this->type,
-            'label' => $this->label,
             'phone' => $this->phone,
             'address' => $this->address,
             'city_id' => $this->city_id,

@@ -25,7 +25,6 @@ class TenantAdminAddress extends Model
         'tenant_id',
         'admin_id',
         'type',
-        'label',
         'phone',
         'address',
         'latitude',

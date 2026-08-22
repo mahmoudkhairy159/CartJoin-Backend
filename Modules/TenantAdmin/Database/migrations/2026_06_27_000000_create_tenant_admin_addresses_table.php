@@ -14,7 +14,6 @@ return new class extends Migration
             $table->foreignId('tenant_id')->constrained('tenants')->cascadeOnDelete();
             $table->foreignId('admin_id')->constrained('tenant_admins')->cascadeOnDelete();
             $table->tinyInteger('type')->default(TenantAdminAddressType::HOME->value);
-            $table->string('label')->nullable();
             $table->string('phone')->nullable();
             $table->string('address');
             $table->decimal('latitude', 10, 7)->nullable();

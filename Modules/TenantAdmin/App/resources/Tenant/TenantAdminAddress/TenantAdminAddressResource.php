@@ -18,7 +18,6 @@ class TenantAdminAddressResource extends JsonResource
             'tenant_id' => $this->tenant_id,
             'admin_id' => $this->admin_id,
             'type' => $this->type,
-            'label' => $this->label,
             'phone' => $this->phone,
             'address' => $this->address,
             'latitude' => $this->latitude,

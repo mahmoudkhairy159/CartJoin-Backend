@@ -6,7 +6,6 @@ namespace Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
-use Modules\Core\App\Enums\WeekDay;
 
 class UpdateTenantAdminRequest extends BaseFormRequest
 {
@@ -50,7 +49,6 @@ class UpdateTenantAdminRequest extends BaseFormRequest
             'birth_date' => ['nullable', 'date', 'before:today'],
             'address' => ['nullable', 'array'],
             'address.type' => ['nullable', 'integer', 'in:1,2,3,4'],
-            'address.label' => ['nullable', 'string', 'max:255'],
             'address.phone' => ['nullable', 'string', 'max:255'],
             'address.address' => ['required_with:address', 'string', 'max:5000'],
             'address.latitude' => ['nullable', 'numeric', 'between:-90,90'],
@@ -59,12 +57,7 @@ class UpdateTenantAdminRequest extends BaseFormRequest
             'address.state_id' => ['nullable', 'integer'],
             'address.country_id' => ['nullable', 'integer'],
             'address.postal_code' => ['nullable', 'string', 'max:255'],
-            // 'working_days' => ['nullable', 'array'],
-            // 'working_days.*.day' => ['required_with:working_days', 'integer', 'in:' . implode(',', array_column(WeekDay::cases(), 'value'))],
-            // 'working_days.*.is_open' => ['required_with:working_days', 'in:0,1'],
-            // 'working_days.*.slots' => ['array', 'required_if:working_days.*.is_open,true'],
-            // 'working_days.*.slots.*.from' => ['required_with:working_days.*.slots', 'date_format:H:i'],
-            // 'working_days.*.slots.*.to' => ['required_with:working_days.*.slots', 'date_format:H:i', 'after:working_days.*.slots.*.from'],
+           
         ];
 
         return $rules;
