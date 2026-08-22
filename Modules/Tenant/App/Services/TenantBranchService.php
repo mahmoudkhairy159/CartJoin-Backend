@@ -117,13 +117,20 @@ class TenantBranchService extends BaseService implements TenantBranchServiceInte
                 throw new \Exception(__('basemodule::app.update-failed'));
             }
 
-            if ($addressData !== []) {
-                $branch = $this->tenantBranchRepository->getOneById($id);
-                $branch?->address()->updateOrCreate(
-                    ['branch_id' => $branch->id],
-                    array_merge(['tenant_id' => $branch->tenant_id], $addressData)
-                );
+            if ($addressData === []) {
+                return true;
             }
+
+            $branch = $this->tenantBranchRepository->getOneById($id);
+
+            if ($branch === null) {
+                throw new \Exception(__('basemodule::app.update-failed'));
+            }
+
+            $branch->address()->updateOrCreate(
+                ['branch_id' => $branch->id],
+                array_merge(['tenant_id' => $branch->tenant_id], $addressData)
+            );
 
             return true;
         });
