@@ -16,7 +16,7 @@ listings below are generated from those collections
 (`node documentation/postman/_gen_apiref.cjs`), so endpoint, body, filter, and
 enum documentation here mirrors the verified collections 1:1.
 
-> **Implementation status (2026-08-15).** All **49** route-bearing modules are
+> **Implementation status (2026-08-22).** All **49** route-bearing modules are
 > documented below — identity/RBAC, geo, core, notification, user management, the
 > vendor portal, the full catalog, and the complete commerce spine (Cart, Order,
 > Payment, Refund, OrderReturn, Shipping, ShippingProvider, Coupon, Promotion,
@@ -57,12 +57,12 @@ enum documentation here mirrors the verified collections 1:1.
 
 | Surface | Route File | Auth | Base Prefix | # Endpoints |
 |---|---|---|---|---|
-| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 372 |
+| Platform Admin API | `admin-api.php` | `auth:admin-api` (JWT) | `/api/admin/v1/` | 375 |
 | Tenant Admin API | `tenant-api.php` | `auth:tenant-api` (JWT) | `/api/tenant/v1/` | 459 |
 | User API | `user-api.php` | `auth:user-api` (JWT) | `/api/user/v1/` | 160 |
 | Vendor Admin API | `vendor-api.php` | `auth:vendor-api` (JWT) | `/api/vendor/v1/` | 128 |
 
-> Counts from `php artisan route:list --json` on 2026-08-15 (1,119 surface
+> Counts from `php artisan route:list --json` on 2026-08-22 (1,122 surface
 > routes + 10 unguarded platform routes such as `/`, `sitemap.xml`,
 > `storage/{path}`, and the two inbound webhook receivers). Every surface route
 > below is cross-checked against the live route list by
@@ -148,13 +148,13 @@ payload (`AdminService::showExportJob()`):
   (`AdminExportJobStatus`: 1 QUEUED, 2 PROCESSING, 3 COMPLETED, 4 FAILED, 5 EXPIRED).
 - `expires_at` and `row_count` (export jobs) / `preview` (import-validate jobs) appear only when
   `COMPLETED`. `error` appears only when `FAILED`.
-- **Completed jobs expire.** Requesting the status of an expired job returns an error envelope, not
-  a download — clients must offer a re-run rather than a dead download link.
+- **Completed jobs expire.** Tenant Admin status polling reports `EXPIRED` and omits result data;
+  download then returns a not-found envelope. Clients must offer a re-run rather than a dead link.
 - Jobs are owner-scoped: another requester's job id resolves to a 404-style not-found envelope.
-- Polling routes exist for admins, users, tenants, tenant-branches, and vendors (see the
+- Polling routes exist for admins, users, tenants, tenant-branches, tenant-admins, and vendors (see the
   `Export/Import Job Polling` section under Admin and the `Users / Import-Export Jobs` section
-  under Tenant). **Tenant Admins and Vendor Admins dispatch export jobs but expose no polling
-  routes on their own surfaces** — poll from the Admin surface.
+  under Tenant). **Vendor Admins still dispatch export jobs without polling routes on their own
+  surfaces.**
 - Loyalty/Wallet/Settlement exports are polled through their own `GET /{module}/exports/{id}`
   endpoints (UUID public ids), not the generic `{job}` shape.
 
@@ -310,8 +310,11 @@ DELETE /tenant-admins/{id}
 POST   /tenant-admins/{id}/deactivate
 POST   /tenant-admins/{id}/restore-account
 POST   /tenant-admins/export
+GET    /tenant-admins/export/{job}/status
+GET    /tenant-admins/export/{job}/download
 POST   /tenant-admins/import  { file (file) }  (multipart)
 POST   /tenant-admins/import/validate  { file (file) }  (multipart)
+GET    /tenant-admins/import/validate/{job}/status
 ```
 
 > Admin list rows contain `id`, `tenant_id`, `role_id`, `name`, `email`, `image_url`,
@@ -320,6 +323,13 @@ POST   /tenant-admins/import/validate  { file (file) }  (multipart)
 > absent from list rows. `deletedByUser=1|0` filters the same `deleted_by_user_at` field used by
 > the Restore action. Sorting accepts `sortBy` / `sortDirection` and the snake_case aliases
 > `sort_by` / `sort_direction`; this controller allowlists `id`, `created_at`, and `updated_at`.
+>
+> Export dispatch returns **202 Accepted** with `{ job_id, status: "QUEUED", estimated_count }`.
+> Poll the export status route until `COMPLETED`, then download the XLSX. Import validation queues
+> a dry-run preview; poll its status route and read `preview` from the completed payload. Status
+> values are enum names (`QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`). Jobs are scoped
+> to the platform admin that dispatched them; another admin receives no job data. A completed job
+> whose `expires_at` has passed reports `EXPIRED`, removes its stored artifact, and cannot download.
 
 ### Tenant Permissions & Roles
 
@@ -1091,11 +1101,12 @@ GET    /vendors/import/validate/{job}/status
 > estimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx
 > from .../export/{job}/download. Replace :job with the job_id (a UUID public id).
 > 
-> Feeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors
+> Feeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Tenant Admins / Vendors
 > folders): POST admins/export + admins/import/validate; POST users/export +
 > users/import/validate; POST tenants/export + tenants/import/validate; POST
-> tenant-branches/export + tenant-branches/import/validate; POST vendors/export +
-> vendors/import/validate. Import-validate (preview) jobs poll the import validate status route;
+> tenant-branches/export + tenant-branches/import/validate; POST tenant-admins/export +
+> tenant-admins/import/validate; POST vendors/export + vendors/import/validate.
+> Import-validate (preview) jobs poll the import validate status route;
 > they have no download — the completed status carries the preview payload instead.
 > 
 > Status payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count
@@ -1106,8 +1117,8 @@ GET    /vendors/import/validate/{job}/status
 > 
 > Permissions (guard admin-api): admins.export / admins.import, users.export / users.import,
 > tenants.export / tenants.import, tenant-branches.export / tenant-branches.import,
-> vendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also
-> dispatch queued jobs but expose NO polling routes on the admin surface.
+> tenant-admins.export / tenant-admins.import, vendors.export / vendors.import. NOTE:
+> vendor-admins POST /export still dispatches a queued job without polling routes on the admin surface.
 
 ### Inventory Balances (cross-tenant)
 

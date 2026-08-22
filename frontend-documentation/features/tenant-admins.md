@@ -39,12 +39,14 @@ Base: `/api/admin/v1` · Guard: `admin-api` (JWT bearer) · Route source of trut
 | Deactivate                  | `POST`   | `/tenant-admins/{id}/deactivate`     | **`tenant-admins.destroy`** | `deactivate(id)`            |
 | Restore self-deleted account | `POST`   | `/tenant-admins/{id}/restore-account` | **`tenant-admins.update`** | `restoreAccount(id)`         |
 | Start export                | `POST`   | `/tenant-admins/export`              | `tenant-admins.export`   | `startExport(filters)`         |
+| Export status               | `GET`    | `/tenant-admins/export/{job}/status` | `tenant-admins.export`   | `getExportStatus(jobId)`       |
+| Download export             | `GET`    | `/tenant-admins/export/{job}/download` | `tenant-admins.export` | `downloadExport(jobId)`        |
 | Import                      | `POST`   | `/tenant-admins/import`              | `tenant-admins.import`   | `startImport(payload)`         |
 | Import validation (dry-run) | `POST`   | `/tenant-admins/import/validate`     | `tenant-admins.import`   | `startImportValidation(payload)` |
+| Import-validation status    | `GET`    | `/tenant-admins/import/validate/{job}/status` | `tenant-admins.import` | `getImportValidationStatus(jobId)` |
 
-**There is no export or import-validation status/download route in this module** — see
-Constraints §7/§8 below; this is the single biggest deviation from the plan.md §6.5 "Pattern A"
-description and from the Admins feature this module otherwise mirrors.
+The export and validation-preview flows use the shared queued-job polling pattern. Keep the
+literal `export/...` and `import/validate/...` paths; do not treat `export` or `import` as an id.
 
 ## Screens
 
@@ -162,22 +164,19 @@ and is always absent, even though `TenantAdminResource` declares a `profile` key
 
 ### Export / import
 
-Dispatch response is **`200`, not `202`** — `TenantAdminController::exportTenantAdmins()` calls
-`handleExport(1000)` (`TenantAdminController.php:232-237`), which routes through
-`BaseController::handleExportResult()` → `handleImportResult()` →
-`ApiResponseTrait::successResponse($data, $message)` with no explicit status code, defaulting to
-`200` (`ApiResponseTrait.php:17-27`). Body: `{ success: true, statusCode: 200, data: { job_id,
-estimated_count }, message }`. An export matching zero rows returns `success: false` with
-`estimated_count: 0` and **no `job_id`**, rendered as a `400` by `handleImportResult()`
-(`TenantAdminService.php:264-270`, `BaseController.php:292-300`).
+Export dispatch returns **`202 Accepted`** with `{ success: true, statusCode: 202, data: {
+job_id, status: "QUEUED", estimated_count }, message }`. Poll
+`GET /tenant-admins/export/{job}/status`; on `COMPLETED`, the status payload includes `row_count`
+and `expires_at`, and the download route streams the XLSX. A zero-row export still returns `400`
+with `estimated_count: 0` and no job id.
 
-Import dispatch (`POST /import`) and import-validate dispatch (`POST /import/validate`) return the
-same `200` envelope shape: `{ job_id, file_name, file_size }` for the real import;
-`{ …import stats via ImportPreviewResponse::fromImportStats() }` for validate — but **validate is
-synchronous**, not a pollable job: `TenantAdminService::validateImport()` calls `Excel::import()`
-inline and returns the parsed preview directly in the same response
-(`TenantAdminService.php:330-359`). There is no `job_id` to poll for validate either; the "preview"
-appears immediately in the dispatch response.
+The real import (`POST /import`) remains a fire-and-forget `200` dispatch. Admin-surface import
+validation is now queued: `POST /import/validate` returns `{ job_id, status: "QUEUED",
+file_name, file_size }`, then `GET /import/validate/{job}/status` returns `preview` when completed.
+Status values are name strings: `QUEUED`, `PROCESSING`, `COMPLETED`, `FAILED`, `EXPIRED`.
+Tracking rows are requester-scoped, so one platform admin cannot poll or download another's job.
+When `expires_at` passes, status reports `EXPIRED`, the artifact is removed, and download returns
+404; the UI must offer a re-run instead of a dead link.
 
 ## Validation Rules
 
@@ -236,26 +235,15 @@ Import file: `mimes:xlsx,xls,csv`, `max:10240` KB (same as Admins); `chunk_size`
    nor `showWith()` (`['role', 'address']`) includes `profile`, so `TenantAdminResource.profile` is
    always the Laravel "missing" marker. This is by design — profile/gender belong to the tenant
    self-service surface, out of scope here.
-6. **There is no export status or download route, and no import-validate status route, anywhere in
-   this module.** `Modules/TenantAdmin/routes/admin-api.php:8-24` declares only `POST /export`,
-   `POST /import`, and `POST /import/validate` — compare to the Admin module's `admin-api.php:51-57`,
-   which additionally declares `GET /export/{job}/status`, `GET /export/{job}/download`, and
-   `GET /import/validate/{job}/status`. `ExportTenantAdminsJob` writes its workbook to local
-   storage (`tenant_admin_exports/{job_id}/…xlsx`) with **no HTTP surface that ever exposes that
-   path** (`ExportTenantAdminsJob.php:46-57`, verified no controller method or route references
-   job status/download anywhere under `Modules/TenantAdmin/`). **This means the export button
-   cannot be built as an async-job-with-polling widget for this feature** — see Known Limitations.
-   Import-validate, by contrast, needs no status route because it is synchronous (Constraint 8).
-7. **Export dispatch is HTTP `200`, not `202`.** `handleExport()` routes through the same
-   `successResponse($data, $message)` call used for every other message-only write in this
-   codebase, which defaults to `200` (`ApiResponseTrait.php:17`). Do not special-case a `202`
-   check for this endpoint.
-8. **Import-validate is synchronous, not a dispatched job.** `TenantAdminService::validateImport()`
-   runs `Excel::import()` inline inside the request and returns the parsed preview in the same
-   response body (`TenantAdminService.php:330-359`) — there is no `job_id` worth polling, unlike
-   Admins' async validate-then-poll flow. The real import (`POST /import`) *is* dispatched to the
-   `imports` queue and remains fire-and-forget with no status route, exactly like Admins'
-   constraint 9.
+6. **Export and import-preview tracking are platform-admin-owner-scoped.** The tracking row stores
+   `requester_id`, and both status/download lookups require it to equal the authenticated
+   `admin-api` id. Treat an unowned id exactly like an unknown id and never surface its state.
+7. **Export dispatch is HTTP `202 Accepted`.** The body status and envelope `statusCode` are both
+   significant: `data.status` is the enum name `QUEUED`, while `statusCode` is `202`. Begin polling
+   only after this response; a zero-match export is still a `400` and has no job id.
+8. **Admin import-validate is a queued preview.** It returns a job handle, not immediate stats;
+   poll `/tenant-admins/import/validate/{job}/status` until `COMPLETED`, then read `data.preview`.
+   The real import remains fire-and-forget and intentionally has no status endpoint.
 9. **`GET /tenant-admins/list-dropdown` requires `tenant-admins.show`.** Unlike Admins' equivalent
    (auth-only), `TenantAdminController.php:35` includes `listDropdown` in the
    `permission:tenant-admins.show` group. An operator who can create but cannot list tenant admins
@@ -288,13 +276,13 @@ Import file: `mimes:xlsx,xls,csv`, `max:10240` KB (same as Admins); `chunk_size`
 | ------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | `422`  | create/update validation                  | Field-level mapping (`tenant_id`, `role_id`, `name`, `username`, `email`, `phone`, `password`, `birth_date`, `is_active`, `blocked`, `address.*`) |
 | `404`  | unknown id (show/update/destroy/deactivate/restore-account); `handleNotFoundException` also catches `ModelNotFoundException` from `findOrFail` | Not-found state or toast; never a logout |
-| `400`  | zero-match export (`estimated_count: 0`, no `job_id`); import/import-validate failure envelopes (`handleImportResult` on `success: false`) | Message shown; export starts no polling because there is nothing to poll (Constraint 6) |
+| `400`  | zero-match export (`estimated_count: 0`, no `job_id`); import/import-validate failure envelopes; unknown/unowned status job | Message shown; do not start or continue polling |
+| `404`  | unknown/unowned/unfinished/expired export download | Never expose a file; offer re-run when expired |
 | `429`  | throttled requests                        | Cooldown with retry affordance                                                                  |
 
-Never happens here: a 403 anywhere in this controller (no privilege-refusal exceptions are thrown
-by `TenantAdminService`/`TenantAdminRepository` the way `AdminService` throws
-`AdminPrivilegeDeniedException`); a session-ending redirect on 404; an export "ready to download"
-state (Constraint 6 makes this state unreachable for this feature).
+Never happens here: a privilege-refusal exception from `TenantAdminService`/`TenantAdminRepository`
+like `AdminPrivilegeDeniedException`; a session-ending redirect on 404. Middleware can still
+return 403 when the operator lacks the required `tenant-admins.export`/`.import` permission.
 
 ## Screen States
 
@@ -303,8 +291,8 @@ state (Constraint 6 makes this state unreachable for this feature).
 | Tenant Admin list     | loading · error + retry · ready: table (identity cell = avatar/initials + name, email, role, active chip, blocked chip, owning-tenant column per plan.md §5.2, actions) · filtered-empty (search/tenantId/roleId/isActive/blocked/deletedByUser active → clear filters) · plain empty (→ create when permitted) · out-of-range page recovery · toolbar: export + import + create, each gated; "All tenants" badge when `tenantId` is unset (§5.2) |
 | Tenant Admin form     | loading (edit) · error + retry · not-found · ready: `<app-tenant-select>` drives the role picker's `tenantId` filter (Constraint 10), avatar picker (15000 KB ceiling, not 5000), optional address sub-form, password optional on edit · unsaved-changes confirm |
 | Tenant Admin detail   | loading · error + retry · not-found · ready: identity header (full fields, including detail-only `phone`/`username`/`birth_date`), owning tenant, role, address block, sign-in history section; `profile` never renders (Constraint 5) |
-| Export button          | **cannot reach a "ready/download" phase** for this feature (Constraint 6) — realistic phases are `starting` → dispatched-confirmation (job id shown, no polling) · zero-match `400` message · 429 cooldown. Do not wire the shared `export-job.service.ts` polling state machine here without a status route to poll — see Known Limitations |
-| Import dialog          | file rejected locally (extension/size) · **validate is synchronous** — the defensive preview renders directly from the dispatch response, no polling phase (Constraint 8) · real import dispatch confirmation ("processing in the background", no status route) · dispatch failure surfaced |
+| Export button          | starting → queued/polling (`QUEUED`/`PROCESSING`) → ready/download (`COMPLETED`) · failed (`FAILED`, show error) · expired (`EXPIRED`, offer re-run) · zero-match `400` · 429 cooldown |
+| Import dialog          | file rejected locally (extension/size) · validation queued/polling → preview on `COMPLETED` · failed/expired re-run · real import dispatch confirmation (no real-import status route) |
 
 ## i18n and RTL
 
@@ -318,15 +306,12 @@ state (Constraint 6 makes this state unreachable for this feature).
 
 ## Shared Building Blocks
 
-Reuses `data-table`, `filter-bar`, `entity-select`, `not-found-state` from roles.md, and
-`import-dialog` from admins.md (validate is synchronous here, so the dialog's polling branch never
-activates — it should render the preview the instant the dispatch call resolves). Adds/consumes
+Reuses `data-table`, `filter-bar`, `entity-select`, `not-found-state`, the shared queued
+`export-button`/`export-job.service.ts`, and `import-dialog` from admins.md. The import dialog's
+polling branch resolves the preview from the completed status payload. Adds/consumes
 `<app-tenant-select>` (plan.md §5.2, fed by `GET /tenants/list-dropdown`) as both the list filter
 and the create/edit form's tenant field, and drives the role picker's `tenantId` query param per
-Constraint 10. **Does not fully reuse `export-button`/`export-job.service.ts`** as designed for
-Admins — that component assumes a pollable job; this feature's export has no status/download route
-to poll (Constraint 6), so either a reduced "dispatched, check back later" variant or a backend fix
-is required before the shared component applies unmodified.
+Constraint 10.
 
 ## Verification
 
@@ -335,9 +320,9 @@ the repo at documentation time). When written, tests should assert, at minimum:
 - `tenant-admins-api.service.spec.ts`: path/verb per the Endpoints table; `/deactivate` is
   documented and tested as a **toggle** (state after two consecutive calls returns to the original,
   not "stays deactivated"); `/restore-account` only ever clears `deleted_by_user_at` and never
-  touches `is_active`; export dispatch is parsed as `200` with `data.job_id`/`data.estimated_count`
-  and the service does **not** attempt to start polling (no status endpoint exists); import-validate
-  response is parsed as an immediate preview, not a job handle.
+  touches `is_active`; export dispatch is parsed as `202` with `data.job_id`, `data.status`, and
+  `data.estimated_count`; both status routes poll name-string states; completed export downloads;
+  completed validation reads `data.preview`; `EXPIRED` offers a re-run and never downloads.
 - `tenant-admin-list.component.spec.ts`: list rows include `deleted_by_user_at`, `is_owner`, and
   timestamps but never `phone`/`username`/`birth_date`; the row action switches to Restore when
   `deleted_by_user_at` is non-null; owning-tenant column present per plan.md §5.2; the deactivate
@@ -347,16 +332,6 @@ the repo at documentation time). When written, tests should assert, at minimum:
   sub-form omitted entirely (not sent as `{}`) when the operator leaves every address field blank.
 
 ## Known Limitations and Open Questions
-
-- **Export is effectively non-functional for this feature as currently specified.** The dispatch
-  endpoint exists and queues real work (`ExportTenantAdminsJob` writes a real `.xlsx` to local
-  storage), but nothing in `Modules/TenantAdmin/routes/admin-api.php` or any controller exposes a
-  way to check job status or download the result — contrast directly with the Admin module's three
-  extra routes. Either the backend needs the same `export/{job}/status` +
-  `export/{job}/download` pair added (matching plan.md §6.5 Pattern A, which lists Tenant Admins as
-  an async-job feature), or the frontend must ship a reduced UX that tells the operator the export
-  was queued with no in-app way to retrieve it. This should be raised with the backend team before
-  building the export button.
 - **The single toggle-only deactivate action is a UX risk** (Constraint 1) — recommend, as a
   backend follow-up, splitting `/deactivate` into idempotent `/deactivate` and `/reactivate`
   routes the way the Admin module already does, rather than shipping a "confirm, then refetch"

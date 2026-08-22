@@ -774,20 +774,24 @@ const collection = {
       item('Check Tenant Branches Export Status', req('GET', 'tenant-branches/export/:job/status', { v: { job: '{{$guid}}' } })),
       item('Download Tenant Branches Export', req('GET', 'tenant-branches/export/:job/download', { v: { job: '{{$guid}}' } })),
       item('Check Tenant Branches Import Validation Status', req('GET', 'tenant-branches/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Check Tenant Admins Export Status', req('GET', 'tenant-admins/export/:job/status', { v: { job: '{{$guid}}' } })),
+      item('Download Tenant Admins Export', req('GET', 'tenant-admins/export/:job/download', { v: { job: '{{$guid}}' } })),
+      item('Check Tenant Admins Import Validation Status', req('GET', 'tenant-admins/import/validate/:job/status', { v: { job: '{{$guid}}' } })),
       item('Check Vendors Export Status', req('GET', 'vendors/export/:job/status', { v: { job: '{{$guid}}' } })),
       item('Download Vendors Export', req('GET', 'vendors/export/:job/download', { v: { job: '{{$guid}}' } })),
       item('Check Vendors Import Validation Status', req('GET', 'vendors/import/validate/:job/status', { v: { job: '{{$guid}}' } }))
     ], [
-      'Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches and',
-      'vendors. Long-running work never executes in-request: the POST endpoint dispatches a queued',
+      'Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches,',
+      'tenant-admins and vendors. Long-running work never executes in-request: the POST endpoint dispatches a queued',
       'job on the exports queue and returns 202 Accepted with { job_id, status: "QUEUED",',
       'estimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx',
       'from .../export/{job}/download. Replace :job with the job_id (a UUID public id).',
       '',
-      'Feeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors',
+      'Feeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Tenant Admins / Vendors',
       'folders): POST admins/export + admins/import/validate; POST users/export +',
       'users/import/validate; POST tenants/export + tenants/import/validate; POST',
-      'tenant-branches/export + tenant-branches/import/validate; POST vendors/export +',
+      'tenant-branches/export + tenant-branches/import/validate; POST tenant-admins/export +',
+      'tenant-admins/import/validate; POST vendors/export +',
       'vendors/import/validate. Import-validate (preview) jobs poll the import validate status route;',
       'they have no download — the completed status carries the preview payload instead.',
       '',
@@ -799,8 +803,8 @@ const collection = {
       '',
       'Permissions (guard admin-api): admins.export / admins.import, users.export / users.import,',
       'tenants.export / tenants.import, tenant-branches.export / tenant-branches.import,',
-      'vendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also',
-      'dispatch queued jobs but expose NO polling routes on the admin surface.'
+      'tenant-admins.export / tenant-admins.import, vendors.export / vendors.import. NOTE:',
+      'vendor-admins POST /export still dispatches a queued job without polling routes on the admin surface.'
     ].join('\n')),
     folder('Inventory Balances (cross-tenant)', [
       item('List Inventory Balances', req('GET', 'inventory/balances', { query: [['tenantId', '', true], ['variantId', '', true], ['locationId', '', true], ['lowStock', '', true]] }))

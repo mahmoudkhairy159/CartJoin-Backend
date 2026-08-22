@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Http\Controllers\Admin;
 
 use App\Support\AdminDropdown;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Storage;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\ImportTenantAdminsRequest;
@@ -16,6 +18,7 @@ use Modules\TenantAdmin\App\Http\Requests\Admin\TenantAdmin\UpdateTenantAdminReq
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminDropdownCollection;
 use Modules\TenantAdmin\App\resources\Admin\TenantAdmin\TenantAdminResource;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class TenantAdminController extends BaseController
 {
@@ -36,8 +39,8 @@ class TenantAdminController extends BaseController
         $this->middleware(['permission:tenant-admins.create'])->only(['store']);
         $this->middleware(['permission:tenant-admins.update'])->only(['update', 'restoreTenantAdminAccount']);
         $this->middleware(['permission:tenant-admins.destroy'])->only(['destroy', 'deactivateAdmin']);
-        $this->middleware(['permission:tenant-admins.export'])->only(['exportTenantAdmins']);
-        $this->middleware(['permission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins']);
+        $this->middleware(['permission:tenant-admins.export'])->only(['exportTenantAdmins', 'exportStatus', 'downloadExported']);
+        $this->middleware(['permission:tenant-admins.import'])->only(['importTenantAdmins', 'validateImportTenantAdmins', 'importPreviewStatus']);
     }
 
     protected function getService(): TenantAdminServiceInterface
@@ -250,7 +253,8 @@ class TenantAdminController extends BaseController
                 $request->getFile(),
                 $request->getChunkSize(),
                 null,
-                $request->getOverride()
+                $request->getOverride(),
+                $this->authId(),
             );
 
             return $this->handleImportResult($result);
@@ -261,8 +265,62 @@ class TenantAdminController extends BaseController
 
     public function exportTenantAdmins(): JsonResponse
     {
-        // PERF-001: handleExport() always returns an array now (queued
-        // acceptance handle), so this is always a JSON response.
-        return $this->handleExport(1000);
+        try {
+            $result = $this->tenantAdminService->export(
+                $this->exportFilters(request()),
+                1000,
+                $this->authId(),
+            );
+
+            return $this->handleExportJobResult($result);
+        } catch (\Exception $e) {
+            return $this->internalServerErrorResponse($e);
+        }
+    }
+
+    public function exportStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->tenantAdminService->showExportJob($job, $this->authId())
+        );
+    }
+
+    public function downloadExported(string $job): JsonResponse|StreamedResponse
+    {
+        $result = $this->tenantAdminService->downloadExportJob($job, $this->authId());
+
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 404);
+        }
+
+        $disk = Storage::disk($result['disk']);
+        if (! $disk instanceof FilesystemAdapter) {
+            return $this->errorResponse([], __('tenantadmin::app.export.failed_to_start'), 500);
+        }
+
+        return $disk->download($result['path'], $result['file_name']);
+    }
+
+    public function importPreviewStatus(string $job): JsonResponse
+    {
+        return $this->handleImportResult(
+            $this->tenantAdminService->showExportJob($job, $this->authId())
+        );
+    }
+
+    protected function handleExportJobResult(array $result): JsonResponse
+    {
+        if (! $result['success']) {
+            return $this->errorResponse($result['errors'] ?? [], $result['message'], 400);
+        }
+
+        return $this->successResponse($result['data'] ?? null, $result['message'] ?? '', 202);
+    }
+
+    private function authId(): ?int
+    {
+        $user = Auth::guard($this->guard)->user();
+
+        return $user ? (int) $user->getAuthIdentifier() : null;
     }
 }

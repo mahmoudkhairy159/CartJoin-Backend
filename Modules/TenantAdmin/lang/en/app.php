@@ -97,12 +97,16 @@ return [
         'job_dispatched' => 'Import job has been dispatched successfully.',
         'failed_to_start' => 'Failed to start import process.',
         'preview_completed' => 'Import preview completed. No data was saved.',
+        'preview_job_dispatched' => 'Import preview job has been queued successfully. Processing will begin shortly.',
     ],
 
     'export' => [
         'no_tenant_admins_found' => 'No tenant admins found matching the specified criteria.',
         'failed_to_start' => 'Failed to start export process.',
         'job_dispatched' => 'Export job has been dispatched successfully.',
+        'job_status_retrieved' => 'Export job status retrieved.',
+        'job_not_ready' => 'Export job has not finished processing yet.',
+        'job_expired' => 'Export job result is no longer available.',
     ],
 
     'validation' => [

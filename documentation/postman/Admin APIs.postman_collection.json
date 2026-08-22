@@ -10861,6 +10861,100 @@
           }
         },
         {
+          "name": "Check Tenant Admins Export Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/export/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "export",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Download Tenant Admins Export",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/export/:job/download",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "export",
+                ":job",
+                "download"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Check Tenant Admins Import Validation Status",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{adminUrl}}/v1/tenant-admins/import/validate/:job/status",
+              "host": [
+                "{{adminUrl}}"
+              ],
+              "path": [
+                "v1",
+                "tenant-admins",
+                "import",
+                "validate",
+                ":job",
+                "status"
+              ],
+              "variable": [
+                {
+                  "key": "job",
+                  "value": "{{$guid}}"
+                }
+              ]
+            }
+          }
+        },
+        {
           "name": "Check Vendors Export Status",
           "request": {
             "method": "GET",
@@ -10955,7 +11049,7 @@
           }
         }
       ],
-      "description": "Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches and\nvendors. Long-running work never executes in-request: the POST endpoint dispatches a queued\njob on the exports queue and returns 202 Accepted with { job_id, status: \"QUEUED\",\nestimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx\nfrom .../export/{job}/download. Replace :job with the job_id (a UUID public id).\n\nFeeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Vendors\nfolders): POST admins/export + admins/import/validate; POST users/export +\nusers/import/validate; POST tenants/export + tenants/import/validate; POST\ntenant-branches/export + tenant-branches/import/validate; POST vendors/export +\nvendors/import/validate. Import-validate (preview) jobs poll the import validate status route;\nthey have no download — the completed status carries the preview payload instead.\n\nStatus payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count\n(export) or preview (import validation) once COMPLETED, or error once FAILED. status is one of\nQUEUED, PROCESSING, COMPLETED, FAILED, EXPIRED. Jobs are requester-scoped — an admin can only\nread jobs they dispatched — and missing/unowned/unfinished/expired jobs return a 404 JSON\nenvelope, never a file leak. Completed workbooks expire; the download 404s after expiry.\n\nPermissions (guard admin-api): admins.export / admins.import, users.export / users.import,\ntenants.export / tenants.import, tenant-branches.export / tenant-branches.import,\nvendors.export / vendors.import. NOTE: tenant-admins and vendor-admins POST /export also\ndispatch queued jobs but expose NO polling routes on the admin surface."
+      "description": "Async export/import job polling (PERF-001) for admins, users, tenants, tenant-branches,\ntenant-admins and vendors. Long-running work never executes in-request: the POST endpoint dispatches a queued\njob on the exports queue and returns 202 Accepted with { job_id, status: \"QUEUED\",\nestimated_count }; you then poll .../export/{job}/status and, once COMPLETED, stream the xlsx\nfrom .../export/{job}/download. Replace :job with the job_id (a UUID public id).\n\nFeeding POST endpoints (already in the Admins / Users / Tenants / Tenant Branches / Tenant Admins / Vendors\nfolders): POST admins/export + admins/import/validate; POST users/export +\nusers/import/validate; POST tenants/export + tenants/import/validate; POST\ntenant-branches/export + tenant-branches/import/validate; POST tenant-admins/export +\ntenant-admins/import/validate; POST vendors/export +\nvendors/import/validate. Import-validate (preview) jobs poll the import validate status route;\nthey have no download — the completed status carries the preview payload instead.\n\nStatus payload: { job_id, status, requested_at, completed_at } plus expires_at + row_count\n(export) or preview (import validation) once COMPLETED, or error once FAILED. status is one of\nQUEUED, PROCESSING, COMPLETED, FAILED, EXPIRED. Jobs are requester-scoped — an admin can only\nread jobs they dispatched — and missing/unowned/unfinished/expired jobs return a 404 JSON\nenvelope, never a file leak. Completed workbooks expire; the download 404s after expiry.\n\nPermissions (guard admin-api): admins.export / admins.import, users.export / users.import,\ntenants.export / tenants.import, tenant-branches.export / tenant-branches.import,\ntenant-admins.export / tenant-admins.import, vendors.export / vendors.import. NOTE:\nvendor-admins POST /export still dispatches a queued job without polling routes on the admin surface."
     },
     {
       "name": "Inventory Balances (cross-tenant)",

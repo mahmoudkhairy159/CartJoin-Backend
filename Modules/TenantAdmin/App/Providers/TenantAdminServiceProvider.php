@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Modules\TenantAdmin\App\Providers;
 
+use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\Blade;
 use Illuminate\Support\ServiceProvider;
+use Modules\TenantAdmin\App\Console\Commands\PruneTenantAdminExportJobsCommand;
 use Modules\TenantAdmin\App\Contracts\TenantAdminServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantPermissionServiceInterface;
 use Modules\TenantAdmin\App\Contracts\TenantRoleServiceInterface;
@@ -67,7 +69,9 @@ class TenantAdminServiceProvider extends ServiceProvider
      */
     protected function registerCommands(): void
     {
-        // $this->commands([]);
+        $this->commands([
+            PruneTenantAdminExportJobsCommand::class,
+        ]);
     }
 
     /**
@@ -75,10 +79,13 @@ class TenantAdminServiceProvider extends ServiceProvider
      */
     protected function registerCommandSchedules(): void
     {
-        // $this->app->booted(function () {
-        //     $schedule = $this->app->make(Schedule::class);
-        //     $schedule->command('inspire')->hourly();
-        // });
+        $this->app->booted(function () {
+            $schedule = $this->app->make(Schedule::class);
+            $schedule->command(PruneTenantAdminExportJobsCommand::class)
+                ->hourly()
+                ->onOneServer()
+                ->withoutOverlapping();
+        });
     }
 
     /**

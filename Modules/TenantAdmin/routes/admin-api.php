@@ -13,8 +13,11 @@ Route::prefix('v1')->name('admin-api.')->group(function () {
         Route::get('/list-dropdown', 'listDropdown')->name('listDropdown');
         Route::get('tenant/{tenantId}', 'indexTenantAdmins')->name('indexTenantAdmins');
         Route::post('/export', 'exportTenantAdmins')->name('export');
+        Route::get('/export/{job}/status', 'exportStatus')->name('export.status');
+        Route::get('/export/{job}/download', 'downloadExported')->name('export.download');
         Route::post('/import', 'importTenantAdmins')->name('import');
         Route::post('/import/validate', 'validateImportTenantAdmins')->name('import.validate');
+        Route::get('/import/validate/{job}/status', 'importPreviewStatus')->name('import.validate.status');
         Route::post('/', 'store')->name('store');
         Route::put('/{id}', 'update')->name('update');
         Route::delete('/{id}', 'destroy')->name('destroy');
