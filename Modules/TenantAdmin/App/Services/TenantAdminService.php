@@ -253,14 +253,7 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    /**
-     * PERF-001: queued export — generates the workbook on the `exports` queue
-     * instead of blocking the API worker with a synchronous Excel::download().
-     * Returns an array (accepted/queued handle) in every case, which
-     * BaseController::handleExportResult()/handleImportResult() already
-     * render as a 200 JSON envelope with the job id.
-     */
-    public function export(array $filters = [], int $chunkSize = 1000): array
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array
     {
         try {
             $estimatedCount = $this->tenantAdminRepository->getTenantAdminsCountForExport($filters);
@@ -273,15 +266,23 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 ];
             }
 
-            $jobId = Str::uuid()->toString();
+            $job = TenantAdminExportJob::create([
+                'public_id' => Str::uuid()->toString(),
+                'type' => TenantAdminExportJobType::EXPORT->value,
+                'status' => TenantAdminExportJobStatus::QUEUED->value,
+                'requester_id' => $requesterId,
+                'filters_snapshot' => $filters,
+                'requested_at' => now(),
+            ]);
 
-            ExportTenantAdminsJob::dispatch($filters, $chunkSize, $jobId)->onQueue('exports');
+            ExportTenantAdminsJob::dispatch($job->public_id);
 
             return [
                 'success' => true,
                 'message' => __('tenantadmin::app.export.job_dispatched'),
                 'data' => [
-                    'job_id' => $jobId,
+                    'job_id' => $job->public_id,
+                    'status' => $job->status->name,
                     'estimated_count' => $estimatedCount,
                 ],
             ];
@@ -292,6 +293,120 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
                 'errors' => [$e->getMessage()],
             ];
         }
+    }
+
+    public function showExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status === TenantAdminExportJobStatus::COMPLETED && $job->isExpired()) {
+            $this->expireExportJob($job);
+        }
+
+        $data = [
+            'job_id' => $job->public_id,
+            'status' => $job->status->name,
+            'requested_at' => $job->requested_at,
+            'completed_at' => $job->completed_at,
+        ];
+
+        if ($job->status === TenantAdminExportJobStatus::COMPLETED) {
+            $data['expires_at'] = $job->expires_at;
+            $data[$job->type === TenantAdminExportJobType::EXPORT ? 'row_count' : 'preview'] =
+                $job->type === TenantAdminExportJobType::EXPORT ? $job->row_count : $job->stats_snapshot;
+        }
+
+        if ($job->status === TenantAdminExportJobStatus::EXPIRED) {
+            $data['expires_at'] = $job->expires_at;
+        }
+
+        if ($job->status === TenantAdminExportJobStatus::FAILED) {
+            $data['error'] = $job->error_message;
+        }
+
+        return [
+            'success' => true,
+            'message' => __('tenantadmin::app.export.job_status_retrieved'),
+            'data' => $data,
+        ];
+    }
+
+    public function downloadExportJob(string $publicId, ?int $requesterId): array
+    {
+        $job = $this->findOwnedExportJob($publicId, $requesterId);
+        if ($job === null || $job->type !== TenantAdminExportJobType::EXPORT) {
+            return [
+                'success' => false,
+                'message' => __('basemodule::app.not-found'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status === TenantAdminExportJobStatus::EXPIRED
+            || ($job->status === TenantAdminExportJobStatus::COMPLETED && $job->isExpired())) {
+            $this->expireExportJob($job);
+
+            return [
+                'success' => false,
+                'message' => __('tenantadmin::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->status !== TenantAdminExportJobStatus::COMPLETED) {
+            return [
+                'success' => false,
+                'message' => __('tenantadmin::app.export.job_not_ready'),
+                'errors' => [],
+            ];
+        }
+
+        if ($job->storage_disk === null
+            || $job->file_path === null
+            || ! Storage::disk($job->storage_disk)->exists($job->file_path)) {
+            return [
+                'success' => false,
+                'message' => __('tenantadmin::app.export.job_expired'),
+                'errors' => [],
+            ];
+        }
+
+        return [
+            'success' => true,
+            'message' => __('tenantadmin::app.export.job_status_retrieved'),
+            'disk' => $job->storage_disk,
+            'path' => $job->file_path,
+            'file_name' => 'tenant_admins_export_'.$job->public_id.'.xlsx',
+        ];
+    }
+
+    private function findOwnedExportJob(string $publicId, ?int $requesterId): ?TenantAdminExportJob
+    {
+        $job = TenantAdminExportJob::query()->where('public_id', $publicId)->first();
+        if ($job === null || ! $job->belongsToRequester($requesterId)) {
+            return null;
+        }
+
+        return $job;
+    }
+
+    private function expireExportJob(TenantAdminExportJob $job): void
+    {
+        if ($job->file_path !== null && $job->storage_disk !== null) {
+            Storage::disk($job->storage_disk)->delete($job->file_path);
+        }
+
+        $job->update([
+            'status' => TenantAdminExportJobStatus::EXPIRED->value,
+            'file_path' => null,
+        ]);
     }
 
     public function import(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
@@ -331,8 +446,13 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
         }
     }
 
-    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true): array
-    {
+    public function validateImport(
+        UploadedFile $file,
+        int $chunkSize = 500,
+        ?int $tenantId = null,
+        bool $override = true,
+        ?int $requesterId = null
+    ): array {
         try {
             $uploadResult = $this->validateAndUploadImportFile($file);
             if (! $uploadResult['success']) {
@@ -340,6 +460,35 @@ class TenantAdminService extends BaseService implements TenantAdminServiceInterf
             }
 
             $filePath = $uploadResult['file_path'];
+
+            if ($requesterId !== null) {
+                $job = TenantAdminExportJob::create([
+                    'public_id' => Str::uuid()->toString(),
+                    'type' => TenantAdminExportJobType::IMPORT_PREVIEW->value,
+                    'status' => TenantAdminExportJobStatus::QUEUED->value,
+                    'requester_id' => $requesterId,
+                    'requested_at' => now(),
+                ]);
+
+                GenerateTenantAdminsImportPreviewJob::dispatch(
+                    $job->public_id,
+                    $filePath,
+                    $chunkSize,
+                    $tenantId,
+                    $override,
+                );
+
+                return [
+                    'success' => true,
+                    'message' => __('tenantadmin::app.import.preview_job_dispatched'),
+                    'data' => [
+                        'job_id' => $job->public_id,
+                        'status' => $job->status->name,
+                        'file_name' => $file->getClientOriginalName(),
+                        'file_size' => $this->formatBytes($file->getSize()),
+                    ],
+                ];
+            }
 
             try {
                 $import = new TenantAdminsImportPreview($chunkSize, $tenantId, $override);

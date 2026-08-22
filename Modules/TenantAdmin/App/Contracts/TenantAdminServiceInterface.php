@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\App\Contracts;
 
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
+use Illuminate\Http\UploadedFile;
 use Modules\BaseModule\App\Contracts\BaseServiceInterface;
 
 interface TenantAdminServiceInterface extends BaseServiceInterface
@@ -44,4 +45,12 @@ interface TenantAdminServiceInterface extends BaseServiceInterface
      * replacement commits or the previous owner set is left unchanged.
      */
     public function replaceOwners(int $tenantId, array $ownerIds): void;
+
+    public function export(array $filters = [], int $chunkSize = 1000, ?int $requesterId = null): array;
+
+    public function showExportJob(string $publicId, ?int $requesterId): array;
+
+    public function downloadExportJob(string $publicId, ?int $requesterId): array;
+
+    public function validateImport(UploadedFile $file, int $chunkSize = 500, ?int $tenantId = null, bool $override = true, ?int $requesterId = null): array;
 }
