@@ -136,7 +136,7 @@ unnoticed.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Country` | `countries` | `code` (ISO 3166-1), `phone_code`, `currency_code`, `is_active` |
+| `Country` | `countries` | `code` (ISO 3166-1), `phone_code`, `currency_id` (nullable FK → currencies), `is_active` |
 | `CountryTranslation` | `country_translations` | `country_id`, `locale`, `name` |
 | `State` | `states` | `country_id`, `code`, `is_active` |
 | `StateTranslation` | `state_translations` | `state_id`, `locale`, `name` |
@@ -149,7 +149,7 @@ unnoticed.
 
 ```
 # Countries
-GET    /api/admin/v1/area/countries                        index (filterable: search, isActive, code)
+GET    /api/admin/v1/area/countries                        index (filterable: search, isActive, currencyId)
 GET    /api/admin/v1/area/countries/list-dropdown          listDropdown
 GET    /api/admin/v1/area/countries/export                 exportCountries  (permission: countries.export)
 GET    /api/admin/v1/area/countries/{id}                   show
@@ -185,7 +185,7 @@ PATCH  /api/admin/v1/area/cities/{id}/toggle-is-active     toggleIsActive
 ### Tenant (`tenant-api` guard, auth required)
 
 ```
-GET  /api/tenant/v1/area/countries                        index (isActive=1)
+GET  /api/tenant/v1/area/countries                        index (isActive=1; filterable: currencyId)
 GET  /api/tenant/v1/area/countries/{id}                   show
 GET  /api/tenant/v1/area/states                           index (?country_id filter)
 GET  /api/tenant/v1/area/states/country/{country_id}      getByCountryId
@@ -199,7 +199,7 @@ GET  /api/tenant/v1/area/cities/{id}                      show
 ### Vendor (`vendor-api` guard, auth required)
 
 ```
-GET  /api/vendor/v1/area/countries                        index (isActive=1)
+GET  /api/vendor/v1/area/countries                        index (isActive=1; filterable: currencyId)
 GET  /api/vendor/v1/area/countries/{id}                   show
 GET  /api/vendor/v1/area/states                           index (?country_id filter)
 GET  /api/vendor/v1/area/states/country/{country_id}      getByCountryId
@@ -213,7 +213,7 @@ GET  /api/vendor/v1/area/cities/{id}                      show
 ### User (`user-api` guard, public — no auth required)
 
 ```
-GET  /api/user/v1/area/countries                          index (isActive=1)
+GET  /api/user/v1/area/countries                          index (isActive=1; filterable: currencyId)
 GET  /api/user/v1/area/countries/{id}                     show
 GET  /api/user/v1/area/states                             index (?country_id filter)
 GET  /api/user/v1/area/states/country/{country_id}        getByCountryId
@@ -235,6 +235,7 @@ GET  /api/user/v1/area/cities/{id}                        show
 | `phone_code` | varchar | nullable |
 | `longitude` | decimal(10,7) | — |
 | `latitude` | decimal(10,7) | — |
+| `currency_id` | bigint unsigned | nullable FK → currencies, restrictOnDelete; indexed |
 | `updated_by` | bigint unsigned | nullable; soft ref (no FK) |
 | `created_by` | bigint unsigned | nullable; soft ref (no FK) |
 | `is_active` | tinyint | default `1`; indexed |

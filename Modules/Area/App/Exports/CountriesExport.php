@@ -13,7 +13,7 @@ class CountriesExport extends BaseExportFile
     public function query(): Builder
     {
         return app(CountryRepository::class)
-            ->getAll($this->filters, ['translations']);
+            ->getAll($this->filters, ['translations', 'currency']);
     }
 
     public function headings(): array
@@ -22,6 +22,7 @@ class CountriesExport extends BaseExportFile
             'ID',
             'Code',
             'Phone Code',
+            'Currency Code',
             'English Name',
             'Arabic Name',
             'Longitude',
@@ -38,6 +39,7 @@ class CountriesExport extends BaseExportFile
             $country->id,
             $country->code,
             $country->phone_code ?? 'N/A',
+            $country->currency?->code ?? 'N/A',
             $country->translate('en')?->name ?? 'N/A',
             $country->translate('ar')?->name ?? 'N/A',
             $country->longitude,

@@ -238,7 +238,7 @@ flowchart TD
 |---|---|
 | Admin | Core, Tenant, User, Notification |
 | Auth | Admin, Tenant, User, Vendor, Core |
-| Area | *(none — base infrastructure)* |
+| Area | Currency *(nullable `countries.currency_id` FK; Eloquent `Country::currency()`)* |
 | Core | *(none — base infrastructure)* |
 | Notification | *(none — base infrastructure)* |
 | Settings | Core, Tenant, Vendor |

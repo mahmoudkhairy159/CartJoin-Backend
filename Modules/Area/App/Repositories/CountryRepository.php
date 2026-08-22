@@ -23,7 +23,8 @@ class CountryRepository extends CustomBaseRepository
     public function getAllActive(string $locale)
     {
         return $this->model
-            ->select('countries.id', 'code', 'phone_code', 'is_active', 'created_at', 'updated_at')
+            ->select('countries.id', 'code', 'phone_code', 'currency_id', 'is_active', 'created_at', 'updated_at')
+            ->with('currency')
             ->active()
             ->join('country_translations', 'country_translations.country_id', '=', 'countries.id')
             ->where('country_translations.locale', $locale)
@@ -35,7 +36,7 @@ class CountryRepository extends CustomBaseRepository
     {
         return AdminDropdown::resolve(
             $this->model
-                ->select('countries.id', 'code', 'phone_code', 'is_active', 'created_at', 'updated_at')
+                ->select('countries.id', 'code', 'phone_code', 'currency_id', 'is_active', 'created_at', 'updated_at')
                 ->active()
                 ->filter($filters)
                 ->orderBy('created_at', 'asc'),

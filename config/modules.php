@@ -124,8 +124,8 @@ return [
         'module_order' => [
             // ---- Layer 0: no DB dependencies ----
             'Admin',       // admins, roles (only intra-module FKs)
-            'Area',        // countries, states, cities (no FKs)
-            'Currency',    // currencies (no FKs)
+            'Area',        // countries, states, cities
+            'Currency',    // currencies; adds countries.currency_id FK
 
             // ---- Layer 1: depend on Area/Currency ----
             'Tenant',      // tenants -> Currency, Area; tenant_* tables

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\Area\App\Http\Controllers\User;
 
+use Illuminate\Http\Request;
 use Modules\Area\App\Contracts\CountryServiceInterface;
 use Modules\Area\App\Http\Controllers\Concerns\GeoReadController;
 use Modules\Area\App\resources\User\Country\CountryCollection;
@@ -48,7 +49,17 @@ class CountryController extends GeoReadController
 
     protected function listSelected(): array
     {
-        return ['id', 'code', 'phone_code', 'is_active'];
+        return ['id', 'code', 'phone_code', 'currency_id', 'is_active'];
+    }
+
+    protected function listWith(): array
+    {
+        return ['translations', 'currency'];
+    }
+
+    protected function listFilters(Request $request): array
+    {
+        return array_merge(parent::listFilters($request), $request->only(['currencyId']));
     }
 
     protected function notFoundMessage(): string

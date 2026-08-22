@@ -57,22 +57,22 @@ class CountryController extends BaseController
 
     protected function indexFilters(Request $request): array
     {
-        return $request->only(['search', 'isActive']);
+        return $request->only(['search', 'isActive', 'currencyId']);
     }
 
     protected function indexWith(): array
     {
-        return ['translations'];
+        return ['translations', 'currency'];
     }
 
     protected function indexSelected(): array
     {
-        return ['id', 'code', 'phone_code', 'is_active', 'created_at'];
+        return ['id', 'code', 'phone_code', 'currency_id', 'is_active', 'created_at'];
     }
 
     protected function showWith(): array
     {
-        return ['translations'];
+        return ['translations', 'currency'];
     }
 
     protected function createdMessage(): string
@@ -103,7 +103,7 @@ class CountryController extends BaseController
     public function listDropdown(): JsonResponse
     {
         try {
-            $filters = request()->only(['search', 'isActive']);
+            $filters = request()->only(['search', 'isActive', 'currencyId']);
             $data = $this->countryService->getAll(
                 $filters,
                 with: [],

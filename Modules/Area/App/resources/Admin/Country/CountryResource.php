@@ -3,6 +3,7 @@
 namespace Modules\Area\App\resources\Admin\Country;
 
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Currency\App\resources\Admin\Currency\BaseCurrencyResource;
 
 class CountryResource extends JsonResource
 {
@@ -13,9 +14,15 @@ class CountryResource extends JsonResource
     {
         return [
             'id' => $this->id,
+            'currency_id' => $this->currency_id,
             'code' => $this->code,
             'phone_code' => $this->phone_code,
             'name' => $this->name,
+            'currency' => $this->whenLoaded('currency', function () {
+                return $this->currency
+                    ? new BaseCurrencyResource($this->currency)
+                    : null;
+            }),
             // "name_en" => $this->translate('en')->name,
             'longitude' => $this->longitude,
             'latitude' => $this->latitude,

@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Admin\App\Models\Admin;
 use Modules\Area\App\Filters\CountryFilter;
+use Modules\Currency\App\Models\Currency;
 
 class Country extends Model implements TranslatableContract
 {
@@ -40,6 +41,7 @@ class Country extends Model implements TranslatableContract
         'phone_code',
         'longitude',
         'latitude',
+        'currency_id',
         'is_active',
         'created_by',
         'updated_by',
@@ -133,6 +135,16 @@ class Country extends Model implements TranslatableContract
     public function updatedBy()
     {
         return $this->belongsTo(Admin::class, 'updated_by');
+    }
+
+    /**
+     * Get the currency associated with the country.
+     *
+     * @return BelongsTo
+     */
+    public function currency()
+    {
+        return $this->belongsTo(Currency::class);
     }
 
     /********************************** End Relationships *************************************************/

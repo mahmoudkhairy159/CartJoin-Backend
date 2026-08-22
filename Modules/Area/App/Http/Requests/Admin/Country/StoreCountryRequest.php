@@ -21,6 +21,7 @@ class StoreCountryRequest extends BaseFormRequest
         }
         $rules['code'] = ['required', 'unique:countries,code'];
         $rules['phone_code'] = ['required'];
+        $rules['currency_id'] = ['nullable', 'exists:currencies,id'];
         $rules['longitude'] = ['required', 'string'];
         $rules['latitude'] = ['required', 'string'];
         $rules['is_active'] = ['required', 'in:0,1'];

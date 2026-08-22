@@ -17,4 +17,9 @@ class CountryFilter extends ModelFilter
     {
         return $this->where('is_active', (int) $value);
     }
+
+    public function currencyId($id)
+    {
+        return $this->where('countries.currency_id', $id);
+    }
 }
