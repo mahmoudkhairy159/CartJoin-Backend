@@ -22,6 +22,15 @@ class TenantRole extends Model
         HasFactory,
         Translatable;
 
+    /**
+     * Grant-type shorthands for seeders and tests. Derived from
+     * {@see TenantRolePermissionType} rather than re-declared, so the enum
+     * stays the single source of truth for the int backing.
+     */
+    public const PERMISSION_TYPE_ALL = TenantRolePermissionType::ALL->value;
+
+    public const PERMISSION_TYPE_CUSTOM = TenantRolePermissionType::CUSTOM->value;
+
     protected $table = 'tenant_roles';
 
     public function modelFilter()

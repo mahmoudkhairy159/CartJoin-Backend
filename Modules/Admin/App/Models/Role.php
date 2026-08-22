@@ -10,6 +10,7 @@ use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Modules\Admin\App\Casts\RolePermissionTypeCast;
+use Modules\Admin\App\Enums\RolePermissionType;
 use Modules\Admin\App\Filters\RolesFilter;
 use Modules\Core\App\Traits\TracksUserActionsTrait;
 
@@ -38,6 +39,15 @@ class Role extends Model implements TranslatableContract
      * Controller — matching the module's existing Service-override pattern.
      */
     public const SUPER_ADMIN_ID = 1;
+
+    /**
+     * Grant-type shorthands for seeders and tests. Derived from
+     * {@see RolePermissionType} rather than re-declared, so the enum stays the
+     * single source of truth for the int backing (1 = ALL, 2 = CUSTOM).
+     */
+    public const PERMISSION_TYPE_ALL = RolePermissionType::ALL->value;
+
+    public const PERMISSION_TYPE_CUSTOM = RolePermissionType::CUSTOM->value;
 
     public function modelFilter()
     {

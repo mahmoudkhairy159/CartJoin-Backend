@@ -11,12 +11,22 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Casts\VendorRolePermissionTypeCast;
+use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Filters\VendorRoleFilter;
 
 class VendorRole extends Model
 {
     use Filterable,
         HasFactory;
+
+    /**
+     * Grant-type shorthands for seeders and tests. Derived from
+     * {@see VendorRolePermissionType} rather than re-declared, so the enum
+     * stays the single source of truth for the int backing.
+     */
+    public const PERMISSION_TYPE_ALL = VendorRolePermissionType::ALL->value;
+
+    public const PERMISSION_TYPE_CUSTOM = VendorRolePermissionType::CUSTOM->value;
 
     protected $table = 'vendor_roles';
 
