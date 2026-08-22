@@ -210,10 +210,10 @@ class TenantAdminController extends BaseController
      * Service-layer defense-in-depth check (requireTenantOwnership) actually
      * runs, instead of relying solely on the pre-check above.
      */
-    protected function handleUpdate(Request $request, int $id): JsonResponse
+    protected function handleUpdate(Request $request, int|string $id): JsonResponse
     {
         try {
-            $this->tenantAdminService->updateOne($request->validated(), $id, $this->resolvedTenantId());
+            $this->tenantAdminService->updateOne($request->validated(), (int) $id, $this->resolvedTenantId());
 
             return $this->messageResponse($this->updatedMessage(), true, 200);
         } catch (\Exception $e) {
@@ -237,10 +237,10 @@ class TenantAdminController extends BaseController
      * Service-layer defense-in-depth check (requireTenantOwnership) actually
      * runs, instead of relying solely on the pre-check above.
      */
-    protected function handleDestroy(int $id): JsonResponse
+    protected function handleDestroy(int|string $id): JsonResponse
     {
         try {
-            $this->tenantAdminService->deleteOne($id, $this->resolvedTenantId());
+            $this->tenantAdminService->deleteOne((int) $id, $this->resolvedTenantId());
 
             return $this->messageResponse($this->deletedMessage(), true, 200);
         } catch (\Exception $e) {

@@ -63,7 +63,11 @@ class TenantAdminController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['role', 'tenant'];
+        // TenantRole and Tenant are both Astrotomic translatables, and the list
+        // resource reads their translated `name`. Without the nested
+        // translations relation each row lazy-loads its own — an N+1 across the
+        // whole page.
+        return ['role.translations', 'tenant.translations'];
     }
 
     protected function indexSelected(): array

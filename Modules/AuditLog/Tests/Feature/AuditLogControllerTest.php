@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\AuditLog\Tests\Feature;
 
+use Illuminate\Support\Facades\Route;
+use Tests\TestCase;
+
 final class AuditLogControllerTest extends TestCase
 {
     public function test_audit_log_has_no_customer_or_write_routes(): void
