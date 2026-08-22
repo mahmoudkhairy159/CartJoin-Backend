@@ -5156,6 +5156,11 @@
               ],
               "query": [
                 {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -5609,7 +5614,7 @@
           }
         }
       ],
-      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nTenant branches: `address.address` resolves for the request locale;\n`address.translations` is the locale-keyed map; nested `city` / `state` /\n`country` are included when eager-loaded. The former `address.label` field\nwas removed. Branch `translations` is also a locale-keyed map, not a list.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
+      "description": "Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,\nand shared config. Countries include nested currency when loaded (optional; may be null)\nand accept ?currencyId to narrow the list.\n\nCore reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —\nso they return the same set on every surface. Configs: index returns general + contacts +\nclient_mobile; /web returns general + contacts; /mobile adds client_mobile; /terms returns the\nlocalized privacy_policy / terms_of_services / cancellation_policy trio for the current locale.\nColors expose a translatable title per locale plus a code swatch.\n\nTenant branches: `address.address` resolves for the request locale;\n`address.translations` is the locale-keyed map; nested `city` / `state` /\n`country` are included when eager-loaded. The former `address.label` field\nwas removed. Branch `translations` is also a locale-keyed map, not a list.\n\nNOTE: presigned uploads are NOT public — see Contact & Support (auth:user-api required)."
     }
   ]
 }

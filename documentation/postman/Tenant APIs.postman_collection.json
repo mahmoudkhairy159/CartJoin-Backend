@@ -1876,6 +1876,11 @@
               ],
               "query": [
                 {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -2143,7 +2148,7 @@
           }
         }
       ],
-      "description": "Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\\Scopes\\ActiveScope). Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate."
+      "description": "Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\\Scopes\\ActiveScope). Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate."
     },
     {
       "name": "Currencies (read-only)",

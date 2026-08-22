@@ -1689,6 +1689,11 @@
               ],
               "query": [
                 {
+                  "key": "currencyId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "15",
                   "disabled": true
@@ -1956,7 +1961,7 @@
           }
         }
       ],
-      "description": "Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate."
+      "description": "Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate."
     },
     {
       "name": "Currencies (read-only)",

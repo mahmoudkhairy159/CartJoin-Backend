@@ -24,7 +24,10 @@ flowchart TD
     Tenant
     User
     Settings
+    Currency
   end
+
+  Area --> Currency
 
   subgraph Catalog
     Category

@@ -500,7 +500,7 @@ const collection = {
     folder('Storefront / Catalog (public)', [
       item('List Tenant Branches', req('GET', 'tenant-branches')),
       item('Get Branch', req('GET', 'tenant-branches/:id', { v: { id: '1' } })),
-      item('List Countries', req('GET', 'area/countries', { query: [['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
       item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
@@ -519,7 +519,8 @@ const collection = {
       item('List Colors', req('GET', 'colors'))
     ], [
       'Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,',
-      'and shared config.',
+      'and shared config. Countries include nested currency when loaded (optional; may be null)',
+      'and accept ?currencyId to narrow the list.',
       '',
       'Core reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —',
       'so they return the same set on every surface. Configs: index returns general + contacts +',

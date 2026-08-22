@@ -160,7 +160,7 @@ const collection = {
       'the same Content-Type, then persist the returned s3_key.'
     ].join('\n')),
     folder('Geo / Areas (read)', [
-      item('List Countries', req('GET', 'area/countries', { query: [['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
       item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
@@ -169,7 +169,7 @@ const collection = {
       item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
       item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } }))
-    ], 'Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\\Scopes\\ActiveScope). Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate.'),
+    ], 'Platform-wide geography reference data — global, NOT tenant-scoped, so the usual cross-tenant 404 rule does not apply. Read-only: the tenant surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record (enforced explicitly, because the tenant guard bypasses App\\Scopes\\ActiveScope). Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic. config/tenant_acl.php registers {countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:tenant-api is the only gate.'),
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
       item('Currencies Dropdown', req('GET', 'currencies/list-dropdown')),

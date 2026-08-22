@@ -98,6 +98,7 @@ Models/Currency, Models/CurrencyTranslation   ← Translatable + Filterable + Ha
 |---|---|---|
 | `2026_06_20_004000_create_currencies_table.php` | `currencies` | Runs before all modules that reference currencies |
 | `2026_06_20_004001_create_currency_translations_table.php` | `currency_translations` | Astrotomic-translatable translation rows |
+| `2026_08_22_120000_add_currency_id_to_countries_table.php` | `countries` | Nullable `currency_id` FK → currencies (`restrictOnDelete`); lives in Currency because Area migrates first |
 
 ## Database Tables
 
@@ -134,6 +135,7 @@ Unique: `(currency_id, locale)`
 
 | Module | Table | Nullable |
 |---|---|---|
+| Area | `countries` | yes (nullable FK, `restrictOnDelete`) |
 | Tenant | `tenant_settings` | yes (nullable, `onDelete('set null')`) |
 | PriceList | `price_lists` | no |
 | Cart | `carts` | no |

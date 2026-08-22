@@ -38,7 +38,7 @@ storefronts on shared infrastructure.
 | TenantAdmin | `Modules\TenantAdmin` | `TenantAdmin`, tenant-scoped roles/permissions (documented in `modules/tenant.md`) |
 | Vendor | `Modules\Vendor` | `Vendor`, `TenantVendor` pivot (approval state machine), vendor documents, payout accounts, addresses (admin + tenant + vendor + user surfaces) |
 | VendorAdmin | `Modules\VendorAdmin` | `VendorAdmin` (`auth:vendor-api` guard), vendor roles/permissions, tenant workspace switching |
-| Area | `Modules\Area` | `Country`, `State`, `City` (all with translations; admin CRUD + read-only on all surfaces) |
+| Area | `Modules\Area` | `Country` (optional `currency_id` → Currency), `State`, `City` (all with translations; admin CRUD + read-only on all surfaces) |
 | Currency | `Modules\Currency` | `Currency`, `CurrencyTranslation`, `CurrencyService` (global ISO 4217 catalog; Admin CRUD + read-only tenant/vendor/user) |
 | Tax | `Modules\Tax` | `Tax`, `TaxTranslation` (tenant-scoped rates; admin + tenant CRUD, vendor/user read-only) |
 | Core | `Modules\Core` | `CoreConfig`, `Tag`, `Color`, `WorkingHour` (shared infrastructure; contact/support extracted to their own modules) |

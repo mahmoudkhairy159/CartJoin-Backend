@@ -3036,7 +3036,7 @@
                   "disabled": true
                 },
                 {
-                  "key": "code",
+                  "key": "currencyId",
                   "value": "",
                   "disabled": true
                 },
@@ -3078,6 +3078,11 @@
                 },
                 {
                   "key": "isActive",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "currencyId",
                   "value": "",
                   "disabled": true
                 }
@@ -3131,7 +3136,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3167,7 +3172,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3258,7 +3263,7 @@
                   "disabled": true
                 },
                 {
-                  "key": "code",
+                  "key": "currencyId",
                   "value": "",
                   "disabled": true
                 }
@@ -4004,7 +4009,7 @@
           }
         }
       ],
-      "description": "Platform-wide geography reference data — global, NOT tenant-scoped (no tenant_id column, by design). Full CRUD on the admin surface.\n\nPermissions (config/acl.php): {countries,states,cities}.{show,create,update,destroy,export}.\nshow also gates list-dropdown; update also gates toggle-is-active. countries.export was missing\nfrom the catalog until 023-area-audit — the route always carried the middleware, so it denied\nevery admin unconditionally.\n\nStore/Update bodies are nested per supported locale ({\"en\":{\"name\":\"\"},\"ar\":{\"name\":\"\"}}) —\nname is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code\nis unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.\ncountry_id/state_id must exist. Update requests carry the same rule set as store.\n\nAdmin reads bypass App\\Scopes\\ActiveScope, so inactive rows ARE visible here (unlike the\ntenant/vendor/user surfaces). List filters map to the EloquentFilter methods: search (translated\nname LIKE), isActive, code, countryId, stateId. Export streams an xlsx via BaseExportFile and\naccepts the same filters; it returns a 400 JSON envelope when the filtered set is empty."
+      "description": "Platform-wide geography reference data — global, NOT tenant-scoped (no tenant_id column, by design). Full CRUD on the admin surface.\n\nPermissions (config/acl.php): {countries,states,cities}.{show,create,update,destroy,export}.\nshow also gates list-dropdown; update also gates toggle-is-active. countries.export was missing\nfrom the catalog until 023-area-audit — the route always carried the middleware, so it denied\nevery admin unconditionally.\n\nStore/Update bodies are nested per supported locale ({\"en\":{\"name\":\"\"},\"ar\":{\"name\":\"\"}}) —\nname is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code\nis unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.\ncountries.currency_id is optional (nullable|exists:currencies,id). List/show return currency_id\nplus nested currency (or null). country_id/state_id must exist. Update requests carry the same\nrule set as store.\n\nAdmin reads bypass App\\Scopes\\ActiveScope, so inactive rows ARE visible here (unlike the\ntenant/vendor/user surfaces). Country filters: search (translated name LIKE), isActive,\ncurrencyId. State/city filters: search, isActive, code (states), countryId, stateId. Export\nstreams an xlsx via BaseExportFile and accepts the same filters; it returns a 400 JSON\nenvelope when the filtered set is empty. Countries export includes a Currency Code column."
     },
     {
       "name": "Core (Dashboard, Config, Tags, Colors)",

@@ -3597,7 +3597,8 @@ GET    /colors
 ```
 
 > Public read endpoints (no token). Useful for storefront discovery, geolocation lookups,
-> and shared config.
+> and shared config. Countries include nested currency when loaded (optional; may be null)
+> and accept ?currencyId to narrow the list.
 > 
 > Core reads (configs / tags / colors) are platform-wide reference data — NOT tenant-scoped —
 > so they return the same set on every surface. Configs: index returns general + contacts +

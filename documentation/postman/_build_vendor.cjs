@@ -164,7 +164,7 @@ const collection = {
       'is a deferred follow-up per the 062 spec Clarifications.'
     ].join('\n')),
     folder('Geo / Areas (read-only)', [
-      item('List Countries', req('GET', 'area/countries', { query: [['per_page', '15', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['currencyId', '', true], ['per_page', '15', true]] })),
       item('Get Country', req('GET', 'area/countries/:id', { v: { id: '1' } })),
       item('List States', req('GET', 'area/states', { query: [['country_id', '', true], ['per_page', '15', true]] })),
       item('States by Country', req('GET', 'area/states/country/:country_id', { v: { country_id: '1' } })),
@@ -173,7 +173,7 @@ const collection = {
       item('Cities by Country', req('GET', 'area/cities/country/:country_id', { v: { country_id: '1' } })),
       item('Cities by State', req('GET', 'area/cities/state/:state_id', { v: { state_id: '1' } })),
       item('Get City', req('GET', 'area/cities/:id', { v: { id: '1' } }))
-    ], 'Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Optional filters: ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate.'),
+    ], 'Platform-wide geography reference data (countries/states/cities) — global, NOT tenant- or vendor-scoped, so there is no cross-vendor 404 rule here. Read-only: the vendor surface exposes no writes. All list endpoints are pinned to active records only and return the shared {data, pagination} envelope; show returns 404 for an inactive or missing record. Countries eager-load currency and nest it on the resource (no currency_id on this surface). Optional filters: ?currencyId on countries, ?country_id on states and cities, ?state_id on cities, ?per_page on every list. Names are translated via Astrotomic (Accept-Language / locale middleware). config/vendor_acl.php registers vendor.{countries,states,cities}.show for future use, but no permission middleware is wired to these routes today — auth:vendor-api is the only gate.'),
     folder('Currencies (read-only)', [
       item('List Currencies', req('GET', 'currencies', { query: [['search', '', true], ['code', '', true]] })),
       item('Get Currency', req('GET', 'currencies/:id', { v: { id: '1' } }))

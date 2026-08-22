@@ -328,6 +328,17 @@ Unique: `(city_id, locale)`
 | `shipping_methods` | Carrier origin and destination resolution |
 | `inventory_locations` | Warehouse location area reference |
 | `tenant_settings` | `shipping_origin_country_id` for rate calculation |
+| `currencies` | Optional default currency per country via `countries.currency_id` |
+
+## Country ↔ Currency response shape
+
+| Surface | `currency_id` in JSON | Nested `currency` |
+|---|---|---|
+| Admin | yes (`number\|null`) | yes when eager-loaded (`BaseCurrencyResource` or `null`) |
+| Tenant / Vendor / User | no | yes when eager-loaded (surface CurrencyResource or `null`) |
+
+Admin store/update accept optional `currency_id` (`nullable\|exists:currencies,id`).
+List filter on all surfaces: `?currencyId=`.
 
 ## Caching
 
@@ -351,4 +362,7 @@ deliberately do not read from these caches.
 
 ## Dependencies
 
-None — Area is global reference data consumed by other modules.
+Area depends on **Currency** for the optional `countries.currency_id` FK and
+`Country::currency()` Eloquent relation. The FK migration lives in the Currency
+module so it runs after `currencies` exists (`module_order`: Area → Currency).
+All other modules consume Area as global geography reference data.

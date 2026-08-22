@@ -51,6 +51,10 @@ branch operating schedule and per-vendor branch access.
 `countries`, `country_translations`, `states`, `state_translations`,
 `cities`, `city_translations`
 
+> `countries.currency_id` is a nullable FK → `currencies` (`restrictOnDelete`),
+> added by Currency module migration `2026_08_22_120000_add_currency_id_to_countries_table`
+> (must run after `currencies` exists; Area migrates before Currency in `module_order`).
+
 ### Core tables
 `core_configs`, `colors`, `color_translations`, `tags`, `working_hours`, `working_hour_slots`
 

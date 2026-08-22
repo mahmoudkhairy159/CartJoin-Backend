@@ -187,13 +187,13 @@ const collection = {
       item('Deactivate Currency', req('POST', 'currencies/:id/deactivate', { v: { id: '1' } }))
     ], 'Platform-level ISO 4217 reference data (not tenant-scoped). StoreCurrencyRequest: {locale}.name (required per supported locale), code (regex /^[A-Z]{3}$/, unique), symbol?, exchange_rate? (decimal:0,6, relative to USD), is_active?. created_by/updated_by stamped from auth (never sent). Currency is never hard-deleted in practice — deactivate via is_active=0; DELETE permitted for cleanup of an unreferenced row.'),
     folder('Geo / Areas', [
-      item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['isActive', '', true], ['code', '', true], ['per_page', '15', true]] })),
-      item('Countries Dropdown', req('GET', 'area/countries/list-dropdown', { query: [['search', '', true], ['isActive', '', true]] })),
+      item('List Countries', req('GET', 'area/countries', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true], ['per_page', '15', true]] })),
+      item('Countries Dropdown', req('GET', 'area/countries/list-dropdown', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true]] })),
       item('Get Country', req('GET', 'area/countries/:country', { v: { country: '1' } })),
-      item('Create Country', req('POST', 'area/countries', { body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', longitude: '', latitude: '', is_active: '1' } })),
-      item('Update Country', req('PUT', 'area/countries/:country', { v: { country: '1' }, body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', longitude: '', latitude: '', is_active: '1' } })),
+      item('Create Country', req('POST', 'area/countries', { body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
+      item('Update Country', req('PUT', 'area/countries/:country', { v: { country: '1' }, body: { en: { name: '' }, ar: { name: '' }, code: '', phone_code: '', currency_id: null, longitude: '', latitude: '', is_active: '1' } })),
       item('Toggle Country Active', req('PATCH', 'area/countries/:id/toggle-is-active', { v: { id: '1' } })),
-      item('Export Countries', req('GET', 'area/countries/export', { query: [['search', '', true], ['isActive', '', true], ['code', '', true]] })),
+      item('Export Countries', req('GET', 'area/countries/export', { query: [['search', '', true], ['isActive', '', true], ['currencyId', '', true]] })),
       item('Delete Country', req('DELETE', 'area/countries/:country', { v: { country: '1' } })),
       item('List States', req('GET', 'area/states', { query: [['search', '', true], ['isActive', '', true], ['code', '', true], ['countryId', '', true], ['per_page', '15', true]] })),
       item('States Dropdown', req('GET', 'area/states/list-dropdown', { query: [['search', '', true], ['isActive', '', true], ['countryId', '', true]] })),
@@ -225,12 +225,15 @@ const collection = {
       'Store/Update bodies are nested per supported locale ({"en":{"name":""},"ar":{"name":""}}) —',
       'name is required for EVERY locale returned by core()->getSupportedLanguagesKeys(). countries.code',
       'is unique; states.code is nullable; longitude/latitude are required strings; is_active is in:0,1.',
-      'country_id/state_id must exist. Update requests carry the same rule set as store.',
+      'countries.currency_id is optional (nullable|exists:currencies,id). List/show return currency_id',
+      'plus nested currency (or null). country_id/state_id must exist. Update requests carry the same',
+      'rule set as store.',
       '',
       'Admin reads bypass App\\Scopes\\ActiveScope, so inactive rows ARE visible here (unlike the',
-      'tenant/vendor/user surfaces). List filters map to the EloquentFilter methods: search (translated',
-      'name LIKE), isActive, code, countryId, stateId. Export streams an xlsx via BaseExportFile and',
-      'accepts the same filters; it returns a 400 JSON envelope when the filtered set is empty.'
+      'tenant/vendor/user surfaces). Country filters: search (translated name LIKE), isActive,',
+      'currencyId. State/city filters: search, isActive, code (states), countryId, stateId. Export',
+      'streams an xlsx via BaseExportFile and accepts the same filters; it returns a 400 JSON',
+      'envelope when the filtered set is empty. Countries export includes a Currency Code column.'
     ].join('\n')),
     folder('Core (Dashboard, Config, Tags, Colors)', [
       item('Get Configs', req('GET', 'configs')),
