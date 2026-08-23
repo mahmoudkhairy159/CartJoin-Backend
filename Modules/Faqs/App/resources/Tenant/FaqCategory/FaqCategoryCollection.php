@@ -11,7 +11,7 @@ class FaqCategoryCollection extends ResourceCollection
     public function toArray($request)
     {
         return [
-            'data' => FaqCategoryResource::collection($this->collection),
+            'data' => ShortFaqCategoryResource::collection($this->collection),
             'pagination' => [
                 'total' => $this->total(),
                 'per_page' => $this->perPage(),

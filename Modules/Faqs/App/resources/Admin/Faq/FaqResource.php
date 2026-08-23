@@ -15,6 +15,7 @@ class FaqResource extends BaseFaqResource
     {
         return array_merge($this->baseFields(), [
             'tenant_id' => $this->tenant_id,
+            'tenant_name' => $this->whenLoaded('tenant', fn () => $this->tenant?->name),
             'is_active' => $this->is_active,
             'updated_at' => $this->updated_at?->toISO8601String(),
             'created_at' => $this->created_at?->toISO8601String(),

@@ -61,7 +61,8 @@ class FaqController extends BaseController
 
     protected function indexWith(): array
     {
-        return ['translations', 'faqCategory.translations'];
+        // `tenant` backs the owning-tenant column on the cross-tenant admin list.
+        return ['translations', 'faqCategory.translations', 'tenant'];
     }
 
     protected function indexWithCount(): array
@@ -71,7 +72,7 @@ class FaqController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'faqCategory.translations'];
+        return ['translations', 'faqCategory.translations', 'tenant'];
     }
 
     protected function createdMessage(): string
