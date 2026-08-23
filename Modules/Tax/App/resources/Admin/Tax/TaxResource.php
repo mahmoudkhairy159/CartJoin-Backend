@@ -14,6 +14,9 @@ class TaxResource extends JsonResource
         return [
             'id' => $this->id,
             'tenant_id' => $this->tenant_id,
+            'tenant_name' => $this->whenLoaded('tenant', function () {
+                return $this->tenant?->name;
+            }),
             'code' => $this->code,
             'name' => $this->name,
             'rate' => (string) $this->rate,
