@@ -20,8 +20,9 @@ use Modules\Area\database\seeders\StateSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
-use Modules\Tenant\database\seeders\TenantSeeder;
+use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
+use Modules\Tenant\database\seeders\TenantSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminRoleSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminSeeder;
 use Modules\User\Database\Seeders\UserSeeder;
@@ -56,6 +57,7 @@ class DatabaseSeeder extends Seeder
             ColorSeeder::class,
             RoleSeeder::class,
             TenantSeeder::class,
+            TaxSeeder::class,
             TenantBranchSeeder::class,
             TenantAdminRoleSeeder::class,
             // AdminSeeder also requires ADMIN_SEED_PASSWORD (no fixed credential in source).
