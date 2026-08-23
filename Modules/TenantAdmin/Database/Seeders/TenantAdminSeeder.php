@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Modules\TenantAdmin\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Database\Seeders\Data\EgyptEcommerceCorporates;
 use Faker\Factory as Faker;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use Modules\Core\App\Models\WorkingHour;
 use Modules\Core\App\Models\WorkingHourSlot;
 use Modules\Tenant\App\Models\Tenant;
@@ -53,11 +55,15 @@ class TenantAdminSeeder extends Seeder
         // Create predefined tenant admins for development/testing
         $this->createPredefinedAdmins($tenants, $roles);
 
+        // Create static Egypt e-commerce tenant admins (one per corporate tenant)
+        $egyptCount = $this->createEgyptEcommerceAdmins($tenants, $roles);
+
         // Create additional random tenant admins
         $this->createRandomAdmins($tenants, $roles, $faker);
 
         $this->seedStatistics('TenantAdminSeeder', [
-            'Predefined admins in seeder' => 11,
+            'Predefined admins in seeder' => 1,
+            'Egypt e-commerce tenant admins' => $egyptCount,
             'Random admins target' => 20,
             'Rows in tenant_admins' => TenantAdmin::count(),
         ]);
@@ -111,6 +117,41 @@ class TenantAdminSeeder extends Seeder
 
             $this->createTenantAdmin($adminData, $tenants, $roles);
         }
+    }
+
+    /**
+     * One static tenant admin per Egyptian e-commerce corporate tenant.
+     */
+    private function createEgyptEcommerceAdmins($tenants, $roles): int
+    {
+        $tenantIdByCode = Tenant::query()->pluck('id', 'code')->all();
+        $created = 0;
+
+        foreach (EgyptEcommerceCorporates::all() as $i => $corp) {
+            if (! isset($tenantIdByCode[$corp['code']])) {
+                $this->command->warn("Tenant {$corp['code']} missing for Egypt admin seed. Skipping.");
+
+                continue;
+            }
+
+            $username = 'ta.'.Str::slug($corp['slug'], '.');
+
+            $this->createTenantAdmin([
+                'name' => $corp['admin_name'],
+                'username' => $username,
+                'email' => $username.'@'.$corp['domain'],
+                'password' => '12345678',
+                'phone' => EgyptEcommerceCorporates::seedPhone($i + 4, 51),
+                'role_id' => 1,
+                'email_verified_at' => now(),
+                'phone_verified_at' => now(),
+                'tenant_id' => (int) $tenantIdByCode[$corp['code']],
+            ], $tenants, $roles);
+
+            $created++;
+        }
+
+        return $created;
     }
 
     /**

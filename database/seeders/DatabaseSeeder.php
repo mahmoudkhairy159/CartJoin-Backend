@@ -5,6 +5,7 @@ namespace database\seeders;
 // use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Illuminate\Database\Seeder;
+
 /**
  * Application seeders must store all datetime values in UTC so that
  * exports and API responses (which convert to the requester's timezone)
@@ -28,6 +29,8 @@ use Modules\Tenant\database\seeders\TenantSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminRoleSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminSeeder;
 use Modules\User\Database\Seeders\UserSeeder;
+use Modules\Vendor\Database\Seeders\VendorSeeder;
+use Modules\VendorAdmin\Database\Seeders\VendorAdminSeeder;
 
 class DatabaseSeeder extends Seeder
 {
@@ -43,8 +46,8 @@ class DatabaseSeeder extends Seeder
         // Production bootstrap is `php artisan admin:bootstrap`.
         if (! app()->environment(['local', 'testing'])) {
             $this->command?->error(
-                'DatabaseSeeder skipped outside local/testing (current: '.app()->environment().'). '.
-                'Provision the first platform administrator with: php artisan admin:bootstrap'
+                'DatabaseSeeder skipped outside local/testing (current: ' . app()->environment() . '). ' .
+                    'Provision the first platform administrator with: php artisan admin:bootstrap'
             );
 
             return;
@@ -59,12 +62,14 @@ class DatabaseSeeder extends Seeder
             ColorSeeder::class,
             RoleSeeder::class,
             TenantSeeder::class,
+            VendorSeeder::class,
             TaxSeeder::class,
             TenantBranchSeeder::class,
             TenantAdminRoleSeeder::class,
             // AdminSeeder also requires ADMIN_SEED_PASSWORD (no fixed credential in source).
             AdminSeeder::class,
             TenantAdminSeeder::class,
+            VendorAdminSeeder::class,
             UserSeeder::class,
             FaqCategorySeeder::class,
             FaqSeeder::class,

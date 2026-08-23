@@ -5,15 +5,17 @@ declare(strict_types=1);
 namespace Modules\VendorAdmin\Database\Seeders;
 
 use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
 
 /**
- * Seeds a handful of vendor admins against existing vendors. Each seeded admin
- * belongs to the first vendor, with the first role, and one of them is flagged
- * as the owner. Passwords are hashed via the model's mutator.
+ * Seeds vendor admins against existing vendors. Legacy admins stay on the first
+ * vendor; Egypt e-commerce admins map 1:1 to the 50 Egyptian vendor orgs.
  */
 class VendorAdminSeeder extends Seeder
 {
@@ -37,26 +39,7 @@ class VendorAdminSeeder extends Seeder
 
         $roleId = VendorRole::value('id');
 
-        $admins = [
-            [
-                'vendor_id' => $vendorIds->first(),
-                'role_id' => $roleId,
-                'name' => 'Vendor Owner',
-                'email' => 'vendor.owner@example.com',
-                'password' => 'Vendor@12345',
-                'is_active' => 1,
-                'is_owner' => 1,
-            ],
-            [
-                'vendor_id' => $vendorIds->first(),
-                'role_id' => $roleId,
-                'name' => 'Vendor Staff',
-                'email' => 'vendor.staff@example.com',
-                'password' => 'Vendor@12345',
-                'is_active' => 1,
-                'is_owner' => 0,
-            ],
-        ];
+        $admins = array_merge($this->legacyAdmins($vendorIds->first(), $roleId), $this->egyptEcommerceAdmins($roleId));
 
         foreach ($admins as $admin) {
             VendorAdmin::withoutGlobalScopes()->updateOrCreate(
@@ -67,7 +50,70 @@ class VendorAdminSeeder extends Seeder
 
         $this->seedStatistics('VendorAdminSeeder', [
             'Admins seeded' => count($admins),
+            'Legacy admins' => 2,
+            'Egypt e-commerce vendor admins' => 50,
             'Rows in vendor_admins' => VendorAdmin::withoutGlobalScopes()->count(),
         ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function legacyAdmins(mixed $firstVendorId, mixed $roleId): array
+    {
+        return [
+            [
+                'vendor_id' => $firstVendorId,
+                'role_id' => $roleId,
+                'name' => 'Vendor Owner',
+                'email' => 'vendor.owner@example.com',
+                'password' => 'Vendor@12345',
+                'is_active' => 1,
+                'is_owner' => 1,
+            ],
+            [
+                'vendor_id' => $firstVendorId,
+                'role_id' => $roleId,
+                'name' => 'Vendor Staff',
+                'email' => 'vendor.staff@example.com',
+                'password' => 'Vendor@12345',
+                'is_active' => 1,
+                'is_owner' => 0,
+            ],
+        ];
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function egyptEcommerceAdmins(mixed $roleId): array
+    {
+        $admins = [];
+        $vendorsByEmail = Vendor::withoutGlobalScopes()
+            ->get(['id', 'email'])
+            ->keyBy('email');
+
+        foreach (EgyptEcommerceCorporates::all() as $corp) {
+            $vendorEmail = 'vendor@'.$corp['domain'];
+            $vendor = $vendorsByEmail->get($vendorEmail);
+
+            if ($vendor === null) {
+                $this->command?->warn("Vendor missing for {$vendorEmail}. Skipping vendor admin.");
+
+                continue;
+            }
+
+            $admins[] = [
+                'vendor_id' => $vendor->id,
+                'role_id' => $roleId,
+                'name' => $corp['owner_name'],
+                'email' => 'va.'.Str::slug($corp['slug'], '.').'@'.$corp['domain'],
+                'password' => 'Vendor@12345',
+                'is_active' => 1,
+                'is_owner' => 1,
+            ];
+        }
+
+        return $admins;
     }
 }

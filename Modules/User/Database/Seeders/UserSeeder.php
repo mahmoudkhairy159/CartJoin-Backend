@@ -1,10 +1,14 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Modules\User\Database\Seeders;
 
 use App\Support\PhoneNormalizer;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
+use Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
+use Illuminate\Support\Str;
 use Modules\Tenant\App\Models\Tenant;
 use Modules\User\App\Models\User;
 
@@ -19,7 +23,61 @@ class UserSeeder extends Seeder
     {
         $tenantIdsByCode = Tenant::query()->pluck('id', 'code')->all();
 
-        $predefinedUsers = [
+        $predefinedUsers = array_merge($this->legacyUsers(), $this->egyptEcommerceUsers());
+
+        $createdCount = 0;
+        $skippedCount = 0;
+
+        foreach ($predefinedUsers as $userData) {
+            $tenantCode = $userData['tenant_code'];
+            unset($userData['tenant_code']);
+
+            $tenantId = isset($tenantIdsByCode[$tenantCode]) ? (int) $tenantIdsByCode[$tenantCode] : null;
+
+            if ($tenantId === null) {
+                $this->command->warn("Unknown tenant code for user {$userData['name']}. Skipping.");
+                $skippedCount++;
+
+                continue;
+            }
+
+            $normalizedPhone = PhoneNormalizer::normalizePhone($userData['phone']);
+
+            User::query()->firstOrCreate(
+                ['email' => $userData['email']],
+                array_merge($userData, [
+                    'phone' => $normalizedPhone ?? $userData['phone'],
+                    'normalized_phone' => $normalizedPhone,
+                    'password' => '12345678',
+                    'is_active' => 1,
+                    'blocked' => 0,
+                    'verified_at' => now(),
+                    'phone_verified_at' => now(),
+                    'tenant_id' => $tenantId,
+                ])
+            );
+
+            $createdCount++;
+        }
+
+        $this->command->info('User seeder completed successfully.');
+
+        $this->seedStatistics('UserSeeder', [
+            'Definitions in seeder' => count($predefinedUsers),
+            'Legacy users' => 6,
+            'Egypt e-commerce customers' => 50,
+            'Rows created/ensured this run' => $createdCount,
+            'Rows skipped this run' => $skippedCount,
+            'Rows in users table' => User::count(),
+        ]);
+    }
+
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function legacyUsers(): array
+    {
+        return [
             [
                 'name' => 'Amina Carter',
                 'username' => 'amina.carter',
@@ -63,46 +121,27 @@ class UserSeeder extends Seeder
                 'tenant_code' => 'TEN003',
             ],
         ];
+    }
 
-        $createdCount = 0;
-        $skippedCount = 0;
+    /**
+     * @return list<array<string, mixed>>
+     */
+    private function egyptEcommerceUsers(): array
+    {
+        $users = [];
 
-        foreach ($predefinedUsers as $userData) {
-            $tenantCode = $userData['tenant_code'];
-            unset($userData['tenant_code']);
+        foreach (EgyptEcommerceCorporates::all() as $i => $corp) {
+            $username = 'cust.'.Str::slug($corp['slug'], '.');
 
-            $tenantId = isset($tenantIdsByCode[$tenantCode]) ? (int) $tenantIdsByCode[$tenantCode] : null;
-
-            if ($tenantId === null) {
-                $this->command->warn("Unknown tenant code for user {$userData['name']}. Skipping.");
-                $skippedCount++;
-
-                continue;
-            }
-
-            $normalizedPhone = PhoneNormalizer::normalizePhone($userData['phone']);
-
-            User::create(array_merge($userData, [
-                'phone' => $normalizedPhone ?? $userData['phone'],
-                'normalized_phone' => $normalizedPhone,
-                'password' => '12345678',
-                'is_active' => 1,
-                'blocked' => 0,
-                'verified_at' => now(),
-                'phone_verified_at' => now(),
-                'tenant_id' => $tenantId,
-            ]));
-
-            $createdCount++;
+            $users[] = [
+                'name' => $corp['customer_name'],
+                'username' => $username,
+                'email' => $username.'@'.$corp['domain'],
+                'phone' => EgyptEcommerceCorporates::localPhone($i + 4, 41),
+                'tenant_code' => $corp['code'],
+            ];
         }
 
-        $this->command->info('User seeder completed successfully.');
-
-        $this->seedStatistics('UserSeeder', [
-            'Definitions in seeder' => count($predefinedUsers),
-            'Rows created this run' => $createdCount,
-            'Rows skipped this run' => $skippedCount,
-            'Rows in users table' => User::count(),
-        ]);
+        return $users;
     }
 }

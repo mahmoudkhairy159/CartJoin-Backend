@@ -19,6 +19,8 @@ class ReorderFaqsRequest extends BaseFormRequest
             'ids.*' => [
                 'required',
                 'integer',
+                // A repeated id would claim two positions in the order it defines.
+                'distinct',
                 Rule::exists('faqs', 'id')->where('tenant_id', $tenantId),
             ],
         ];

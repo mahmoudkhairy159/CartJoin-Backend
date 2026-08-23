@@ -68,40 +68,90 @@ class FaqRepository extends CustomBaseRepository
     }
 
     /**
-     * Reorder FAQs by updating sort_order to match the given ordered IDs.
+     * Reorder FAQs by rewriting sort_order to match the given ordered IDs.
+     *
+     * `sort_order` is a flat, tenant-wide ordering — `User\FaqController::index`
+     * serves the storefront list as `sort_order asc` across the whole tenant,
+     * with no grouping by category. It therefore has to stay a *total* order.
+     *
+     * $orderedIds may be a subset of the tenant's FAQs: the admin reorder dialog
+     * can be filtered to one category. Numbering only the submitted rows from a
+     * fixed base would repeat positions already held by FAQs outside the subset
+     * and leave the storefront order arbitrary. Instead the submitted rows are
+     * rearranged *among the slots they already occupy* in the tenant-wide order,
+     * and the whole tenant is then renumbered densely from 1:
+     *
+     *   - a full-set reorder yields exactly the submitted order, 1..N;
+     *   - a subset reorder rearranges those rows relative to one another while
+     *     every other FAQ keeps its position;
+     *   - the result is always dense and duplicate-free, which also repairs rows
+     *     left sharing a sort_order (or holding NULL) by earlier writes.
      *
      * @param  array<int, int>  $orderedIds
      */
     public function reorder(array $orderedIds, int $tenantId): void
     {
+        // Deduplicated defensively: a repeated id would consume fewer slots than
+        // it supplies entries and silently drop another FAQ from the order.
+        // `ReorderFaqsRequest` rejects duplicates first, with a 422.
+        $orderedIds = array_values(array_unique(array_map('intval', $orderedIds)));
+
         if (empty($orderedIds)) {
             return;
         }
 
         $tenantId = $this->tenantContext->id() ?? $tenantId;
 
-        if ($this->model->newQuery()->where('tenant_id', $tenantId)->whereIn('id', $orderedIds)->count() !== count($orderedIds)) {
-            throw (new ModelNotFoundException)->setModel(Faq::class);
-        }
+        DB::transaction(function () use ($orderedIds, $tenantId): void {
+            $table = $this->model->getTable();
 
-        $caseClauses = [];
-        $bindings = [];
+            // Lock the tenant's rows so two concurrent reorders cannot both read
+            // the same slots and interleave their renumbering.
+            $current = $this->model->newQuery()
+                ->where('tenant_id', $tenantId)
+                ->orderByRaw('sort_order IS NULL, sort_order asc, id asc')
+                ->lockForUpdate()
+                ->pluck('id')
+                ->map(static fn ($id) => (int) $id)
+                ->all();
 
-        foreach (array_values($orderedIds) as $position => $id) {
-            $caseClauses[] = 'WHEN ? THEN ?';
-            $bindings[] = (int) $id;
-            $bindings[] = $position;
-        }
+            if (array_diff($orderedIds, $current) !== []) {
+                throw (new ModelNotFoundException)->setModel(Faq::class);
+            }
 
-        $placeholders = implode(',', array_fill(0, count($orderedIds), '?'));
-        $bindings = array_merge($bindings, array_map('intval', array_values($orderedIds)));
-        $bindings[] = $tenantId;
+            // Positions the submitted rows hold today, ascending. Writing the new
+            // order back into exactly these slots is what leaves everything else
+            // untouched on a filtered reorder.
+            $slots = [];
+            foreach ($current as $position => $id) {
+                if (in_array($id, $orderedIds, true)) {
+                    $slots[] = $position;
+                }
+            }
 
-        DB::update(
-            'UPDATE '.$this->model->getTable()." SET sort_order = CASE id \n"
-            .implode(' ', $caseClauses)
-            ." ELSE sort_order END WHERE id IN ({$placeholders}) AND tenant_id = ?",
-            $bindings
-        );
+            foreach ($slots as $slotIndex => $position) {
+                $current[$position] = $orderedIds[$slotIndex];
+            }
+
+            $caseClauses = [];
+            $bindings = [];
+
+            foreach ($current as $position => $id) {
+                $caseClauses[] = 'WHEN ? THEN ?';
+                $bindings[] = $id;
+                $bindings[] = $position + 1;
+            }
+
+            $placeholders = implode(',', array_fill(0, count($current), '?'));
+            $bindings = array_merge($bindings, $current);
+            $bindings[] = $tenantId;
+
+            DB::update(
+                'UPDATE '.$table." SET sort_order = CASE id \n"
+                .implode(' ', $caseClauses)
+                ." ELSE sort_order END WHERE id IN ({$placeholders}) AND tenant_id = ?",
+                $bindings
+            );
+        });
     }
 }
