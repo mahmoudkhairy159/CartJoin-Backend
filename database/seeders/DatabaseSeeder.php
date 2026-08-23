@@ -20,6 +20,8 @@ use Modules\Area\database\seeders\StateSeeder;
 use Modules\Core\Database\Seeders\ColorSeeder;
 use Modules\Core\Database\Seeders\CoreConfigSeeder;
 use Modules\Currency\Database\Seeders\CurrencySeeder;
+use Modules\Faqs\Database\Seeders\FaqCategorySeeder;
+use Modules\Faqs\Database\Seeders\FaqSeeder;
 use Modules\Tax\Database\Seeders\TaxSeeder;
 use Modules\Tenant\Database\Seeders\TenantBranchSeeder;
 use Modules\Tenant\database\seeders\TenantSeeder;
@@ -64,6 +66,8 @@ class DatabaseSeeder extends Seeder
             AdminSeeder::class,
             TenantAdminSeeder::class,
             UserSeeder::class,
+            FaqCategorySeeder::class,
+            FaqSeeder::class,
         ]);
     }
 }
