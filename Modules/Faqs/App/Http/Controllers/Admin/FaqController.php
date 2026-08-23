@@ -59,6 +59,25 @@ class FaqController extends BaseController
         return $request->only(['search', 'isActive', 'tenantId', 'faqCategoryId', 'dateRange']);
     }
 
+    /**
+     * `sort_order` is what the reorder endpoint writes — without it on this
+     * allowlist the list can only ever come back in `created_at` order and a
+     * reorder has no visible effect. `question` is translated; the repository
+     * sorts it through a correlated translations subquery.
+     *
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+            'is_active',
+            'faq_category_id',
+            'question',
+        ];
+    }
+
     protected function indexWith(): array
     {
         // `tenant` backs the owning-tenant column on the cross-tenant admin list.

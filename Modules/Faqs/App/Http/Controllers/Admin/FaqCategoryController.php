@@ -59,6 +59,24 @@ class FaqCategoryController extends BaseController
         return $request->only(['search', 'isActive', 'tenantId', 'dateRange']);
     }
 
+    /**
+     * `name` is translated and `faqs_count` comes from `indexWithCount()`; the
+     * repository handles both shapes. Without `sort_order` the list can only
+     * ever come back in `created_at` order.
+     *
+     * @return list<string>
+     */
+    protected function indexSortableColumns(): array
+    {
+        return [
+            ...parent::indexSortableColumns(),
+            'sort_order',
+            'is_active',
+            'faqs_count',
+            'name',
+        ];
+    }
+
     protected function indexWith(): array
     {
         // `tenant` backs the owning-tenant column on the cross-tenant admin list.
