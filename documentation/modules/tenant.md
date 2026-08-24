@@ -33,7 +33,7 @@ Tenant owners are TenantAdmins with `is_owner = true`.
 | `BranchAddress` | `branch_addresses` | `tenant_id`, `branch_id`, `type`, `phone`, `city_id`, `state_id`, `country_id`, `postal_code`, `latitude`, `longitude`; **translatable** `address` only |
 | `BranchAddressTranslation` | `branch_address_translations` | `branch_address_id`, `locale`, `address` |
 | `BranchVendorAccess` | `branch_vendor_access` | `tenant_id`, `branch_id`, `vendor_id`, `can_stock`, `can_fulfill` |
-| `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id`, `timezone`, `tax_mode`, `tax_percentage`, `payment_gateway`, `shipping_origin_country_id`, `shipping_origin_city_id`, `allow_guest_checkout`, `marketplace_mode`, `vendor_marketplace_enabled`, `low_stock_threshold`, `return_window_days`, `vendor_product_auto_publish` |
+| `TenantSetting` | `tenant_settings` | `tenant_id`, `currency_id`, `timezone` (derived), `tax_rate` (derived), `shipping_origin_country_id`, `shipping_origin_state_id`, `shipping_origin_city_id`, `allow_guest_checkout`, `vendor_marketplace_enabled`, `return_window_days`, `vendor_product_auto_publish`, `review_auto_approve`, `seo_*` |
 
 ## Database Tables
 
@@ -326,23 +326,40 @@ Unique: `(tenant_id, branch_id, vendor_id)`. Indexes: `INDEX(tenant_id, vendor_i
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `tenant_id` | bigint unsigned | unique; FK → tenants, cascade |
-| `currency_id` | bigint unsigned | nullable; FK → currencies, set null |
-| `timezone` | varchar(50) | default `UTC` |
-| `tax_mode` | enum(inclusive, exclusive, none) | default `none` |
-| `tax_percentage` | decimal(5,2) | default `0` |
-| `payment_gateway` | varchar | nullable |
+| `currency_id` | bigint unsigned | nullable; FK → currencies |
+| `timezone` | varchar(64) | default `UTC`. **DERIVED** — `TenantSettingObserver` copies `countries.timezone` of the shipping-origin country whenever that country changes. Not writable via any API |
+| `tax_rate` | decimal(8,4) | default `0`. **DERIVED** — `Modules\Tax`'s `TaxObserver` mirrors the tenant's active `taxes.rate` here after every tax write/delete. Not writable via any API |
 | `shipping_origin_country_id` | bigint unsigned | nullable; FK → countries |
-| `shipping_origin_city_id` | bigint unsigned | nullable; FK → cities |
-| `logo` | varchar | nullable |
-| `favicon` | varchar | nullable |
+| `shipping_origin_state_id` | bigint unsigned | nullable; FK → states; must belong to the origin country |
+| `shipping_origin_city_id` | bigint unsigned | nullable; FK → cities; must belong to the origin state |
 | `allow_guest_checkout` | tinyint unsigned | default `1` |
-| `marketplace_mode` | enum(single_vendor, multi_vendor) | default `multi_vendor` |
 | `vendor_marketplace_enabled` | tinyint unsigned | default `1` |
-| `low_stock_threshold` | integer | default `5` |
 | `return_window_days` | integer | default `14` |
 | `vendor_product_auto_publish` | tinyint unsigned | default `0` |
+| `review_auto_approve` | tinyint unsigned | default `0`; owned by `Modules/Review`'s endpoint |
+| `seo_google_analytics_id` | varchar(50) | nullable; owned by `Modules/Seo`'s endpoint |
+| `seo_google_tag_manager_id` | varchar(50) | nullable |
+| `seo_facebook_pixel_id` | varchar(50) | nullable |
+| `seo_robots_custom` | text | nullable |
+| `seo_noindex_out_of_stock` | tinyint unsigned | default `0` |
+| `seo_sitemap_change_frequency` | varchar(20) | default `weekly` |
 | `created_at` | timestamp | — |
 | `updated_at` | timestamp | — |
+| `created_by_id` / `created_by_type` | nullableMorphs | REQ-032-007 actor tracking |
+| `updated_by_id` / `updated_by_type` | nullableMorphs | REQ-032-007 actor tracking |
+
+A row is created automatically for every tenant by `TenantObserver::created()`
+(REQ-032-003), seeded from the `default_*` platform settings — no manual
+provisioning step, and no tenant can exist without settings.
+
+**Removed 2026-08-25** (no consumer anywhere in the codebase; the schema is
+recreated from scratch, not migrated): `tax_mode` and `tax_percentage`
+(superseded by the derived `tax_rate`), `payment_gateway` (gateway config lives
+in `Modules/Payment`'s own `payment_gateways` table), `logo`/`favicon` (never
+had an upload endpoint; `tenants.image` is the tenant logo),
+`low_stock_threshold` (thresholds are per-`inventory_balances` row) and
+`marketplace_mode` (`vendor_marketplace_enabled` already expresses the same
+single-vendor/multi-vendor choice).
 
 ## Active API Endpoints
 

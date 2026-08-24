@@ -3136,7 +3136,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"timezone\": \"Africa/Cairo\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -3172,7 +3172,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
+              "raw": "{\n  \"en\": {\n    \"name\": \"\"\n  },\n  \"ar\": {\n    \"name\": \"\"\n  },\n  \"code\": \"\",\n  \"phone_code\": \"\",\n  \"timezone\": \"Africa/Cairo\",\n  \"currency_id\": null,\n  \"longitude\": \"\",\n  \"latitude\": \"\",\n  \"is_active\": \"1\"\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13761,7 +13761,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"default_timezone\": \"UTC\",\n  \"default_tax_mode\": \"none\",\n  \"default_return_window_days\": 14,\n  \"default_allow_guest_checkout\": true\n}",
+              "raw": "{\n  \"default_currency_id\": 1,\n  \"default_return_window_days\": 14,\n  \"default_allow_guest_checkout\": true\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13782,7 +13782,7 @@
           }
         }
       ],
-      "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,\ndefault_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,\ndefault_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,\npayment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,\nmax_products_per_vendor.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
+      "description": "Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in\nModules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not\nsilently dropped (which is how Core's /configs endpoint used to behave).\n\nKeys: default_currency_id, default_allow_guest_checkout,\ndefault_vendor_marketplace_enabled, default_return_window_days,\ndefault_vendor_product_auto_publish, payment_providers_enabled,\npayment_provider_shared_secret, max_vendors_per_tenant, max_products_per_vendor,\ndefault_commission_percentage.\n\nThere is no default_timezone / default_tax_rate: both tenant columns are DERIVED (from the\ntenant's shipping-origin country and its active tax row), so a provisioning default would be\noverwritten by the first observer run.\n\nThe default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).\nBooleans accept true/false or 1/0 and are always stored as 1/0.\npayment_provider_shared_secret is encrypted at rest and returned MASKED (********) on every\nsurface including this one — you can write it, you can never read it back.\n\nThis registry is separate from Core's /configs (core_configs): Core stays the public-read\nlayer for logo/contacts/terms/mobile/maintenance_mode; Settings owns these keys. Do not add\na key here that Core already owns.\n\nPermissions: settings.platform.show / settings.platform.manage."
     },
     {
       "name": "Tenant Settings",
@@ -13833,7 +13833,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"timezone\": \"Africa/Cairo\",\n  \"tax_mode\": \"inclusive\",\n  \"tax_percentage\": \"14.00\",\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"marketplace_mode\": \"multi_vendor\",\n  \"vendor_marketplace_enabled\": true,\n  \"payment_gateway\": \"stripe\",\n  \"vendor_product_auto_publish\": false\n}",
+              "raw": "{\n  \"currency_id\": 1,\n  \"shipping_origin_country_id\": 65,\n  \"shipping_origin_state_id\": 3236,\n  \"shipping_origin_city_id\": 42085,\n  \"return_window_days\": 30,\n  \"allow_guest_checkout\": false,\n  \"vendor_marketplace_enabled\": true,\n  \"vendor_product_auto_publish\": false\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13907,7 +13907,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"version\": 1,\n  \"settings\": {\n    \"timezone\": \"Africa/Cairo\",\n    \"tax_mode\": \"inclusive\",\n    \"return_window_days\": 30,\n    \"allow_guest_checkout\": false\n  }\n}",
+              "raw": "{\n  \"version\": 1,\n  \"settings\": {\n    \"return_window_days\": 30,\n    \"allow_guest_checkout\": false\n  }\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -13980,7 +13980,7 @@
           }
         }
       ],
-      "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,\nshipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,\nvendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only\npayment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).\nlogo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
+      "description": "Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface\nwhere a tenant id is not resolved from the acting principal — a platform admin is cross-tenant\nby design and has no tenant of their own. A tenant with no settings row returns 404.\n\nWritable keys (admin may write ALL of them): currency_id, shipping_origin_country_id,\nshipping_origin_state_id, shipping_origin_city_id, allow_guest_checkout,\nvendor_marketplace_enabled, return_window_days, and the admin-only vendor_product_auto_publish\n(a TENANT admin gets 422 on that one).\n\nREAD-ONLY (derived; 422 \"unknown key\" if you try to write them, present in every GET):\ntimezone follows countries.timezone of shipping_origin_country_id; tax_rate mirrors the\ntenant's active taxes.rate.\n\nSHIPPING ORIGIN is validated as a UNIT: send all three of shipping_origin_country_id /\n_state_id / _city_id together or none of them. The state must belong to the country and the\ncity must belong to the state and the country, else 422. Send all three as null to clear.\n\nEXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns\n{version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it\ncarries no id/tenant_id/audit/file columns and is safe to replay against another tenant. The\nexport response's `settings` block is exactly the import body's `settings` block — an export\nround-trips verbatim.\n\nImport takes EITHER `settings` (inline) OR `source_tenant_id` (clone a template tenant), never\nboth (422). Every key is validated exactly as a direct PUT would validate it, so an import can\nnever smuggle in a value a PUT would refuse. A `version` newer than the supported one is\nrejected 422 rather than partially applied. Import is Admin-only: it writes keys the\ntenant_writable whitelist forbids a tenant admin from setting individually.\n\nPermissions: settings.tenant.show / .manage / .export / .import."
     },
     {
       "name": "Gift Cards",

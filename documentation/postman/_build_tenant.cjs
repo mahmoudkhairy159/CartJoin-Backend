@@ -1260,7 +1260,7 @@ const collection = {
     ].join('\n')),
     folder('Settings (own tenant)', [
       item('Get My Settings', req('GET', 'settings')),
-      item('Update My Settings', req('PUT', 'settings', { body: { timezone: 'Africa/Cairo', tax_mode: 'inclusive', tax_percentage: '14.00', return_window_days: 30, allow_guest_checkout: false, marketplace_mode: 'multi_vendor', vendor_marketplace_enabled: true, low_stock_threshold: 5 } })),
+      item('Update My Settings', req('PUT', 'settings', { body: { currency_id: 1, shipping_origin_country_id: 65, shipping_origin_state_id: 3236, shipping_origin_city_id: 42085, return_window_days: 30, allow_guest_checkout: false, vendor_marketplace_enabled: true } })),
       item('Export My Settings', req('GET', 'settings/export'))
     ], [
       'The acting tenant\'s OWN settings (Modules/Settings, REQ-032-002). There is deliberately no',
@@ -1268,12 +1268,14 @@ const collection = {
       'cross-tenant access is not "rejected", it is unrepresentable. A tenant_id sent in the body is',
       'stripped, never honoured.',
       '',
-      'WRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,',
-      'shipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,',
-      'low_stock_threshold, return_window_days.',
+      'WRITABLE here: currency_id, shipping_origin_country_id, shipping_origin_state_id,',
+      'shipping_origin_city_id, allow_guest_checkout, vendor_marketplace_enabled, return_window_days.',
       'NOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):',
-      'payment_gateway, vendor_product_auto_publish.',
+      'vendor_product_auto_publish.',
+      'NOT writable anywhere (derived, read-only): timezone, tax_rate.',
       'An unregistered key is also 422. Booleans accept true/false or 1/0.',
+      'The shipping_origin_* trio is validated as a unit: send all three together (state must belong',
+      'to the country, city to the state), or none. Send all three as null to clear the origin.',
       '',
       'GET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only',
       'instead of offering an edit that will come back 422.',

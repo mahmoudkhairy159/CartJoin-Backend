@@ -1316,18 +1316,22 @@ POST   /presigned-upload  { upload_group_uuid, model, file_name, file_type }
 
 ```
 GET    /settings/platform
-PUT    /settings/platform  { default_timezone, default_tax_mode, default_return_window_days, default_allow_guest_checkout }
+PUT    /settings/platform  { default_currency_id, default_return_window_days, default_allow_guest_checkout }
 ```
 
 > Typed platform-wide registry (Modules/Settings, REQ-032-001). The set of valid keys lives in
 > Modules/Settings/config/settings_registry.php — an UNREGISTERED key is rejected 422, not
 > silently dropped (which is how Core's /configs endpoint used to behave).
 > 
-> Keys: default_currency_id, default_timezone, default_tax_mode, default_tax_percentage,
-> default_allow_guest_checkout, default_marketplace_mode, default_vendor_marketplace_enabled,
-> default_low_stock_threshold, default_return_window_days, default_vendor_product_auto_publish,
-> payment_providers_enabled, payment_provider_shared_secret, max_vendors_per_tenant,
-> max_products_per_vendor.
+> Keys: default_currency_id, default_allow_guest_checkout,
+> default_vendor_marketplace_enabled, default_return_window_days,
+> default_vendor_product_auto_publish, payment_providers_enabled,
+> payment_provider_shared_secret, max_vendors_per_tenant, max_products_per_vendor,
+> default_commission_percentage.
+> 
+> There is no default_timezone / default_tax_rate: both tenant columns are DERIVED (from the
+> tenant's shipping-origin country and its active tax row), so a provisioning default would be
+> overwritten by the first observer run.
 > 
 > The default_* keys are the values a NEW tenant's settings row is seeded from (REQ-032-003).
 > Booleans accept true/false or 1/0 and are always stored as 1/0.
@@ -1344,20 +1348,27 @@ PUT    /settings/platform  { default_timezone, default_tax_mode, default_return_
 
 ```
 GET    /settings/tenants/{id}
-PUT    /settings/tenants/{id}  { timezone, tax_mode, tax_percentage, return_window_days, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled, payment_gateway, vendor_product_auto_publish }
+PUT    /settings/tenants/{id}  { currency_id, shipping_origin_country_id, shipping_origin_state_id, shipping_origin_city_id, return_window_days, allow_guest_checkout, vendor_marketplace_enabled, vendor_product_auto_publish }
 GET    /settings/tenants/{id}/export
-POST   /settings/tenants/{id}/import  { version, settings{ timezone, tax_mode, return_window_days, allow_guest_checkout } }
+POST   /settings/tenants/{id}/import  { version, settings{ return_window_days, allow_guest_checkout } }
 ```
 
 > Any tenant's settings, addressed by the route {id} (REQ-032-002). This is the ONE surface
 > where a tenant id is not resolved from the acting principal — a platform admin is cross-tenant
 > by design and has no tenant of their own. A tenant with no settings row returns 404.
 > 
-> Writable keys (admin may write ALL of them): currency_id, timezone, tax_mode, tax_percentage,
-> shipping_origin_country_id, shipping_origin_city_id, allow_guest_checkout, marketplace_mode,
-> vendor_marketplace_enabled, low_stock_threshold, return_window_days, and the admin-only
-> payment_gateway + vendor_product_auto_publish (a TENANT admin gets 422 on those two).
-> logo/favicon are NOT settings keys — they are file uploads on Modules/Tenant's own pipeline.
+> Writable keys (admin may write ALL of them): currency_id, shipping_origin_country_id,
+> shipping_origin_state_id, shipping_origin_city_id, allow_guest_checkout,
+> vendor_marketplace_enabled, return_window_days, and the admin-only vendor_product_auto_publish
+> (a TENANT admin gets 422 on that one).
+> 
+> READ-ONLY (derived; 422 "unknown key" if you try to write them, present in every GET):
+> timezone follows countries.timezone of shipping_origin_country_id; tax_rate mirrors the
+> tenant's active taxes.rate.
+> 
+> SHIPPING ORIGIN is validated as a UNIT: send all three of shipping_origin_country_id /
+> _state_id / _city_id together or none of them. The state must belong to the country and the
+> city must belong to the state and the country, else 422. Send all three as null to clear.
 > 
 > EXPORT/IMPORT (REQ-032-009) — tenant onboarding. Export returns
 > {version, exported_at, source_tenant_id, settings} built from the REGISTRY, not the row, so it
@@ -2979,7 +2990,7 @@ PUT    /storefront/home-config  { home_config{ sections } }
 
 ```
 GET    /settings
-PUT    /settings  { timezone, tax_mode, tax_percentage, return_window_days, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled, low_stock_threshold }
+PUT    /settings  { currency_id, shipping_origin_country_id, shipping_origin_state_id, shipping_origin_city_id, return_window_days, allow_guest_checkout, vendor_marketplace_enabled }
 GET    /settings/export
 ```
 
@@ -2988,12 +2999,13 @@ GET    /settings/export
 > cross-tenant access is not "rejected", it is unrepresentable. A tenant_id sent in the body is
 > stripped, never honoured.
 > 
-> WRITABLE here: currency_id, timezone, tax_mode, tax_percentage, shipping_origin_country_id,
-> shipping_origin_city_id, allow_guest_checkout, marketplace_mode, vendor_marketplace_enabled,
-> low_stock_threshold, return_window_days.
+> WRITABLE here: currency_id, shipping_origin_country_id, shipping_origin_state_id,
+> shipping_origin_city_id, allow_guest_checkout, vendor_marketplace_enabled, return_window_days.
 > NOT writable here (platform-admin only, returns 422 — an explicit refusal, not a silent drop):
-> payment_gateway, vendor_product_auto_publish.
+> vendor_product_auto_publish.
+> NOT writable anywhere (derived, read-only): timezone, tax_rate.
 > An unregistered key is also 422. Booleans accept true/false or 1/0.
+> The shipping_origin_* trio is validated as a unit — see the Admin surface above.
 > 
 > GET responses carry a `writable` flag per field, so a UI can render admin-only terms read-only
 > instead of offering an edit that will come back 422.
@@ -4192,7 +4204,7 @@ GET    /settings/tenant-context
 > Returns: commission_percentage / status / status_label / approved_at from tenant_vendors;
 > payout_accounts[] (provider, external_account_reference, is_verified) from the vendor's own
 > vendor_payout_accounts rows FOR THAT WORKSPACE — an account belonging to another tenant is
-> invisible here; and tenant_terms (currency_id, timezone, marketplace_mode,
+> invisible here; and tenant_terms (currency_id, timezone, tax_rate,
 > vendor_marketplace_enabled, vendor_product_auto_publish, return_window_days) from the
 > tenant's settings row.
 > 

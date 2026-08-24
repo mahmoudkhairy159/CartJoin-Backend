@@ -33,11 +33,15 @@ flowchart TD
 After a tenant is provisioned, the tenant owner configures their store:
 
 ```
-1. Configure tenant_settings
-   - currency, timezone, tax_mode, tax_percentage
-   - payment_gateway preference
-   - shipping_origin_country_id
-   - allow_guest_checkout, vendor_marketplace_enabled
+1. Configure tenant_settings (a row already exists — TenantObserver::created()
+   provisions one for every tenant from the platform defaults)
+   - currency_id
+   - shipping origin: country + state + city, sent together as a unit
+     (timezone is then derived from the country automatically)
+   - allow_guest_checkout, vendor_marketplace_enabled, return_window_days
+
+   tax_rate is NOT configured here — create the tenant's Tax row and
+   TaxObserver mirrors the rate onto the settings row.
 
 2. Set up branches (physical locations / warehouses)
 

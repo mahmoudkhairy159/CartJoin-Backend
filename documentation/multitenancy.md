@@ -202,16 +202,21 @@ Each tenant configures their commerce settings in `tenant_settings`:
 
 | Setting | Default | Purpose |
 |---|---|---|
-| `currency` | `USD` | Displayed and stored currency |
-| `timezone` | `UTC` | Order timestamps, scheduled jobs |
-| `tax_mode` | `none` | `inclusive`, `exclusive`, or `none` |
-| `tax_percentage` | `0` | Default tax rate |
-| `payment_gateway` | `cod` | Active payment provider |
-| `shipping_origin_country_id` | — | For shipping rate and carrier calculation |
+| `currency_id` | platform default | Displayed and stored currency |
+| `timezone` | `UTC` | Order timestamps, scheduled jobs. **DERIVED** from `countries.timezone` of the shipping-origin country — read-only on every API surface |
+| `tax_rate` | `0` | The tenant's effective tax rate. **DERIVED** — mirrored from the tenant's active `taxes` row by `Modules\Tax`'s `TaxObserver`; `taxes` stays the source of truth. Read-only on every API surface |
+| `shipping_origin_country_id` | — | For shipping rate and carrier calculation; also drives `timezone` |
+| `shipping_origin_state_id` | — | Must belong to the origin country |
+| `shipping_origin_city_id` | — | Must belong to the origin state |
 | `allow_guest_checkout` | `true` | Enable/disable guest carts |
-| `marketplace_mode` | `multi_vendor` | `single_vendor` or `multi_vendor`; architecture supports both without removing vendor safeguards |
 | `vendor_marketplace_enabled` | `true` | Enables vendor onboarding, vendor-admin workspace switching, commission, and settlement |
-| `low_stock_threshold` | `5` | Default low-stock alert trigger |
+| `return_window_days` | `14` | Return/RMA eligibility window |
+| `vendor_product_auto_publish` | `false` | Platform-admin only; a tenant admin gets 422 |
+
+Tax MODE (inclusive vs exclusive) is a single platform-wide setting,
+`config('pricing.tenant_tax_mode')` — not a per-tenant column. It is the value
+Pricing's `TaxStage` applies and the one Commission's `inherit` tax treatment
+follows, so the two can never disagree.
 
 ## Validation Rules
 

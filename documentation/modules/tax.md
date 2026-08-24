@@ -84,13 +84,39 @@ parameter is intentionally omitted until a real tax-class feature exists
 (see spec `054-tax-audit` Clarifications / research.md R4). Bound in
 `TaxServiceProvider::registerServices()` next to `TaxServiceInterface`.
 
-## Tax Modes (planned, driven by `tenant_settings.tax_mode`)
+## Observers
+
+| Observer | Model | Purpose |
+|---|---|---|
+| `TaxObserver` | `Tax` | Mirrors the tenant's effective rate onto `tenant_settings.tax_rate` after every save and delete |
+
+`taxes` remains the source of truth; `tenant_settings.tax_rate` is a
+denormalised read cache so storefront, pricing-preview and vendor-terms callers
+can read one column instead of re-running the resolver query per request. The
+observer RECOMPUTES through the same `TaxResolverInterface` that Pricing
+consumes (never increments), so the mirrored value cannot disagree with what
+the resolver would return; a tenant with no active tax row settles back to `0`.
+A row that moves between tenants recomputes both the old and the new tenant.
+The write skips timestamps — a rate mirror is not an actor's settings edit and
+must not show up as configuration drift in the settings audit trail.
+
+`tenant_settings.tax_rate` is therefore READ-ONLY on every API surface: it is
+absent from the settings registry, so a PUT naming it is rejected 422.
+
+## Tax Modes (driven by `config('pricing.tenant_tax_mode')`)
+
+Tax mode is a single platform-wide setting owned by `Modules/Pricing`, not a
+per-tenant column — the former `tenant_settings.tax_mode` was removed
+(2026-08-25). `TaxStage` applies it, and Commission's `inherit` tax treatment
+reads the same key so the commission base and the tax it derives from always
+agree.
 
 | Mode | Formula | Display |
 |---|---|---|
-| `exclusive` | `tax = price × rate` | Price + tax shown separately |
+| `exclusive` (default) | `tax = price × rate` | Price + tax shown separately |
 | `inclusive` | `tax = price − (price ÷ (1 + rate))` | "incl. VAT" |
-| `none` | `tax = 0` | No tax line |
+
+A zero/absent rate yields no tax line regardless of mode.
 
 ## ACL Permission Keys
 

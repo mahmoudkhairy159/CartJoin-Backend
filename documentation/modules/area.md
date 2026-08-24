@@ -136,7 +136,7 @@ unnoticed.
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `Country` | `countries` | `code` (ISO 3166-1), `phone_code`, `currency_id` (nullable FK → currencies), `is_active` |
+| `Country` | `countries` | `code` (ISO 3166-1), `phone_code`, `timezone` (IANA), `currency_id` (nullable FK → currencies), `is_active` |
 | `CountryTranslation` | `country_translations` | `country_id`, `locale`, `name` |
 | `State` | `states` | `country_id`, `code`, `is_active` |
 | `StateTranslation` | `state_translations` | `state_id`, `locale`, `name` |
@@ -233,6 +233,7 @@ GET  /api/user/v1/area/cities/{id}                        show
 | `id` | bigint unsigned | PK |
 | `code` | varchar(10) | unique |
 | `phone_code` | varchar | nullable |
+| `timezone` | varchar(64) | nullable; IANA zone name (e.g. `Africa/Cairo`). Seeded from `countries.json`'s first `timezones[].zoneName`. Read by `TenantSettingObserver` to derive `tenant_settings.timezone` from a tenant's shipping-origin country |
 | `longitude` | decimal(10,7) | — |
 | `latitude` | decimal(10,7) | — |
 | `currency_id` | bigint unsigned | nullable FK → currencies, restrictOnDelete; indexed |
@@ -327,7 +328,7 @@ Unique: `(city_id, locale)`
 | `shipping_zones` | `shipping_zone_regions` maps zone to countries/states/cities |
 | `shipping_methods` | Carrier origin and destination resolution |
 | `inventory_locations` | Warehouse location area reference |
-| `tenant_settings` | `shipping_origin_country_id` for rate calculation |
+| `tenant_settings` | `shipping_origin_country_id` / `_state_id` / `_city_id` for rate calculation; `countries.timezone` also derives `tenant_settings.timezone` |
 | `currencies` | Optional default currency per country via `countries.currency_id` |
 
 ## Country ↔ Currency response shape
