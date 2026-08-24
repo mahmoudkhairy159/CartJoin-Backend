@@ -67,7 +67,7 @@ class CountryController extends BaseController
 
     protected function indexSelected(): array
     {
-        return ['id', 'code', 'phone_code', 'currency_id', 'is_active', 'created_at'];
+        return ['id', 'code', 'phone_code', 'timezone', 'currency_id', 'is_active', 'created_at'];
     }
 
     protected function showWith(): array

@@ -28,6 +28,11 @@ return [
         'empty-payload' => 'At least one setting must be supplied.',
         'import-ambiguous-source' => 'Supply either "settings" or "source_tenant_id", not both.',
         'import-version-unsupported' => 'Payload version :version is newer than the supported version :supported.',
+        'shipping-origin-incomplete' => 'The shipping origin must be supplied as a complete country, state and city.',
+        'shipping-origin-orphan' => 'The shipping origin state and city must be cleared together with the country.',
+        'state-not-in-country' => 'The selected state does not belong to the selected country.',
+        'city-not-in-state' => 'The selected city does not belong to the selected state.',
+        'city-not-in-country' => 'The selected city does not belong to the selected country.',
     ],
 
     'acl' => [

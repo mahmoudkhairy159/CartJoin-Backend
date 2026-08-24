@@ -17,7 +17,7 @@ return [
         // Whether shipping allocations are added to the commission base.
         'include_shipping' => false,
         // exclusive: line_net = line_total - tax. inclusive: tax is in the base.
-        // inherit: follows tenant_settings.tax_mode.
+        // inherit: follows the platform tax mode, config('pricing.tenant_tax_mode').
         'tax_treatment' => 'exclusive',
     ],
 

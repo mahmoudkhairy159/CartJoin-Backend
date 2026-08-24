@@ -15,6 +15,10 @@ return new class extends Migration
             $table->id();
             $table->string('code', 10)->unique();
             $table->string('phone_code')->nullable();
+            // IANA zone name (e.g. "Africa/Cairo"). Source of truth for a
+            // tenant's `tenant_settings.timezone`, which is derived from the
+            // tenant's shipping-origin country rather than set by hand.
+            $table->string('timezone', 64)->nullable();
             $table->decimal('longitude', 10, 7);
             $table->decimal('latitude', 10, 7);
             // Soft cross-module references to admins — no FK (Area boots before Admin).

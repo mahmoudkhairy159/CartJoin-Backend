@@ -7,10 +7,14 @@ namespace Modules\Tenant\Database\Seeders;
 use Database\Seeders\Concerns\ReportsSeederStatistics;
 use Database\Seeders\Data\EgyptEcommerceCorporates;
 use Illuminate\Database\Seeder;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
 use Modules\Core\App\Contracts\WorkingHoursServiceInterface;
 use Modules\Core\App\Enums\WeekDay;
+use Modules\Currency\App\Models\Currency;
 use Modules\Tenant\App\Enums\TenantTypeEnum;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 
 class TenantSeeder extends Seeder
 {
@@ -19,6 +23,8 @@ class TenantSeeder extends Seeder
     public function run(): void
     {
         $tenants = array_merge($this->legacyTenants(), $this->egyptEcommerceTenants());
+
+        $settingsDefaults = $this->resolveSettingsDefaults();
 
         foreach ($tenants as $tenantData) {
             $tenant = Tenant::query()->firstOrCreate(
@@ -41,6 +47,7 @@ class TenantSeeder extends Seeder
             $tenant->save();
 
             $this->createWorkingHours($tenant);
+            $this->createSettings($tenant, $settingsDefaults);
 
             // Branches and their addresses are seeded by TenantBranchSeeder,
             // which runs next. They were inlined here until the branch address
@@ -53,7 +60,63 @@ class TenantSeeder extends Seeder
             'Legacy tenants' => 3,
             'Egypt e-commerce tenants' => 50,
             'Tenants in database' => Tenant::count(),
+            'Tenant settings rows' => TenantSetting::count(),
         ]);
+    }
+
+    /**
+     * Shared, query-once defaults for every seeded tenant's settings row.
+     *
+     * All demo tenants are Egyptian storefronts, so they share one shipping
+     * origin (Cairo, Egypt) and one currency (EGP). Resolving it once here
+     * rather than per tenant keeps a 53-tenant seed to three queries.
+     *
+     * @return array<string, mixed>
+     */
+    private function resolveSettingsDefaults(): array
+    {
+        $country = Country::query()->where('code', 'EG')->first(['id']);
+
+        $city = $country === null ? null : City::query()
+            ->where('country_id', $country->id)
+            ->whereTranslation('name', 'Cairo', 'en')
+            ->first(['id', 'state_id']);
+
+        return [
+            'currency_id' => Currency::query()->where('code', 'EGP')->value('id'),
+            'shipping_origin_country_id' => $country?->id,
+            'shipping_origin_state_id' => $city?->state_id,
+            'shipping_origin_city_id' => $city?->id,
+        ];
+    }
+
+    /**
+     * Fill in the settings row TenantObserver::created() already provisioned.
+     *
+     * The observer creates the row from platform defaults; this seeder gives
+     * the demo data its Egyptian shipping origin and currency. `timezone` is
+     * NOT set here — TenantSettingObserver derives it from the shipping-origin
+     * country on save. `tax_rate` is likewise left alone; TaxSeeder runs later
+     * and TaxObserver mirrors the resulting rate onto this row.
+     *
+     * @param  array<string, mixed>  $defaults
+     */
+    private function createSettings(Tenant $tenant, array $defaults): void
+    {
+        $setting = TenantSetting::query()->firstOrNew(['tenant_id' => $tenant->id]);
+
+        $setting->fill($defaults + [
+            'tenant_id' => $tenant->id,
+            'allow_guest_checkout' => 1,
+            'vendor_marketplace_enabled' => 1,
+            'return_window_days' => 14,
+            'vendor_product_auto_publish' => 0,
+            'review_auto_approve' => 0,
+            'seo_sitemap_change_frequency' => 'weekly',
+            'seo_noindex_out_of_stock' => 0,
+        ]);
+
+        $setting->save();
     }
 
     /**

@@ -51,7 +51,7 @@ class PlatformSettingsControllerTest extends TestCase
 
         $keys = array_column($response->json('data'), 'key');
 
-        $this->assertContains('default_timezone', $keys);
+        $this->assertContains('default_currency_id', $keys);
         $this->assertContains('default_return_window_days', $keys);
     }
 
@@ -129,11 +129,11 @@ class PlatformSettingsControllerTest extends TestCase
     {
         $this->actingAs($this->admin, 'admin-api')
             ->putJson('/api/admin/v1/settings/platform', [
-                'default_timezone' => 'Africa/Cairo',
+                'default_return_window_days' => 21,
             ])
             ->assertOk();
 
-        $row = PlatformSetting::where('key', 'default_timezone')->firstOrFail();
+        $row = PlatformSetting::where('key', 'default_return_window_days')->firstOrFail();
 
         $this->assertSame($this->admin->id, $row->created_by_id);
         $this->assertSame(Admin::class, $row->created_by_type);

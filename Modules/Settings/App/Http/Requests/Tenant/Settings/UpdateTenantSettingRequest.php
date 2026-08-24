@@ -6,6 +6,7 @@ namespace Modules\Settings\App\Http\Requests\Tenant\Settings;
 
 use Illuminate\Contracts\Validation\Validator;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Settings\App\Http\Requests\Concerns\ValidatesShippingOrigin;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
@@ -20,6 +21,8 @@ use Modules\Settings\App\Support\SettingsRegistry;
  */
 class UpdateTenantSettingRequest extends BaseFormRequest
 {
+    use ValidatesShippingOrigin;
+
     public function rules(): array
     {
         $rules = [];
@@ -66,6 +69,8 @@ class UpdateTenantSettingRequest extends BaseFormRequest
                     );
                 }
             }
+
+            $this->validateShippingOrigin($validator);
         });
     }
 

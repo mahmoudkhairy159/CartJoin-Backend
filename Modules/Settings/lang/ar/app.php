@@ -28,6 +28,11 @@ return [
         'empty-payload' => 'يجب إرسال إعداد واحد على الأقل.',
         'import-ambiguous-source' => 'أرسل "settings" أو "source_tenant_id" وليس كليهما.',
         'import-version-unsupported' => 'إصدار البيانات :version أحدث من الإصدار المدعوم :supported.',
+        'shipping-origin-incomplete' => 'يجب إرسال مصدر الشحن كاملاً: الدولة والمحافظة والمدينة.',
+        'shipping-origin-orphan' => 'يجب مسح محافظة ومدينة مصدر الشحن مع الدولة معاً.',
+        'state-not-in-country' => 'المحافظة المختارة لا تتبع الدولة المختارة.',
+        'city-not-in-state' => 'المدينة المختارة لا تتبع المحافظة المختارة.',
+        'city-not-in-country' => 'المدينة المختارة لا تتبع الدولة المختارة.',
     ],
 
     'acl' => [

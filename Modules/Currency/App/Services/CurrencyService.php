@@ -11,8 +11,10 @@ use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Repositories\CustomBaseRepository;
 use Modules\BaseModule\App\Services\BaseService;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\Exceptions\CurrencyInUseException;
 use Modules\Currency\App\Models\Currency;
 use Modules\Currency\App\Repositories\CurrencyRepository;
+use Modules\Currency\App\Support\CurrencyReferenceGuard;
 
 class CurrencyService extends BaseService implements CurrencyServiceInterface
 {
@@ -77,6 +79,30 @@ class CurrencyService extends BaseService implements CurrencyServiceInterface
     public function deactivate(int $id): bool
     {
         return $this->currencyRepository->deactivate($id);
+    }
+
+    /**
+     * Hard-delete is only allowed when no restrictOnDelete FK references exist.
+     * Prefer {@see deactivate()} for operational retirement of a currency code.
+     *
+     * @throws Exception when the currency is not found
+     * @throws CurrencyInUseException when tenant_settings or another table still references the row
+     */
+    public function deleteOne(int $id): bool
+    {
+        if ($this->currencyRepository->getOneById($id) === null) {
+            throw new Exception(__('basemodule::app.not-found'));
+        }
+
+        $referenceCount = CurrencyReferenceGuard::referenceCount($id);
+
+        if ($referenceCount > 0) {
+            throw new CurrencyInUseException(
+                __('currency::app.admin.currencies.cannot-delete-in-use', ['count' => $referenceCount])
+            );
+        }
+
+        return parent::deleteOne($id);
     }
 
     public function listDropdown(array $filters = [], array $with = [], array $selected = [], int $perPage = 10, array $withCount = []): LengthAwarePaginator

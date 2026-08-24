@@ -8,7 +8,6 @@ use Modules\Commission\App\DTOs\CommissionBase;
 use Modules\Commission\App\Enums\TaxTreatment;
 use Modules\Commission\App\Support\CommissionMath;
 use Modules\Commission\App\Support\CommissionPolicy;
-use Modules\Tenant\App\Models\TenantSetting;
 
 /**
  * Builds the commission base from frozen order-item snapshots.
@@ -78,13 +77,15 @@ final class CommissionBaseBuilder
 
     /**
      * Resolve the effective tax treatment, following `inherit` to the
-     * tenant's actual tenant_settings.tax_mode row when configured.
+     * platform's configured tax mode.
      *
-     * `tenant_settings` is a DB table, not a config file — there is no
-     * `config('tenant_settings.tax_mode')` key to read. Without $tenantId
-     * (or without a row for that tenant) this degrades to 'exclusive'
-     * rather than throwing, so preview() and any tenant-less caller stay
-     * usable.
+     * `tenant_settings.tax_mode` no longer exists — tax mode is a single
+     * platform-wide setting owned by Pricing (`pricing.tenant_tax_mode`),
+     * which is the same value TaxStage applies when it computes the
+     * `order_items.tax_amount` this builder consumes. Reading the same key
+     * keeps the commission base and the tax it is derived from in agreement.
+     * Anything unrecognised degrades to 'exclusive' rather than throwing, so
+     * preview() and any tenant-less caller stay usable.
      */
     private function resolveTaxTreatment(?int $tenantId): TaxTreatment
     {
@@ -94,15 +95,8 @@ final class CommissionBaseBuilder
             return $configured;
         }
 
-        if ($tenantId === null) {
-            return TaxTreatment::EXCLUSIVE;
-        }
-
-        $tenantMode = (string) (TenantSetting::where('tenant_id', $tenantId)->value('tax_mode') ?? 'exclusive');
-
-        return match ($tenantMode) {
+        return match ((string) config('pricing.tenant_tax_mode', 'exclusive')) {
             'inclusive' => TaxTreatment::INCLUSIVE,
-            'exclusive', 'none' => TaxTreatment::EXCLUSIVE,
             default => TaxTreatment::EXCLUSIVE,
         };
     }

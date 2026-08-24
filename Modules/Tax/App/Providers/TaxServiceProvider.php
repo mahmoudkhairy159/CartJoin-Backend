@@ -4,6 +4,8 @@ namespace Modules\Tax\App\Providers;
 
 use Modules\Tax\App\Contracts\TaxResolverInterface;
 use Modules\Tax\App\Contracts\TaxServiceInterface;
+use Modules\Tax\App\Models\Tax;
+use Modules\Tax\App\Observers\TaxObserver;
 use Modules\Tax\App\Services\TaxResolverService;
 use Modules\Tax\App\Services\TaxService;
 use Nwidart\Modules\Support\ModuleServiceProvider;
@@ -31,6 +33,16 @@ class TaxServiceProvider extends ModuleServiceProvider
     ];
 
     /**
+     * Boot the module.
+     */
+    public function boot(): void
+    {
+        parent::boot();
+
+        $this->registerObservers();
+    }
+
+    /**
      * Register the service provider.
      */
     public function register(): void
@@ -38,6 +50,15 @@ class TaxServiceProvider extends ModuleServiceProvider
         parent::register();
 
         $this->registerServices();
+    }
+
+    /**
+     * TaxObserver mirrors the tenant's effective rate onto
+     * `tenant_settings.tax_rate` after every tax write.
+     */
+    protected function registerObservers(): void
+    {
+        Tax::observe(TaxObserver::class);
     }
 
     /**

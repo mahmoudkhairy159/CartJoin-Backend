@@ -97,32 +97,28 @@ class CommissionBaseBuilderTest extends TestCase
     }
 
     /**
-     * 'inherit' must read the TENANT's actual tenant_settings.tax_mode row,
-     * not a nonexistent config() key — tenant_settings is a database table.
+     * 'inherit' follows the platform tax mode — the same key TaxStage applies
+     * when computing the tax this base is derived from. `tenant_settings` no
+     * longer carries a per-tenant tax_mode column.
      */
-    public function test_inherit_follows_tenant_settings_tax_mode(): void
+    public function test_inherit_follows_platform_tax_mode(): void
     {
         config()->set('commission.base.tax_treatment', 'inherit');
         config()->set('commission.base.include_shipping', false);
-
-        $tenant = Tenant::factory()->create();
-        TenantSetting::create([
-            'tenant_id' => $tenant->id,
-            'tax_mode' => 'inclusive',
-            'timezone' => 'UTC',
-        ]);
+        config()->set('pricing.tenant_tax_mode', 'inclusive');
 
         $builder = new CommissionBaseBuilder(new CommissionPolicy);
-        $base = $builder->build('115.00', '1.50', 10, null, $tenant->id);
+        $base = $builder->build('115.00', '1.50', 10, null, 1);
 
         $this->assertSame(TaxTreatment::INCLUSIVE, $base->taxTreatment);
         $this->assertSame('115.00', $base->base);
     }
 
-    public function test_inherit_defaults_to_exclusive_without_tenant_context(): void
+    public function test_inherit_defaults_to_exclusive_when_platform_mode_is_exclusive(): void
     {
         config()->set('commission.base.tax_treatment', 'inherit');
         config()->set('commission.base.include_shipping', false);
+        config()->set('pricing.tenant_tax_mode', 'exclusive');
 
         $builder = new CommissionBaseBuilder(new CommissionPolicy);
         $base = $builder->build('115.00', '1.50', 10);

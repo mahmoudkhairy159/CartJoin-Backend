@@ -10,6 +10,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Modules\BaseModule\App\Http\Controllers\BaseController;
 use Modules\Currency\App\Contracts\CurrencyServiceInterface;
+use Modules\Currency\App\Exceptions\CurrencyInUseException;
 use Modules\Currency\App\Http\Requests\Admin\Currency\StoreCurrencyRequest;
 use Modules\Currency\App\Http\Requests\Admin\Currency\UpdateCurrencyRequest;
 use Modules\Currency\App\resources\Admin\Currency\CurrencyCollection;
@@ -138,7 +139,15 @@ class CurrencyController extends BaseController
 
     public function destroy(int $id): JsonResponse
     {
-        return $this->handleDestroy($id);
+        try {
+            $this->currencyService->deleteOne($id);
+
+            return $this->messageResponse($this->deletedMessage(), true, 200);
+        } catch (CurrencyInUseException $e) {
+            return $this->errorResponse([], $e->getMessage(), 409);
+        } catch (\Exception $e) {
+            return $this->handleNotFoundException($e);
+        }
     }
 
     public function activate(int $id): JsonResponse

@@ -17,6 +17,7 @@ class CountryResource extends JsonResource
             'currency_id' => $this->currency_id,
             'code' => $this->code,
             'phone_code' => $this->phone_code,
+            'timezone' => $this->timezone,
             'name' => $this->name,
             'currency' => $this->whenLoaded('currency', function () {
                 return $this->currency

@@ -70,7 +70,7 @@ class VendorTenantSettingService implements VendorTenantSettingServiceInterface
             'tenant_terms' => [
                 'currency_id' => $tenantSetting?->currency_id,
                 'timezone' => $tenantSetting?->timezone,
-                'marketplace_mode' => $tenantSetting?->marketplace_mode,
+                'tax_rate' => $tenantSetting?->tax_rate,
                 'vendor_marketplace_enabled' => (bool) ($tenantSetting?->vendor_marketplace_enabled),
                 'vendor_product_auto_publish' => (bool) ($tenantSetting?->vendor_product_auto_publish),
                 'return_window_days' => $tenantSetting?->return_window_days,

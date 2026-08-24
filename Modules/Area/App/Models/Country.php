@@ -39,6 +39,7 @@ class Country extends Model implements TranslatableContract
     protected $fillable = [
         'code',
         'phone_code',
+        'timezone',
         'longitude',
         'latitude',
         'currency_id',

@@ -82,8 +82,7 @@ class TenantSettingsControllerTest extends TestCase
 
     /**
      * REQ-032-003 — creating a Tenant auto-creates its settings row from
-     * platform defaults, with no manual step. Both tenants above were created
-     * through the normal model path, so the listener must have fired.
+     * platform defaults via TenantObserver::created(), with no manual step.
      */
     public function test_new_tenant_is_auto_provisioned_with_settings(): void
     {
@@ -96,7 +95,6 @@ class TenantSettingsControllerTest extends TestCase
         $response->assertOk();
         // Registry defaults come from platform_settings / the registry file.
         $response->assertJsonPath('data.settings.return_window_days.value', 14);
-        $response->assertJsonPath('data.settings.timezone.value', 'UTC');
     }
 
     public function test_tenant_surface_returns_only_own_tenant(): void

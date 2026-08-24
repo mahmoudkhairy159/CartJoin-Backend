@@ -44,7 +44,7 @@ class CountryController extends GeoReadController
 
     protected function listSelected(): array
     {
-        return ['id', 'code', 'phone_code', 'currency_id', 'is_active'];
+        return ['id', 'code', 'phone_code', 'timezone', 'currency_id', 'is_active'];
     }
 
     protected function listWith(): array

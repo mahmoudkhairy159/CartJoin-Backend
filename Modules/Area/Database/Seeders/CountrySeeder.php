@@ -54,6 +54,10 @@ class CountrySeeder extends Seeder
                         ['code' => $country['iso2']],
                         [
                             'phone_code' => $country['phone_code'],
+                            // First IANA zone wins for multi-zone countries —
+                            // it is the tenant timezone default, not a
+                            // geolocation feature.
+                            'timezone' => $country['timezones'][0]['zoneName'] ?? null,
                             'longitude' => $country['longitude'],
                             'latitude' => $country['latitude'],
                             'currency_id' => $currencyId,

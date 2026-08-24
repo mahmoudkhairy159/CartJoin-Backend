@@ -5,23 +5,32 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Models;
 
 use App\Models\Concerns\BelongsToCurrentTenant;
-use App\Traits\UploadFileTrait;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Modules\Tenant\App\Casts\MarketplaceModeCast;
-use Modules\Tenant\App\Casts\TaxModeCast;
+use Modules\Area\App\Models\City;
+use Modules\Area\App\Models\Country;
+use Modules\Area\App\Models\State;
 use Modules\Tenant\App\Filters\TenantSettingFilter;
 
+/**
+ * One configuration row per tenant.
+ *
+ * Two columns are DERIVED and must not be written by an API surface:
+ *   - `timezone` — TenantSettingObserver copies it from the shipping-origin
+ *     country's IANA zone.
+ *   - `tax_rate` — Modules\Tax's TaxObserver mirrors the tenant's active tax
+ *     rate here.
+ * Both are absent from the settings registry, so a client that PUTs them is
+ * rejected 422 as an unknown key rather than silently overwriting a value the
+ * next observer run would revert.
+ */
 class TenantSetting extends Model
 {
     use BelongsToCurrentTenant;
     use Filterable,
-        HasFactory,
-        UploadFileTrait;
-
-    public const FILES_DIRECTORY = 'tenant_settings';
+        HasFactory;
 
     protected $table = 'tenant_settings';
 
@@ -29,17 +38,12 @@ class TenantSetting extends Model
         'tenant_id',
         'currency_id',
         'timezone',
-        'tax_mode',
-        'tax_percentage',
-        'payment_gateway',
+        'tax_rate',
         'shipping_origin_country_id',
+        'shipping_origin_state_id',
         'shipping_origin_city_id',
-        'logo',
-        'favicon',
         'allow_guest_checkout',
-        'marketplace_mode',
         'vendor_marketplace_enabled',
-        'low_stock_threshold',
         'return_window_days',
         'vendor_product_auto_publish',
         'review_auto_approve',
@@ -52,17 +56,9 @@ class TenantSetting extends Model
     ];
 
     protected $casts = [
-        'tax_mode' => TaxModeCast::class,
-        'tax_percentage' => 'decimal:2',
-        'marketplace_mode' => MarketplaceModeCast::class,
-        'low_stock_threshold' => 'integer',
+        'tax_rate' => 'decimal:4',
         'return_window_days' => 'integer',
         'seo_noindex_out_of_stock' => 'boolean',
-    ];
-
-    protected $appends = [
-        'logo_url',
-        'favicon_url',
     ];
 
     public function modelFilter(): string
@@ -70,18 +66,23 @@ class TenantSetting extends Model
         return $this->provideFilter(TenantSettingFilter::class);
     }
 
-    protected function getLogoUrlAttribute()
-    {
-        return $this->logo ? $this->getFileUrl($this->logo) : null;
-    }
-
-    protected function getFaviconUrlAttribute()
-    {
-        return $this->favicon ? $this->getFileUrl($this->favicon) : null;
-    }
-
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function shippingOriginCountry(): BelongsTo
+    {
+        return $this->belongsTo(Country::class, 'shipping_origin_country_id');
+    }
+
+    public function shippingOriginState(): BelongsTo
+    {
+        return $this->belongsTo(State::class, 'shipping_origin_state_id');
+    }
+
+    public function shippingOriginCity(): BelongsTo
+    {
+        return $this->belongsTo(City::class, 'shipping_origin_city_id');
     }
 }

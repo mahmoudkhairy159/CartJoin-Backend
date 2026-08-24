@@ -3,8 +3,6 @@
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\Schema;
-use Modules\Tenant\App\Enums\MarketplaceMode;
-use Modules\Tenant\App\Enums\TaxMode;
 
 return new class extends Migration
 {
@@ -17,25 +15,27 @@ return new class extends Migration
             $table->id();
             $table->foreignId('tenant_id')->unique()->constrained('tenants')->cascadeOnDelete();
             $table->unsignedBigInteger('currency_id')->nullable();
-            $table->foreign('currency_id')->references('id')->on('currencies')->onDelete('set null');
-            $table->string('timezone', 50)->default('UTC');
-            // Closed set persisted as tinyInteger per project convention; the
-            // model's TaxModeCast keeps external consumers reading the same
-            // legacy string values as before (DATA-001).
-            $table->tinyInteger('tax_mode')->default(TaxMode::NONE->value);
-            $table->decimal('tax_percentage', 5, 2)->default(0);
-            $table->string('payment_gateway')->nullable();
+            $table->foreign('currency_id')->references('id')->on('currencies')->restrictOnDelete();
+
+            // DERIVED — never written by an API client. TenantSettingObserver
+            // copies it from the shipping-origin country's IANA zone whenever
+            // that country changes; falls back to UTC when unset.
+            $table->string('timezone', 64)->default('UTC');
+
+            // DERIVED — never written by an API client. TaxObserver mirrors the
+            // tenant's active `taxes.rate` here so consumers can read the
+            // effective rate without joining Tax. Same precision as taxes.rate.
+            $table->decimal('tax_rate', 8, 4)->default(0);
+
+            // Shipping origin is stored as a full country → state → city chain
+            // so callers never have to re-derive the parents; the Settings
+            // update requests enforce that the chain is internally consistent.
             $table->unsignedBigInteger('shipping_origin_country_id')->nullable();
+            $table->unsignedBigInteger('shipping_origin_state_id')->nullable();
             $table->unsignedBigInteger('shipping_origin_city_id')->nullable();
-            $table->string('logo')->nullable();
-            $table->string('favicon')->nullable();
+
             $table->unsignedTinyInteger('allow_guest_checkout')->default(1);
-            // Closed set persisted as tinyInteger per project convention; the
-            // model's MarketplaceModeCast keeps external consumers reading the
-            // same legacy string values as before (DATA-001).
-            $table->tinyInteger('marketplace_mode')->default(MarketplaceMode::MULTI_VENDOR->value);
             $table->unsignedTinyInteger('vendor_marketplace_enabled')->default(1);
-            $table->integer('low_stock_threshold')->default(5);
             $table->integer('return_window_days')->default(14);
             $table->unsignedTinyInteger('vendor_product_auto_publish')->default(0);
             // REQ-071-002: when true, a freshly submitted review is published
@@ -56,6 +56,7 @@ return new class extends Migration
             $table->nullableMorphs('updated_by');
 
             $table->foreign('shipping_origin_country_id')->references('id')->on('countries');
+            $table->foreign('shipping_origin_state_id')->references('id')->on('states');
             $table->foreign('shipping_origin_city_id')->references('id')->on('cities');
         });
     }

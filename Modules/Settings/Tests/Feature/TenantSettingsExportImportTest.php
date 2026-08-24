@@ -79,13 +79,9 @@ class TenantSettingsExportImportTest extends TestCase
 
         // Give the source tenant a distinctive configuration to move around.
         TenantSetting::where('tenant_id', $this->source->id)->update([
-            'timezone' => 'Africa/Cairo',
-            'tax_mode' => 'inclusive',
-            'tax_percentage' => '14.00',
             'return_window_days' => 30,
             'allow_guest_checkout' => 0,
-            'marketplace_mode' => 'single_vendor',
-            'payment_gateway' => 'stripe',
+            'vendor_marketplace_enabled' => 0,
             'vendor_product_auto_publish' => 1,
         ]);
     }
@@ -98,22 +94,23 @@ class TenantSettingsExportImportTest extends TestCase
         $response->assertOk();
         $response->assertJsonPath('data.version', TenantSettingService::EXPORT_VERSION);
         $response->assertJsonPath('data.source_tenant_id', $this->source->id);
-        $response->assertJsonPath('data.settings.timezone', 'Africa/Cairo');
         $response->assertJsonPath('data.settings.return_window_days', 30);
         $response->assertJsonPath('data.settings.allow_guest_checkout', false);
     }
 
     /**
      * The payload must be replayable against another tenant, so it may not
-     * carry identity, audit or file columns.
+     * carry identity, audit or DERIVED columns — `timezone` and `tax_rate`
+     * belong to the receiving tenant's own country and tax rows, so copying
+     * them across would plant a value the observers immediately contradict.
      */
-    public function test_export_payload_carries_no_identity_or_file_columns(): void
+    public function test_export_payload_carries_no_identity_or_derived_columns(): void
     {
         $settings = $this->actingAs($this->admin, 'admin-api')
             ->getJson("/api/admin/v1/settings/tenants/{$this->source->id}/export")
             ->json('data.settings');
 
-        foreach (['id', 'tenant_id', 'logo', 'favicon', 'created_at', 'updated_at', 'created_by_id', 'created_by_type'] as $forbidden) {
+        foreach (['id', 'tenant_id', 'timezone', 'tax_rate', 'created_at', 'updated_at', 'created_by_id', 'created_by_type'] as $forbidden) {
             $this->assertArrayNotHasKey($forbidden, $settings);
         }
     }
@@ -132,7 +129,7 @@ class TenantSettingsExportImportTest extends TestCase
 
         $response->assertOk();
         $response->assertJsonPath('data.source_tenant_id', $this->source->id);
-        $response->assertJsonPath('data.settings.timezone', 'Africa/Cairo');
+        $response->assertJsonPath('data.settings.return_window_days', 30);
     }
 
     public function test_export_requires_authentication(): void
@@ -159,17 +156,15 @@ class TenantSettingsExportImportTest extends TestCase
 
         $this->assertDatabaseHas('tenant_settings', [
             'tenant_id' => $this->target->id,
-            'timezone' => 'Africa/Cairo',
-            'tax_mode' => 'inclusive',
             'return_window_days' => 30,
             'allow_guest_checkout' => 0,
-            'marketplace_mode' => 'single_vendor',
+            'vendor_marketplace_enabled' => 0,
         ]);
 
         // The source is untouched by importing FROM it.
         $this->assertDatabaseHas('tenant_settings', [
             'tenant_id' => $this->source->id,
-            'timezone' => 'Africa/Cairo',
+            'return_window_days' => 30,
         ]);
     }
 
@@ -237,9 +232,8 @@ class TenantSettingsExportImportTest extends TestCase
 
         $this->assertDatabaseHas('tenant_settings', [
             'tenant_id' => $this->target->id,
-            'timezone' => 'Africa/Cairo',
             'return_window_days' => 30,
-            'payment_gateway' => 'stripe',
+            'allow_guest_checkout' => 0,
             'vendor_product_auto_publish' => 1,
         ]);
     }
@@ -249,7 +243,7 @@ class TenantSettingsExportImportTest extends TestCase
         $this->actingAs($this->admin, 'admin-api')
             ->postJson("/api/admin/v1/settings/tenants/{$this->target->id}/import", [
                 'source_tenant_id' => $this->source->id,
-                'settings' => ['timezone' => 'UTC'],
+                'settings' => ['return_window_days' => 21],
             ])
             ->assertStatus(422);
     }
@@ -268,11 +262,11 @@ class TenantSettingsExportImportTest extends TestCase
     {
         $response = $this->actingAs($this->admin, 'admin-api')
             ->postJson("/api/admin/v1/settings/tenants/{$this->target->id}/import", [
-                'settings' => ['tax_mode' => 'not-a-real-mode'],
+                'settings' => ['return_window_days' => -5],
             ]);
 
         $response->assertStatus(422);
-        $this->assertArrayHasKey('settings.tax_mode', $response->json('errors'));
+        $this->assertArrayHasKey('settings.return_window_days', $response->json('errors'));
     }
 
     public function test_import_rejects_unknown_keys(): void
@@ -291,7 +285,7 @@ class TenantSettingsExportImportTest extends TestCase
         $this->actingAs($this->admin, 'admin-api')
             ->postJson("/api/admin/v1/settings/tenants/{$this->target->id}/import", [
                 'version' => TenantSettingService::EXPORT_VERSION + 1,
-                'settings' => ['timezone' => 'UTC'],
+                'settings' => ['return_window_days' => 21],
             ])
             ->assertStatus(422);
     }
@@ -300,15 +294,15 @@ class TenantSettingsExportImportTest extends TestCase
     {
         $this->actingAs($this->admin, 'admin-api')
             ->postJson('/api/admin/v1/settings/tenants/999999/import', [
-                'settings' => ['timezone' => 'UTC'],
+                'settings' => ['return_window_days' => 21],
             ])
             ->assertNotFound();
     }
 
     /**
      * Import is Admin-only: exposing it on the tenant surface would let a
-     * tenant admin write `payment_gateway`/`vendor_product_auto_publish`,
-     * which the whitelist forbids one key at a time.
+     * tenant admin write `vendor_product_auto_publish`, which the whitelist
+     * forbids one key at a time.
      */
     public function test_no_import_route_exists_on_the_tenant_surface(): void
     {
@@ -326,7 +320,7 @@ class TenantSettingsExportImportTest extends TestCase
     {
         $service = app(TenantSettingServiceInterface::class);
 
-        $this->assertSame('UTC', $service->findByTenantId($this->target->id)->timezone);
+        $this->assertSame(14, $service->findByTenantId($this->target->id)->return_window_days);
 
         $this->actingAs($this->admin, 'admin-api')
             ->postJson("/api/admin/v1/settings/tenants/{$this->target->id}/import", [
@@ -334,6 +328,6 @@ class TenantSettingsExportImportTest extends TestCase
             ])
             ->assertOk();
 
-        $this->assertSame('Africa/Cairo', $service->findByTenantId($this->target->id)->timezone);
+        $this->assertSame(30, $service->findByTenantId($this->target->id)->return_window_days);
     }
 }

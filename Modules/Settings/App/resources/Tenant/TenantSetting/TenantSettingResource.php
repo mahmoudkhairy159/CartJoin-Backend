@@ -6,14 +6,15 @@ namespace Modules\Settings\App\resources\Tenant\TenantSetting;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Modules\Settings\App\Enums\SettingType;
 use Modules\Settings\App\Support\SettingsRegistry;
 
 /**
  * Tenant-surface view of the acting tenant's own settings.
  *
  * Each field carries `writable`, so a tenant admin UI can render admin-only
- * terms (payment gateway, vendor auto-publish) read-only instead of offering
- * an edit that would come back 422.
+ * terms (vendor auto-publish) and the observer-derived columns (`timezone`,
+ * `tax_rate`) read-only instead of offering an edit that would come back 422.
  */
 class TenantSettingResource extends JsonResource
 {
@@ -22,7 +23,22 @@ class TenantSettingResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
-        $settings = [];
+        // Derived columns are unregistered (they cannot be written) but are
+        // still surfaced, flagged writable=false like any admin-only key.
+        $settings = [
+            'timezone' => [
+                'value' => $this->resource->timezone,
+                'type' => SettingType::STRING->value,
+                'display_name' => 'Timezone (derived from shipping origin country)',
+                'writable' => false,
+            ],
+            'tax_rate' => [
+                'value' => $this->resource->tax_rate,
+                'type' => SettingType::NUMBER->value,
+                'display_name' => 'Tax Rate (derived from active tax)',
+                'writable' => false,
+            ],
+        ];
 
         foreach (SettingsRegistry::all(SettingsRegistry::SCOPE_TENANT) as $key => $definition) {
             $type = SettingsRegistry::type(SettingsRegistry::SCOPE_TENANT, $key);

@@ -10,7 +10,9 @@ use Modules\Tenant\App\Console\Commands\PruneTenantExportJobsCommand;
 use Modules\Tenant\App\Contracts\TenantBranchServiceInterface;
 use Modules\Tenant\App\Contracts\TenantServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Modules\Tenant\App\Models\TenantSetting;
 use Modules\Tenant\App\Observers\TenantObserver;
+use Modules\Tenant\App\Observers\TenantSettingObserver;
 use Modules\Tenant\App\Services\TenantBranchService;
 use Modules\Tenant\App\Services\TenantService;
 use Nwidart\Modules\Traits\PathNamespace;
@@ -55,6 +57,7 @@ class TenantServiceProvider extends ServiceProvider
     protected function registerObservers(): void
     {
         Tenant::observe(TenantObserver::class);
+        TenantSetting::observe(TenantSettingObserver::class);
     }
 
     /**

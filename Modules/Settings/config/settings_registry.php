@@ -54,35 +54,12 @@ return [
             'is_encrypted' => false,
         ],
 
-        'default_timezone' => [
-            'key' => 'default_timezone',
-            'type' => SettingType::STRING->value,
-            'value' => 'UTC',
-            'validation' => ['required', 'string', 'timezone'],
-            'section' => SettingSection::TENANT_DEFAULTS->value,
-            'display_name' => 'Default Timezone (tenant provisioning)',
-            'is_encrypted' => false,
-        ],
-
-        'default_tax_mode' => [
-            'key' => 'default_tax_mode',
-            'type' => SettingType::STRING->value,
-            'value' => 'none',
-            'validation' => ['required', 'string', 'in:inclusive,exclusive,none'],
-            'section' => SettingSection::TENANT_DEFAULTS->value,
-            'display_name' => 'Default Tax Mode (tenant provisioning)',
-            'is_encrypted' => false,
-        ],
-
-        'default_tax_percentage' => [
-            'key' => 'default_tax_percentage',
-            'type' => SettingType::NUMBER->value,
-            'value' => '0',
-            'validation' => ['required', 'numeric', 'min:0', 'max:100'],
-            'section' => SettingSection::TENANT_DEFAULTS->value,
-            'display_name' => 'Default Tax Percentage (tenant provisioning)',
-            'is_encrypted' => false,
-        ],
+        // NOTE: there is deliberately no `default_timezone` or
+        // `default_tax_rate` here. Both tenant columns are DERIVED (from the
+        // shipping-origin country and from the tenant's active `taxes` row
+        // respectively), so a provisioning default would be overwritten by
+        // the first observer run — the column defaults in the migration are
+        // the only starting values they need.
 
         'default_allow_guest_checkout' => [
             'key' => 'default_allow_guest_checkout',
@@ -94,16 +71,6 @@ return [
             'is_encrypted' => false,
         ],
 
-        'default_marketplace_mode' => [
-            'key' => 'default_marketplace_mode',
-            'type' => SettingType::STRING->value,
-            'value' => 'multi_vendor',
-            'validation' => ['required', 'string', 'in:single_vendor,multi_vendor'],
-            'section' => SettingSection::TENANT_DEFAULTS->value,
-            'display_name' => 'Default Marketplace Mode (tenant provisioning)',
-            'is_encrypted' => false,
-        ],
-
         'default_vendor_marketplace_enabled' => [
             'key' => 'default_vendor_marketplace_enabled',
             'type' => SettingType::BOOLEAN->value,
@@ -111,16 +78,6 @@ return [
             'validation' => ['required', 'boolean'],
             'section' => SettingSection::TENANT_DEFAULTS->value,
             'display_name' => 'Default Vendor Marketplace Enabled (tenant provisioning)',
-            'is_encrypted' => false,
-        ],
-
-        'default_low_stock_threshold' => [
-            'key' => 'default_low_stock_threshold',
-            'type' => SettingType::NUMBER->value,
-            'value' => '5',
-            'validation' => ['required', 'integer', 'min:0'],
-            'section' => SettingSection::TENANT_DEFAULTS->value,
-            'display_name' => 'Default Low Stock Threshold (tenant provisioning)',
             'is_encrypted' => false,
         ],
 
@@ -208,9 +165,16 @@ return [
     |
     | `tenant_writable` gates the tenant-api surface: a Tenant Admin may only
     | write keys flagged true (REQ-032-002 "whitelisted keys only"). A Platform
-    | Admin may write every key here via the admin surface. `logo`/`favicon`
-    | are intentionally absent — they are file uploads handled by the Tenant
-    | module's own upload pipeline, not typed scalar settings.
+    | Admin may write every key here via the admin surface.
+    |
+    | DERIVED COLUMNS ARE INTENTIONALLY ABSENT. `timezone` (from the shipping
+    | origin country) and `tax_rate` (from the tenant's active `taxes` row) are
+    | maintained by observers, so they are not registered — a PUT naming them
+    | fails 422 as an unknown key instead of writing a value the next observer
+    | run would revert. They are still READ back on every settings response,
+    | added explicitly by the resources. `review_auto_approve` and the `seo_*`
+    | columns are likewise unregistered: they are owned by the Review and Seo
+    | modules' own endpoints.
     */
     'tenant' => [
 
@@ -222,35 +186,23 @@ return [
             'tenant_writable' => true,
         ],
 
-        'timezone' => [
-            'key' => 'timezone',
-            'type' => SettingType::STRING->value,
-            'validation' => ['sometimes', 'string', 'timezone'],
-            'display_name' => 'Timezone',
-            'tenant_writable' => true,
-        ],
-
-        'tax_mode' => [
-            'key' => 'tax_mode',
-            'type' => SettingType::STRING->value,
-            'validation' => ['sometimes', 'string', 'in:inclusive,exclusive,none'],
-            'display_name' => 'Tax Mode',
-            'tenant_writable' => true,
-        ],
-
-        'tax_percentage' => [
-            'key' => 'tax_percentage',
-            'type' => SettingType::NUMBER->value,
-            'validation' => ['sometimes', 'numeric', 'min:0', 'max:100'],
-            'display_name' => 'Tax Percentage',
-            'tenant_writable' => true,
-        ],
-
+        // The shipping-origin trio is validated as a UNIT by both update
+        // requests (see ValidatesShippingOrigin): state must belong to the
+        // country and city must belong to the state, so partial writes that
+        // would leave an inconsistent chain are rejected.
         'shipping_origin_country_id' => [
             'key' => 'shipping_origin_country_id',
             'type' => SettingType::NUMBER->value,
             'validation' => ['nullable', 'integer', 'exists:countries,id'],
             'display_name' => 'Shipping Origin Country',
+            'tenant_writable' => true,
+        ],
+
+        'shipping_origin_state_id' => [
+            'key' => 'shipping_origin_state_id',
+            'type' => SettingType::NUMBER->value,
+            'validation' => ['nullable', 'integer', 'exists:states,id'],
+            'display_name' => 'Shipping Origin State',
             'tenant_writable' => true,
         ],
 
@@ -270,27 +222,11 @@ return [
             'tenant_writable' => true,
         ],
 
-        'marketplace_mode' => [
-            'key' => 'marketplace_mode',
-            'type' => SettingType::STRING->value,
-            'validation' => ['sometimes', 'string', 'in:single_vendor,multi_vendor'],
-            'display_name' => 'Marketplace Mode',
-            'tenant_writable' => true,
-        ],
-
         'vendor_marketplace_enabled' => [
             'key' => 'vendor_marketplace_enabled',
             'type' => SettingType::BOOLEAN->value,
             'validation' => ['sometimes', 'boolean'],
             'display_name' => 'Vendor Marketplace Enabled',
-            'tenant_writable' => true,
-        ],
-
-        'low_stock_threshold' => [
-            'key' => 'low_stock_threshold',
-            'type' => SettingType::NUMBER->value,
-            'validation' => ['sometimes', 'integer', 'min:0'],
-            'display_name' => 'Low Stock Threshold',
             'tenant_writable' => true,
         ],
 
@@ -303,15 +239,7 @@ return [
         ],
 
         // Commercial terms — platform-admin only. A tenant admin must not be
-        // able to flip auto-publish or repoint the gateway for their own store.
-        'payment_gateway' => [
-            'key' => 'payment_gateway',
-            'type' => SettingType::STRING->value,
-            'validation' => ['nullable', 'string', 'max:255'],
-            'display_name' => 'Payment Gateway',
-            'tenant_writable' => false,
-        ],
-
+        // able to flip auto-publish for their own store.
         'vendor_product_auto_publish' => [
             'key' => 'vendor_product_auto_publish',
             'type' => SettingType::BOOLEAN->value,

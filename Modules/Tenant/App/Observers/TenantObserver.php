@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\Tenant\App\Observers;
 
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
+use Modules\Settings\App\Contracts\TenantSettingServiceInterface;
 use Modules\Tenant\App\Models\Tenant;
+use Throwable;
 
 class TenantObserver
 {
@@ -53,5 +56,28 @@ class TenantObserver
         }
 
         return $uniqueCode;
+    }
+
+    /**
+     * Seed a default tenant_settings row from platform defaults (REQ-032-003).
+     *
+     * Runs synchronously on every Tenant::create() so API consumers and seeders
+     * never leave a tenant without settings. Failures are logged, not thrown —
+     * a missing row can be backfilled via settings:backfill-tenant-settings.
+     */
+    public function created(Tenant $tenant): void
+    {
+        if (! app()->bound(TenantSettingServiceInterface::class)) {
+            return;
+        }
+
+        try {
+            app(TenantSettingServiceInterface::class)->provision((int) $tenant->id);
+        } catch (Throwable $e) {
+            Log::error('tenant.settings.provision_failed', [
+                'tenant_id' => $tenant->id,
+                'message' => $e->getMessage(),
+            ]);
+        }
     }
 }

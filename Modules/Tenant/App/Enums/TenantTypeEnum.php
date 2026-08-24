@@ -7,9 +7,9 @@ namespace Modules\Tenant\App\Enums;
  *
  * Classifies a tenant by its **business model / commerce category**.
  *
- * Note: this is distinct from `tenant_settings.marketplace_mode`
- * (single_vendor | multi_vendor), which controls *whether* a tenant hosts
- * third-party vendors. `type` describes *what kind* of business the tenant is.
+ * Note: this is distinct from `tenant_settings.vendor_marketplace_enabled`,
+ * which controls *whether* a tenant hosts third-party vendors. `type`
+ * describes *what kind* of business the tenant is.
  */
 enum TenantTypeEnum: int
 {
