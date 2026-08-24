@@ -75,7 +75,7 @@ class VendorController extends BaseController
 
     protected function showWith(): array
     {
-        return ['translations', 'tenantVendors'];
+        return ['translations', 'tenantVendors.tenant'];
     }
 
     protected function createdMessage(): string

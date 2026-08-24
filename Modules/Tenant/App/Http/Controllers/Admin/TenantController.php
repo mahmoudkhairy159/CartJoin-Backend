@@ -110,7 +110,7 @@ class TenantController extends BaseController
     {
         // NOTE: 'status' was removed — the tenants table has no status column
         // (only is_active). Selecting/filtering it threw SQLSTATE column-not-found.
-        return $request->only(['search', 'type', 'isActive']);
+        return $request->only(['search', 'type', 'isActive', 'vendorId']);
     }
 
     protected function createdMessage(): string

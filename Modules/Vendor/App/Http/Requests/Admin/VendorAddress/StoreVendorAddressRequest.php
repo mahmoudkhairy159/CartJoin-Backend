@@ -6,6 +6,7 @@ namespace Modules\Vendor\App\Http\Requests\Admin\VendorAddress;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Enums\VendorAddressType;
 
 class StoreVendorAddressRequest extends BaseFormRequest
@@ -14,7 +15,14 @@ class StoreVendorAddressRequest extends BaseFormRequest
     {
         return [
             'vendor_id' => ['required', 'exists:vendors,id'],
-            'tenant_id' => ['nullable', 'exists:tenants,id'],
+            'tenant_id' => [
+                'nullable',
+                'exists:tenants,id',
+                Rule::exists('tenant_vendors', 'tenant_id')
+                    ->where(fn ($q) => $q
+                        ->where('vendor_id', $this->input('vendor_id'))
+                        ->where('status', TenantVendorStatus::APPROVED->value)),
+            ],
             'type' => ['nullable', 'integer', Rule::in(VendorAddressType::getValues())],
             'country_id' => ['nullable', 'integer'],
             'state_id' => ['nullable', 'integer'],

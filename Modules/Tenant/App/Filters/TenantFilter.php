@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\Tenant\App\Filters;
 
 use EloquentFilter\ModelFilter;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 
 class TenantFilter extends ModelFilter
 {
@@ -27,5 +28,14 @@ class TenantFilter extends ModelFilter
     public function type($type)
     {
         return $this->where('type', $type);
+    }
+
+    public function vendorId($vendorId)
+    {
+        return $this->whereHas('tenantVendors', function ($query) use ($vendorId): void {
+            $query
+                ->where('vendor_id', $vendorId)
+                ->where('status', TenantVendorStatus::APPROVED->value);
+        });
     }
 }

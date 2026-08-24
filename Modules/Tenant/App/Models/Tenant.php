@@ -20,6 +20,7 @@ use Modules\Core\App\Traits\TracksUserActionsTrait;
 use Modules\Tenant\App\Filters\TenantFilter;
 use Modules\TenantAdmin\App\Models\TenantAdmin;
 use Modules\User\App\Models\User;
+use Modules\Vendor\App\Models\TenantVendor;
 use Stancl\Tenancy\Contracts\Tenant as TenantContract;
 use Stancl\Tenancy\Database\Concerns\HasScopedValidationRules;
 
@@ -163,5 +164,10 @@ class Tenant extends Model implements TenantContract
     public function tenantBranches(): HasMany
     {
         return $this->hasMany(TenantBranch::class, 'tenant_id');
+    }
+
+    public function tenantVendors(): HasMany
+    {
+        return $this->hasMany(TenantVendor::class, 'tenant_id');
     }
 }

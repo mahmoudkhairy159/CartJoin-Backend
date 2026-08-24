@@ -6,6 +6,7 @@ namespace Modules\Vendor\App\Http\Requests\Admin\VendorPayoutAccount;
 
 use Illuminate\Validation\Rule;
 use Modules\BaseModule\App\Http\Requests\BaseFormRequest;
+use Modules\Vendor\App\Enums\TenantVendorStatus;
 use Modules\Vendor\App\Models\VendorPayoutAccount;
 
 /**
@@ -19,11 +20,18 @@ class UpdateVendorPayoutAccountRequest extends BaseFormRequest
     {
         $id = (int) $this->route('id');
 
-        // Resolve the effective tenant_id: the new one if supplied, else the
-        // existing record's value, so the composite unique check is accurate.
+        $account = VendorPayoutAccount::query()->find($id);
+
+        // Resolve the effective tenant_id/vendor_id: the new one if supplied,
+        // else the existing record's value, so validation checks the final pair.
         $tenantId = $this->input('tenant_id');
         if ($tenantId === null) {
-            $tenantId = VendorPayoutAccount::query()->where('id', $id)->value('tenant_id');
+            $tenantId = $account?->tenant_id;
+        }
+
+        $vendorId = $this->input('vendor_id');
+        if ($vendorId === null) {
+            $vendorId = $account?->vendor_id;
         }
 
         return [
@@ -34,7 +42,14 @@ class UpdateVendorPayoutAccountRequest extends BaseFormRequest
                     ->where(fn ($q) => $q->where('tenant_id', $tenantId))
                     ->ignore($id),
             ],
-            'tenant_id' => ['sometimes', 'exists:tenants,id'],
+            'tenant_id' => [
+                'sometimes',
+                'exists:tenants,id',
+                Rule::exists('tenant_vendors', 'tenant_id')
+                    ->where(fn ($q) => $q
+                        ->where('vendor_id', $vendorId)
+                        ->where('status', TenantVendorStatus::APPROVED->value)),
+            ],
             'provider' => ['sometimes', 'string', 'max:100'],
             'external_account_reference' => ['sometimes', 'string', 'max:1000'],
             'is_verified' => ['sometimes', 'in:0,1'],
