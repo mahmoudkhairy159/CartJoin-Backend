@@ -50,9 +50,21 @@ class VendorRoleController extends BaseController
         return VendorRoleCollection::class;
     }
 
+    protected function indexWith(): array
+    {
+        // Vendor roles are vendor-scoped (no tenant_id) — override BaseController's
+        // default ['tenant'] eager-load which does not exist on VendorRole.
+        return ['vendor'];
+    }
+
     protected function indexWithCount(): array
     {
         return ['vendorAdmins'];
+    }
+
+    protected function showWith(): array
+    {
+        return ['vendor'];
     }
 
     protected function showWithCount(): array
@@ -89,7 +101,7 @@ class VendorRoleController extends BaseController
     {
         try {
             $filters = request()->only(['permissionType']);
-            $data = $this->vendorRoleService->getAllWithoutPagination($filters, [], [], withCount: ['vendorAdmins']);
+            $data = $this->vendorRoleService->getAllWithoutPagination($filters, ['vendor'], [], withCount: ['vendorAdmins']);
 
             return $this->successResponse(VendorRoleResource::collection($data));
         } catch (\Exception $e) {
