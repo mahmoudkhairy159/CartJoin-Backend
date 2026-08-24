@@ -8,6 +8,14 @@ use EloquentFilter\ModelFilter;
 
 class VendorRoleFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->whereHas('translations', function ($q) use ($search) {
+            $q->where('name', 'LIKE', "%$search%")
+                ->orWhere('description', 'LIKE', "%$search%");
+        });
+    }
+
     /**
      * Scope the catalog to a single vendor. Consumed by the vendor-portal role
      * controller to enforce `vendor_roles` isolation (REQ-031-003): the portal

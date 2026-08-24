@@ -7,7 +7,7 @@ namespace Modules\VendorAdmin\App\resources\Admin\VendorAdmin;
 use Illuminate\Http\Resources\Json\JsonResource;
 use Modules\VendorAdmin\App\resources\Admin\VendorAdminAddress\VendorAdminAddressResource;
 use Modules\VendorAdmin\App\resources\Admin\VendorAdminProfile\VendorAdminProfileResource;
-use Modules\VendorAdmin\App\resources\Admin\VendorRole\VendorRoleResource;
+use Modules\VendorAdmin\App\resources\Admin\VendorRole\BaseVendorRoleResource;
 
 class VendorAdminResource extends JsonResource
 {
@@ -26,7 +26,7 @@ class VendorAdminResource extends JsonResource
 
             // Relationships
             'role' => $this->whenLoaded('role', function () {
-                return new VendorRoleResource($this->role);
+                return new BaseVendorRoleResource($this->role);
             }),
             'vendor' => $this->whenLoaded('vendor', function () {
                 return [

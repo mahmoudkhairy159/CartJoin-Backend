@@ -13,16 +13,8 @@ use Modules\VendorAdmin\App\Support\VendorAclPermissionKeys;
 
 /**
  * Seeds vendor roles for every existing vendor using the same payload shape as
- * StoreVendorRoleRequest: vendor_id, permission_type (all|custom), permissions[].
- *
- * Templates per vendor:
- *  - Owner (all) — full access; permissions null
- *  - Operations Staff (custom) — day-to-day ops keys
- *  - Catalog Manager (custom) — catalog / pricing keys
- *  - Finance Viewer (custom) — read-only finance keys
- *
- * Permission keys are filtered through VendorAclPermissionKeys::all() so only
- * keys that exist in the merged vendor-acl config are stored.
+ * StoreVendorRoleRequest: vendor_id, permission_type, permissions[], plus
+ * translatable en/ar name + description (mirrors TenantRole).
  */
 class VendorAdminRoleSeeder extends Seeder
 {
@@ -65,6 +57,8 @@ class VendorAdminRoleSeeder extends Seeder
                     'vendor_id' => (int) $vendorId,
                     'permission_type' => $template['permission_type'],
                     'permissions' => $template['permissions'],
+                    'en' => $template['en'],
+                    'ar' => $template['ar'],
                 ];
 
                 if ($this->ensureRole($payload)) {
@@ -87,15 +81,22 @@ class VendorAdminRoleSeeder extends Seeder
 
     /**
      * @param  list<string>  $allowedKeys
-     * @return list<array{permission_type: string, permissions: ?list<string>}>
+     * @return list<array<string, mixed>>
      */
     private function roleTemplates(array $allowedKeys): array
     {
         $templates = [
             [
-                // StoreVendorRoleRequest: permission_type=all → permissions cleared
                 'permission_type' => 'all',
                 'permissions' => null,
+                'en' => [
+                    'name' => 'Owner',
+                    'description' => 'Full access owner role for the vendor organization',
+                ],
+                'ar' => [
+                    'name' => 'المالك',
+                    'description' => 'دور المالك بصلاحيات كاملة لمؤسسة المورد',
+                ],
             ],
             [
                 'permission_type' => 'custom',
@@ -114,6 +115,14 @@ class VendorAdminRoleSeeder extends Seeder
                     'faq-categories.show',
                     'settings.show',
                 ]),
+                'en' => [
+                    'name' => 'Operations Staff',
+                    'description' => 'Day-to-day operations: orders, shipments, reviews, and support content',
+                ],
+                'ar' => [
+                    'name' => 'طاقم العمليات',
+                    'description' => 'عمليات يومية: الطلبات والشحنات والمراجعات ومحتوى الدعم',
+                ],
             ],
             [
                 'permission_type' => 'custom',
@@ -133,6 +142,14 @@ class VendorAdminRoleSeeder extends Seeder
                     'vendor.colors.show',
                     'vendor.tags.show',
                 ]),
+                'en' => [
+                    'name' => 'Catalog Manager',
+                    'description' => 'Manage products, prices, brands, and catalog metadata',
+                ],
+                'ar' => [
+                    'name' => 'مدير الكتالوج',
+                    'description' => 'إدارة المنتجات والأسعار والعلامات وبيانات الكتالوج',
+                ],
             ],
             [
                 'permission_type' => 'custom',
@@ -149,10 +166,17 @@ class VendorAdminRoleSeeder extends Seeder
                     'vendor-payout-accounts.show',
                     'vendor-documents.show',
                 ]),
+                'en' => [
+                    'name' => 'Finance Viewer',
+                    'description' => 'Read-only access to settlements, payouts, commissions, and reports',
+                ],
+                'ar' => [
+                    'name' => 'مراجع المالية',
+                    'description' => 'صلاحية قراءة فقط للتسويات والمدفوعات والعمولات والتقارير',
+                ],
             ],
         ];
 
-        // Drop custom templates that ended up with zero valid keys (ACL not loaded).
         return array_values(array_filter(
             $templates,
             static fn (array $t): bool => $t['permission_type'] === 'all'
@@ -176,14 +200,15 @@ class VendorAdminRoleSeeder extends Seeder
     }
 
     /**
-     * Idempotently ensure a role exists for the vendor.
-     *
-     * @param  array{vendor_id: int, permission_type: string, permissions: ?list<string>}  $payload
+     * @param  array<string, mixed>  $payload
      * @return bool true when a new row was created
      */
     private function ensureRole(array $payload): bool
     {
         $permissionType = $payload['permission_type'];
+        $en = $payload['en'];
+        $ar = $payload['ar'];
+        unset($payload['en'], $payload['ar']);
 
         if ($permissionType === 'all') {
             $role = VendorRole::withoutGlobalScopes()->firstOrCreate(
@@ -197,6 +222,8 @@ class VendorAdminRoleSeeder extends Seeder
                     'permissions' => null,
                 ]
             );
+
+            $this->syncTranslations($role, $en, $ar);
 
             return $role->wasRecentlyCreated;
         }
@@ -212,16 +239,33 @@ class VendorAdminRoleSeeder extends Seeder
             });
 
         if ($existing !== null) {
+            $this->syncTranslations($existing, $en, $ar);
+
             return false;
         }
 
-        VendorRole::withoutGlobalScopes()->create([
+        $role = VendorRole::withoutGlobalScopes()->create([
             'vendor_id' => $payload['vendor_id'],
             'permission_type' => 'custom',
             'permissions' => $desired,
         ]);
 
+        $this->syncTranslations($role, $en, $ar);
+
         return true;
+    }
+
+    /**
+     * @param  array{name: string, description: string}  $en
+     * @param  array{name: string, description: string}  $ar
+     */
+    private function syncTranslations(VendorRole $role, array $en, array $ar): void
+    {
+        $role->translateOrNew('en')->name = $en['name'];
+        $role->translateOrNew('en')->description = $en['description'];
+        $role->translateOrNew('ar')->name = $ar['name'];
+        $role->translateOrNew('ar')->description = $ar['description'];
+        $role->save();
     }
 
     /**

@@ -14,6 +14,8 @@ class VendorRoleResource extends JsonResource
         return [
             'id' => $this->id,
             'vendor_id' => $this->vendor_id,
+            'name' => $this->name,
+            'description' => $this->description,
             'permission_type' => $this->permission_type,
             'permissions' => $this->permissions,
             'admins_count' => $this->when(isset($this->vendor_admins_count), $this->vendor_admins_count),
@@ -21,6 +23,9 @@ class VendorRoleResource extends JsonResource
             'updated_at' => $this->updated_at,
             'vendor' => $this->whenLoaded('vendor', function () {
                 return new BaseVendorResource($this->vendor);
+            }),
+            'translations' => $this->whenLoaded('translations', function () {
+                return $this->translations;
             }),
         ];
     }

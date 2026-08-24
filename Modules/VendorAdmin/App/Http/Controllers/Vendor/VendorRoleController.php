@@ -73,10 +73,10 @@ class VendorRoleController extends Controller
             // Force-scope to the acting vendor (REQ-031-003): vendor_id is never
             // read from the body, only from auth context.
             $filters = array_merge(
-                request()->only(['permissionType']),
+                request()->only(['search', 'permissionType']),
                 ['vendorId' => $this->vendorID]
             );
-            $data = $this->vendorRoleService->getAll($filters, [], [], withCount: ['vendorAdmins'], perPage: $perPage);
+            $data = $this->vendorRoleService->getAll($filters, ['translations'], [], withCount: ['vendorAdmins'], perPage: $perPage);
 
             return $this->successResponse(new VendorRoleCollection($data));
         } catch (Exception $e) {
@@ -93,10 +93,10 @@ class VendorRoleController extends Controller
         try {
             $perPage = AdminDropdown::perPageFromRequestDefault(10);
             $filters = array_merge(
-                request()->only(['permissionType']),
+                request()->only(['search', 'permissionType']),
                 ['vendorId' => $this->vendorID]
             );
-            $data = $this->vendorRoleService->getAll($filters, [], ['id'], withCount: [], perPage: $perPage);
+            $data = $this->vendorRoleService->getAll($filters, ['translations'], ['id'], withCount: [], perPage: $perPage);
 
             return $this->successResponse(new VendorRoleCollection($data));
         } catch (Exception $e) {
@@ -111,7 +111,7 @@ class VendorRoleController extends Controller
     public function show(int $id): JsonResponse
     {
         try {
-            $data = $this->vendorRoleService->findOneById($id, [], [], ['vendorAdmins']);
+            $data = $this->vendorRoleService->findOneById($id, ['translations'], [], ['vendorAdmins']);
 
             // Ownership check (REQ-031-003): a role owned by another vendor is
             // reported as "not found" (404), never 403 — cross-vendor existence

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\VendorAdmin\App\Models;
 
+use Astrotomic\Translatable\Contracts\Translatable as TranslatableContract;
+use Astrotomic\Translatable\Translatable;
 use EloquentFilter\Filterable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -14,10 +16,11 @@ use Modules\VendorAdmin\App\Casts\VendorRolePermissionTypeCast;
 use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Filters\VendorRoleFilter;
 
-class VendorRole extends Model
+class VendorRole extends Model implements TranslatableContract
 {
     use Filterable,
-        HasFactory;
+        HasFactory,
+        Translatable;
 
     /**
      * Grant-type shorthands for seeders and tests. Derived from
@@ -29,6 +32,14 @@ class VendorRole extends Model
     public const PERMISSION_TYPE_CUSTOM = VendorRolePermissionType::CUSTOM->value;
 
     protected $table = 'vendor_roles';
+
+    /**
+     * Translatable attributes (mirrors TenantRole).
+     */
+    public $translatedAttributes = [
+        'name',
+        'description',
+    ];
 
     protected $fillable = [
         'vendor_id',
