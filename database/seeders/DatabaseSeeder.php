@@ -29,7 +29,10 @@ use Modules\Tenant\database\seeders\TenantSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminRoleSeeder;
 use Modules\TenantAdmin\database\seeders\TenantAdminSeeder;
 use Modules\User\Database\Seeders\UserSeeder;
+use Modules\Vendor\Database\Seeders\VendorAddressSeeder;
+use Modules\Vendor\Database\Seeders\VendorPayoutAccountSeeder;
 use Modules\Vendor\Database\Seeders\VendorSeeder;
+use Modules\VendorAdmin\Database\Seeders\VendorAdminRoleSeeder;
 use Modules\VendorAdmin\Database\Seeders\VendorAdminSeeder;
 
 class DatabaseSeeder extends Seeder
@@ -63,12 +66,17 @@ class DatabaseSeeder extends Seeder
             RoleSeeder::class,
             TenantSeeder::class,
             VendorSeeder::class,
+            VendorAdminRoleSeeder::class,
+            VendorAdminSeeder::class,
+            VendorAddressSeeder::class,
+            VendorPayoutAccountSeeder::class,
             TaxSeeder::class,
             TenantBranchSeeder::class,
             TenantAdminRoleSeeder::class,
             // AdminSeeder also requires ADMIN_SEED_PASSWORD (no fixed credential in source).
             AdminSeeder::class,
             TenantAdminSeeder::class,
+            VendorAdminRoleSeeder::class,
             VendorAdminSeeder::class,
             UserSeeder::class,
             FaqCategorySeeder::class,

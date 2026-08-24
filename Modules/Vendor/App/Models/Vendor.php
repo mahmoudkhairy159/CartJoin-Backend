@@ -12,6 +12,8 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Modules\Vendor\App\Filters\VendorFilter;
+use Modules\VendorAdmin\App\Models\VendorAdmin;
+use Modules\VendorAdmin\App\Models\VendorRole;
 
 class Vendor extends Model implements TranslatableContract
 {
@@ -63,6 +65,21 @@ class Vendor extends Model implements TranslatableContract
     public function addresses(): HasMany
     {
         return $this->hasMany(VendorAddress::class, 'vendor_id');
+    }
+
+    public function vendorAdmins(): HasMany
+    {
+        return $this->hasMany(VendorAdmin::class, 'vendor_id');
+    }
+
+    public function vendorRoles(): HasMany
+    {
+        return $this->hasMany(VendorRole::class, 'vendor_id');
+    }
+
+    public function vendorPayoutAccounts(): HasMany
+    {
+        return $this->hasMany(VendorPayoutAccount::class, 'vendor_id');
     }
 
     public function tenantVendors(): HasMany

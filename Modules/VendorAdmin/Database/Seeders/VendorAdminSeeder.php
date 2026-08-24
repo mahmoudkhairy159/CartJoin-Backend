@@ -15,6 +15,7 @@ use Modules\Area\App\Models\State;
 use Modules\Vendor\App\Models\Vendor;
 use Modules\VendorAdmin\App\Enums\Gender;
 use Modules\VendorAdmin\App\Enums\VendorAdminAddressType;
+use Modules\VendorAdmin\App\Enums\VendorRolePermissionType;
 use Modules\VendorAdmin\App\Models\VendorAdmin;
 use Modules\VendorAdmin\App\Models\VendorRole;
 
@@ -42,12 +43,24 @@ class VendorAdminSeeder extends Seeder
             return;
         }
 
-        $roleId = VendorRole::value('id');
+        $ownerRoleIdByVendor = VendorRole::withoutGlobalScopes()
+            ->where('permission_type', VendorRolePermissionType::ALL->value)
+            ->pluck('id', 'vendor_id');
+
+        if ($ownerRoleIdByVendor->isEmpty()) {
+            $this->command->warn('No vendor owner roles found. Please run VendorAdminRoleSeeder first.');
+            $this->seedStatistics('VendorAdminSeeder', [
+                'Status' => 'skipped — no vendor roles',
+            ]);
+
+            return;
+        }
+
         $egypt = $this->resolveEgyptGeo();
 
         $admins = array_merge(
-            $this->legacyAdmins($vendorIds->first(), $roleId),
-            $this->egyptEcommerceAdmins($roleId)
+            $this->legacyAdmins($vendorIds->first(), $ownerRoleIdByVendor),
+            $this->egyptEcommerceAdmins($ownerRoleIdByVendor)
         );
 
         $profilesSaved = 0;
@@ -97,10 +110,19 @@ class VendorAdminSeeder extends Seeder
     }
 
     /**
+     * @param  \Illuminate\Support\Collection<int|string, mixed>  $ownerRoleIdByVendor
      * @return list<array<string, mixed>>
      */
-    private function legacyAdmins(mixed $firstVendorId, mixed $roleId): array
+    private function legacyAdmins(mixed $firstVendorId, $ownerRoleIdByVendor): array
     {
+        $roleId = $ownerRoleIdByVendor->get($firstVendorId);
+
+        if ($roleId === null) {
+            $this->command?->warn("Owner role missing for vendor {$firstVendorId}. Skipping legacy vendor admins.");
+
+            return [];
+        }
+
         return [
             [
                 'vendor_id' => $firstVendorId,
@@ -178,9 +200,10 @@ class VendorAdminSeeder extends Seeder
     }
 
     /**
+     * @param  \Illuminate\Support\Collection<int|string, mixed>  $ownerRoleIdByVendor
      * @return list<array<string, mixed>>
      */
-    private function egyptEcommerceAdmins(mixed $roleId): array
+    private function egyptEcommerceAdmins($ownerRoleIdByVendor): array
     {
         $admins = [];
         $vendorsByEmail = Vendor::withoutGlobalScopes()
@@ -195,6 +218,14 @@ class VendorAdminSeeder extends Seeder
 
             if ($vendor === null) {
                 $this->command?->warn("Vendor missing for {$vendorEmail}. Skipping vendor admin.");
+
+                continue;
+            }
+
+            $roleId = $ownerRoleIdByVendor->get($vendor->id);
+
+            if ($roleId === null) {
+                $this->command?->warn("Owner role missing for vendor {$vendor->id}. Skipping vendor admin.");
 
                 continue;
             }
