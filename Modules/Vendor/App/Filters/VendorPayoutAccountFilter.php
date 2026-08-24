@@ -8,6 +8,18 @@ use EloquentFilter\ModelFilter;
 
 class VendorPayoutAccountFilter extends ModelFilter
 {
+    public function search($search): static
+    {
+        return $this->where(function ($q) use ($search) {
+            $q->whereLike('provider', "%$search%")
+                ->orWhereHas('vendor', function ($vendorQuery) use ($search) {
+                    $vendorQuery->whereLike('email', "%$search%")
+                        ->orWhereLike('phone', "%$search%")
+                        ->orWhereTranslationLike('name', "%$search%");
+                });
+        });
+    }
+
     public function vendorId($id)
     {
         return $this->where('vendor_id', $id);
