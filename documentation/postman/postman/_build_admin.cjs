@@ -873,26 +873,28 @@ const collection = {
       "('true'/'false', default true) — the import pipeline enforces the same password policy."
     ].join('\n')),
     folder('Vendor Roles & Permissions', [
-      item('List Vendor Roles', req('GET', 'vendor-roles', { query: [['per_page', '10', true]] })),
-      item('All Vendor Roles (no pagination)', req('GET', 'vendor-roles/all', { query: [['permissionType', '', true]] })),
+      item('List Vendor Roles', req('GET', 'vendor-roles', { query: [['search', '', true], ['permissionType', '', true], ['vendorId', '', true], ['per_page', '10', true]] })),
+      item('All Vendor Roles (no pagination)', req('GET', 'vendor-roles/all', { query: [['search', '', true], ['permissionType', '', true], ['vendorId', '', true]] })),
       item('Get Vendor Role', req('GET', 'vendor-roles/:id', { v: { id: '1' } })),
-      item('Create Vendor Role', req('POST', 'vendor-roles', { body: { vendor_id: '1', permission_type: 'custom', permissions: ['vendor-staff.show'] } })),
-      item('Update Vendor Role', req('PUT', 'vendor-roles/:id', { v: { id: '1' }, body: { permission_type: 'all', permissions: [] } })),
+      item('Create Vendor Role', req('POST', 'vendor-roles', { body: { vendor_id: '1', 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Manages catalog CRUD for this vendor', 'ar.description': 'يدير عمليات الكتالوج لهذا المورد', permission_type: 'custom', permissions: ['vendor-staff.show'] } })),
+      item('Update Vendor Role', req('PUT', 'vendor-roles/:id', { v: { id: '1' }, body: { 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Updated description', 'ar.description': '', permission_type: 'custom', permissions: ['vendor-staff.show'] } })),
       item('Delete Vendor Role', req('DELETE', 'vendor-roles/:id', { v: { id: '1' } })),
       item('List Vendor Permissions', req('GET', 'vendor-permissions'))
     ], [
-      'Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has',
-      'NO name/description columns — a role is just a permission_type plus a permissions JSON payload',
-      '(with created_by/updated_by stamped from auth). Guard admin-api; permissions',
+      'Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). VendorRole is',
+      'Astrotomic-translatable (mirrors TenantRole): name + description live in vendor_role_translations',
+      '(en/ar). Responses expose localized name/description plus translations when eager-loaded.',
+      'permission_type + permissions JSON still define the grant. Guard admin-api; permissions',
       'vendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission',
       'key) and returns the flattened vendor ACL catalog the permissions array is validated against.',
       '',
-      "StoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific",
-      "vendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),",
-      'permissions required when custom and every entry must be a key from VendorAclPermissionKeys',
-      '(e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its',
-      'vendor. /all skips pagination and narrows by permissionType only; the paginated index currently',
-      'forwards no filter keys (nothing from VendorRoleFilter is whitelisted on it).'
+      'StoreVendorRoleRequest: vendor_id (required — platform admin creates a role for a specific',
+      "vendor, REQ-031-002), {locale}.name required per supported locale (en, ar) and unique per",
+      'vendor+locale, {locale}.description nullable (3..5000), permission_type all|custom (stored as',
+      'int: 1=all, 2=custom), permissions required when custom and every entry must be a key from',
+      'VendorAclPermissionKeys (e.g. vendor-staff.show). Update takes translations +',
+      'permission_type/permissions — the role stays on its vendor. Index/all filters: search',
+      '(translated name/description), permissionType, vendorId.'
     ].join('\n')),
     folder('Tenant-Vendors', [
       item('List Tenant-Vendors', req('GET', 'tenant-vendors', { query: [['search', '', true], ['status', '', true], ['tenantId', '', true], ['vendorId', '', true]] })),

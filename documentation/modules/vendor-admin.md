@@ -46,7 +46,8 @@ live here:
 | Model | Table | Migration |
 |---|---|---|
 | `VendorAdmin` | `vendor_admins` | (created by `Vendor` module migration `2026_06_20_040200`) |
-| `VendorRole` | `vendor_roles` | `2026_06_20_040150` (here) |
+| `VendorRole` | `vendor_roles` | `2026_06_20_040150` (here); translations `2026_08_24_210000` |
+| `VendorRoleTranslation` | `vendor_role_translations` | `2026_08_24_210000` (here) |
 | `VendorAdminOtp` | `vendor_admin_otps` | `2026_06_20_040300` (here) |
 | `VendorAdminInvite` | `vendor_admin_invites` | `2026_06_20_303100` (here) |
 | `VendorAdminProfile` | `vendor_admin_profiles` | `2026_06_27_010000` (here) |
@@ -63,7 +64,8 @@ live here:
 | Model | Table | Key Fields |
 |---|---|---|
 | `VendorAdmin` | `vendor_admins` | `vendor_id`, `role_id` (FK→vendor_roles), `name`, `email`, `password`, `is_active`, `is_owner`, `blocked`, `login_attempts`, `last_failed_login_at`, `last_login_at`, `deleted_by_user_at` |
-| `VendorRole` | `vendor_roles` | `vendor_id` (FK→vendors, **vendor-scoped** per `031`), `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by` |
+| `VendorRole` | `vendor_roles` | `vendor_id` (FK→vendors, **vendor-scoped** per `031`), `permission_type` (all\|custom), `permissions` (JSON), `created_by`, `updated_by`; **translatable** `name` + `description` via `vendor_role_translations` (mirrors `TenantRole`) |
+| `VendorRoleTranslation` | `vendor_role_translations` | `vendor_role_id`, `locale`, `name`, `description` |
 | `VendorAdminOtp` | `vendor_admin_otps` | `vendor_admin_id`, `otp`, `type`, `expires_at` |
 | `VendorAdminFcmToken` | `vendor_admin_fcm_tokens` | `vendor_admin_id`, `token`, `device_id`, `device_type`, `device_name`, `app_version`, `is_active`, `last_used_at`, `expires_at` |
 | `VendorAdminInvite` | `vendor_admin_invites` | `vendor_id`, `email`, `role_id`, `token_hash`, `expires_at`, `accepted_at`, `invited_by` (morph) |
@@ -201,13 +203,29 @@ Indexes: `INDEX(vendor_id, admin_id)`, `UNIQUE(admin_id)`, city/state/country in
 |---|---|---|
 | `id` | bigint unsigned | PK |
 | `vendor_id` | bigint unsigned | FK → vendors, cascade; **NOT NULL** (vendor-scoped per `031`) |
-| `permission_type` | varchar | `all` or `custom` |
+| `permission_type` | tinyint | `1=all`, `2=custom` (cast via `VendorRolePermissionType`) |
 | `permissions` | json | nullable (ignored when `permission_type = all`) |
 | `created_by` / `updated_by` | bigint unsigned | nullable |
 | `created_at` / `updated_at` | timestamp | — |
 
-Indexes: `INDEX(permission_type)`, `INDEX(vendor_id)`. **No** `name`/translations column — roles are managed
-by `permission_type` + `permissions` only.
+Indexes: `INDEX(permission_type)`, `INDEX(vendor_id)`.
+
+Translatable fields (`name`, `description`) live in `vendor_role_translations` (Astrotomic),
+mirroring `tenant_roles` / `tenant_role_translations`. API payloads use `{locale}.name` (required)
+and `{locale}.description` (nullable, 3..5000). Name uniqueness is **per vendor + locale**.
+List/search filters `search` against translated name/description.
+
+### `vendor_role_translations`
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | bigint unsigned | PK |
+| `vendor_role_id` | bigint unsigned | FK → vendor_roles, cascade |
+| `locale` | varchar(10) | indexed |
+| `name` | varchar | nullable |
+| `description` | text | nullable |
+
+Unique: `(vendor_role_id, locale)`. Migration: `2026_08_24_210000_create_vendor_role_translations_table`.
 
 > `vendor_id` was added by `2026_07_29_000000_add_vendor_id_to_vendor_roles_table`
 > (`specs/031-vendor-admin-audit` REQ-031-002), backfilled by duplicating each
@@ -368,12 +386,12 @@ POST   /vendor-admins/export                vendor-admins.export
 POST   /vendor-admins/import                vendor-admins.import
 POST   /vendor-admins/import/validate       vendor-admins.import.validate
 
-# Vendor roles (global CRUD)
-GET    /vendor-roles/                       vendor-roles.index
-GET    /vendor-roles/all                    vendor-roles.all
+# Vendor roles (vendor-scoped CRUD; Astrotomic name/description translations)
+GET    /vendor-roles/                       vendor-roles.index   ?search=&permissionType=&vendorId=
+GET    /vendor-roles/all                    vendor-roles.all     ?search=&permissionType=&vendorId=
 GET    /vendor-roles/{id}                   vendor-roles.show
-POST   /vendor-roles/                       vendor-roles.store
-PUT    /vendor-roles/{id}                   vendor-roles.update
+POST   /vendor-roles/                       vendor-roles.store   { vendor_id, {locale}.name, {locale}.description?, permission_type, permissions[] }
+PUT    /vendor-roles/{id}                   vendor-roles.update  { {locale}.name, {locale}.description?, permission_type, permissions[] }
 DELETE /vendor-roles/{id}                   vendor-roles.destroy
 
 # Permissions
@@ -412,10 +430,13 @@ POST   /vendor-staff/export                 vendor-staff.export
 POST   /vendor-staff/import                 vendor-staff.import
 POST   /vendor-staff/import/validate        vendor-staff.import.validate
 
-# Vendor roles (read-only from the portal)
-GET    /vendor-roles/                       vendor-roles.index
-GET    /vendor-roles/list-dropdown          vendor-roles.listDropdown
+# Vendor roles (GAP-002 writes; Astrotomic name/description; vendor-isolated → 404 cross-vendor)
+GET    /vendor-roles/                       vendor-roles.index          ?search=&permissionType=
+GET    /vendor-roles/list-dropdown          vendor-roles.listDropdown   ?search=&permissionType=
 GET    /vendor-roles/{id}                   vendor-roles.show
+POST   /vendor-roles/                       vendor-roles.store          { {locale}.name, {locale}.description?, permission_type, permissions[] }
+PUT    /vendor-roles/{id}                   vendor-roles.update         { {locale}.name, {locale}.description?, permission_type, permissions[] }
+DELETE /vendor-roles/{id}                   vendor-roles.destroy
 
 # Permissions
 GET    /permissions/                        permissions.index

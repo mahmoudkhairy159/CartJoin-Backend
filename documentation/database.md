@@ -93,7 +93,7 @@ branch operating schedule and per-vendor branch access.
 `brands`, `brand_translations`,
 `attribute_groups`, `attributes`, `attribute_values`,
 `vendors`, `vendor_translations`, `vendor_admins`, `vendor_admin_otps`,
-`vendor_roles`, `vendor_admin_invites`,
+`vendor_roles`, `vendor_role_translations`, `vendor_admin_invites`,
 `vendor_admin_profiles`, `vendor_admin_addresses`, `vendor_admin_fcm_tokens`,
 `tenant_vendors`, `vendor_documents`, `vendor_payout_accounts`,
 `vendor_addresses`,
@@ -237,7 +237,7 @@ Run in this sequence to satisfy all foreign key constraints:
 5.  attribute_groups → attributes → attribute_values
 6.  branch_addresses (1:1 with tenant_branches, after tenant_branches) → branch_address_translations → branch_working_hours → branch_vendor_access
 7.  vendors → vendor_translations → vendor_admins → vendor_admin_otps
-    → vendor_roles → vendor_admin_invites → vendor_admin_profiles
+    → vendor_roles → vendor_role_translations → vendor_admin_invites → vendor_admin_profiles
     → vendor_admin_addresses → tenant_vendors → vendor_documents
     → vendor_payout_accounts → vendor_addresses
     (vendor_admins.role_id is a nullable FK to vendor_roles — no pivot table)

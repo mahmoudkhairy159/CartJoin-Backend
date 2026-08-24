@@ -1213,28 +1213,30 @@ POST   /vendor-admins/import/validate  { file (file), chunk_size, override }  (m
 ### Vendor Roles & Permissions
 
 ```
-GET    /vendor-roles  ?per_page=
-GET    /vendor-roles/all  ?permissionType=
+GET    /vendor-roles  ?search=&permissionType=&vendorId=&per_page=
+GET    /vendor-roles/all  ?search=&permissionType=&vendorId=
 GET    /vendor-roles/{id}
-POST   /vendor-roles  { vendor_id, permission_type, permissions[] }
-PUT    /vendor-roles/{id}  { permission_type, permissions[] }
+POST   /vendor-roles  { vendor_id, en.name, ar.name, en.description?, ar.description?, permission_type, permissions[] }
+PUT    /vendor-roles/{id}  { en.name, ar.name, en.description?, ar.description?, permission_type, permissions[] }
 DELETE /vendor-roles/{id}
 GET    /vendor-permissions
 ```
 
-> Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has
-> NO name/description columns — a role is just a permission_type plus a permissions JSON payload
-> (with created_by/updated_by stamped from auth). Guard admin-api; permissions
-> vendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission
-> key) and returns the flattened vendor ACL catalog the permissions array is validated against.
-> 
-> StoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific
-> vendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),
-> permissions required when custom and every entry must be a key from VendorAclPermissionKeys
-> (e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its
-> vendor. /all skips pagination and narrows by permissionType only; the paginated index currently
-> forwards no filter keys (nothing from VendorRoleFilter is whitelisted on it).
-
+> Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). VendorRole is
+> Astrotomic-translatable (mirrors TenantRole): `name` + `description` live in
+> `vendor_role_translations` (en/ar). Responses expose localized `name`/`description` plus
+> `translations` when eager-loaded. `permission_type` + `permissions` JSON still define the grant.
+> Guard admin-api; permissions vendor-roles.{show,create,update,destroy}; GET vendor-permissions is
+> auth-only (no permission key) and returns the flattened vendor ACL catalog the permissions array
+> is validated against.
+>
+> StoreVendorRoleRequest: vendor_id (required — platform admin creates a role for a specific vendor,
+> REQ-031-002), `{locale}.name` required per supported locale and unique per vendor+locale,
+> `{locale}.description` nullable (3..5000), permission_type 'all'|'custom' (stored as int: 1=all,
+> 2=custom), permissions required when custom and every entry must be a key from
+> VendorAclPermissionKeys (e.g. vendor-staff.show). Update takes translations +
+> permission_type/permissions — the role stays on its vendor. Index/all filters: search (translated
+> name/description), permissionType, vendorId.
 ### Tenant-Vendors
 
 ```
@@ -3648,16 +3650,15 @@ POST   /reset-password  { email, code, password, password_confirmation }
 
 ```
 GET    /permissions
-GET    /vendor-roles  ?permissionType=&per_page=
-GET    /vendor-roles/list-dropdown
+GET    /vendor-roles  ?search=&permissionType=&per_page=
+GET    /vendor-roles/list-dropdown  ?search=&permissionType=
 GET    /vendor-roles/{id}
-POST   /vendor-roles  { permission_type, permissions[] }
-PUT    /vendor-roles/{id}  { permission_type, permissions[] }
+POST   /vendor-roles  { en.name, ar.name, en.description?, ar.description?, permission_type, permissions[] }
+PUT    /vendor-roles/{id}  { en.name, ar.name, en.description?, ar.description?, permission_type, permissions[] }
 DELETE /vendor-roles/{id}
 ```
 
-> Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). Store/UpdateVendorRoleRequest: permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. Roles have NO name/description columns — a role is a permission_type plus a permissions JSON payload.
-
+> Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). VendorRole is Astrotomic-translatable (mirrors TenantRole): `{locale}.name` required per locale (en, ar) and unique per vendor+locale; `{locale}.description` nullable (3..5000). permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. List filters: search (translated name/description), permissionType.
 ### Vendor Staff
 
 ```

@@ -12368,6 +12368,21 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "permissionType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "per_page",
                   "value": "10",
                   "disabled": true
@@ -12398,7 +12413,17 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "permissionType",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "vendorId",
                   "value": "",
                   "disabled": true
                 }
@@ -12451,7 +12476,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"vendor_id\": \"1\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"vendor-staff.show\"\n  ]\n}",
+              "raw": "{\n  \"vendor_id\": \"1\",\n  \"en.name\": \"Catalog Manager\",\n  \"ar.name\": \"مدير الكتالوج\",\n  \"en.description\": \"Manages catalog CRUD for this vendor\",\n  \"ar.description\": \"يدير عمليات الكتالوج لهذا المورد\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"vendor-staff.show\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12486,7 +12511,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"permission_type\": \"all\",\n  \"permissions\": []\n}",
+              "raw": "{\n  \"en.name\": \"Catalog Manager\",\n  \"ar.name\": \"مدير الكتالوج\",\n  \"en.description\": \"Updated description\",\n  \"ar.description\": \"\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"vendor-staff.show\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -12564,7 +12589,7 @@
           }
         }
       ],
-      "description": "Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). vendor_roles has\nNO name/description columns — a role is just a permission_type plus a permissions JSON payload\n(with created_by/updated_by stamped from auth). Guard admin-api; permissions\nvendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission\nkey) and returns the flattened vendor ACL catalog the permissions array is validated against.\n\nStoreVendorRoleRequest: vendor_id (required — the platform admin creates a role for a specific\nvendor, REQ-031-002), permission_type 'all'|'custom' (stored as int: 1=all, 2=custom),\npermissions required when custom and every entry must be a key from VendorAclPermissionKeys\n(e.g. vendor-staff.show). Update takes permission_type/permissions only — the role stays on its\nvendor. /all skips pagination and narrows by permissionType only; the paginated index currently\nforwards no filter keys (nothing from VendorRoleFilter is whitelisted on it)."
+      "description": "Cross-vendor role definitions for the vendor portal ACL (Modules/VendorAdmin). VendorRole is\nAstrotomic-translatable (mirrors TenantRole): name + description live in vendor_role_translations\n(en/ar). Responses expose localized name/description plus translations when eager-loaded.\npermission_type + permissions JSON still define the grant. Guard admin-api; permissions\nvendor-roles.{show,create,update,destroy}; GET vendor-permissions is auth-only (no permission\nkey) and returns the flattened vendor ACL catalog the permissions array is validated against.\n\nStoreVendorRoleRequest: vendor_id (required — platform admin creates a role for a specific\nvendor, REQ-031-002), {locale}.name required per supported locale (en, ar) and unique per\nvendor+locale, {locale}.description nullable (3..5000), permission_type all|custom (stored as\nint: 1=all, 2=custom), permissions required when custom and every entry must be a key from\nVendorAclPermissionKeys (e.g. vendor-staff.show). Update takes translations +\npermission_type/permissions — the role stays on its vendor. Index/all filters: search\n(translated name/description), permissionType, vendorId."
     },
     {
       "name": "Tenant-Vendors",

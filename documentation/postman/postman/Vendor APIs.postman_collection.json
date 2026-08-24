@@ -451,6 +451,11 @@
               ],
               "query": [
                 {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
                   "key": "permissionType",
                   "value": "",
                   "disabled": true
@@ -487,6 +492,18 @@
                 "v1",
                 "vendor-roles",
                 "list-dropdown"
+              ],
+              "query": [
+                {
+                  "key": "search",
+                  "value": "",
+                  "disabled": true
+                },
+                {
+                  "key": "permissionType",
+                  "value": "",
+                  "disabled": true
+                }
               ]
             }
           }
@@ -544,7 +561,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"orders.show\",\n    \"orders.update_status\"\n  ]\n}",
+              "raw": "{\n  \"en.name\": \"Catalog Manager\",\n  \"ar.name\": \"مدير الكتالوج\",\n  \"en.description\": \"Manages catalog CRUD for this vendor\",\n  \"ar.description\": \"يدير عمليات الكتالوج لهذا المورد\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"orders.show\",\n    \"orders.update_status\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -583,7 +600,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"orders.show\",\n    \"orders.update_status\"\n  ]\n}",
+              "raw": "{\n  \"en.name\": \"Catalog Manager\",\n  \"ar.name\": \"مدير الكتالوج\",\n  \"en.description\": \"Updated description\",\n  \"ar.description\": \"\",\n  \"permission_type\": \"custom\",\n  \"permissions\": [\n    \"orders.show\",\n    \"orders.update_status\"\n  ]\n}",
               "options": {
                 "raw": {
                   "language": "json"
@@ -643,7 +660,7 @@
           }
         }
       ],
-      "description": "Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). Store/UpdateVendorRoleRequest: permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. Roles have NO name/description columns — a role is a permission_type plus a permissions JSON payload."
+      "description": "Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). VendorRole is Astrotomic-translatable (mirrors TenantRole): {locale}.name required per locale (en, ar) and unique per vendor+locale; {locale}.description nullable (3..5000). permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. List filters: search (translated name/description), permissionType."
     },
     {
       "name": "Vendor Staff",

@@ -98,13 +98,13 @@ const collection = {
     ], 'Vendor-admin authentication, password reset (OTP), profile, FCM, and account management against the vendor-api JWT guard (VendorAdmin model).'),
     folder('Permissions & Vendor Roles', [
       item('List Permissions', req('GET', 'permissions', { tenantHeader: true })),
-      item('List Vendor Roles', req('GET', 'vendor-roles', { tenantHeader: true, query: [['permissionType', '', true], ['per_page', '10', true]] })),
-      item('Vendor Roles Dropdown', req('GET', 'vendor-roles/list-dropdown', { tenantHeader: true })),
+      item('List Vendor Roles', req('GET', 'vendor-roles', { tenantHeader: true, query: [['search', '', true], ['permissionType', '', true], ['per_page', '10', true]] })),
+      item('Vendor Roles Dropdown', req('GET', 'vendor-roles/list-dropdown', { tenantHeader: true, query: [['search', '', true], ['permissionType', '', true]] })),
       item('Get Vendor Role', req('GET', 'vendor-roles/:id', { v: { id: '1' }, tenantHeader: true })),
-      item('Create Role', req('POST', 'vendor-roles', { tenantHeader: true, body: { permission_type: 'custom', permissions: ['orders.show', 'orders.update_status'] } })),
-      item('Update Role', req('PUT', 'vendor-roles/:id', { tenantHeader: true, v: { id: '1' }, body: { permission_type: 'custom', permissions: ['orders.show', 'orders.update_status'] } })),
+      item('Create Role', req('POST', 'vendor-roles', { tenantHeader: true, body: { 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Manages catalog CRUD for this vendor', 'ar.description': 'يدير عمليات الكتالوج لهذا المورد', permission_type: 'custom', permissions: ['orders.show', 'orders.update_status'] } })),
+      item('Update Role', req('PUT', 'vendor-roles/:id', { tenantHeader: true, v: { id: '1' }, body: { 'en.name': 'Catalog Manager', 'ar.name': 'مدير الكتالوج', 'en.description': 'Updated description', 'ar.description': '', permission_type: 'custom', permissions: ['orders.show', 'orders.update_status'] } })),
       item('Delete Role', req('DELETE', 'vendor-roles/:id', { tenantHeader: true, v: { id: '1' } }))
-    ], 'Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). Store/UpdateVendorRoleRequest: permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. Roles have NO name/description columns — a role is a permission_type plus a permissions JSON payload.'),
+    ], 'Vendor role reads plus GAP-002 writes. Guard vendor-api; permissions vendor-roles.{show,create,update,destroy} (controller constructor — the whole group needs X-Tenant-ID). VendorRole is Astrotomic-translatable (mirrors TenantRole): {locale}.name required per locale (en, ar) and unique per vendor+locale; {locale}.description nullable (3..5000). permission_type ∈ all|custom (required), permissions[] required when custom and each key must exist in the vendor ACL catalog (unknown key → 422); grant-ceiling (SEC-001) — an actor cannot author a role granting a permission they lack (403); a role with assigned staff cannot be deleted (422); cross-vendor role ids → 404, never 403. List filters: search (translated name/description), permissionType.'),
     folder('Vendor Staff', [
       item('List Vendor Staff', req('GET', 'vendor-staff', { query: [['search', '', true], ['isActive', '', true]] })),
       item('Get Vendor Staff', req('GET', 'vendor-staff/:id', { v: { id: '1' } })),
