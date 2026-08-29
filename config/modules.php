@@ -277,7 +277,7 @@ return [
 
             // database/
             'factory' => ['path' => 'database/factories', 'generate' => true],
-            'migration' => ['path' => 'database/migrations', 'generate' => true],
+            'migration' => ['path' => 'Database/migrations', 'generate' => true],
             'seeder' => ['path' => 'database/seeders', 'generate' => true],
 
             // lang/
