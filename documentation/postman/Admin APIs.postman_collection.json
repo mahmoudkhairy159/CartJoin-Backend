@@ -4052,7 +4052,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{}",
+              "raw": "{\n  \"maintenance_mode\": 0,\n  \"title_en\": \"JoinCart Platform\",\n  \"title_ar\": \"منصة جوين كارت\",\n  \"contact_email\": \"support@joincart.example\",\n  \"contact_phone_number\": \"+201234567890\",\n  \"facebook_link\": \"https://facebook.com/joincart\",\n  \"default_theme\": \"light\",\n  \"map_latitude\": \"30.0444\",\n  \"map_longitude\": \"31.2357\"\n}",
               "options": {
                 "raw": {
                   "language": "json"

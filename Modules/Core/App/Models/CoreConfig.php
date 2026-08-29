@@ -34,8 +34,6 @@ class CoreConfig extends Model
 
     const SECTION_TYPE_CLIENT_MOBILE = 'client_mobile';
 
-    const SECTION_TYPE_CREDENTIALS = 'credentials';
-
     const SECTION_TYPE_TERMS = 'terms';
 
     const SECTION_TYPE_CLIENT_TERMS = 'client_terms';

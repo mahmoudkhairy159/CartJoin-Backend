@@ -35,6 +35,12 @@ class CoreConfigSeeder extends Seeder
             );
         }
 
+        // Prune rows whose key is no longer registered in the config registry.
+        // Keeps the table in lockstep with config/core_config.php after keys
+        // are removed (e.g. the retired credentials/test-mode keys).
+        $registeredKeys = array_keys($configs);
+        CoreConfig::whereNotIn('key', $registeredKeys)->delete();
+
         $this->seedStatistics('CoreConfigSeeder', [
             'Config keys processed' => count($configs),
             'Rows in core_configs' => CoreConfig::count(),
@@ -73,9 +79,6 @@ class CoreConfigSeeder extends Seeder
             'twitter_link' => 'https://twitter.com/example-commerce',
             'linkedin_link' => 'https://linkedin.com/company/example-commerce',
             'tiktok_link' => 'https://tiktok.com/@example-commerce',
-            'google_maps_api_key' => '',
-            'google_recaptcha_api_key' => '',
-            'google_analytics_clint_id' => '',
             'mobile_app_client_google_store_link' => '',
             'mobile_app_client_apple_store_link' => '',
             'mobile_app_client_android_version' => '1.0.0',
@@ -83,7 +86,6 @@ class CoreConfigSeeder extends Seeder
             'mobile_app_client_ios_version' => '1.0.0',
             'mobile_app_client_ios_minimum_version' => '1.0.0',
             'mobile_app_client_guest_mode' => '1',
-            'mobile_app_client_test_mode' => '0',
             'default_theme' => 'light',
             'cancellation_policy_en' => $this->html('Cancellation Policy', [
                 'Orders may be cancelled before fulfillment begins.',

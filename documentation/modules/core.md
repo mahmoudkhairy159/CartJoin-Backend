@@ -14,11 +14,29 @@
 Provides shared platform services consumed by all other modules. Core does
 not depend on any other module — it is the base infrastructure layer.
 
+## 2026-08-30 CoreConfig registry cleanup
+
+Removed 7 dead keys from `config/core_config.php` and the seeder (verified unused
+by backend code, both frontends, and Postman): `map_iframe`,
+`google_maps_api_key`, `google_recaptcha_api_key`, `google_analytics_clint_id`
+(the whole retired `credentials` section), `mobile_app_client_test_mode`,
+`mobile_app_client_{android,ios}_test_version`. The seeder now **prunes orphaned
+rows** (`whereNotIn('key', registered)`) so future registry removals stay in
+lockstep with the table. `CoreConfigRepository` value casting was extracted to a
+single `castValue()` — booleans now cast to `int` on every surface (admin and
+tenant/user previously disagreed: `(int)` vs `(bool)`), and the duplicated
+if/elseif cast chains were removed. `key` column is now NOT NULL.
+
+Also fixed the long-standing Color list 500 (documented as frontend Constraint 12):
+`ColorRepository::applyDefaultSorting()` now sorts by primary key because the
+`colors` table has no timestamps — `GET /colors` and `/colors/list-dropdown`
+previously raised "Unknown column 'colors.created_at'" on every list read.
+
 ## Models
 
 | Model | Table | Key Fields |
 |---|---|---|
-| `CoreConfig` | `core_configs` | `key`, `value`, `type`, `display_name`, `section` |
+| `CoreConfig` | `core_configs` | `key` (NOT NULL, unique), `value`, `type`, `display_name`, `section` |
 | `Tag` | `tags` | `name`, `is_active`, `created_by`, `updated_by` |
 | `Color` | `colors` | `code` |
 | `ColorTranslation` | `color_translations` | `color_id`, `locale`, `title` |
@@ -51,7 +69,7 @@ not depend on any other module — it is the base infrastructure layer.
 | `id` | bigint unsigned | PK |
 | `type` | varchar | nullable |
 | `display_name` | varchar | nullable |
-| `key` | varchar | unique; nullable |
+| `key` | varchar | unique; NOT NULL (tightened 2026-08-30) |
 | `value` | text | nullable |
 | `section` | varchar | nullable |
 | `created_at` | timestamp | — |

@@ -1,5 +1,18 @@
 # Core — Configs, Tags, Colors — Platform
 
+> **2026-08-30 registry cleanup:** 7 keys were removed from the backend registry
+> (`map_iframe`, `google_maps_api_key`, `google_recaptcha_api_key`,
+> `google_analytics_clint_id`, `mobile_app_client_test_mode`,
+> `mobile_app_client_{android,ios}_test_version`). The `GET /configs` response
+> no longer contains them; sending them in a `PUT` now 422s (unregistered key).
+> The registry now holds 48 keys. Boolean values now serialize as JSON numbers
+> (`0`/`1`) on every surface.
+>
+> **Color list 500 fixed (same date):** Constraints 11/12 are resolved for list
+> reads - GET /colors and /colors/list-dropdown now work (sorted by id).
+> The sortBy whitelist still contains created_at/updated_at, which do not
+> exist on colors - keep never sending sortBy on colors.
+
 ## Scope
 
 Three unrelated platform-level resources that happen to share the `Modules/Core` module and are
@@ -291,17 +304,16 @@ Representative rules from `Modules/Core/config/core_config.php`:
 | Key group | Type | Rule | Line |
 | --------- | ---- | ---- | ---- |
 | `title_{en,ar}`, `slogan_{en,ar}`, `summary_{en,ar}` | string | `nullable,string` | `core_config.php:6-53` |
-| `maintenance_mode`, `auth_user_phone_login_enabled`, `auth_user_dual_login_enabled`, `auth_user_sms_otp_enabled`, `auto_delete_notifications`, `mobile_app_client_guest_mode`, `mobile_app_client_test_mode` | boolean | `nullable,in:1,0` | `:55-86`, `:316-331`, `:454-461` |
+| `maintenance_mode`, `auth_user_phone_login_enabled`, `auth_user_dual_login_enabled`, `auth_user_sms_otp_enabled`, `auto_delete_notifications`, `mobile_app_client_guest_mode` | boolean | `nullable,in:1,0` | `:55-86`, `:316-331`, `:454-461` |
 | `auth_user_otp_ttl_minutes`, `auth_user_otp_max_attempts` | number | `required,numeric,min:1` | `:87-102` |
 | `auth_user_otp_resend_cooldown_seconds` | number | `required,numeric,min:0` | `:103-110` |
 | `auto_delete_notifications_days` | number | `nullable,numeric,min:1` | `:463-470` |
 | `default_theme` | string | `required,string,in:light,dark` | `:111-118` |
 | `logo`, `logo_light` | file | `nullable,image` | `:120-135` |
-| `map_iframe`, `map_latitude`, `map_longitude`, `contact_phone_number`, `support_phone_number`, `contact_whatsapp_phone_number`, `facebook_link`, `instagram_link`, `twitter_link`, `linkedin_link`, `tiktok_link` | string | `nullable,string` | `:136-231` |
+| `map_latitude`, `map_longitude`, `contact_phone_number`, `support_phone_number`, `contact_whatsapp_phone_number`, `facebook_link`, `instagram_link`, `twitter_link`, `linkedin_link`, `tiktok_link` | string | `nullable,string` | `:136-231` |
 | `contact_email` | string | `nullable,email` | `:160-167` |
-| `google_maps_api_key`, `google_recaptcha_api_key`, `google_analytics_clint_id` | string (credentials) | `nullable,string` | `:232-255` |
 | `mobile_app_client_google_store_link`, `mobile_app_client_apple_store_link` | string | `nullable,url` | `:260-275` |
-| `mobile_app_client_{android,ios}_version`, `…_minimum_version`, `…_test_version` | string | `nullable,string` | `:276-347` |
+| `mobile_app_client_{android,ios}_version`, `…_minimum_version` | string | `nullable,string` | `:276-347` |
 | `privacy_policy_{en,ar}`, `cancellation_policy_{en,ar}`, `terms_of_services_{en,ar}` | string (terms) | `nullable,string` | `:349-397` |
 | `privacy_policy_client_{en,ar}`, `cancellation_policy_client_{en,ar}`, `terms_of_services_client_{en,ar}` | string (client_terms) | `nullable,string` | `:402-449` |
 
@@ -354,11 +366,11 @@ locale keys (`en.title`, `ar.title`); config errors arrive keyed by **config key
    `section`, order sections by a local list, pick the control by `type`
    (`string` → text/textarea/rich-text, `boolean` → switch, `number` → numeric, `file` → uploader),
    and derive client-side validators from `validation` (`nullable`/`required`, `email`, `url`,
-   `in:1,0`, `in:light,dark`, `numeric`, `min:N`, `image`). Do not hardcode the 45 keys; a backend
+   `in:1,0`, `in:light,dark`, `numeric`, `min:N`, `image`). Do not hardcode the 48 keys; a backend
    registry addition should appear in the UI automatically. Reserve a hardcoded override table only
    for presentation hints (which `string` keys are rich-text: the six `*_policy_*` /
    `terms_of_services_*` keys in the `terms` and `client_terms` sections; which are textarea:
-   `map_iframe`, `summary_*`).
+   `summary_*`).
 4. **Config `value` types are heterogeneous and change after the first save.** For a key that has a
    row in `core_configs`, the read casts by type: `file` → URL string, `boolean` → **`(int)`**,
    `number` → **`(float)`**, everything else → the raw string

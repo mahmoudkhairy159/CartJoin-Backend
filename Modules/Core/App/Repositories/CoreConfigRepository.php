@@ -25,25 +25,34 @@ class CoreConfigRepository extends CustomBaseRepository
 
     public function getConfigs()
     {
-
         $configs = $this->getConfigsArray();
         $databaseConfigs = $this->model->all();
 
         foreach ($databaseConfigs as $config) {
             if (array_key_exists($config->key, $configs)) {
-                if ($config->type == CoreConfig::TYPE_FILE) {
-                    $configs[$config->key]['value'] = $config->url;
-                } elseif ($config->type == CoreConfig::TYPE_BOOLEAN) {
-                    $configs[$config->key]['value'] = (int) $config->value;
-                } elseif ($config->type == CoreConfig::TYPE_NUMBER) {
-                    $configs[$config->key]['value'] = (float) $config->value;
-                } else {
-                    $configs[$config->key]['value'] = $config->value;
-                }
+                $configs[$config->key]['value'] = $this->castValue($config);
             }
         }
 
         return $configs;
+    }
+
+    /**
+     * Cast a persisted config row's value to its declared registry type.
+     *
+     * Single source of truth for value casting, shared by the admin registry
+     * read (getConfigs) and the section-filtered reads (getConfigsBySections).
+     * Booleans consistently cast to int on both surfaces so admin and
+     * tenant/user clients see the same JSON type for the same key.
+     */
+    private function castValue(CoreConfig $config): mixed
+    {
+        return match ($config->type) {
+            CoreConfig::TYPE_FILE => $config->url,
+            CoreConfig::TYPE_BOOLEAN => (int) $config->value,
+            CoreConfig::TYPE_NUMBER => (float) $config->value,
+            default => $config->value,
+        };
     }
 
     public function updateConfigs($requestConfigs)
@@ -180,21 +189,12 @@ class CoreConfigRepository extends CustomBaseRepository
 
     public function getConfigsBySections($allowedSections)
     {
-
         $configs = $this->getConfigsArray();
         $databaseConfigs = $this->model->whereIn('section', $allowedSections)->get();
 
         foreach ($databaseConfigs as $config) {
             if (array_key_exists($config->key, $configs)) {
-                if ($config->type == CoreConfig::TYPE_FILE) {
-                    $configs[$config->key]['value'] = $config->url;
-                } elseif ($config->type == CoreConfig::TYPE_BOOLEAN) {
-                    $configs[$config->key]['value'] = (bool) $config->value;
-                } elseif ($config->type == CoreConfig::TYPE_NUMBER) {
-                    $configs[$config->key]['value'] = (float) $config->value;
-                } else {
-                    $configs[$config->key]['value'] = $config->value;
-                }
+                $configs[$config->key]['value'] = $this->castValue($config);
             }
         }
         $configs = array_filter($configs, function ($config) use ($allowedSections) {

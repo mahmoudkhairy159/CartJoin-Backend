@@ -133,14 +133,7 @@ return [
         'section' => CoreConfig::SECTION_TYPE_GENERAL,
         'display_name' => 'Light Logo',
     ],
-    'map_iframe' => [
-        'key' => 'map_iframe',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CONTACTS,
-        'display_name' => 'Map Iframe',
-    ],
+
     'map_latitude' => [
         'key' => 'map_latitude',
         'type' => CoreConfig::TYPE_STRING,
@@ -229,30 +222,7 @@ return [
         'section' => CoreConfig::SECTION_TYPE_CONTACTS,
         'display_name' => 'TikTok Link',
     ],
-    'google_maps_api_key' => [
-        'key' => 'google_maps_api_key',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CREDENTIALS,
-        'display_name' => 'Google Maps API Key',
-    ],
-    'google_recaptcha_api_key' => [
-        'key' => 'google_recaptcha_api_key',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CREDENTIALS,
-        'display_name' => 'Google Recaptcha API Key',
-    ],
-    'google_analytics_clint_id' => [
-        'key' => 'google_analytics_clint_id',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CREDENTIALS,
-        'display_name' => 'Google Analytics Client ID',
-    ],
+
     // -----------------------------
     // Client Mobile App Settings
     // All settings used by the client/end-user application
@@ -320,30 +290,6 @@ return [
         'validation' => ['nullable', 'in:1,0'],
         'section' => CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
         'display_name' => 'Client App Guest Mode',
-    ],
-    'mobile_app_client_test_mode' => [
-        'key' => 'mobile_app_client_test_mode',
-        'type' => CoreConfig::TYPE_BOOLEAN,
-        'value' => '0',
-        'validation' => ['nullable', 'in:1,0'],
-        'section' => CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
-        'display_name' => 'Client App Test Mode',
-    ],
-    'mobile_app_client_android_test_version' => [
-        'key' => 'mobile_app_client_android_test_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
-        'display_name' => 'Client App Android Test Version',
-    ],
-    'mobile_app_client_ios_test_version' => [
-        'key' => 'mobile_app_client_ios_test_version',
-        'type' => CoreConfig::TYPE_STRING,
-        'value' => '',
-        'validation' => ['nullable', 'string'],
-        'section' => CoreConfig::SECTION_TYPE_CLIENT_MOBILE,
-        'display_name' => 'Client App iOS Test Version',
     ],
 
     'privacy_policy_en' => [
